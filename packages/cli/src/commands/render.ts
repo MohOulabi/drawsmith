@@ -26,7 +26,7 @@ export function renderName(
   stem: string,
   colors: string,
   count: number,
-  format: 'svg' | 'png'
+  format: 'svg' | 'png' | 'pdf'
 ): string {
   return count > 1 ? `${stem}.${colors}.${format}` : `${stem}.${format}`;
 }
@@ -194,6 +194,7 @@ async function renderOne(
       bytes = await encode(result, {
         format: options.format,
         scale: options.scale ?? 1,
+        ...(options.paper !== undefined ? { paper: options.paper } : {}),
         colors: colors === 'dark' ? 'dark' : 'light',
         fallbackFonts,
         ...(ctx.options.fontSet ? { fontSet: ctx.options.fontSet } : {}),

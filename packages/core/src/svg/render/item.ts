@@ -19,22 +19,19 @@ export type ItemTags = Pick<SceneItem, 'kind' | 'part'> & {
   href?: SceneItem['href'] | undefined;
   opacity?: SceneItem['opacity'] | undefined;
   shadow?: Pick<SceneShadow, 'name'> | undefined;
+  rotation?: SceneItem['rotation'] | undefined;
 };
 
 /**
  * The attributes of an item's group, by their SVG names, in the order
  * they are written: the part as a class, the kind, the id when there is
  * one, then the opacity when the item has one, then its shadow's name
- * when it has a shadow, then `filter`, the reference to the filter that
- * draws the shadow, when the writer made one. `filter` is the id
- * `collectShadows` gave for this item in the same pass, and nothing else:
- * Safari's engine draws nothing at all for an item whose filter is not in
- * the page.
+ * when it has a shadow. The shadow itself is drawn among the item's
+ * elements, as every writer draws them.
  * @internal
  */
 export function itemAttributes(
-  item: ItemTags,
-  filter?: string
+  item: ItemTags
 ): [name: string, value: string][] {
   const out: [string, string][] = [
     ['class', `drawsmith-${item.part}`],
@@ -44,11 +41,33 @@ export function itemAttributes(
   if (typeof item.opacity === 'number' && Number.isFinite(item.opacity))
     out.push(['opacity', fmt(item.opacity)]);
   const shadow = item.shadow?.name;
-  if (typeof shadow === 'string' && SHADOW_NAME.test(shadow)) {
+  if (typeof shadow === 'string' && SHADOW_NAME.test(shadow))
     out.push(['data-drawsmith-shadow', shadow]);
-    if (filter) out.push(['filter', `url(#${filter})`]);
-  }
   return out;
+}
+
+/**
+ * The turn an item's elements are drawn with, as the `transform` of one
+ * group directly round them, inside the item's link when it has one:
+ * `rotate(angle x y)`. Undefined when the item is not turned, so an
+ * unturned item is written exactly as before. An angle that is not a
+ * finite number, or comes to a whole turn, is no turn.
+ * @internal
+ */
+export function itemRotation(
+  item: Pick<ItemTags, 'rotation'>
+): string | undefined {
+  const r = item.rotation;
+  if (
+    !r ||
+    !Number.isFinite(r.angle) ||
+    !Number.isFinite(r.x) ||
+    !Number.isFinite(r.y)
+  )
+    return undefined;
+  const angle = fmt(((r.angle % 360) + 360) % 360);
+  if (angle === '0' || angle === '360') return undefined;
+  return `rotate(${angle} ${fmt(r.x)} ${fmt(r.y)})`;
 }
 
 /**

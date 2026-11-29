@@ -299,6 +299,10 @@
           "type": "registry:component"
         },
         {
+          "path": "src/components/icons/template.tsx",
+          "type": "registry:component"
+        },
+        {
           "path": "src/components/icons/text-center.tsx",
           "type": "registry:component"
         },
@@ -316,6 +320,14 @@
         },
         {
           "path": "src/components/icons/tidy.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/turn-left.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/icons/turn-right.tsx",
           "type": "registry:component"
         },
         {
@@ -890,7 +902,7 @@
       "name": "tool-rail",
       "type": "registry:component",
       "title": "Tool rail",
-      "description": "The tools and the shape palette: the common shapes drawn from their own nodes, every shape grouped and searchable in a popover; click arms, drag brings in, Enter adds.",
+      "description": "The tools and the shape palette: the common shapes drawn from their own nodes, every shape grouped and searchable in a popover with the templates given after them; click arms, drag brings in, Enter adds.",
       "dependencies": ["@drawsmith/react", "radix-ui"],
       "files": [
         {
@@ -904,6 +916,8 @@
         "@lineweight/icon-picker",
         "@lineweight/icons",
         "@lineweight/popover",
+        "@lineweight/portal-container",
+        "@lineweight/template-dialog",
         "@lineweight/toolbar",
         "@lineweight/utils"
       ]
@@ -1129,6 +1143,7 @@
       "registryDependencies": [
         "@lineweight/editor-labels",
         "@lineweight/editor-parts",
+        "@lineweight/icon-picker",
         "@lineweight/icons",
         "@lineweight/utils"
       ]
@@ -1217,6 +1232,41 @@
       ]
     },
     {
+      "name": "template-dialog",
+      "type": "registry:component",
+      "title": "Template dialog",
+      "description": "Starting points in a grid, each with its name, a line of what it is for and a still picture drawn from its own document, used on an empty canvas or put in place of the diagram or beside it as one undo step, and the empty canvas that offers them.",
+      "dependencies": ["@drawsmith/core", "@drawsmith/react", "radix-ui"],
+      "files": [
+        {
+          "path": "src/components/editor/template-dialog.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "registryDependencies": [
+        "@lineweight/button",
+        "@lineweight/dialog",
+        "@lineweight/editor-labels",
+        "@lineweight/editor-parts",
+        "@lineweight/icons",
+        "@lineweight/utils"
+      ]
+    },
+    {
+      "name": "default-templates",
+      "type": "registry:lib",
+      "title": "Default templates",
+      "description": "The editor's thirteen default templates, in English and in Arabic: small starting points of each kind of diagram it draws.",
+      "dependencies": ["@drawsmith/core"],
+      "files": [
+        {
+          "path": "src/components/editor/default-templates.ts",
+          "type": "registry:lib"
+        }
+      ],
+      "registryDependencies": ["@lineweight/template-dialog"]
+    },
+    {
       "name": "drawio-bindings",
       "type": "registry:lib",
       "title": "draw.io keys",
@@ -1256,6 +1306,7 @@
         "@lineweight/node-picker",
         "@lineweight/portal-container",
         "@lineweight/selection-bar",
+        "@lineweight/template-dialog",
         "@lineweight/tool-rail",
         "@lineweight/tooltip",
         "@lineweight/utils",
@@ -1275,11 +1326,114 @@
         }
       ],
       "registryDependencies": [
+        "@lineweight/default-templates",
         "@lineweight/editor",
         "@lineweight/element-list",
         "@lineweight/history-list",
         "@lineweight/inspector",
-        "@lineweight/minimap"
+        "@lineweight/minimap",
+        "@lineweight/template-dialog"
+      ]
+    },
+    {
+      "name": "step-card",
+      "type": "registry:component",
+      "title": "Step card",
+      "description": "A step of a workflow drawn as a card through renderNode: its kind's icon and name, its own name, a line on what it is set to do, its status as an icon and a word following the step's mark, its outs' names beside them, and a switch that turns it off. It reads everything through the step kinds it is given and names no kind of its own.",
+      "dependencies": [
+        "@drawsmith/core",
+        "@drawsmith/react",
+        "@drawsmith/workflow"
+      ],
+      "registryDependencies": ["@lineweight/icons", "@lineweight/utils"],
+      "files": [
+        {
+          "path": "src/components/workflow/step-card.tsx",
+          "type": "registry:component"
+        }
+      ]
+    },
+    {
+      "name": "step-inspector",
+      "type": "registry:component",
+      "title": "Step inspector",
+      "description": "A selected step's name and settings as text, number and choice fields, each change one undo step, with the inspector's own sections under a disclosure; and a new step named by its kind, numbered where that name is taken, with the focus in its name field.",
+      "dependencies": [
+        "@drawsmith/core",
+        "@drawsmith/react",
+        "@drawsmith/workflow"
+      ],
+      "registryDependencies": [
+        "@lineweight/collapsible",
+        "@lineweight/editor-parts",
+        "@lineweight/icons",
+        "@lineweight/inspector"
+      ],
+      "files": [
+        {
+          "path": "src/components/workflow/step-inspector.tsx",
+          "type": "registry:component"
+        }
+      ]
+    },
+    {
+      "name": "next-step",
+      "type": "registry:component",
+      "title": "Next step",
+      "description": "A button that floats below the one selected step and adds the step chosen after it, from its first out with room to the new step's first in, on the side the flow goes to, as one undo step that the kinds' connection rule decides.",
+      "dependencies": [
+        "@drawsmith/core",
+        "@drawsmith/react",
+        "@drawsmith/workflow"
+      ],
+      "registryDependencies": [
+        "@lineweight/dropdown-menu",
+        "@lineweight/editor-parts",
+        "@lineweight/icons",
+        "@lineweight/portal-container",
+        "@lineweight/toolbar"
+      ],
+      "files": [
+        {
+          "path": "src/components/workflow/next-step.tsx",
+          "type": "registry:component"
+        }
+      ]
+    },
+    {
+      "name": "run-panel",
+      "type": "registry:component",
+      "title": "Run panel",
+      "description": "A run of a drawn workflow in the editor: a runner that checks it with its rules, runs it with the host's handlers, marks the drawing and keeps the log, the Run and Stop button, the list of what the rules find, each selecting its step, and the log in words with times, its lines kept as plain data in a file of their own that a script can import.",
+      "dependencies": [
+        "@drawsmith/core",
+        "@drawsmith/react",
+        "@drawsmith/workflow"
+      ],
+      "registryDependencies": ["@lineweight/button", "@lineweight/icons"],
+      "files": [
+        {
+          "path": "src/components/workflow/run-panel.tsx",
+          "type": "registry:component"
+        },
+        {
+          "path": "src/components/workflow/run-log.ts",
+          "type": "registry:component"
+        }
+      ]
+    },
+    {
+      "name": "workflow-labels-ar",
+      "type": "registry:component",
+      "title": "Workflow words in Arabic",
+      "description": "Every refusal and finding of the step kinds in Arabic, as WorkflowLabels for defineStepKinds, with the page's own kind and port names given beside them.",
+      "dependencies": ["@drawsmith/workflow"],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "src/components/workflow/workflow-labels-ar.ts",
+          "type": "registry:component"
+        }
       ]
     }
   ]

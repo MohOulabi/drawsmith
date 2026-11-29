@@ -226,3 +226,42 @@ describe('each type, written by hand', () => {
     );
   });
 });
+
+describe('a state diagram’s start and end', () => {
+  it('reads [*] as initial and final and writes them back as [*]', () => {
+    const text = 'stateDiagram-v2\n  [*] --> Idle\n  Idle --> [*]\n';
+    const read = fromMermaid(text) as MermaidImported;
+    expect(read.status).toBe('ok');
+    if (read.status !== 'ok') return;
+    expect(read.doc.nodes.map(n => n.shape)).toEqual([
+      'initial',
+      'round',
+      'final',
+    ]);
+    const w = toMermaid(read.doc);
+    expect(w.text).toContain('[*] --> Idle');
+    expect(w.text).toContain('Idle --> [*]');
+    expect(w.warnings).toEqual([]);
+  });
+
+  it('still writes the filled circle an older reader gave as [*]', () => {
+    const w = toMermaid(
+      doc({
+        kind: 'state',
+        nodes: [
+          {
+            id: 'start:',
+            shape: 'circle',
+            w: 20,
+            h: 20,
+            style: { color: 'slate', fill: 'slate' },
+          },
+          { id: 'A', label: 'A', shape: 'round' },
+        ],
+        edges: [{ id: 'link:0', from: 'start:', to: 'A' }],
+      })
+    );
+    expect(w.text).toContain('[*] --> A');
+    expect(w.warnings).toEqual([]);
+  });
+});

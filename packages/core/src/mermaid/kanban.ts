@@ -1,19 +1,20 @@
 /**
  * A parsed kanban board to a document.
  *
- * The document is laid out as a tree, which draws each column as a stack.
- * A column is a frame with no title that holds its header node and its
- * cards; the header is the root of the column and each card hangs under
- * the one before it on a hidden line, so every column is one chain and the
- * chains stand side by side, their headers in one row. Every header and
- * card is `CARD_WIDTH` wide, so the columns are one width.
+ * The board is a group `board` that is not drawn and stacks its columns
+ * across, `BOARD_GAP` apart. Each column is a frame inside it, titled with
+ * the column's name, that stacks its cards down; each card is a plain node
+ * in that frame. Order is the order of the document's lists, so the board
+ * needs no layout and no line, and a column with no card is still drawn.
+ * Every card is `CARD_WIDTH` wide, so the columns are one width unless a
+ * title is wider.
  *
- * Ids: a node keeps the id written before its brackets, else (and when an
- * earlier node already has it, which Mermaid allows) it is `node:<n>`,
- * where n counts every column and card from 0 in source order. A column's
- * frame is `column:<n>`, n counting columns from 0, and the line into a
- * node is `link:<n>`, n counting the chain lines from 0. No Mermaid id
- * holds a `:` unwrapped, so these never collide with one.
+ * Ids: a column or a card keeps the id written before its brackets. A
+ * column with none, or with one an earlier column or card already has
+ * (which Mermaid allows), is `column:<n>`, n counting columns from 0; a
+ * card in that case is `node:<n>`, n counting every column and card from 0
+ * in source order. No Mermaid id holds a `:` unwrapped, so these never
+ * collide with one; a written id `board` is renamed the same way.
  *
  * A card's `priority` is its colour (the palette key of PRIORITIES), its
  * `ticket` a second line of its label and its `assigned` a last line
@@ -25,15 +26,19 @@ import type { Prop, Span } from '../mermaid-parser/types';
 import { LIMITS } from '../model/constants';
 import type {
   DiagramDoc,
-  DiagramEdge,
   DiagramGroup,
   DiagramNode,
   PaletteKey,
 } from '../model/types';
 import { LINK_RE } from '../schema/patterns';
 import { accNote, idMaker, plain, sayer } from './common';
-import { linkId } from './ids';
-import { CARD_WIDTH, columnId, PRIORITIES } from './kanban-form';
+import {
+  BOARD_GAP,
+  BOARD_ID,
+  CARD_WIDTH,
+  columnId,
+  PRIORITIES,
+} from './kanban-form';
 import type { Warnings } from './warnings';
 
 /** The `ticketBaseUrl` the front matter gives, with where it is, or
@@ -98,16 +103,13 @@ export function kanbanToDoc(d: KanbanDiagram, w: Warnings): DiagramDoc {
 
   const nodes: DiagramNode[] = [];
   const groups: DiagramGroup[] = [];
-  const edges: DiagramEdge[] = [];
-  const used = new Set<string>();
-  let columns = 0;
-  /** The last node of the column being read, which the next card hangs
-   *  under. */
-  let tail = '';
+  // The board's own id is taken before any written one.
+  const used = new Set<string>([BOARD_ID]);
   let group = '';
 
   items.forEach((it, n) => {
-    let id = `node:${n}`;
+    const column = it.kind === 'column';
+    let id = column ? columnId(groups.length) : `node:${n}`;
     if (it.id !== undefined) {
       const own = docId(it.id, it.idSpan as Span);
       if (!used.has(own)) id = own;
@@ -115,7 +117,9 @@ export function kanbanToDoc(d: KanbanDiagram, w: Warnings): DiagramDoc {
         say(
           'renamed-id',
           'info',
-          `An earlier node already has the id "${it.id}"; this one is "${id}".`,
+          own === BOARD_ID
+            ? `The id "${it.id}" names the board itself; this one is "${id}".`
+            : `An earlier node already has the id "${it.id}"; this one is "${id}".`,
           it.idSpan as Span
         );
     }
@@ -161,7 +165,7 @@ export function kanbanToDoc(d: KanbanDiagram, w: Warnings): DiagramDoc {
       }
     }
     lines.push(text);
-    if (it.kind === 'column') {
+    if (column) {
       if (priority || ticket || assigned)
         say(
           'unsupported-feature',
@@ -169,15 +173,13 @@ export function kanbanToDoc(d: KanbanDiagram, w: Warnings): DiagramDoc {
           'A column has no priority, ticket or assignee; they were left out.',
           it.props[0]?.span ?? it.span
         );
-      node.label = text;
-      node.shape = 'round';
-      node.style = { fontWeight: 700 };
-      group = columnId(columns);
-      node.group = group;
-      groups.push({ id: group, name: text });
-      columns++;
-      nodes.push(node);
-      tail = id;
+      group = id;
+      groups.push({
+        id,
+        group: BOARD_ID,
+        label: text,
+        layout: { name: 'stack' },
+      });
       return;
     }
 
@@ -198,23 +200,25 @@ export function kanbanToDoc(d: KanbanDiagram, w: Warnings): DiagramDoc {
           it.span
         );
     }
-    edges.push({
-      id: linkId(edges.length),
-      from: tail,
-      to: id,
-      toHead: 'none',
-      hidden: true,
-    });
-    tail = id;
     nodes.push(node);
   });
 
   return {
     version: 1,
     kind: 'free',
-    layout: 'tree',
     nodes,
-    edges,
-    ...(groups.length ? { groups } : {}),
+    edges: [],
+    ...(groups.length
+      ? {
+          groups: [
+            {
+              id: BOARD_ID,
+              frame: false,
+              layout: { name: 'stack', axis: 'across', gap: BOARD_GAP },
+            },
+            ...groups,
+          ],
+        }
+      : {}),
   };
 }

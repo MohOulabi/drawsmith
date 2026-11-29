@@ -8,6 +8,7 @@ export {
   EDGE_VARIANTS,
   FONT_KEYS,
   FONT_WEIGHTS,
+  GROUP_LAYOUTS,
   ICON_PLACES,
   LAYOUTS,
   LIMITS,
@@ -18,6 +19,7 @@ export {
   ROUTINGS,
   SCHEMA_VERSION,
   SIDES,
+  STACK_AXES,
   VALIGNS,
 } from './constants';
 export type {
@@ -39,6 +41,8 @@ export type {
   FontName,
   FontWeight,
   FragmentBranch,
+  GroupLayout,
+  GroupLayoutName,
   GroupStyle,
   HexColor,
   IconPath,
@@ -60,5 +64,6 @@ export type {
   Routing,
   ShapeName,
   Side,
+  StackAxis,
   VAlign,
 } from './types';

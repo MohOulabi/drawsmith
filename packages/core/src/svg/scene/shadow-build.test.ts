@@ -2,12 +2,56 @@ import { describe, expect, it } from 'vitest';
 import type { DiagramDoc } from '../../model/types';
 import { shapeRegistry } from '../../shapes/registry';
 import { createTheme, DEFAULT_THEME } from '../../theme/theme';
-import { addPoint, elementExtent, emptyExtent, IDENTITY } from '../extent';
 import { measure } from '../measure/measure';
 import { hostShapes } from '../test-docs';
 import { drawDoc, MEASURER } from '../test-setup';
 import { TEST_SHAPE_SETS } from '../test-shapes';
-import type { SceneItem } from './types';
+import { isShadowCopies } from './copies';
+import type { SceneElement, SceneItem } from './types';
+
+/** The path data of every path in `elements`, through groups, outside
+ *  icons and the copies; with `outline`, only those tagged so. */
+function pathsOf(
+  elements: readonly SceneElement[],
+  outline: boolean
+): string[] {
+  const out: string[] = [];
+  for (const el of elements)
+    if (el.type === 'path') {
+      if (!outline || el['data-drawsmith-piece']?.includes('outline'))
+        out.push(el.d);
+    } else if (
+      el.type === 'g' &&
+      el.className !== 'drawsmith-icon' &&
+      !isShadowCopies(el)
+    )
+      out.push(...pathsOf(el.children, outline));
+  return out;
+}
+
+/** The path data of every filled path in `elements`, outside icons and
+ *  the copies. */
+function filledOf(elements: readonly SceneElement[]): string[] {
+  const out: string[] = [];
+  for (const el of elements)
+    if (el.type === 'path') {
+      if (el.fill !== 'none') out.push(el.d);
+    } else if (
+      el.type === 'g' &&
+      el.className !== 'drawsmith-icon' &&
+      !isShadowCopies(el)
+    )
+      out.push(...filledOf(el.children));
+  return out;
+}
+
+/** The path data the copies of `item` draw. */
+function copiedOf(item: SceneItem): string[] {
+  const first = item.elements[0];
+  return first && isShadowCopies(first) && first.type === 'g'
+    ? pathsOf(first.children, false)
+    : [];
+}
 
 const DOC: DiagramDoc = {
   version: 1,
@@ -63,18 +107,19 @@ describe("an element's shadow in the scene", () => {
     ).toBe(false);
   });
 
-  it("is the theme's record, with room measured from what the item draws", () => {
+  it("is the theme's record, drawn first in its item as copies of the outline", () => {
     const a = scene.items.find(i => i.id === 'a' && i.part === 'node');
-    expect(a?.shadow).toMatchObject({
+    expect(a?.shadow).toEqual({
       name: 'low',
       x: 0,
       y: 1,
       blur: 4,
       color: 'var(--drawsmith-shadow-low,#19151438)',
     });
-    for (const item of scene.items.filter(i => i.shadow)) {
-      const [kx, ky] = item.shadow?.room ?? [];
-      expect(Number.isInteger(kx) && Number.isInteger(ky)).toBe(true);
+    for (const item of scene.items) {
+      const copies = item.elements.filter(isShadowCopies);
+      expect(copies.length, item.id).toBe(item.shadow ? 1 : 0);
+      if (item.shadow) expect(isShadowCopies(item.elements[0])).toBe(true);
     }
   });
 
@@ -131,14 +176,12 @@ describe("an element's shadow in the scene", () => {
     ]);
   });
 
-  it('writes each as its name and a filter that is there', () => {
-    const used = [...svg.matchAll(/ filter="url\(#([^)"]+)\)"/g)].map(
-      m => m[1]
-    );
-    const defined = [...svg.matchAll(/<filter id="([^"]+)"/g)].map(m => m[1]);
-    expect(used).toHaveLength(4);
-    for (const id of used) expect(defined).toContain(id);
+  it('writes each as its name and a group of copies, with no filter', () => {
+    expect(svg).not.toContain('filter');
     expect(svg.match(/data-drawsmith-shadow="(low|high)"/g)).toHaveLength(4);
+    expect(
+      svg.match(/data-drawsmith-shadow-copies="(low|high)"/g)
+    ).toHaveLength(4);
     expect(svg).not.toContain('nowhere');
   });
 });
@@ -192,72 +235,47 @@ describe('the room a drawing leaves for its shadows', () => {
   });
 });
 
-describe('the room a built item is given', () => {
-  it('never takes the item for larger than what it certainly covers, for any built-in shape', () => {
+describe('the outline a built item casts from', () => {
+  it('is the outline of every built-in shape that draws one, and nothing else', () => {
     const shapes = shapeRegistry();
     const names = shapes
       .names()
       .filter(n => n !== 'lifeline' && n !== 'fragment');
     expect(names.length).toBeGreaterThan(20);
-    const high = { x: 0, y: 6, blur: 16 };
-    for (const [w, h] of [
-      [40, 14],
-      [120, 60],
-      [600, 400],
-    ] as const) {
-      const doc: DiagramDoc = {
-        version: 1,
-        nodes: names.map((shape, i) => ({
-          id: `n${i}`,
-          label: 'Label',
-          shape,
-          icon: shape === 'icon' ? 'none-given' : undefined,
-          x: i * 700,
-          y: 0,
-          w,
-          h,
-          style: { shadow: 'high' },
-        })) as DiagramDoc['nodes'],
-        edges: [],
-      };
-      const { scene } = drawDoc(doc);
-      for (const item of scene.items.filter(i => i.part === 'node')) {
-        const room = item.shadow?.room;
-        // Every built-in shape draws something with a width and a height.
-        if (!room) throw new Error(`${item.id} has no shadow at ${w}x${h}`);
-        const e = emptyExtent();
-        // What the item certainly covers: its paths, and of each line of
-        // words the half of its size above the baseline, at its anchor.
-        for (const el of item.elements)
-          elementExtent(e, el, IDENTITY, t => {
-            const line = emptyExtent();
-            if (t.text.trim()) {
-              addPoint(line, t.x, t.y - t.fontSize / 2);
-              addPoint(line, t.x, t.y);
-            }
-            return line;
-          });
-        const own = emptyExtent();
-        addPoint(own, e.x0, e.y0);
-        addPoint(own, e.x1, e.y1);
-        const stroke = 1.4;
-        // The filter's region reaches, past the paths' box on each side,
-        // at least as far as the shadow's ink and the outline do.
-        const need = [
-          Math.abs(high.x) + 1.5 * high.blur + stroke / 2,
-          Math.abs(high.y) + 1.5 * high.blur + stroke / 2,
-        ];
-        const paths = [own.x1 - own.x0, own.y1 - own.y0];
-        for (const axis of [0, 1] as const) {
-          const side = paths[axis] as number;
-          if (!(side > 0)) continue;
-          expect((room[axis] as number) <= 6).toBe(true);
-          expect(side * 2 ** (room[axis] as number)).toBeGreaterThanOrEqual(
-            need[axis] as number
-          );
-        }
+    const doc: DiagramDoc = {
+      version: 1,
+      nodes: names.map((shape, i) => ({
+        id: `n${i}`,
+        label: 'Label',
+        shape,
+        icon: shape === 'icon' ? 'none-given' : undefined,
+        x: i * 700,
+        y: 0,
+        w: 120,
+        h: 60,
+        style: { shadow: 'high' },
+      })) as DiagramDoc['nodes'],
+      edges: [],
+    };
+    const { scene } = drawDoc(doc);
+    const bare: string[] = [];
+    for (const item of scene.items.filter(i => i.part === 'node')) {
+      const tagged = pathsOf(item.elements, true);
+      const outline = tagged.length > 0 ? tagged : filledOf(item.elements);
+      if (outline.length === 0) {
+        // Words alone: nothing to cast from.
+        expect(item.shadow, item.id).toBeUndefined();
+        bare.push(names[Number(item.id?.slice(1))] as string);
+        continue;
       }
+      expect(item.shadow?.name, item.id).toBe('high');
+      const copied = copiedOf(item);
+      expect(new Set(copied), item.id).toEqual(new Set(outline));
+      // One fill and seven strokes for each filled piece of the outline,
+      // eight strokes for one that is not filled.
+      expect(copied.length).toBe(8 * outline.length);
     }
+    expect(bare).toEqual(['text']);
   });
 });
 
@@ -280,20 +298,10 @@ describe("a host's shape with a shadow", () => {
         ['faint', 'low'],
         ['stray', 'low'],
       ]);
-      // Measured from what the shape drew, whatever it is: 150 across
-      // holds 7.7 in a sixteenth, and 72 or 56 down holds 8.7 in a
-      // quarter of itself or an eighth.
-      expect(cast.map(i => i.shadow?.room)).toEqual([
-        [-4, -3],
-        [-4, -3],
-        [-4, -2],
-      ]);
-      const used = [...svg.matchAll(/ filter="url\(#([^)"]+)\)"/g)].map(
-        m => m[1]
-      );
-      const defined = [...svg.matchAll(/<filter id="([^"]+)"/g)].map(m => m[1]);
-      expect(used).toHaveLength(3);
-      for (const id of used) expect(defined).toContain(id);
+      // Cast from what the shape drew as its outline, whatever it is.
+      for (const item of cast)
+        expect(copiedOf(item).length, item.id).toBeGreaterThan(0);
+      expect(svg).not.toContain('filter');
     }
   });
 });

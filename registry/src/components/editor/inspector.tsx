@@ -4,14 +4,22 @@ import type { Id } from '@drawsmith/core';
 import { useAbilities, useSelection } from '@drawsmith/react/edit';
 import type * as React from 'react';
 import type { ColorPickerProps } from '@/components/editor/colour-field';
-import { composing, InspectorSection } from '@/components/editor/fields';
-import { DiagramSections } from '@/components/editor/inspector-diagram';
+import {
+  composing,
+  InspectorSection,
+  useRead,
+} from '@/components/editor/fields';
+import {
+  DiagramSections,
+  DirectionField,
+} from '@/components/editor/inspector-diagram';
 import {
   ArrangeSection,
   GroupSection,
   LinkSection,
 } from '@/components/editor/inspector-group';
 import {
+  AngleSection,
   Heading,
   IconField,
   LabelField,
@@ -26,6 +34,7 @@ import {
   ColourSection,
   EndsSection,
   LineSection,
+  MessageSection,
   TextSection,
 } from '@/components/editor/inspector-style';
 import { cn } from '@/lib/utils';
@@ -87,6 +96,21 @@ export function Inspector({
   );
 }
 
+/** For a selected region (a mind map or a sequence diagram on the
+ *  canvas): the direction its rule draws it in. */
+function RegionSection({ id }: { id: Id }): React.JSX.Element | null {
+  const region = useRead(s => {
+    const g = s.doc.groups?.find(x => x.id === id);
+    return g?.layout !== undefined && g.layout.name !== 'stack';
+  });
+  if (!region) return null;
+  return (
+    <InspectorSection data-section='region'>
+      <DirectionField id={id} />
+    </InspectorSection>
+  );
+}
+
 /**
  * The inspector's own sections for what is selected, or for the diagram
  * when nothing is, without its heading: what a host that gives the
@@ -112,11 +136,14 @@ export function InspectorSections({
       )}
       {/* What a group is comes first: drawn as a frame or not. */}
       {one ? <GroupSection id={one} /> : null}
+      {one ? <RegionSection key={`region:${one}`} id={one} /> : null}
       {one ? <PlaceSection key={`place:${one}`} id={one} /> : null}
+      <AngleSection key={`angle:${ids.join()}`} ids={ids} />
       {one ? <LabelPlaceSection key={`label-place:${one}`} id={one} /> : null}
       <ColourSection colorPicker={colorPicker} />
       {one ? <LinkSection key={`link:${one}`} /> : null}
       <TextSection />
+      {one ? <MessageSection key={`message:${one}`} id={one} /> : null}
       <LineSection />
       {one ? <EndsSection /> : null}
       <ArrangeSection count={ids.length} />

@@ -99,6 +99,9 @@ export interface ParseWarning extends Span {
   severity: Severity;
   /** A sentence for people and models. Not stable. */
   message: string;
+  /** For `too-many-warnings`: how many more were found and not listed,
+   *  for a host that says it in its own words. */
+  count?: number;
 }
 
 /** A label as written: the text between its delimiters, quotes removed. */

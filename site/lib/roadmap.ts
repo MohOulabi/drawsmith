@@ -179,7 +179,7 @@ export const ROADMAP: RoadmapItem[] = [
     kind: 'limit',
     area: 'formats',
     description:
-      'What Mermaid allows and the document cannot hold becomes a warning with a code and a line and column, and is left out of the drawing. Read the warnings to see what was dropped.',
+      'What Mermaid, PlantUML or a draw.io file holds and the document cannot becomes a warning with a code and its place, a line and column or the draw.io cell, and is left out of the drawing. Read the warnings to see what was dropped.',
   },
   {
     id: 'cjk-fonts',
@@ -353,7 +353,7 @@ export const ROADMAP: RoadmapItem[] = [
     kind: 'feature',
     area: 'engine',
     description:
-      'Swimlanes that keep their steps in their lanes as the diagram changes, in a fresh layout and while you edit. Until then frames hold steps together without lanes of their own.',
+      'Swimlanes that keep their steps in their lanes when the diagram is laid out afresh. Today lanes are frames placed edge to edge, which the editor adds, copies, moves and deletes as lanes with their steps, and auto layout does not keep them.',
   },
   {
     id: 'rich-text',
@@ -384,30 +384,12 @@ export const ROADMAP: RoadmapItem[] = [
   },
   {
     id: 'rotation',
-    title: 'Rotation and flips',
+    title: 'Flipping shapes',
     status: 'planned',
     kind: 'feature',
     area: 'engine',
     description:
-      'Shapes turned by any angle and flipped, in the document and in every drawing of it.',
-  },
-  {
-    id: 'shadow',
-    title: 'Shadows',
-    status: 'planned',
-    kind: 'feature',
-    area: 'engine',
-    description:
-      'A shadow under shapes and frames, as part of their style, in a release after this one.',
-  },
-  {
-    id: 'plantuml',
-    title: 'Reading PlantUML',
-    status: 'planned',
-    kind: 'feature',
-    area: 'formats',
-    description:
-      'PlantUML text read into a document, as Mermaid and draw.io files are today, so diagrams you already keep in PlantUML open in the editor.',
+      'Shapes flipped across or up and down, in the document and in every drawing of it. Turning by any angle is here today, by a handle and an angle field.',
   },
   {
     id: 'mermaid-format',
@@ -428,31 +410,13 @@ export const ROADMAP: RoadmapItem[] = [
       'Export to PDF, beside SVG and PNG. Until then a browser can print the SVG to PDF.',
   },
   {
-    id: 'drawio-write',
-    title: 'Writing draw.io files',
-    status: 'planned',
-    kind: 'feature',
-    area: 'formats',
-    description:
-      'Saving a document as a draw.io file. Draw.io files open in Drawsmith today. Writing them back will let a diagram go both ways.',
-  },
-  {
-    id: 'rotate-handle',
-    title: 'Rotating shapes by a handle',
-    status: 'considered',
-    kind: 'feature',
-    area: 'editor',
-    description:
-      'A handle that turns the selected shapes, as a behaviour a host turns on, so editors that do not want it never show it.',
-  },
-  {
     id: 'guide-lines',
     title: 'Guide lines, checked in every case',
     status: 'planned',
     kind: 'improvement',
     area: 'editor',
     description:
-      'The guide and helper lines that appear while you drag, resize and place an element, gone through case by case: edges and centres against other elements, equal gaps, frames and what is inside them, sizes while resizing, a line’s end along a side, placing a new shape and touch, zoomed in and out, right to left and inside a group. Today a drag shows every line that holds, equal gaps and a matching size while resizing, and snapping is an option an application can turn off or tune.',
+      'The guide and helper lines gone through for the cases not yet checked: frames and what is inside them, a line’s end along a side, right to left and inside a group. Today a drag shows every line that holds, equal gaps and a matching size while resizing, each checked while moving, resizing, placing and bending, zoomed in and out and by touch, and snapping is an option an application can turn off or tune.',
   },
   {
     id: 'own-plugins',

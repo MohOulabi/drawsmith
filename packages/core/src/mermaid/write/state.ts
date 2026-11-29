@@ -53,6 +53,8 @@ function isStateId(id: string): boolean {
 type Kind = 'start' | 'end' | 'choice' | 'bar' | 'note' | 'state';
 
 function kindOf(n: DiagramNode): Kind {
+  if (n.shape === 'initial') return 'start';
+  // Documents read before the start had a shape of its own.
   if (n.shape === 'circle' && !n.label && !n.compartments) return 'start';
   if (n.shape === 'final') return 'end';
   if (n.shape === 'diamond') return 'choice';
@@ -387,7 +389,11 @@ export function writeState(
       if (
         k === 'start' &&
         x.style &&
-        JSON.stringify(x.style) !== '{"color":"slate","fill":"slate"}'
+        !(
+          'shape' in x &&
+          x.shape === 'circle' &&
+          JSON.stringify(x.style) === '{"color":"slate","fill":"slate"}'
+        )
       )
         notes.dropped('A style on a start or end', x.id);
       continue;

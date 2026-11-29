@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import { fromMermaid } from '../mermaid/from-mermaid';
+import { toMermaid } from '../mermaid/write/to-mermaid';
+import { asRegion } from '../model/as-region';
+import { directionsOf } from '../model/editing';
 import type { DiagramDoc } from '../model/types';
 import {
   addNode,
@@ -92,6 +96,43 @@ const node = (d: DiagramDoc, id: string) => d.nodes.find(n => n.id === id);
 const edge = (d: DiagramDoc, id: string) => d.edges.find(e => e.id === id);
 
 describe('addNode', () => {
+  it('adds a lifeline to a sequence diagram at its turn, with no place, as Mermaid reads it back', () => {
+    const read = fromMermaid(
+      'sequenceDiagram\n  participant a as Client\n  participant b as Store\n  a->>b: save'
+    );
+    if (read.status !== 'ok') throw new Error('not read');
+    const seq = read.doc;
+    const between = pure(seq, addNode, {
+      node: { id: 'm', shape: 'lifeline', label: 'Cache', x: 9, y: 9 },
+      at: { x: 50, y: 50 },
+      index: 1,
+    });
+    expect(between.select).toEqual(['m']);
+    expect(node(between.doc, 'm')).toEqual({
+      id: 'm',
+      shape: 'lifeline',
+      label: 'Cache',
+    });
+    const last = pure(between.doc, addNode, {
+      node: { id: 'z', shape: 'lifeline', label: 'Log' },
+    });
+    expect(
+      last.doc.nodes.filter(n => n.shape === 'lifeline').map(n => n.id)
+    ).toEqual(['a', 'm', 'b', 'z']);
+    const text = toMermaid(last.doc).text;
+    expect(text).toMatch(
+      /participant a[^\n]*\n[^\n]*participant m[^\n]*\n[^\n]*participant b[^\n]*\n[^\n]*participant z/
+    );
+    const back = fromMermaid(text);
+    expect(back.status === 'ok' && back.doc.nodes.map(n => n.id)).toEqual([
+      'a',
+      'm',
+      'b',
+      'z',
+    ]);
+    undoable(seq, addNode, { node: { shape: 'lifeline' }, index: 0 });
+  });
+
   it('adds the content as given, with a fresh id, and selects it', () => {
     const r = pure(FLOW, addNode, {
       node: { shape: 'diamond', label: 'Decision?' },
@@ -248,8 +289,12 @@ describe('relabel', () => {
     undoable(FLOW, relabel, { id: 'g1', label: 'Zone' });
   });
 
-  it('works on locked elements: labels are not direct manipulation', () => {
-    expect(pure(FLOW, relabel, { id: 'e', label: 'x' }).ops).toHaveLength(1);
+  it('leaves a locked element as it is, as its text field does', () => {
+    expect(pure(FLOW, relabel, { id: 'e', label: 'x' }).ops).toEqual([]);
+    // A program's own edit is free.
+    expect(
+      pure(FLOW, relabel, { id: 'e', label: 'x' }, { ignorePolicy: true }).ops
+    ).toHaveLength(1);
   });
 });
 
@@ -269,7 +314,7 @@ describe('patch', () => {
     expect(
       pure(FLOW, patch, { id: 'f', set: { label: undefined } }).ops
     ).toEqual([{ op: 'update', id: 'f', unset: ['label'] }]);
-    undoable(FLOW, patch, { id: 'e', set: { link: 'https://x.dev' } });
+    undoable(FLOW, patch, { id: 'a', set: { link: 'https://x.dev' } });
   });
 });
 
@@ -649,6 +694,25 @@ describe('resize', () => {
       pure(FLOW, resize, { id: 'e', box: { x: 0, y: 0, w: 1, h: 1 } }).ops
     ).toEqual([]);
   });
+
+  it('writes no box where the layout sets every place', () => {
+    const box = { x: 600, y: 0, w: 120, h: 40 };
+    const map = doc({
+      layout: 'radial',
+      nodes: [
+        { id: 'root', label: 'Root' },
+        { id: 't', label: 'Topic' },
+      ],
+      edges: [{ id: 'rt', from: 'root', to: 't' }],
+    });
+    expect(pure(map, resize, { id: 't', box }).ops).toEqual([]);
+    expect(pure(SEQ, resize, { id: 'p1', box }).ops).toEqual([]);
+    const unplaced = doc({
+      ...SEQ,
+      nodes: SEQ.nodes.map(({ x: _x, y: _y, ...n }) => n),
+    });
+    expect(pure(unplaced, resize, { id: 'p1', box }).ops).toEqual([]);
+  });
 });
 
 describe('waypoints', () => {
@@ -979,6 +1043,29 @@ describe('paste and duplicate', () => {
     undoable(FLOW, paste, { elements, offset: { x: 0, y: 500 } });
   });
 
+  it('counts pasted message indices past the messages already there', () => {
+    const read = fromMermaid(
+      'sequenceDiagram\n  A->>B: one\n  activate B\n  B->>A: two\n  deactivate B\n  Note over A: n\n  A->>B: three'
+    );
+    if (read.status !== 'ok') throw new Error('not read');
+    const pasted = read.doc;
+    const ranges = (d: DiagramDoc) =>
+      d.nodes.flatMap(n => (n.messageRange ? [n.messageRange] : []));
+    const into: DiagramDoc = {
+      version: 1,
+      nodes: [{ id: 'x', x: 0, y: 0 }],
+      edges: [{ id: 'm', from: 'x', to: 'x', variant: 'message' }],
+    };
+    const r = pure(into, paste, {
+      elements: { nodes: pasted.nodes, edges: pasted.edges, groups: [] },
+      offset: { x: 0, y: 0 },
+      keepIds: true,
+    });
+    expect(ranges(r.doc)).toEqual(
+      ranges(pasted).map(m => ({ from: m.from + 1, to: m.to + 1 }))
+    );
+  });
+
   it('keeps references the document still has, and drops the rest', () => {
     const r = pure(FLOW, paste, {
       elements: {
@@ -1188,6 +1275,69 @@ describe('document fields', () => {
       'layered'
     );
     undoable(FLOW, setLayout, { layout: 'radial' });
+  });
+
+  it('sets the direction of the selected region, and of the canvas otherwise', () => {
+    const map = asRegion(
+      doc({
+        kind: 'mindmap',
+        nodes: [
+          { id: 'r', label: 'Root' },
+          { id: 'a', label: 'A' },
+        ],
+        edges: [{ id: 'ra', from: 'r', to: 'a' }],
+      })
+    );
+    const region = map.groups?.[0]?.id as string;
+    expect(directionsOf(map, region).offered).toEqual(['LR', 'RL']);
+    expect(directionsOf(map, null).offered).toHaveLength(4);
+    for (const selection of [[region], ['a']]) {
+      const left = pure(map, setDirection, { direction: 'RL' }, { selection });
+      expect(left.doc.groups?.[0]?.layout).toEqual({
+        name: 'radial',
+        direction: 'RL',
+      });
+      expect(left.doc.direction).toBeUndefined();
+      expect(
+        pure(map, setDirection, { direction: 'TB' }, { selection }).ops
+      ).toEqual([]);
+    }
+    const canvas = pure(map, setDirection, { direction: 'BT' });
+    expect(canvas.doc.direction).toBe('BT');
+    expect(canvas.doc.groups?.[0]?.layout?.direction).toBeUndefined();
+  });
+
+  it('sets only a direction the layout draws', () => {
+    const map = doc({
+      kind: 'mindmap',
+      nodes: [{ id: 'r', label: 'Root' }],
+    });
+    for (const d of [map, SEQ]) {
+      expect(directionsOf(d, null)).toEqual({
+        offered: ['LR', 'RL'],
+        current: 'LR',
+      });
+      for (const direction of ['TB', 'BT'] as const)
+        expect(pure(d, setDirection, { direction }).ops).toEqual([]);
+      const left = pure(d, setDirection, { direction: 'RL' }).doc;
+      expect(left.direction).toBe('RL');
+      expect(directionsOf(left, null).current).toBe('RL');
+    }
+    const board = doc({
+      groups: [{ id: 'col', label: 'To do', layout: { name: 'stack' } }],
+      nodes: [{ id: 'card', label: 'Card', group: 'col' }],
+    });
+    expect(directionsOf(board, null).offered).toEqual(['LR', 'RL']);
+    expect(directionsOf(FLOW, null)).toEqual({
+      offered: ['TB', 'BT', 'LR', 'RL'],
+      current: 'TB',
+    });
+    expect(
+      directionsOf(
+        doc({ ...board, nodes: [...board.nodes, { id: 'n' }] }),
+        null
+      ).offered
+    ).toHaveLength(4);
   });
 
   it('keeps the grid under meta.editor, without writing the default', () => {

@@ -32,7 +32,9 @@ export interface ElementListValue {
    * (beneath every frame), then groups (the scene draws frames beneath the
    * lines), then edges, then nodes, each in document order. A group's
    * children are its backdrops, then its inner groups, then its other
-   * nodes. A panel that lists the front first reverses each list. A row
+   * nodes. A stack's children are its members in stack order, first
+   * member first, then its backdrops (`ElementListItem.stack`). A panel
+   * that lists the front first reverses each list but a stack's. A row
    * that did not change is the same object as before, children and all,
    * so a panel can compare rows by identity.
    */

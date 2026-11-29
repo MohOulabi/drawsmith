@@ -236,14 +236,7 @@ export function stateToDoc(d: StateDiagram, w: Warnings): DiagramDoc {
     if (composites.has(key)) continue;
     const node: DiagramNode = { id: docId(key, acc.span) };
     if (acc.kind === 'start')
-      Object.assign(node, {
-        shape: 'circle',
-        w: START,
-        h: START,
-        // Mermaid's start is a filled dot; the catalogue's circle filled
-        // with its own outline colour draws one.
-        style: { color: 'slate', fill: 'slate' },
-      });
+      Object.assign(node, { shape: 'initial', w: START, h: START });
     else if (acc.kind === 'end')
       Object.assign(node, { shape: 'final', w: END, h: END });
     else if (acc.kind === 'note') {

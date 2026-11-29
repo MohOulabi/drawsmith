@@ -10,22 +10,47 @@
 
 import type { HostLayouts } from '../parts/layouts';
 import { layoutOf } from './layout-of';
+import { placingRegion, regionsOf } from './region';
+import { innerDoc } from './region-doc';
 import type { DiagramDoc, DiagramEdge, DiagramNode, Id } from './types';
 
 /** What the readers here take of a host: the layout it gives documents
  *  that name none, as `layoutOf` reads it. */
 export type LayoutDefault = Pick<HostLayouts, 'defaultLayout'>;
 
-/** Whether `doc` is drawn as a tree: a mind map round its root, or a tree
- *  in rows. Folding and the tree commands apply to these documents. */
-export function isTreeDoc(doc: DiagramDoc, host?: LayoutDefault): boolean {
-  const layout = layoutOf(doc, host);
-  return layout === 'radial' || layout === 'tree';
+/** The rule that draws the element `id` of `doc`, or the canvas where
+ *  `id` is null: its region's, else the document's layout. */
+function drawnBy(
+  doc: DiagramDoc,
+  id: Id | null,
+  host?: LayoutDefault
+): string | undefined {
+  const region = id === null ? undefined : placingRegion(doc, id);
+  return region ? region.rule : layoutOf(doc, host);
 }
 
-/** Whether `doc` is drawn as a mind map, round its root. */
-export function isRadialDoc(doc: DiagramDoc, host?: LayoutDefault): boolean {
-  return layoutOf(doc, host) === 'radial';
+/** Whether the element `id` of `doc` is drawn in a tree, or the canvas
+ *  where `id` is null: a mind map round its root, or a tree in rows, as
+ *  the document or as the region that holds it. Folding and the tree
+ *  commands apply there. */
+export function isTreeDoc(
+  doc: DiagramDoc,
+  id: Id | null,
+  host?: LayoutDefault
+): boolean {
+  const rule = drawnBy(doc, id, host);
+  return rule === 'radial' || rule === 'tree';
+}
+
+/** Whether the element `id` of `doc` is drawn in a mind map, round its
+ *  root, or the canvas where `id` is null: as the document or as the
+ *  region that holds it. */
+export function isRadialDoc(
+  doc: DiagramDoc,
+  id: Id | null,
+  host?: LayoutDefault
+): boolean {
+  return drawnBy(doc, id, host) === 'radial';
 }
 
 /** Whether a line is one a tree is read from: a flow line between two
@@ -50,6 +75,14 @@ export interface DocTree {
   children: ReadonlyMap<Id, readonly Id[]>;
   /** The roots, in document order. */
   roots: readonly Id[];
+}
+
+/** The tree the node `id` of `doc` lies in, as `docTree` reads it: its
+ *  region's, read from the lines the region owns, or the canvas's.
+ *  @internal */
+export function treeOf(doc: DiagramDoc, id: Id): DocTree {
+  const region = placingRegion(doc, id)?.group?.id ?? null;
+  return docTree(innerDoc(doc, region) ?? doc);
 }
 
 /** Reads the tree of the nodes of `doc` that are not hidden. */
@@ -101,13 +134,44 @@ export function descendantsOf(tree: DocTree, id: Id): Id[] {
 }
 
 /**
+ * What `read` says of each node of `doc`, asked of each region's own
+ * document (`innerDoc`) where the document has regions: a mind map's
+ * topics are read as a mind map wherever its region stands. The host's
+ * default layout is for the canvas alone, since a region names its rule.
+ * A region's placeholder is left out of the answer.
+ */
+function perRegion<V>(
+  doc: DiagramDoc,
+  host: LayoutDefault | undefined,
+  read: (doc: DiagramDoc, host?: LayoutDefault) => Map<Id, V>
+): Map<Id, V> {
+  const plan = regionsOf(doc);
+  if (plan.regions.length === 0) return read(doc, host);
+  const out = new Map<Id, V>();
+  for (const r of [plan.root, ...plan.regions]) {
+    const inner = innerDoc(doc, r.group?.id ?? null) as DiagramDoc;
+    const held = new Set(r.children.map(c => c.group?.id));
+    for (const [id, v] of read(inner, r.group ? undefined : host))
+      if (!held.has(id)) out.set(id, v);
+  }
+  return out;
+}
+
+/**
  * For each node a folded branch hides, the outermost folded node it folds
- * into: in a tree document, every node below a node with `collapsed`. Empty
- * for any other document, and when nothing is folded.
+ * into: in a tree document, or a region whose rule draws a tree, every
+ * node below a node with `collapsed`. Empty for any other document, and
+ * when nothing is folded.
  */
 export function foldedInto(doc: DiagramDoc, host?: LayoutDefault): Map<Id, Id> {
+  if (!doc.nodes.some(n => n.collapsed)) return new Map();
+  return perRegion(doc, host, foldedIn);
+}
+
+function foldedIn(doc: DiagramDoc, host?: LayoutDefault): Map<Id, Id> {
   const out = new Map<Id, Id>();
-  if (!doc.nodes.some(n => n.collapsed) || !isTreeDoc(doc, host)) return out;
+  if (!doc.nodes.some(n => n.collapsed) || !isTreeDoc(doc, null, host))
+    return out;
   const tree = docTree(doc);
   const shown = new Set<Id>();
   for (const n of doc.nodes) if (!n.hidden) shown.add(n.id);
@@ -133,14 +197,18 @@ export function foldedInto(doc: DiagramDoc, host?: LayoutDefault): Map<Id, Id> {
 export type MindRole = 'root' | 'branch' | 'leaf' | 'inner';
 
 /** The part each visible node plays in a mind map, for a document drawn
- *  round its root; empty for any other. A folded node keeps the part it
- *  plays open. */
+ *  round its root or a node of a region whose rule is `radial`; empty for
+ *  any other. A folded node keeps the part it plays open. */
 export function mindRoles(
   doc: DiagramDoc,
   host?: LayoutDefault
 ): Map<Id, MindRole> {
+  return perRegion(doc, host, rolesIn);
+}
+
+function rolesIn(doc: DiagramDoc, host?: LayoutDefault): Map<Id, MindRole> {
   const out = new Map<Id, MindRole>();
-  if (!isRadialDoc(doc, host)) return out;
+  if (!isRadialDoc(doc, null, host)) return out;
   const tree = docTree(doc);
   for (const n of doc.nodes) {
     if (n.hidden || out.has(n.id)) continue;

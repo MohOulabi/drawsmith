@@ -4,6 +4,7 @@
    never loads it; the editing canvas reaches it by the package's name. It
    is not for hosts: the types a host needs are in the main entry. */
 export {
+  type ContentInner,
   type ContentInput,
   ContentLayer,
   type ContentMemory,

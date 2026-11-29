@@ -6,6 +6,7 @@
 //   bun scripts/edit/walk.ts                  (from examples/react-vite)
 //   bun scripts/edit/walk.ts --engine webkit
 
+import { join } from 'node:path';
 import { ALT, SHIFT } from '@drawsmith/checks/browser';
 import type { DiagramDoc, Rect } from '@drawsmith/core';
 import { type EditPage, runAlone } from './page.ts';
@@ -262,6 +263,47 @@ export async function run(page: EditPage): Promise<void> {
       );
       await shotPair('walk-4-far');
     } else check('the 2,000-node sample is drawn for walking', false);
+
+    // A mind map region on a free canvas is walked as a tree, and stepped
+    // out of to the canvas.
+    {
+      const mixed = (await Bun.file(
+        join(import.meta.dir, 'regions.json')
+      ).json()) as DiagramDoc;
+      await evaluate(`${STORE()}.load(${JSON.stringify(mixed)})`);
+      await until(
+        `${ED()}.getStatus() === 'ok' && ${ED()}.getGeometry()?.regions?.length === 2`
+      );
+      await evaluate(`${ED()}.viewport.fit(); ${STORE()}.select(['map'])`);
+      await evaluate(`document.querySelector('${canvasSel}').focus()`);
+      await settle();
+      const steps: string[] = [];
+      const root = await inside();
+      steps.push(root.join(' '));
+      const rootSaid = await said();
+      for (let i = 0; i < 4; i++) steps.push((await next()).join(' '));
+      check(
+        'Alt+Enter on a mind map region selects its root, said with the region',
+        root.join(' ') === 'plan' && rootSaid === 'Launch plan, in Mind map',
+        `${root.join(' ')}: ${rootSaid}`
+      );
+      check(
+        'Alt+. walks the region as a tree: each branch, then the topic it leads to',
+        steps.join(',') === 'plan,b1,goals,b3,q1',
+        steps.join(' -> ')
+      );
+      const up = await outside();
+      const upSaid = await said();
+      const canvas = await outside();
+      check(
+        'Alt+Shift+Enter goes from a topic to the region, then to the canvas',
+        up.join(' ') === 'map' &&
+          upSaid === 'Mind map selected' &&
+          canvas.length === 0,
+        `${up.join(' ')} (${upSaid}), then ${canvas.join(' ') || 'nothing'}`
+      );
+      await shotPair('walk-5-region');
+    }
 
     check(
       'no console errors from selecting by keyboard',

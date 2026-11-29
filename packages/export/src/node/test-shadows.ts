@@ -5,7 +5,7 @@ import type { Scene, SceneElement } from '@drawsmith/core/svg';
 import {
   elementExtent,
   emptyExtent,
-  IDENTITY,
+  rotationMatrix,
 } from '../../../core/src/svg/extent';
 import type { Image } from './test-png';
 
@@ -17,13 +17,17 @@ export interface ShadowProbe {
   /**
    * `ground`: the bare canvas. `shadow`: darker than the ground by at
    * least `least` levels of 255, in light mode at 2x. `bare`: the same
-   * as the ground. `as`: the same as the probe named.
+   * as the ground. `as`: the same as the probe named. `deeper`: darker
+   * than the probe named by at least `by` levels. `seen`: read for
+   * another probe to be measured against.
    */
   expect:
     | { kind: 'ground' }
     | { kind: 'shadow'; least: number }
     | { kind: 'bare' }
-    | { kind: 'as'; probe: string };
+    | { kind: 'as'; probe: string }
+    | { kind: 'deeper'; than: string; by: number }
+    | { kind: 'seen' };
 }
 
 interface Box {
@@ -34,7 +38,8 @@ interface Box {
 }
 
 /** The box round the paths of the first element of an item that
- *  `pick` accepts, or of the whole item. */
+ *  `pick` accepts, or of the whole item, on the page: a turned item's
+ *  elements through its turn. */
 function boxOf(
   scene: Scene,
   part: string,
@@ -53,8 +58,8 @@ function boxOf(
   };
   const e = emptyExtent();
   const from = pick ? find(item.elements) : undefined;
-  for (const el of from ? [from] : item.elements)
-    elementExtent(e, el, IDENTITY);
+  const m = rotationMatrix(item.rotation);
+  for (const el of from ? [from] : item.elements) elementExtent(e, el, m);
   return e;
 }
 
@@ -63,8 +68,8 @@ function boxOf(
  * body sits 2 units below its outline's middle line, which is between 1
  * and 2 units outside the outline itself: further out the low shadow is
  * a few levels at most. The small node has two more, as far out as its
- * shadow can still be told from the ground: a filter region too small
- * for it cuts the shadow off before them, and they read as the ground.
+ * shadow can still be told from the ground, where the last copies alone
+ * reach.
  */
 export function shadowProbes(scene: Scene): ShadowProbe[] {
   const vb = scene.viewBox;
@@ -87,7 +92,7 @@ export function shadowProbes(scene: Scene): ShadowProbe[] {
       name: 'under the faded node with the low shadow',
       x: mid(low),
       y: low.y1 + 2,
-      expect: { kind: 'shadow', least: 8 },
+      expect: { kind: 'shadow', least: 9 },
     },
     {
       name: 'under the small node with the high shadow',
@@ -96,10 +101,11 @@ export function shadowProbes(scene: Scene): ShadowProbe[] {
       expect: { kind: 'shadow', least: 16 },
     },
     {
-      name: 'under the icon with the low shadow',
+      // It names one and casts none: only an outline casts.
+      name: 'under the icon that names the low shadow',
       x: mid(disc),
       y: disc.y1 + 2,
-      expect: { kind: 'shadow', least: 8 },
+      expect: { kind: 'bare' },
     },
     {
       name: 'under the frame with the high shadow',
@@ -134,7 +140,7 @@ export function shadowProbes(scene: Scene): ShadowProbe[] {
       expect: { kind: 'bare' },
     },
     {
-      // Under a filter and not: the same fill, to the level.
+      // Over its copies and not: the same fill, to the level.
       name: 'the body of the small node with the high shadow',
       x: (small.x0 + small.x1) / 2,
       y: (small.y0 + small.y1) / 2,
@@ -147,6 +153,64 @@ export function shadowProbes(scene: Scene): ShadowProbe[] {
       expect: { kind: 'as', probe: 'a plain node' },
     },
   ];
+}
+
+/**
+ * The probes for the scene of the turned nodes document. Round the
+ * upright node and the nodes turned 90 and 180 degrees, each casting the
+ * high shadow, which is moved 6 units down the page: 2 units below the
+ * node it is deep, and deeper than 2 units above it or beside it. Were
+ * the offset turned with the node, the quarter turn's shadow would fall
+ * to its left and the half turn's above it.
+ */
+export function rotatedProbes(scene: Scene): ShadowProbe[] {
+  const vb = scene.viewBox;
+  const out: ShadowProbe[] = [
+    { name: 'ground', x: vb.x + 3, y: vb.y + 3, expect: { kind: 'ground' } },
+  ];
+  for (const [id, words] of [
+    ['upright', 'the upright node'],
+    ['quarter', 'the node turned 90 degrees'],
+    ['half', 'the node turned 180 degrees'],
+  ] as const) {
+    const b = boxOf(scene, 'node', id);
+    const mx = (b.x0 + b.x1) / 2;
+    const my = (b.y0 + b.y1) / 2;
+    const under = `under ${words}`;
+    out.push(
+      {
+        name: under,
+        x: mx,
+        y: b.y1 + 2,
+        expect: { kind: 'shadow', least: 16 },
+      },
+      {
+        name: `under ${words}, against above it`,
+        x: mx,
+        y: b.y1 + 2,
+        expect: { kind: 'deeper', than: `above ${words}`, by: 8 },
+      },
+      {
+        name: `above ${words}`,
+        x: mx,
+        y: b.y0 - 2,
+        expect: { kind: 'seen' },
+      },
+      {
+        name: `under ${words}, against its left`,
+        x: mx,
+        y: b.y1 + 2,
+        expect: { kind: 'deeper', than: `left of ${words}`, by: 4 },
+      },
+      {
+        name: `left of ${words}`,
+        x: b.x0 - 2,
+        y: my,
+        expect: { kind: 'seen' },
+      }
+    );
+  }
+  return out;
 }
 
 /** The red, green and blue at a probe, in an image drawn at `scale` from

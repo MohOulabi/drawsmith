@@ -54,24 +54,32 @@ import {
   contextFor,
   type DiagramStore,
   type EditPolicy,
-  editingOf,
+  editingReader,
   editorGrid,
   elementStyle,
+  frameSelection,
   type Gesture,
   holds,
   kindSelection,
   lookup,
   type MovedBox,
+  type MoveLifelineArgs,
+  type MoveMessageArgs,
   moveBy,
+  moveLifeline,
+  moveMessage,
   type Op,
-  placesByPosition,
   policyAllows,
   policyRefusal,
+  type ReconnectArgs,
   type ReplaceOp,
   type ResizeByArgs,
+  reconnect,
   resizeBy,
   type StylePatch,
   sameDefaultLayout,
+  setGroup,
+  stackStep,
   styleSelection,
   tidy,
   tidySelection,
@@ -89,16 +97,27 @@ import {
   routingOf,
 } from '@drawsmith/core/routing/edit';
 import {
+  anglesOf,
   type BuildSceneOptions,
   DEFAULT_THEME,
   fontSetTheme,
+  hasSeatingRegions,
+  isSeated,
+  kindWithin,
+  lockedBy,
   type Measured,
   type MeasureOptions,
   markScene,
   measure,
+  regionLines,
+  regionOf,
+  round2,
   type Scene,
   type SceneItem,
   type SceneTransform,
+  sameBox,
+  seatsMembers,
+  stackOf,
   type Theme,
   visibility,
 } from '@drawsmith/core/svg';
@@ -116,6 +135,7 @@ import {
 import type { ClipboardResult } from '../clipboard';
 import { createKeymap, DEFAULT_BINDINGS, detectPlatform } from '../keys';
 import { DEFAULT_LABELS, type Labels } from '../labels';
+import { asEdited } from './as-region';
 import { drawnBoxes, withDrawnBoxes } from './boxes';
 import {
   carryPath,
@@ -134,7 +154,11 @@ import {
   type PortClickRequest,
 } from './connected';
 import type { ConnectionRefusal } from './connection-refusal';
-import type { EditorExtension, ExtensionContext } from './extension';
+import type {
+  EditorExtension,
+  ExtensionContext,
+  ShownPicture,
+} from './extension';
 import type { FieldEvent, FieldReply } from './field';
 import {
   createGestures,
@@ -160,6 +184,7 @@ import type { NodeSpec } from './node-spec';
 import {
   EMPTY_OVERLAY,
   type GestureOverlay,
+  joinConnect,
   type Overlay,
   overlayOf,
   sameOverlay,
@@ -191,6 +216,7 @@ import {
   pastThreshold,
   type SelectionChange,
 } from './selection';
+import { sequenceStep } from './sequence-keys';
 import {
   createFingers,
   type PointerKind,
@@ -513,6 +539,7 @@ function onlyMoves(ops: readonly Op[], doc: DiagramDoc): boolean {
   return ops.every(
     op =>
       op.op === 'move' ||
+      movesRegion(op, doc) ||
       (op.op === 'update' &&
         op.set === undefined &&
         op.unset?.every(k => EDGE_PLACE.includes(k)) === true) ||
@@ -568,19 +595,66 @@ function replacesPlace(op: ReplaceOp, doc: DiagramDoc): boolean {
   for (const k in was) if (!free.includes(k) && !(k in el)) return false;
   return true;
 }
+/** Whether `op` only moves a region whose rule places its members, by
+ *  setting its origin, as moving one and undoing that do. */
+function movesRegion(op: Op, doc: DiagramDoc): boolean {
+  if (op.op !== 'update' || op.unset !== undefined || !op.set) return false;
+  const found = lookup(doc, op.id);
+  return (
+    found?.kind === 'group' &&
+    seatsMembers(found.el.layout?.name) &&
+    Object.keys(op.set).every(k => BOX_PLACE.includes(k))
+  );
+}
+
 type Rec = Record<string, unknown>;
 const BOX_PLACE: readonly string[] = ['x', 'y'];
 const EDGE_PLACE: readonly string[] = ['waypoints', 'fromAt', 'toAt'];
 
+/** Whether `a` is drawn as `b`: the same place, size and angle. */
 function sameRect(a: Rect | undefined, b: Rect): boolean {
-  return !!a && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+  return !!a && sameBox(a, b);
 }
 
-/** Whether every visible node has a position. */
+/** Whether every visible node has a position of its own, or is seated by
+ *  a region whose rule places its members (a mind map topic, a lifeline),
+ *  which the region's own layout seats. A member of a stack never counts:
+ *  its place is the stack's, which only layout gives, so a document with a
+ *  visible one is always drawn through layout. */
 function allPlaced(doc: DiagramDoc): boolean {
   return doc.nodes.every(
-    n => n.hidden || (n.x !== undefined && n.y !== undefined)
+    n =>
+      n.hidden ||
+      (stackOf(doc, n.id)
+        ? false
+        : isSeated(doc, n.id) || (n.x !== undefined && n.y !== undefined))
   );
+}
+
+const ROUTABLE = new WeakMap<DiagramDoc, DiagramDoc>();
+
+/** `doc` without the lines regions draw themselves (`regionLines`): what
+ *  the editing router is given, so it never routes a mind map's branches
+ *  or a sequence diagram's messages again. `doc` itself when it has none. */
+function routable(doc: DiagramDoc): DiagramDoc {
+  const own = regionLines(doc);
+  if (own.size === 0) return doc;
+  let out = ROUTABLE.get(doc);
+  if (!out) {
+    out = { ...doc, edges: doc.edges.filter(e => !own.has(e.id)) };
+    ROUTABLE.set(doc, out);
+  }
+  return out;
+}
+
+/** How many of the lines `geometry` draws for `doc` the session routes:
+ *  the lines regions draw themselves are not counted. */
+function routedCount(doc: DiagramDoc, geometry: Geometry): number {
+  const own = regionLines(doc);
+  if (own.size === 0) return geometry.edges.length;
+  let n = 0;
+  for (const e of geometry.edges) if (!own.has(e.id)) n++;
+  return n;
 }
 
 let tables: Promise<TextMeasurer> | undefined;
@@ -617,9 +691,9 @@ function defaultMeasurer(): Promise<TextMeasurer> {
 interface Drawn {
   measured: Measured;
   geometry: Geometry;
-  editable: boolean;
   /** Positions to write into the document so it says where every node
-   *  is drawn. */
+   *  is drawn, after the ops that make a document whose own rule seats
+   *  every node one region on a free canvas. */
   positions: Op[];
   /** What measuring and layout said. */
   notes: LayoutNote[];
@@ -664,7 +738,11 @@ function inputOf(e: PointerEvent | MouseEvent, at: Point): PointerInput {
  * and the positions are written into it in a batch that is part of the
  * load, not an undo step; after that every node has its place in the
  * document, so what the store hands a host can be saved and opened again
- * as it is.
+ * as it is. A document whose own rule sets every place (a mind map, a
+ * sequence diagram, a host's layout that places its own nodes) is made
+ * one region on a free canvas (`asRegion`) in that same batch, so anything
+ * can be added, moved and turned beside it; a host that wants an editor
+ * of mind maps alone limits the tools in its own interface.
  *
  * Mouse and pen: a click selects what is on top (Shift adds or takes
  * away), a click on empty canvas clears, a drag on empty canvas selects
@@ -861,7 +939,26 @@ export function createEditor(
   let fitNext = true;
 
   function notify(): void {
+    tellShown();
     for (const fn of [...listeners]) fn();
+  }
+
+  /** Extensions told of each picture shown, and what they were last told
+   *  of, so a notice that changed nothing drawn tells them nothing. */
+  const shownListeners = new Set<(shown: ShownPicture) => void>();
+  let toldPicture: Picture | null = null;
+  let toldDoc: DiagramDoc | null = null;
+  let toldVersion = -1;
+  function tellShown(): void {
+    const p = picture;
+    if (shownListeners.size === 0 || !p) return;
+    if (p === toldPicture && p.doc === toldDoc && p.version === toldVersion)
+      return;
+    toldPicture = p;
+    toldDoc = p.doc;
+    toldVersion = p.version;
+    const shown: ShownPicture = { doc: p.doc, geometry: p.geometry };
+    for (const fn of [...shownListeners]) fn(shown);
   }
 
   function selectionChange(change: SelectionChange): void {
@@ -877,14 +974,24 @@ export function createEditor(
     let parts: GestureOverlay = {};
     for (const g of gestures) {
       const p = g.overlay?.();
-      if (p) parts = { ...parts, ...p };
+      if (!p) continue;
+      // Two gestures may each draw part of connecting (a message's end
+      // handles, a node's points): both are drawn.
+      const connect =
+        p.connect && parts.connect
+          ? joinConnect(parts.connect, p.connect)
+          : (p.connect ?? parts.connect);
+      parts = { ...parts, ...p, ...(connect !== undefined ? { connect } : {}) };
     }
     const { selection, entered } = store.getState();
     if (walkAt !== null && !selection.includes(walkAt)) walkAt = null;
+    // A gesture's own words while it runs (the angle while turning), else
+    // what the handle under a resting pointer is.
     const hint =
-      press || !hintFor
+      parts.hint ??
+      (press || !hintFor
         ? null
-        : hintAt(store.getState().doc, hoverTarget, hintPoint, labels);
+        : hintAt(store.getState().doc, hoverTarget, hintPoint, labels));
     // A finger panning the view moves nothing.
     const dragging =
       press?.moved === true && !press.dead && press.gesture !== fingers.gesture;
@@ -1025,17 +1132,27 @@ export function createEditor(
     },
     labels: () => labels,
     snapping: () => snapping,
+    pointerType: () => pointerType,
     openContextMenu: (input, source) => reports.openMenu(input, source),
     allows: ability => policyAllows(store.getState().policy, ability),
     routes: {
       routeAfter(doc, id) {
         const p = picture;
-        if (!p?.editable || !routed) return null;
-        if (p.geometry.edges.length > limit) return null;
-        const r = createEditRouter(doc, p.geometry, p.measured.sizes, {
-          ...drawnWith(),
-          drawn: { doc: p.doc, boxes: p.geometry, paths: p.geometry.edges },
-        });
+        if (!p || !routed) return null;
+        if (routedCount(p.doc, p.geometry) > limit) return null;
+        const r = createEditRouter(
+          routable(doc),
+          p.geometry,
+          p.measured.sizes,
+          {
+            ...drawnWith(),
+            drawn: {
+              doc: routable(p.doc),
+              boxes: p.geometry,
+              paths: p.geometry.edges,
+            },
+          }
+        );
         const path = r.paths().find(e => e.id === id);
         return path ? path.points.map(q => ({ x: q.x, y: q.y })) : null;
       },
@@ -1048,7 +1165,7 @@ export function createEditor(
       labelAfter(doc, id) {
         const p = picture;
         if (!p) return null;
-        if (!p.editable || !routed || p.geometry.edges.length > limit) {
+        if (!routed || routedCount(p.doc, p.geometry) > limit) {
           // Nothing is routed: a label given back sits in the middle of its
           // line, as a line drawn here afresh has it.
           const path = p.edge(id);
@@ -1062,14 +1179,19 @@ export function createEditor(
           doc: p.doc,
           geometry: p.geometry,
         };
-        const r = createEditRouter(doc, p.geometry, p.measured.sizes, {
-          ...drawnWith(),
-          drawn: {
-            doc: shown.doc,
-            boxes: shown.geometry,
-            paths: shown.geometry.edges,
-          },
-        });
+        const r = createEditRouter(
+          routable(doc),
+          p.geometry,
+          p.measured.sizes,
+          {
+            ...drawnWith(),
+            drawn: {
+              doc: routable(shown.doc),
+              boxes: shown.geometry,
+              paths: shown.geometry.edges,
+            },
+          }
+        );
         return r.paths().find(e => e.id === id)?.label ?? null;
       },
     },
@@ -1091,7 +1213,8 @@ export function createEditor(
     text: {
       editable: id => options.textEditable?.(id) !== false,
       openField: id => textGesture.open(id),
-      addWithField: (node, at) => textGesture.add(node, at),
+      addWithField: (node, at, index) => textGesture.add(node, at, index),
+      nameAdded: id => connected.name(id),
     },
   };
 
@@ -1252,7 +1375,7 @@ export function createEditor(
       nudge = null;
     }
     if (
-      picture?.editable &&
+      picture &&
       !routed &&
       !running &&
       !current &&
@@ -1291,7 +1414,11 @@ export function createEditor(
 
   // Drawing from the document.
 
-  async function draw(doc: DiagramDoc): Promise<Drawn | string | null> {
+  async function draw(source: DiagramDoc): Promise<Drawn | string | null> {
+    // A document whose own rule seats every node is edited as one region
+    // on a free canvas, written in with the places so it is no undo step.
+    const edited = asEdited(source, given);
+    const doc = edited.doc;
     const base = options.measurer ?? (await defaultMeasurer());
     const set = fontSet;
     let m = base;
@@ -1306,15 +1433,21 @@ export function createEditor(
     const vis = visibility(doc, given);
     let drawn = 0;
     for (const e of doc.edges) if (vis.edges.has(e.id)) drawn++;
-    if (drawn > limit && allPlaced(doc))
+    const regioned = hasSeatingRegions(doc);
+    if (drawn > limit && allPlaced(doc) && !regioned)
       return {
         measured,
         geometry: unrouted(doc, measured),
-        editable: true,
-        positions: [],
+        positions: edited.ops,
         notes: measured.notes,
       };
+    // With regions whose rules place their members, layout gives the boxes
+    // and the lines those regions draw, and the rest are routed from the
+    // picture shown: one edit inside a mind map never routes the whole
+    // canvas again. A load is routed afresh.
+    const carried = regioned && picture !== null && !fresh;
     const laid = await layoutDoc(doc, measured.sizes, {
+      ...(carried ? { routes: 'none' as const } : {}),
       shapes,
       ...(given.layouts ? { layouts: given.layouts } : {}),
       ...(given.defaultLayout ? { defaultLayout: given.defaultLayout } : {}),
@@ -1329,28 +1462,59 @@ export function createEditor(
       if (laid.reason === 'aborted') return null;
       return laid.notes[0]?.message ?? labels.layoutFailed;
     }
-    const editable = editingOf(doc, given).byPosition;
-    const positions: Op[] = [];
-    if (editable) {
-      const byId = new Map(doc.nodes.map(n => [n.id, n]));
-      for (const b of laid.geometry.nodes) {
-        const n = byId.get(b.id);
-        // Whole units, so the document reads cleanly and moving by whole
-        // units never leaves a trail of rounding in it.
-        const x = Math.round(b.x);
-        const y = Math.round(b.y);
-        if (n && (n.x !== x || n.y !== y))
-          positions.push({ op: 'update', id: b.id, set: { x, y } });
-      }
-      positions.push(...keeperBends(doc, laid));
+    const positions: Op[] = [...edited.ops];
+    const byId = new Map(doc.nodes.map(n => [n.id, n]));
+    const editing = editingReader(doc, given);
+    for (const b of laid.geometry.nodes) {
+      const n = byId.get(b.id);
+      // A stack member's place is the stack's, and a region member's its
+      // region's, and where a rule sets every place it is the rule's:
+      // never written.
+      if (isSeated(doc, b.id) || !editing(b.id).byPosition) continue;
+      // Whole units, so the document reads cleanly and moving by whole
+      // units never leaves a trail of rounding in it; a turned node keeps
+      // the hundredths its place may have, so it is never nudged.
+      const whole = b.angle ? round2 : Math.round;
+      const x = whole(b.x);
+      const y = whole(b.y);
+      if (n && (n.x !== x || n.y !== y))
+        positions.push({ op: 'update', id: b.id, set: { x, y } });
     }
+    positions.push(...regionBounds(doc, laid.geometry));
+    positions.push(...keeperBends(doc, laid));
     return {
       measured,
-      geometry: laid.geometry,
-      editable,
+      geometry: carried
+        ? unrouted(doc, measured, laid.geometry)
+        : laid.geometry,
       positions,
       notes: [...measured.notes, ...laid.notes],
     };
+  }
+
+  /** The bounds to write on each region whose rule places its members, so
+   *  it is drawn where it is on the next drawing too: `x` and `y` where its
+   *  rule's own frame starts (for a mind map, its root's centre), `w` and
+   *  `h` the size of its box, in whole units, as a stack keeps its corner
+   *  and its last size. Its size is only ever read as what it was drawn
+   *  at, never as a limit. */
+  function regionBounds(doc: DiagramDoc, geometry: Geometry): Op[] {
+    const ops: Op[] = [];
+    if (!geometry.regions) return ops;
+    const groups = new Map((doc.groups ?? []).map(g => [g.id, g]));
+    for (const r of geometry.regions) {
+      const g = groups.get(r.id);
+      if (!g) continue;
+      const set = {
+        x: Math.round(r.origin.x),
+        y: Math.round(r.origin.y),
+        w: Math.round(r.w),
+        h: Math.round(r.h),
+      };
+      if (g.x !== set.x || g.y !== set.y || g.w !== set.w || g.h !== set.h)
+        ops.push({ op: 'update', id: r.id, set });
+    }
+    return ops;
   }
 
   /** The bends the layout keeper's moves leave on the lines at what it
@@ -1371,7 +1535,9 @@ export function createEditor(
       const box = now.get(id);
       if (was && box) changes.set(id, { was, now: box });
     }
-    const locked = new Set(doc.edges.filter(e => e.locked).map(e => e.id));
+    const locked = new Set(
+      doc.edges.filter(e => lockedBy(doc, e.id) !== undefined).map(e => e.id)
+    );
     return bendChangeOps(doc, changes, id => now.get(id), {
       isLocked: id => locked.has(id),
       host: given,
@@ -1389,16 +1555,18 @@ export function createEditor(
     };
   }
 
-  /** One node measured on its own, as it would be in its document. */
+  /** One node measured on its own, as it would be in its document: in
+   *  the kind of diagram its region draws, or the document's own. */
   function measureNode(
     node: Parameters<MeasureNode>[0]
   ): ReturnType<MeasureNode> {
     if (!measurer) return null;
-    const { group: _g, lifeline: _l, ...alone } = node;
+    const { group, lifeline: _l, ...alone } = node;
+    const kind = picture ? kindWithin(picture.doc, group) : undefined;
     const one = measure(
       {
         version: 1,
-        ...(picture?.doc.kind ? { kind: picture.doc.kind } : {}),
+        ...(kind ? { kind } : {}),
         ...(picture?.doc.icons ? { icons: picture.doc.icons } : {}),
         nodes: [alone],
         edges: [],
@@ -1412,23 +1580,41 @@ export function createEditor(
 
   /** A geometry for a diagram too large to route: boxes where the
    *  document puts them, frames fitted round them, and edges kept as they
-   *  were drawn, carried where their ends moved, or straight. */
-  function unrouted(doc: DiagramDoc, measured: Measured): Geometry {
+   *  were drawn, carried where their ends moved, or straight. Only a
+   *  document `allPlaced` takes, so no visible node is a stack member.
+   *  With `laid`, a drawing layout gave with only the lines regions draw
+   *  themselves, its boxes, frames and those lines are kept, and every
+   *  other line is found as here; the editing router then routes again
+   *  the ones a change has to change. */
+  function unrouted(
+    doc: DiagramDoc,
+    measured: Measured,
+    laid?: Geometry
+  ): Geometry {
     const vis = visibility(doc, given);
+    if (laid) return withLines(doc, measured, laid, vis);
     const sizes = new Map(measured.sizes.nodes.map(s => [s.id, s]));
     const nodes: NodeBox[] = [];
+    const angles = anglesOf(doc, doc.nodes, given);
     for (const n of doc.nodes) {
       const s = sizes.get(n.id);
       if (!vis.nodes.has(n.id) || !s || n.x === undefined || n.y === undefined)
         continue;
-      nodes.push({ id: n.id, x: n.x, y: n.y, w: s.w, h: s.h });
+      const angle = angles.get(n.id);
+      nodes.push({
+        id: n.id,
+        x: n.x,
+        y: n.y,
+        w: s.w,
+        h: s.h,
+        ...(angle ? { angle } : {}),
+      });
     }
     const seed = new Picture(
       doc,
       measured,
       { nodes, groups: [], edges: [], bounds: { x: 0, y: 0, w: 0, h: 0 } },
       sceneOptions,
-      true,
       {
         viewBox: { x: 0, y: 0, w: 0, h: 0 },
         title: '',
@@ -1443,6 +1629,36 @@ export function createEditor(
         return box ? { id: g.id, ...box } : null;
       })
       .filter(b => b !== null);
+    return withLines(doc, measured, { nodes, groups, edges: [] }, vis, seed);
+  }
+
+  /** `boxes` with every visible line of `doc` it does not draw yet kept as
+   *  it was drawn, carried where its ends moved, or straight. `seed` is a
+   *  picture of those boxes, when one is made already. */
+  function withLines(
+    doc: DiagramDoc,
+    measured: Measured,
+    boxes: Omit<Geometry, 'bounds'>,
+    vis: ReturnType<typeof visibility>,
+    made?: Picture
+  ): Geometry {
+    const nodes = boxes.nodes;
+    const groups = boxes.groups;
+    const drawn = new Map(boxes.edges.map(p => [p.id, p]));
+    const seed =
+      made ??
+      new Picture(
+        doc,
+        measured,
+        { ...boxes, edges: [], bounds: { x: 0, y: 0, w: 0, h: 0 } },
+        sceneOptions,
+        {
+          viewBox: { x: 0, y: 0, w: 0, h: 0 },
+          title: '',
+          description: '',
+          items: [],
+        }
+      );
     const before = picture;
     const edges: EdgePath[] = [];
     const labels = new Map(measured.sizes.edgeLabels.map(l => [l.id, l]));
@@ -1454,6 +1670,11 @@ export function createEditor(
     for (const n of shown?.nodes ?? []) shownBox.set(n.id, n);
     for (const g of shown?.groups ?? []) shownBox.set(g.id, g);
     for (const e of doc.edges) {
+      const own = drawn.get(e.id);
+      if (own) {
+        edges.push(own);
+        continue;
+      }
       if (!vis.edges.has(e.id)) continue;
       const a = seed.box(e.from);
       const b = seed.box(e.to);
@@ -1530,6 +1751,7 @@ export function createEditor(
     );
     for (let i = 0; i < edges.length; i++) {
       const path = edges[i] as EdgePath;
+      if (drawn.has(path.id)) continue;
       const e = byId.get(path.id);
       if (e?.labelAt !== undefined)
         edges[i] = withSetLabel(path, doc, e, nodes);
@@ -1537,7 +1759,8 @@ export function createEditor(
         edges[i] = labeled(path, labels.get(path.id)?.label);
     }
     const g = { nodes, groups, edges };
-    return { ...g, bounds: geometryBounds(g) };
+    const regions = boxes.regions ? { regions: boxes.regions } : {};
+    return { ...g, ...regions, bounds: geometryBounds(g) };
   }
 
   function redraw(fit = false): void {
@@ -1593,8 +1816,7 @@ export function createEditor(
           shown,
           drawn.measured,
           drawn.geometry,
-          sceneOptions,
-          drawn.editable
+          sceneOptions
         );
         if (drawn.positions.length > 0) {
           // The positions written are whole units, a fraction away from
@@ -1619,20 +1841,29 @@ export function createEditor(
    */
   function keepRoutes(next: Picture): EditRouter | null {
     const was = picture;
-    if (fresh || !was?.editable || !next.editable) return null;
-    if (next.geometry.edges.length > limit) return null;
+    if (fresh || !was) return null;
+    // With no line to route on a canvas of regions that draw their own,
+    // there is nothing to keep and no router to build.
+    const count = routedCount(next.doc, next.geometry);
+    if (count > limit || (count === 0 && hasSeatingRegions(next.doc)))
+      return null;
     const shown = memory.recall(next.doc) ?? {
       doc: was.doc,
       geometry: was.geometry,
     };
-    const r = createEditRouter(next.doc, next.geometry, next.measured.sizes, {
-      ...drawnWith(),
-      drawn: {
-        doc: shown.doc,
-        boxes: shown.geometry,
-        paths: shown.geometry.edges,
-      },
-    });
+    const r = createEditRouter(
+      routable(next.doc),
+      next.geometry,
+      next.measured.sizes,
+      {
+        ...drawnWith(),
+        drawn: {
+          doc: routable(shown.doc),
+          boxes: shown.geometry,
+          paths: shown.geometry.edges,
+        },
+      }
+    );
     next.setPaths(r.paths());
     next.redrawAll();
     return r;
@@ -1659,7 +1890,7 @@ export function createEditor(
       glideFrom = null;
     }
     picture = next;
-    routed = next.editable && next.geometry.edges.length <= limit;
+    routed = routedCount(next.doc, next.geometry) <= limit;
     router = routed ? kept : null;
     routerFor = router ? next : null;
     fresh = false;
@@ -1711,17 +1942,24 @@ export function createEditor(
 
   function ensureRouter(): EditRouter | null {
     if (!picture || !routed) return null;
+    // A canvas of regions whose every line a region draws has nothing to
+    // route.
+    if (
+      hasSeatingRegions(picture.doc) &&
+      routedCount(picture.doc, picture.geometry) === 0
+    )
+      return null;
     if (router && routerFor === picture) return router;
     // Seeded with the picture's own paths, it keeps every one of them
     // until an edit has to change it.
     router = createEditRouter(
-      picture.doc,
+      routable(picture.doc),
       picture.geometry,
       picture.measured.sizes,
       {
         ...drawnWith(),
         drawn: {
-          doc: picture.doc,
+          doc: routable(picture.doc),
           boxes: picture.geometry,
           paths: picture.geometry.edges,
         },
@@ -1863,6 +2101,10 @@ export function createEditor(
     if (r) {
       for (const id of m.ids) dirty.add(id);
       r.move(m.changes);
+      // The lines regions draw are never the router's: they go with their
+      // ends, which only move together, with their region.
+      const own = regionLines(p.doc);
+      if (own.size > 0) for (const id of p.carry(m.deltas, own)) dirty.add(id);
       if (current) {
         waiting = true;
         restLater();
@@ -2000,12 +2242,17 @@ export function createEditor(
    */
   function rerouteStep(timeUp: () => boolean): void {
     const p = picture;
-    if (!p || routed || !p.editable) return;
+    if (!p || routed) return;
     if (!reroute) {
       if (movedSince.size === 0) return;
       const ids: Id[] = [];
+      const own = regionLines(p.doc);
       for (const e of p.doc.edges)
-        if ((movedSince.has(e.from) || movedSince.has(e.to)) && p.edge(e.id))
+        if (
+          (movedSince.has(e.from) || movedSince.has(e.to)) &&
+          p.edge(e.id) &&
+          !own.has(e.id)
+        )
           ids.push(e.id);
       movedSince.clear();
       if (ids.length === 0 || ids.length > REROUTE_LIMIT) return;
@@ -2111,7 +2358,7 @@ export function createEditor(
   // Live edits.
 
   function openEdit(): LiveEdit | null {
-    if (!picture?.editable || current || destroyed) return null;
+    if (!picture || current || destroyed) return null;
     ensureRouter();
     const gesture = store.gesture();
     const before = picture.snapshot();
@@ -2168,9 +2415,15 @@ export function createEditor(
       takePaths(router.settle());
       router.commit();
     }
-    if (routed) {
-      // Cheap below the routing limit, and it gives the background and
-      // the view box their new size.
+    // Cheap below the routing limit, and it gives the background and the
+    // view box their new size. Lines a region draws are not routed, so a
+    // canvas of regions may be routed and still large: there only what
+    // changed is built again, as in a diagram too large to route.
+    if (
+      routed &&
+      (picture.scene.items.length <= SHIFT_ABOVE ||
+        !hasSeatingRegions(picture.doc))
+    ) {
       dirty.clear();
       picture.redrawAll();
       refreshOverlay();
@@ -2378,13 +2631,14 @@ export function createEditor(
     reports.openMenu(inputOf(e, at), 'pointer');
   }
 
-  /** The box round the drawn elements among `ids`, in canvas units. */
+  /** The box round the drawn elements among `ids`, in canvas units: a
+   *  turned node by its bounds. */
   function boxOf(ids: readonly Id[]): Rect | null {
     const pic = picture;
     if (!pic) return null;
     const boxes: Rect[] = [];
     for (const id of ids) {
-      const b = pic.box(id) ?? pointsBox(pic.edge(id)?.points ?? []);
+      const b = pic.bounds(id) ?? pointsBox(pic.edge(id)?.points ?? []);
       if (b) boxes.push(b);
     }
     return boxesBox(boxes);
@@ -2462,22 +2716,81 @@ export function createEditor(
     return { ...a, least };
   }
 
+  /** Where an arrow key takes the selection when it is made of members
+   *  of one stack, which have no place to move: a turn along the stack or
+   *  into the stack beside it (`stackStep`). */
+  function stackTurn(args: unknown): Parameters<typeof setGroup>[1] | null {
+    const st = store.getState();
+    const by = (args as Parameters<typeof moveBy>[1]).by;
+    const ids = (args as Parameters<typeof moveBy>[1]).ids;
+    if (!st.selection.some(id => stackOf(st.doc, id))) return null;
+    const ctx = contextFor(st.doc, {
+      selection: st.selection,
+      entered: st.entered,
+      policy: st.policy,
+      layouts: st.layouts,
+      defaultLayout: st.defaultLayout,
+    });
+    return stackStep(ctx, by, ids) ?? null;
+  }
+
   /** Runs `moveBy` or `resizeBy` as one press of a run of nudges, which
-   *  ends as one undo step once the keys rest. */
+   *  ends as one undo step once the keys rest. On members of a stack an
+   *  arrow key moves them a turn instead, through `setGroup`, and the
+   *  picture is drawn again from the document as after a drop. */
   function nudgeWith(run: Command<never>, args: unknown): boolean {
-    if (!picture?.editable || press) return false;
+    if (!picture || press) return false;
     if (store.getState().selection.length === 0) return false;
+    // A message or a lifeline has no place to move: an arrow gives it the
+    // next place in time or along the lifelines, one step a press.
+    if (run === moveBy) {
+      const st = store.getState();
+      const by = (args as Parameters<typeof moveBy>[1]).by;
+      const step = sequenceStep(st.doc, st.selection, by);
+      if (step) {
+        if (step.command === moveMessage)
+          store.run(moveMessage, step.args as MoveMessageArgs);
+        else if (step.command === moveLifeline)
+          store.run(moveLifeline, step.args as MoveLifelineArgs);
+        else moveMessageEnd(step.args as ReconnectArgs);
+        return true;
+      }
+    }
+    const turn = run === moveBy ? stackTurn(args) : null;
     if (!nudge) {
-      ensureRouter();
+      if (!turn) ensureRouter();
       nudge = { gesture: store.gesture(), timer: 0 };
     }
-    if (run === resizeBy)
+    if (turn) nudge.gesture.run(setGroup, turn);
+    else if (run === resizeBy)
       runMine(nudge.gesture, resizeBy, withLeast(args) as ResizeByArgs);
     else runMine(nudge.gesture, moveBy, args as Parameters<typeof moveBy>[1]);
-    settleMoves();
+    if (!turn) settleMoves();
     win.clearTimeout(nudge.timer);
     nudge.timer = win.setTimeout(commitNudge, NUDGE_RUN_MS);
     return true;
+  }
+
+  /** Moves one end of a message to another lifeline, as a key asks, and
+   *  says where it now goes or comes from; a lock keeping it is said. */
+  function moveMessageEnd(args: ReconnectArgs): void {
+    const out = store.run(reconnect, args);
+    const doc = store.getState().doc;
+    const name = (id: Id) => {
+      const f = lookup(doc, id);
+      return f && f.kind !== 'edge' ? (f.el.label ?? '') : '';
+    };
+    const message = lookup(doc, args.id);
+    if (out.ok && out.changed && message?.kind === 'edge')
+      announcement = labels.messageEndMoved(
+        (message.el.label ?? '').replace(/\s+/g, ' ').trim(),
+        name(args.target).replace(/\s+/g, ' ').trim(),
+        args.end
+      );
+    else if (lockedBy(doc, args.id) !== undefined)
+      announcement = labels.sequenceLocked;
+    else return;
+    notify();
   }
 
   /** Does what `action` asks; `fromKey` when a key asked, so a run of
@@ -2487,6 +2800,17 @@ export function createEditor(
   function nameAdded(): void {
     const made = store.getState().selection[0];
     if (made !== undefined) connected.name(made);
+  }
+
+  /** A frame made with an empty title, as a column added beside the one
+   *  selected on a board is, has its title field opened once it is drawn,
+   *  as a placed node's label is, so the column is named as it is made. */
+  function nameUntitled(): void {
+    const st = store.getState();
+    const made = st.selection[0];
+    if (st.selection.length !== 1 || made === undefined) return;
+    const found = lookup(st.doc, made);
+    if (found?.kind === 'group' && !found.el.label) connected.name(made);
   }
 
   /**
@@ -2506,6 +2830,7 @@ export function createEditor(
     [tidy, { perform: args => rearrange.tidy(tidy, args) }],
     [tidySelection, { perform: args => rearrange.tidy(tidySelection, args) }],
     [addChild, { changed: nameAdded }],
+    [frameSelection, { changed: nameUntitled }],
     [addSibling, { changed: nameAdded }],
   ]);
 
@@ -2552,6 +2877,22 @@ export function createEditor(
               : null;
           store.select([st.entered], { entered: into });
           return true;
+        }
+        {
+          // Out of a region: what is selected in a mind map or a sequence
+          // diagram on the canvas gives way to the region itself.
+          const ruled = (id: Id) => {
+            const g = regionOf(st.doc, id);
+            return g?.layout && g.layout.name !== 'stack' ? g.id : undefined;
+          };
+          const around = ruled(st.selection[0] as Id);
+          if (
+            around !== undefined &&
+            st.selection.every(id => ruled(id) === around)
+          ) {
+            store.select([around]);
+            return true;
+          }
         }
         store.clearSelection();
         return true;
@@ -2756,17 +3097,13 @@ export function createEditor(
    *  let a person use, and an armed shape for the place tool. */
   function chooseTool(next: string, node?: NodeSpec): boolean {
     if (press || destroyed) return false;
-    const { policy, doc } = store.getState();
+    const { policy } = store.getState();
     if (next === PLACE_TOOL) {
       if (!node || policy.readOnly) return false;
       placing.arm(node);
       return true;
     }
-    if (
-      next === TEXT_TOOL &&
-      (!policyAllows(policy, 'editText') || !placesByPosition(doc, given))
-    )
-      return false;
+    if (next === TEXT_TOOL && !policyAllows(policy, 'editText')) return false;
     if (
       (next === CONNECT_TOOL || next === CONNECT_MANY_TOOL) &&
       !policyAllows(policy, 'connect')
@@ -2805,6 +3142,16 @@ export function createEditor(
       };
     },
     onPortClick: (listener, opts) => connected.listenClicks(listener, opts),
+    onShown(listener) {
+      shownListeners.add(listener);
+      if (picture && !destroyed) {
+        const p = picture;
+        listener({ doc: p.doc, geometry: p.geometry });
+      }
+      return () => {
+        shownListeners.delete(listener);
+      };
+    },
   };
   /** The extensions attached, in the order given, each with what takes
    *  it off. */

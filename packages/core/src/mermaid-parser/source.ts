@@ -90,6 +90,7 @@ export function finishWarnings(src: Source): ParseWarning[] {
       code: 'too-many-warnings',
       severity: 'warning',
       message: `${src.dropped} more warning${src.dropped === 1 ? '' : 's'} not shown.`,
+      count: src.dropped,
       ...span(src, end, end),
     });
   }

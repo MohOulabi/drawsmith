@@ -23,7 +23,7 @@ export function Example() {
 }
 ```
 
-- Mermaid flowcharts, sequence, class, ER, state, requirement and C4 diagrams, user journeys, mind maps, timelines, kanban boards and `architecture-beta` diagrams, or Drawsmith's own JSON document, as input. A document can be written back as Mermaid.
+- Mermaid flowcharts, sequence, class, ER, state, requirement and C4 diagrams, user journeys, mind maps, timelines, kanban boards and `architecture-beta` diagrams, or Drawsmith's own JSON document, as input. PlantUML text and draw.io files are read into a document too, and a document can be written back as Mermaid or as a draw.io file.
 - Layout by ELK in a Web Worker, drawn as plain SVG, with light and dark themes through CSS variables.
 - A diagram that arrives a little at a time, as a model's reply does, grows on screen without jumping, and settles into its best layout once when the text is complete.
 - Pan and zoom that leave the page's own scrolling alone, and stay smooth on diagrams of thousands of nodes.
@@ -49,7 +49,7 @@ export function Example({ doc, save }) {
 }
 ```
 
-- Select, move with snapping and guides, resize, connect and reconnect, bend an edge by hand, edit text where it is drawn, frames you drag things into and out of, new shapes by click or by dragging in, tidy up that straightens what you arranged without reordering it, auto layout that starts again, a grid, copy, cut and paste (Mermaid text too), and undo for all of it.
+- Select, move with snapping and guides, resize, connect and reconnect, bend an edge by hand, edit text where it is drawn, frames you drag things into and out of, new shapes by click or by dragging in, tidy up that straightens what you arranged without reordering it, auto layout that starts again, a grid, copy, cut and paste (Mermaid and PlantUML text and draw.io diagrams too), import and export of Mermaid and draw.io files, and undo for all of it.
 - Everything can be reached from the keyboard: Alt+. and Alt+, step through the elements, Alt with an arrow goes to the nearest one that way, Alt+Enter goes into a group and Alt+Shift+Enter out of it, Alt+E follows a line, and Tab leaves the canvas. The keys are a default you can rebind.
 - An edit changes only the lines it has to: every other edge keeps the route it had, and undo gives back the picture you had.
 - Everything the editor can do is a command or a hook. `EditorRoot` and `Canvas` from `@drawsmith/react/edit` are the only components you need; a toolbar button is `useCommand('duplicate')`, a colour picker is `useStyle()`.
@@ -88,19 +88,18 @@ Colour emoji come out as outlines in PNG, and Chinese, Japanese and Korean text 
 
 ## Where it is going
 
-Org charts and network diagrams. PDF export. An MCP server and AI kit so models can create, change and render diagrams. None of that is built yet; `mcp` is the one package below that holds nothing.
+PDF export is next. It is not built yet.
 
 ## Packages
 
 | Package | What it holds |
 | --- | --- |
-| `@drawsmith/core` | The engine, with no React and no DOM: the document and everything that lays it out, routes it, renders it to an SVG string, and reads and writes Mermaid |
+| `@drawsmith/core` | The engine, with no React and no DOM: the document and everything that lays it out, routes it, renders it to an SVG string, reads and writes Mermaid and draw.io files, and reads PlantUML |
 | `@drawsmith/dom` | What knows the DOM and no framework: the viewport and the mark store, and in `@drawsmith/dom/edit` the editing session a page with no framework starts and a binding for another framework is built on |
 | `@drawsmith/react` | The `Diagram` view, and editing in `@drawsmith/react/edit` (the canvas and the hooks), on `@drawsmith/dom` |
 | `@drawsmith/export` | PNG from SVG, through resvg on servers and in workers and the canvas in browsers, and the flattener that makes an SVG any strict renderer can draw |
 | `@drawsmith/markdown` | A remark and rehype plugin that renders `mermaid` and `drawsmith` code blocks at build time |
 | `@drawsmith/cli` | `render`, `convert`, `check` and `layout` for files and globs |
-| `@drawsmith/mcp` | Nothing yet: it is to hold an MCP server over stdio and an HTTP handler to mount in any app |
 | `@drawsmith/icons` | Lucide and Phosphor icons, sets from your own SVG files and from Iconify, and a loader for cloud icon sets |
 
 ## Working on it

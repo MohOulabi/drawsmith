@@ -5,7 +5,7 @@
 // a `textarea`) and reports back what happens in it as `FieldEvent`s; the
 // decisions are the session's.
 
-import type { Id } from '@drawsmith/core';
+import type { Id, Point } from '@drawsmith/core';
 
 /** A text field over the diagram. */
 export interface TextField {
@@ -52,6 +52,14 @@ export interface TextField {
   /** The width of the outline round the field, in canvas units, so that
    *  it is one pixel on screen. Drawn in `--drawsmith-selection`. */
   outline: number;
+  /** How far the field is turned, in degrees clockwise about `origin`,
+   *  when it edits the label of a turned node: everything above is in the
+   *  node's own frame, and the field is turned with the node so the words
+   *  are edited where they are drawn. Absent: not turned. */
+  angle?: number;
+  /** The point the field turns about, in canvas units: the middle of the
+   *  node's box. Present with `angle`. */
+  origin?: Point;
 }
 
 /** What happened in a field. */

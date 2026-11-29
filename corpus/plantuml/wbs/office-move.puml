@@ -1,0 +1,16 @@
+@startwbs
+skinparam nodeBackgroundColor #F3F7FF
+* Office move
+** Planning
+*** Choose the new site
+*** Sign the lease
+** Fit out
+*** Network and Wi-Fi
+*** Furniture
+**** Desks
+**** Meeting rooms
+**[#E8F5E9] Moving day
+***< Pack the archive
+***> Book the movers
+***_ Tell the post office
+@endwbs

@@ -19,7 +19,9 @@
      the settings in tsconfig.registry.json. */
   "exclude": [
     "registry-editor.test.ts",
+    "registry-frames.test.ts",
     "registry-icon-picker.test.tsx",
+    "registry-templates.test.ts",
     "site-layout-example.test.ts",
     "site-layout-recipes.test.ts"
   ]

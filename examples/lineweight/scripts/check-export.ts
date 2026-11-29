@@ -1,5 +1,5 @@
 // Builds the gallery, serves it, and drives the export dialog of its editor
-// page, with the host's PNG exporter beside the editor's own.
+// page, with the host's PNG and PDF exporters beside the editor's own.
 //
 // In Galley and in Lampblack it exports a selection as PNG and as SVG: the
 // second PNG from the dialog is the first byte for byte (the first waited
@@ -23,13 +23,15 @@
 // ranges and only for the scripts drawn), the warning at the PNG's limit
 // on the 2,000-node sample, what Mermaid lists as lost of a host's
 // shapes before the download (light, dark and Arabic) and JSON listing
-// nothing, the rows of a host exporter's own inputs (side by side and as
+// nothing, draw.io's file with its host shapes as their stand-in and what
+// it loses (English and Arabic), the rows of a host exporter's own inputs (side by side and as
 // a list, each value reaching the exporter and kept for the editor's
 // life), Mermaid's diagram type (the twelve types, starting at the one
 // the writer would choose or the document was read as, by pointer and by
 // key, the text and what is lost following it), Arabic, axe with the
-// dialog open, a narrow
-// editor and a read-only one. Pictures go to the folder given with
+// dialog open, a PDF (its rows, the paper row starting at the diagram's
+// size, the file a PDF with its fonts embedded and nothing to warn of, and
+// A4 chosen giving an A4 page), a narrow editor and a read-only one. Pictures go to the folder given with
 // --pictures (or a temporary one).
 //
 //   bun scripts/check-export.ts                    (from examples/lineweight)
@@ -270,10 +272,20 @@ async function loadHosted(query: string): Promise<boolean> {
 /** What Mermaid's writer says of `doc` beyond what it loses of a host's
  *  shapes, which the dialog lists after its own lines as the writer says
  *  it. */
-function writerWarnings(doc: object): string[] {
+function writerWarnings(
+  doc: object,
+  words: Pick<typeof EDITOR_LABELS, 'exportWarningCodes'> = EDITOR_LABELS
+): string[] {
   return toMermaid(doc as DiagramDoc)
     .warnings.filter(w => !w.hostShape)
-    .map(w => w.message);
+    .map(w => {
+      // In a dictionary with a sentence for the code, the dialog says it
+      // in that language; else as the writer words it.
+      const say = words.exportWarningCodes[w.code];
+      return say
+        ? `${say({ format: 'mermaid', code: w.code, ...(w.id === undefined ? {} : { id: w.id }) })}.`
+        : w.message;
+    });
 }
 
 /** What the dialog lists as what the chosen format will not keep, its
@@ -1115,7 +1127,7 @@ try {
       lost?.grade === 'nearest' &&
         sameShapeLine &&
         items[1] === words.exportLostSettings(2) &&
-        items[2] === writerWarnings(HOSTED)[0] &&
+        items[2] === writerWarnings(HOSTED, words)[0] &&
         items.length === 3 &&
         /\n {2}api\(\[API\]\)\n/.test(text) &&
         text.includes('class api,queue,worker drawsmith-custom-service'),
@@ -1142,6 +1154,45 @@ try {
     JSON.stringify(plain)
   );
   await closeDialog();
+
+  // draw.io: the file, laid out as the canvas is, its host shapes written
+  // as their stand-in, and what it will not keep listed as the writer
+  // says it, under the format's name in either language.
+  console.log('\n-- draw.io');
+  for (const [tag, query, words] of [
+    ['light', '?shapes', EDITOR_LABELS],
+    ['Arabic', '?shapes&lang=ar', EDITOR_LABELS_AR],
+  ] as const) {
+    await loadHosted(query);
+    await openDialog();
+    const name = await evaluate<string>(
+      `(() => { const r = document.querySelector('${DIALOG} [data-format=drawio]'); return (r && document.querySelector('label[for="' + r.id + '"]')?.textContent?.trim()) ?? ''; })()`
+    );
+    await chooseFormat('drawio');
+    const lost = await lostList();
+    const text = await shownText();
+    await shoot(`dialog-drawio-${tag.toLowerCase()}`);
+    const items = lost?.items ?? [];
+    check(
+      `${tag}: draw.io is offered by its name, writes a draw.io file with the host's nodes as their stand-in, and lists what it loses as the writer says it`,
+      name === words.formatDrawio &&
+        lost?.grade === 'nearest' &&
+        text.startsWith('<mxfile host="Drawsmith">') &&
+        /<mxCell id="api" value="API" style="shape=mxgraph\.flowchart\.terminator;/.test(
+          text
+        ) &&
+        items.some(i =>
+          i.includes(
+            tag === 'Arabic'
+              ? EDITOR_AR.shape('custom:service')
+              : 'custom:service'
+          )
+        ) &&
+        !text.includes('notation'),
+      `${name}; ${JSON.stringify(lost)}; ${JSON.stringify(text.slice(0, 200))}`
+    );
+    await closeDialog();
+  }
 
   // An exporter's own inputs: rows after the picture's, few choices side
   // by side and many as a list, each value given to the exporter.
@@ -1443,7 +1494,7 @@ try {
     style: string | null;
     faded: string[];
     cast: string[];
-    unresolved: string[];
+    filters: number;
   }>(`(() => {
     const root = document.querySelector('.drawsmith-canvas');
     const over = root.querySelector('[data-drawsmith-kind=node][data-drawsmith-id=over]');
@@ -1453,8 +1504,8 @@ try {
       href: scene.items.find(i => i.part === 'node' && i.id === 'linked')?.href ?? null,
       style: over ? getComputedStyle(over).opacity : null,
       faded: [...root.querySelectorAll('[data-drawsmith-kind][opacity]')].map(g => g.getAttribute('class') + ' ' + g.dataset.drawsmithId + ' ' + g.getAttribute('opacity')),
-      cast: [...root.querySelectorAll('[data-drawsmith-kind][data-drawsmith-shadow]')].map(g => g.getAttribute('class') + ' ' + g.dataset.drawsmithId + ' ' + g.dataset.drawsmithShadow + (g.hasAttribute('filter') && getComputedStyle(g).filter !== 'none' ? ' drawn' : ' not drawn')),
-      unresolved: [...root.querySelectorAll('[filter]')].filter(g => { const id = /^url\\(#(.+)\\)$/.exec(g.getAttribute('filter'))?.[1]; const f = id && document.getElementById(id); return !f || f.localName !== 'filter' || f.closest('svg') !== g.closest('svg') || f.firstElementChild?.localName !== 'feDropShadow'; }).map(g => g.dataset.drawsmithId),
+      cast: [...root.querySelectorAll('[data-drawsmith-kind][data-drawsmith-shadow]')].map(g => { const c = g.querySelector('.drawsmith-shadow-copies'); return g.getAttribute('class') + ' ' + g.dataset.drawsmithId + ' ' + g.dataset.drawsmithShadow + (c && c.parentElement === g && g.firstElementChild === c && c.querySelectorAll('path').length >= 3 && getComputedStyle(c).display !== 'none' ? ' drawn' : ' not drawn'); }),
+      filters: root.querySelectorAll('filter, [filter]').length,
     };
   })()`);
   await shoot('words-canvas');
@@ -1476,15 +1527,14 @@ try {
     `${drawnWords.style}; ${drawnWords.faded.join(', ')}`
   );
   check(
-    'the canvas draws a shadow under the frame and the three nodes that name one, each by a filter in its own svg',
+    'the canvas draws a shadow under the frame and the two nodes with an outline that name one, each by copies of its outline first in its group, with no filter',
     js(drawnWords.cast) ===
       js([
         'drawsmith-frame cast high drawn',
         'drawsmith-node low-faded low drawn',
         'drawsmith-node small high drawn',
-        'drawsmith-node glyph low drawn',
-      ]) && drawnWords.unresolved.length === 0,
-    `${drawnWords.cast.join(', ')}; unresolved: ${drawnWords.unresolved.join(', ')}`
+      ]) && drawnWords.filters === 0,
+    `${drawnWords.cast.join(', ')}; ${drawnWords.filters} filters`
   );
   const wordsScene = await evaluate<string>(
     `JSON.stringify(${SESSION}.getMarkedScene())`
@@ -1522,16 +1572,13 @@ try {
       ]),
     wordsOf(wordsSvg).join(' ')
   );
-  const filtersOf = (svg: string): { defined: string[]; used: string[] } => ({
-    defined: [...svg.matchAll(/<filter id="([^"]+)"/g)].map(m => m[1] ?? ''),
-    used: [...svg.matchAll(/ filter="url\(#([^)"]+)\)"/g)].map(m => m[1] ?? ''),
-  });
-  const savedFilters = filtersOf(wordsSvg);
+  const savedCopies = (
+    wordsSvg.match(/ data-drawsmith-shadow-copies="[^"]*"/g) ?? []
+  ).length;
   check(
-    'that SVG keeps every shadow: four references, each to a filter it holds',
-    savedFilters.used.length === 4 &&
-      savedFilters.used.every(id => savedFilters.defined.includes(id)),
-    `${savedFilters.used.length} references, ${savedFilters.defined.length} filters`
+    'that SVG keeps every shadow: three groups of copies, and no filter',
+    savedCopies === 3 && !wordsSvg.includes('filter'),
+    `${savedCopies} groups of copies, filter ${wordsSvg.includes('filter')}`
   );
   await shoot('words-dialog-svg');
   await chooseFormat('png');
@@ -1602,6 +1649,69 @@ try {
     'in the PNG the small node casts its shadow on the ground under it',
     (pngAt('ground')[0] ?? 0) - (pngAt('shadow')[0] ?? 0) >= 12,
     `shadow ${pngAt('shadow').join(' ')}, ground ${pngAt('ground').join(' ')}`
+  );
+  await closeDialog();
+
+  console.log('\n-- a PDF');
+  await loadRow('');
+  await page.select(...SELECTED);
+  await openDialog();
+  await chooseFormat('pdf');
+  const pdfRows = await evaluate<string[]>(
+    `[...document.querySelectorAll('${DIALOG} [data-slot=export-option]')].map(e => e.dataset.option)`
+  );
+  const paperChoices = await evaluate<string[]>(
+    `[...document.querySelectorAll('${DIALOG} [data-input=paper] [data-choice]')].map(e => e.dataset.choice)`
+  );
+  check(
+    'a PDF offers what, background and colours, no size in pixels, and a paper row of its own that starts at the diagram size',
+    pdfRows.join() === 'scope,background,colors' &&
+      paperChoices.join() === 'fit,a4,letter,a3' &&
+      (await inputValue('paper')) === 'fit',
+    `${pdfRows.join()} / ${paperChoices.join()} / ${await inputValue('paper')}`
+  );
+  /** The PDF saved as number `n`: its type, how it starts, its page box
+   *  and whether it embeds a font. */
+  const pdfOf = (n: number) =>
+    evaluate<{
+      type: string;
+      head: string;
+      box: number[];
+      fonts: boolean;
+    }>(`(async () => {
+      const blob = window.__saved[${n}].blob;
+      const text = new TextDecoder('latin1').decode(await window.__bytes(blob));
+      const at = text.indexOf('/MediaBox [') + 11;
+      const box = text.slice(at, text.indexOf(']', at)).split(' ').map(Number);
+      return { type: blob.type, head: text.slice(0, 8), box, fonts: text.includes('/FontFile2') };
+    })()`);
+  const fitAt = await save();
+  const fit = await pdfOf(fitAt);
+  const warned = await evaluate<string>(
+    `document.querySelector('${DIALOG} [data-slot=export-warnings]')?.textContent ?? ''`
+  );
+  check(
+    'the PDF is the selection at its own size, with its text in an embedded font, and nothing to warn of',
+    fit.type === 'application/pdf' &&
+      fit.head === '%PDF-1.7' &&
+      fit.fonts &&
+      warned === '' &&
+      (fit.box[2] ?? 0) > 50 &&
+      (fit.box[2] ?? 0) < 2000,
+    `${fit.type} ${fit.head} ${fit.box.join(' ')} fonts ${fit.fonts} warned ${warned}`
+  );
+  await click(
+    await centreOf(`${DIALOG} [data-input=paper] [data-choice="a4"]`)
+  );
+  await made();
+  const a4 = await pdfOf(await save());
+  const sides = [a4.box[2] ?? 0, a4.box[3] ?? 0].sort((x, y) => x - y);
+  check(
+    'A4 chosen in the paper row gives an A4 page',
+    (await inputValue('paper')) === 'a4' &&
+      sides[0] === 595.28 &&
+      sides[1] === 841.89,
+    `${await inputValue('paper')} ${a4.box.join(' ')}`
   );
   await closeDialog();
 

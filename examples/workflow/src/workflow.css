@@ -11,28 +11,6 @@
 }
 
 /*
- * Live state comes from the marks a run sets, drawn in the styles the
- * editor's theme gives them (./workflow/states.ts), which exports draw
- * too. The page adds only motion: data moving along a line, a slow and
- * even shift of the theme's own dash along the line's stable piece. Under
- * reduced motion it holds still, and the still form is the theme's.
- */
-.drawsmith-edge[data-drawsmith-mark~='flowing'] [data-drawsmith-piece~='line'] {
-  animation: workflow-flowing 1.6s linear infinite;
-}
-@keyframes workflow-flowing {
-  to {
-    stroke-dashoffset: -8;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .drawsmith-edge[data-drawsmith-mark~='flowing']
-    [data-drawsmith-piece~='line'] {
-    animation: none;
-  }
-}
-
-/*
  * Each step's shape draws the kind's icon and name for pictures of the
  * workflow (./workflow/kinds.ts); on screen the card draws its own over
  * them, so the shape's drawing beyond its outline is not shown twice.

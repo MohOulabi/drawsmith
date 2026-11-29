@@ -4,6 +4,7 @@
    checked: straight and curved ones keep the plain line, which may cross
    nodes. */
 
+import { withBounds } from '../geometry/angle';
 import type { EdgePath, Geometry, Rect } from '../geometry/types';
 import type { DiagramDoc, DiagramEdge, Id, Point } from '../model/types';
 import { closeParallels, crowdedEnds } from '../router/test-checks';
@@ -42,7 +43,7 @@ function through(a: Point, b: Point, r: Rect, tol: number): boolean {
 export function edgesThroughNodes(doc: DiagramDoc, g: Geometry): string[] {
   const out: string[] = [];
   for (const [e, p] of orthogonal(doc, g))
-    for (const n of g.nodes) {
+    for (const n of g.nodes.map(withBounds)) {
       if (n.id === e.from || n.id === e.to) continue;
       for (let i = 1; i < p.points.length; i++)
         if (through(p.points[i - 1] as Point, p.points[i] as Point, n, 0.5)) {
@@ -277,7 +278,7 @@ export function crowdedSides(doc: DiagramDoc, g: Geometry): string[] {
   });
   const routes = pairs.map(([e, p]) => ({ id: e.id, points: p.points }));
   return crowdedEnds(
-    { obstacles: g.nodes, frames: g.groups, edges },
+    { obstacles: g.nodes.map(withBounds), frames: g.groups, edges },
     routes,
     SPACING
   ).map(c => `${c.box} ${c.side}: ends of ${c.a} and ${c.b} ${c.gap} apart`);

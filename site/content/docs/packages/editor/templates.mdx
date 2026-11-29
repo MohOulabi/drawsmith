@@ -1,0 +1,108 @@
+---
+title: Templates in the editor
+description: The ready-made editor offers small starting points, from a flowchart to a kanban board, each drawn as a picture of itself. You give your own list in their place, or none.
+runs: In the editor
+---
+
+## What a person sees
+
+- **New from template** in the document bar, beside **Import**, opens the template dialog. Each template shows its name, one line of what it is for and a small picture drawn from the template itself.
+- The command palette offers the same dialog under **Edit**.
+- **More shapes**, the last button among the shapes in the tool rail, lists the templates after the shapes, each as a small picture with its name. The search at its top finds templates by name as it finds shapes, and **All templates…** at the end of the list opens the dialog.
+- An empty canvas shows a card in its middle, with **New from template** as its button. Only the card takes the pointer, so a double click on the canvas round it still places a shape.
+
+A template is a starting point: a handful of elements with plain words to replace, never a finished example.
+
+## Using one
+
+- On an empty canvas, **Use this template** makes the template the diagram. One undo takes it back.
+- On a canvas that holds a diagram, the dialog offers **Replace the diagram** and **Add beside it**. Adding beside lays the template out on its own and places it next to what is there, clear of it, as an import does. Each is one undo step.
+- A sequence diagram and a mind map go beside any diagram as a region of their own: an area that keeps its own layout, which a person selects and moves by its chip ([Diagrams side by side](/docs/packages/core/side-by-side)).
+- Under **More shapes** a template is something else to add. A click, or Enter on the one the arrow keys reach, adds it beside the diagram as **Add beside it** does, with what it added selected and in view. Dragged onto the canvas, it lands with its top left where it is let go. On an empty canvas it becomes the diagram. Replacing the diagram is left to the dialog.
+- By keyboard, the arrow keys move between templates and follow a right to left editor. Enter does the dialog's main action, and Escape closes it. A double click on a template does the main action too.
+- Once a template is added, from the dialog or from More shapes, the canvas has focus, so Delete and the arrow keys act on what it added. The import dialog does the same.
+
+A read-only editor offers no card on an empty canvas, and its button and palette row are turned off.
+
+## The default list
+
+| Template | What it holds |
+| --- | --- |
+| Flowchart | A start, steps, a decision with a way for yes and a way for no, and an end. |
+| Kanban board | A board of columns with a few cards to move along, as a Mermaid kanban board is read. |
+| Mind map | A main idea with topics round it, as a Mermaid mind map is read. |
+| Sequence diagram | A few parts and the messages between them, as a Mermaid sequence diagram is read. |
+| Org chart | A lead, managers and their team members, laid out as a tree. |
+| Swimlane | Lanes, one for each role, with a short process across them. |
+| Entity diagram | Tables with their keys and fields, the first related one to many to the others, as a Mermaid entity diagram is read. |
+| Class diagram | A base class and classes that extend it, as a Mermaid class diagram is read. |
+| Activity diagram | A start, actions that fork and join, and an end, as a Mermaid state diagram is read. |
+| User journey | Stages, each over a touchpoint with its score out of five and who takes part, as a Mermaid user journey is read. |
+| Timeline | Periods in order, each with its events under it, as a Mermaid timeline is read. |
+| Network diagram | A user, a firewall, a router, a server and a database, with the built-in icons. |
+| C4 containers | A person, a web app, an API, a database and an external system, with what each uses, as a Mermaid C4 container diagram is read. |
+
+They are in English in `DEFAULT_TEMPLATES` and in Arabic in `DEFAULT_TEMPLATES_AR`, both from `components/editor/default-templates`. In Arabic every word is Arabic, and the diagrams that flow across read from the right.
+
+Each template the table says is read as Mermaid reads it holds what that reader gives a document. A fresh one exported to Mermaid is written as its own type, and the export names only what of its look Mermaid cannot hold, such as its colours, places, sizes, ports or reading direction. The C4 template is written back as a C4 container diagram, with each element's type. Mermaid has no org chart, so the org chart is written as a flowchart and the export says so.
+
+A network diagram is written as Mermaid's `architecture-beta` when it has the form that type can hold: every box is a plain box, an icon or a small junction, and every line names the sides it leaves and meets. The network template draws each device as a box with its icon inside, which `architecture-beta` cannot draw, and two of its lines name no side. So it is written as a flowchart that keeps each icon, its words and its lines, and the export says so. Make the devices icons and give every line its sides, and it is written as `architecture-beta`.
+
+## What a person can do by hand
+
+Each template starts a diagram a person goes on editing in the editor. Beyond selecting, typing, moving, styling, undo and deleting, which work everywhere, each kind adds what it is made of.
+
+- **Flowchart, activity diagram.** A click on a connection point adds a step beside it, connected to it, of the same shape. Lines are drawn from the points and their ends moved by their handles.
+- **Kanban board.** A card dragged moves to another place or column, and the arrow keys move a selected card a place. A card added to a column takes its neighbours' width. With a column selected, **Frame selection** (Alt+Mod+G) adds an empty column after it.
+- **Mind map.** Tab adds a subtopic and Enter a topic beside it. A topic dragged onto another moves under it. Deleting a topic hangs its subtopics under its parent.
+- **Sequence diagram.** A drag from a lifeline's stem to another draws a message. A message's line moves it in time and a lifeline's header moves it along, by drag or by the arrow keys. With a message selected, Left and Right move its arrowhead to the next lifeline, and Shift with them moves the end it starts from ([Sequence diagrams](/docs/packages/core/sequence-diagrams#editing-by-hand)).
+- **Org chart.** **Add child** and **Add sibling** in a box's context menu add a report or a peer. A connection point adds a report on a line like the chart's. Deleting a manager hangs the manager's reports under the manager above.
+- **Swimlane.** A lane's context menu has **Add lane**, which adds an empty lane after it, and **Move lane earlier** and **Move lane later**. The canvas's menu adds a lane after the last, and Alt+Mod+G adds one after the selected lane. A lane dragged by its title moves among the lanes. **Duplicate** copies a lane with its steps as the next lane. Deleting a lane takes its steps with it, and the lanes after it close the gap. Each lane keeps its steps as it moves.
+- **Entity diagram, class diagram.** A connection point adds a table or a class beside it, with the same compartments and no rows. The rows of a table and the members of a class are the node's `compartments` in the document, which your code or the JSON changes. The canvas does not edit them.
+- **User journey.** **Add sibling** on a stage, or a connection point on the left or right of a stage or its card, adds a stage with its touchpoint card, keeping the card's score and the people taking part. **Move up among siblings** and **Move down among siblings** reorder stages ([User journeys](/docs/packages/core/journeys#editing)).
+- **Timeline.** A connection point above or below an event adds the next event on the same dashed line. One on the left or right adds a period with its first event ([Timelines](/docs/packages/core/timelines#editing)).
+- **Network diagram, C4 containers.** A connection point adds the same kind of element beside it: a device with the same icon, or a C4 element of the same type.
+
+In a template that reads from the right, the stages, periods and side by side lanes that follow go on to the left, as the rest do.
+
+## Your own templates, or none
+
+`templates` on `Editor` takes a list. Each entry has an `id`, a `name` and a `description` as plain strings in your own words, and the `doc` it starts. Positions may be left out, since a template is laid out when it is used.
+
+```tsx
+import { Editor } from '@/components/editor/editor';
+import type { EditorTemplate } from '@/components/editor/template-dialog';
+
+const templates: EditorTemplate[] = [
+  {
+    id: 'pipeline',
+    name: 'Pipeline',
+    description: 'Three stages, one after the other.',
+    doc: {
+      version: 1,
+      direction: 'LR',
+      nodes: [
+        { id: 'build', label: 'Build' },
+        { id: 'test', label: 'Test' },
+        { id: 'ship', label: 'Ship' },
+      ],
+      edges: [
+        { id: 'a', from: 'build', to: 'test' },
+        { id: 'b', from: 'test', to: 'ship' },
+      ],
+    },
+  },
+];
+
+export function PipelineEditor() {
+  return <Editor templates={templates} />;
+}
+```
+
+- Leave `templates` out for the default list in English.
+- Give `DEFAULT_TEMPLATES_AR` for the Arabic one, beside the Arabic words ([Arabic and other languages](/docs/packages/editor/languages)).
+- Give your own list to offer only yours, or join it with a default list to offer both.
+- Give `null`, or an empty list, for no templates at all. The button, the palette row, the card on an empty canvas and the templates under **More shapes** are then left out.
+- `EditorShell` offers templates only when you give it `templates`. It never loads the default list, so an editor built on the shell without them carries none of the default templates.
+
+The dialog is `TemplateDialog` from `components/editor/template-dialog`, and the card is `EmptyCanvas`, for an editor of your own built on the shell's parts. `ToolRail` takes the same list as `templates`, with `onTemplates` to open your dialog from the row at the end. `useApplyTemplate` from the same file uses a template the way both do, and `TemplatePicture` draws its picture.

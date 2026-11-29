@@ -4,7 +4,13 @@
 
 import type { DiagramDoc, Id } from '@drawsmith/core';
 import { ancestors, editorGrid, lookup } from '@drawsmith/core/edit';
-import { backdropIds, visibility } from '@drawsmith/core/svg';
+import {
+  backdropIds,
+  lockedBy,
+  rotatedBounds,
+  stackOf,
+  visibility,
+} from '@drawsmith/core/svg';
 import type { SnapBox, SnapGuide, SnapKind, SnapOptions } from '../../snap';
 import type { SnappingOptions } from '../parts';
 import type { Picture } from '../picture';
@@ -60,7 +66,8 @@ export function hostSnapping(
  * every drawn node and frame except those that move, what they hold, and
  * the frames round them, which are fitted again as they go and would
  * otherwise pull the moving set after themselves. Backdrops are left out:
- * a moving backdrop snaps to other boxes, but nothing snaps to one.
+ * a moving backdrop snaps to other boxes, but nothing snaps to one. A
+ * turned node stands by its bounds, the box it is drawn in.
  * `host` is what the host says about layout, as `visibility` takes it.
  */
 export function stillBoxes(
@@ -84,8 +91,12 @@ export function stillBoxes(
     ancestors(doc, id).some(a => set.has(a));
   const around = new Set<Id>();
   for (const id of moving) for (const a of ancestors(doc, id)) around.add(a);
-  for (const b of picture.geometry.nodes)
-    if (!skip(b.id)) out.push({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h });
+  // A turned node snaps by the box it is drawn in.
+  for (const n of picture.geometry.nodes)
+    if (!skip(n.id)) {
+      const b = rotatedBounds(n);
+      out.push({ id: n.id, x: b.x, y: b.y, w: b.w, h: b.h });
+    }
   for (const b of picture.geometry.groups)
     if (!skip(b.id) && !around.has(b.id))
       out.push({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h });
@@ -94,18 +105,33 @@ export function stillBoxes(
 
 /** The nodes and groups among `ids` a move carries: not edges, not
  *  locked, not a group holding something locked, not a node without a
- *  position, as `moveBy` decides. */
+ *  position, and not a group with no position of its own that holds no
+ *  node with one (where the layout places everything), unless it is a
+ *  stack that no stack holds (a board), which moves by its corner, as
+ *  `moveBy` decides. */
 export function movingUnits(doc: DiagramDoc, ids: readonly Id[]): Id[] {
   const locked = new Set<Id>();
   for (const el of [...doc.nodes, ...(doc.groups ?? [])])
-    if (el.locked) {
+    if (lockedBy(doc, el.id) !== undefined) {
       locked.add(el.id);
       for (const a of ancestors(doc, el.id)) locked.add(a);
     }
   return ids.filter(id => {
     const found = lookup(doc, id);
     if (!found || found.kind === 'edge' || locked.has(id)) return false;
-    return found.kind === 'group' || found.el.x !== undefined;
+    if (found.el.x !== undefined) return true;
+    if (
+      found.kind === 'group' &&
+      found.el.layout?.name === 'stack' &&
+      !stackOf(doc, id)
+    )
+      return true;
+    return (
+      found.kind === 'group' &&
+      doc.nodes.some(
+        n => n.x !== undefined && ancestors(doc, n.id).includes(id)
+      )
+    );
   });
 }
 

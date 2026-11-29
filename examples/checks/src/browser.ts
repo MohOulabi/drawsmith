@@ -130,6 +130,9 @@ export interface Driver {
   /** The time the page's main thread has spent running tasks so far, in
    *  seconds, where the engine counts it (Chrome's `TaskDuration`). */
   taskDuration?(): Promise<number>;
+  /** Sends one DevTools protocol command, where the engine speaks it
+   *  (Chrome), for a measurement such as a slowed processor. */
+  send?(method: string, params?: Record<string, unknown>): Promise<unknown>;
   /** A PNG of the page as shown, or of a part of it. A part is taken at
    *  `scale` times the page's CSS pixels (2 by default) where the engine
    *  allows; WebKit takes it at the page's own pixels. */
@@ -318,6 +321,9 @@ async function openChrome(options: OpenOptions): Promise<Driver> {
       errors,
       async addInitScript(source) {
         await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source });
+      },
+      send(method, params) {
+        return cdp.send(method, params);
       },
       async goto(url) {
         await cdp.send('Page.navigate', { url });

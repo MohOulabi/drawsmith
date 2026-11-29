@@ -108,7 +108,7 @@ describe('run', () => {
     expect(io.err().split('\n').filter(Boolean)).toEqual([
       'none/**/*.mmd: error: No files match this pattern. [no-match]',
       'missing.mmd: error: The file does not exist. [unreadable]',
-      'notes.txt: error: Drawsmith reads Mermaid (.mmd, .mermaid), documents (.json, .drawsmith.json) and draw.io files (.drawio, .xml); this name is none of them. [unknown-kind]',
+      'notes.txt: error: Drawsmith reads Mermaid (.mmd, .mermaid), documents (.json, .drawsmith.json), draw.io files (.drawio, .drawio.xml, .xml) and PlantUML (.puml, .plantuml, .pu). This name is none of them. [unknown-kind]',
     ]);
   });
 
@@ -280,6 +280,18 @@ describe('run', () => {
     // The two colour modes are different pictures of the same size.
     expect(light.readUInt32BE(16)).toBe(dark.readUInt32BE(16));
     expect(light.equals(dark)).toBe(false);
+  });
+
+  it('writes a PDF through the export package, on the paper asked for', async () => {
+    const io = world(dir);
+    expect(
+      await run(['render', 'flow.mmd', '--to', 'pdf', '--paper', 'a4'], io)
+    ).toBe(0);
+    const pdf = readFileSync(join(dir, 'flow.pdf'));
+    expect(pdf.subarray(0, 8).toString('latin1')).toBe('%PDF-1.7');
+    expect(pdf.toString('latin1')).toMatch(
+      /\/MediaBox \[0 0 (841\.89 595\.28|595\.28 841\.89)\]/
+    );
   });
 
   it('draws a PNG with a font given, and stops at one it cannot use', async () => {
@@ -580,6 +592,147 @@ describe('run', () => {
     );
   });
 
+  it('converts PlantUML found by its name, its @start line or --from, and nothing else reads it', async () => {
+    const text =
+      '@startuml\nactor Shopper\nShopper -> Shop : order\nthis line is prose\n@enduml\n';
+    writeFileSync(join(dir, 'order.puml'), text);
+    const json = world(dir);
+    expect(await run(['convert', 'order.puml', '--to', 'json'], json)).toBe(0);
+    const doc = JSON.parse(json.out()) as DiagramDoc;
+    expect(doc.notation).toEqual({ name: 'plantuml', type: 'sequence' });
+    expect(doc.nodes.map(n => n.id)).toEqual(['Shopper', 'Shop']);
+    // Each warning names the file and the line it is about.
+    expect(json.err()).toContain(
+      'order.puml:4:1: warning: Line 4 is not a statement'
+    );
+    expect(json.err()).toContain('[invalid-line]');
+
+    const stdin = world(dir, { stdin: `Here it is:\n${text}` });
+    expect(await run(['convert', '-', '--to', 'json', '-q'], stdin)).toBe(0);
+    expect(JSON.parse(stdin.out()).nodes).toEqual(doc.nodes);
+
+    writeFileSync(join(dir, 'order.txt'), text);
+    const from = world(dir);
+    expect(
+      await run(
+        ['convert', 'order.txt', '--from', 'plantuml', '--to', 'json', '-q'],
+        from
+      )
+    ).toBe(0);
+    expect(JSON.parse(from.out()).nodes).toEqual(doc.nodes);
+
+    const mermaid = world(dir);
+    expect(
+      await run(['convert', 'order.puml', '--to', 'mermaid', '-q'], mermaid)
+    ).toBe(0);
+    expect(mermaid.out()).toMatch(/^sequenceDiagram/);
+
+    const render = world(dir);
+    expect(await run(['render', 'order.puml'], render)).toBe(1);
+    expect(render.err()).toContain('PlantUML is read by convert');
+    expect(render.err()).toContain('[convert-first]');
+
+    writeFileSync(
+      join(dir, 'plan.puml'),
+      '@startgantt\n[Build] lasts 3 days\n@endgantt\n'
+    );
+    const gantt = world(dir);
+    expect(await run(['convert', 'plan.puml', '--to', 'json'], gantt)).toBe(0);
+    expect(gantt.err()).toContain(
+      'plan.puml: warning: Drawsmith does not read PlantUML gantt diagrams, so this file was skipped. [unsupported-diagram]'
+    );
+
+    writeFileSync(join(dir, 'empty.puml'), 'just words\n');
+    const empty = world(dir);
+    expect(
+      await run(['convert', 'empty.puml', '--to', 'json', '-q'], empty)
+    ).toBe(1);
+    expect(empty.err()).toContain('[not-plantuml]');
+
+    const bad = world(dir);
+    expect(
+      await run(
+        ['convert', 'order.puml', '--from', 'visio', '--to', 'json'],
+        bad
+      )
+    ).toBe(2);
+  });
+
+  it('converts Mermaid and documents to draw.io files that read back', async () => {
+    writeFileSync(
+      join(dir, 'shop.mmd'),
+      'flowchart LR\n  cart[Cart] -->|pay| pay{Paid?}\n  pay -->|yes| ship[(Ship)]\n'
+    );
+    const out = join(dir, 'drawio-out');
+    const files = world(dir);
+    expect(
+      await run(['convert', 'shop.mmd', '--to', 'drawio', '--out', out], files)
+    ).toBe(0);
+    const text = readFileSync(join(out, 'shop.drawio'), 'utf8');
+    expect(text).toMatch(/^<mxfile /);
+    const { fromDrawio } = await import('@drawsmith/core/drawio');
+    const read = await fromDrawio(text);
+    expect(read.status).toBe('ok');
+    if (read.status !== 'ok') return;
+    expect(read.doc.nodes.map(n => [n.id, n.shape ?? 'rect'])).toEqual([
+      ['cart', 'rect'],
+      ['pay', 'diamond'],
+      ['ship', 'cylinder'],
+    ]);
+    // A flowchart loses nothing draw.io cannot hold.
+    expect(files.err()).not.toContain('warning:');
+
+    writeFileSync(
+      join(dir, 'shop.drawsmith.json'),
+      JSON.stringify({
+        version: 1,
+        nodes: [{ id: 'a', label: 'A', x: 0, y: 0, meta: { team: 'core' } }],
+        edges: [],
+      })
+    );
+    const json = world(dir);
+    expect(
+      await run(['convert', 'shop.drawsmith.json', '--to', 'drawio'], json)
+    ).toBe(0);
+    expect(json.out()).toContain('<mxCell id="a" value="A"');
+    // What draw.io cannot hold is listed, naming the file and the element.
+    expect(json.err()).toContain(
+      'shop.drawsmith.json: warning: Left out, as draw.io has no place for it: host data (`meta`) (first on "a").'
+    );
+
+    writeFileSync(join(dir, 'again.drawio'), text);
+    const same = world(dir);
+    expect(await run(['convert', 'again.drawio', '--to', 'drawio'], same)).toBe(
+      1
+    );
+    expect(same.err()).toContain(
+      'This is a draw.io file already. convert --to drawio reads Mermaid, PlantUML and documents, and --to json or --to mermaid writes a draw.io file as another format. [same-kind]'
+    );
+  });
+
+  it('draws a turned node turned, and says Mermaid cannot hold its angle', async () => {
+    writeFileSync(
+      join(dir, 'turned.json'),
+      '{\n  "version": 1,\n  "nodes": [{ "id": "a", "label": "A" }, { "id": "b", "label": "Tilted", "angle": 30 }, { "id": "c", "label": "Bar", "shape": "bar", "angle": 90 }],\n  "edges": [{ "id": "ab", "from": "a", "to": "b" }]\n}\n'
+    );
+    const render = world(dir);
+    expect(
+      await run(['render', 'turned.json', '--colors', 'light'], render)
+    ).toBe(0);
+    expect(readFileSync(join(dir, 'turned.svg'), 'utf8')).toMatch(
+      /<g transform="rotate\(30 [\d.]+ [\d.]+\)">/
+    );
+    // A bar is drawn upright, and the problems say so.
+    expect(render.out() + render.err()).toContain('[angle-not-drawn]');
+
+    const mermaid = world(dir);
+    expect(
+      await run(['convert', 'turned.json', '--to', 'mermaid'], mermaid)
+    ).toBe(0);
+    expect(mermaid.out()).toMatch(/^flowchart/);
+    expect(mermaid.err()).toMatch(/An angle .*\(element "b"\) \[dropped\]/);
+  });
+
   it('writes beside the input and says what it wrote', async () => {
     const io = world(dir);
     expect(
@@ -643,5 +796,35 @@ describe('run', () => {
     const again = world(dir);
     expect(await run(['layout', 'grouped.json', '--write'], again)).toBe(0);
     expect(again.out()).toMatch(/unchanged/);
+  });
+
+  it('keeps a stack frame where it stands and gives its members no place', async () => {
+    const doc = {
+      version: 1,
+      nodes: [{ id: 'a', group: 's' }, { id: 'b', group: 's' }, { id: 'c' }],
+      edges: [{ id: 'ac', from: 'a', to: 'c' }],
+      groups: [
+        {
+          id: 's',
+          label: 'Stack',
+          layout: { name: 'stack' },
+          x: 400,
+          y: 0,
+          w: 1,
+          h: 1,
+        },
+      ],
+    };
+    writeFileSync(
+      join(dir, 'stacked.json'),
+      `${JSON.stringify(doc, null, 2)}\n`
+    );
+    const io = world(dir);
+    expect(await run(['layout', 'stacked.json', '--write', '-q'], io)).toBe(0);
+    const written = JSON.parse(readFileSync(join(dir, 'stacked.json'), 'utf8'));
+    expect(written.groups).toEqual(doc.groups);
+    expect(written.nodes.map((n: { x?: number }) => n.x !== undefined)).toEqual(
+      [false, false, true]
+    );
   });
 });

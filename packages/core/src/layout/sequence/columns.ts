@@ -21,13 +21,15 @@ import {
   MIN_LINE,
   SELF_LABEL_DX,
 } from './metrics';
-import { endOffset, type SequenceModel } from './model';
+import { barsAt, endOffset, type SequenceModel } from './model';
 
 /** At least `need` between the stems of lifelines `a` and `b` (a < b). */
 interface Need {
   a: number;
   b: number;
   need: number;
+  /** Met when any of these is met; otherwise the first is made so. */
+  or?: Need[];
 }
 
 /** The drawn groups around a node, innermost first. */
@@ -120,6 +122,34 @@ export function spaceColumns(
     const need =
       endOffset(m, l, msg.index, 1) - endOffset(m, r, msg.index, -1) + line;
     needs.push({ a: lc, b: rc, need });
+    /* A label is drawn on the widest stretch of its line that no bar
+       crosses. When the line passes lifelines with a bar active there,
+       one of the stretches between them must hold the label; when none
+       does, the one beside the sender is widened. */
+    if (!msg.label) continue;
+    const cuts: number[] = [];
+    for (let k = lc + 1; k < rc; k++)
+      if (barsAt(m, (m.lifelines[k] as { id: Id }).id, msg.index).length > 0)
+        cuts.push(k);
+    if (cuts.length === 0) continue;
+    const stops = [lc, ...cuts, rc];
+    const or: Need[] = [];
+    for (let j = 0; j + 1 < stops.length; j++) {
+      const x = stops[j] as number;
+      const y = stops[j + 1] as number;
+      const xid = (m.lifelines[x] as { id: Id }).id;
+      const yid = (m.lifelines[y] as { id: Id }).id;
+      or.push({
+        a: x,
+        b: y,
+        need:
+          endOffset(m, xid, msg.index, 1) -
+          endOffset(m, yid, msg.index, -1) +
+          line,
+      });
+    }
+    if (ca > cb) or.reverse();
+    needs.push({ a: lc, b: rc, need: 0, or });
   }
 
   /* Neighbours first, then wider spans, shortest first: what a wide span
@@ -135,9 +165,15 @@ export function spaceColumns(
   const spanned = new Set<number>();
   if (kept)
     for (const { a, b } of needs) for (let i = a; i < b; i++) spanned.add(i);
-  for (const { a, b, need } of sorted) {
-    let have = 0;
-    for (let i = a; i < b; i++) have += gaps[i] as number;
+  const sumOf = ({ a, b }: Need): number => {
+    let sum = 0;
+    for (let i = a; i < b; i++) sum += gaps[i] as number;
+    return sum;
+  };
+  for (const want of sorted) {
+    if (want.or?.some(o => sumOf(o) >= o.need)) continue;
+    const { a, b, need } = want.or ? (want.or[0] as Need) : want;
+    const have = sumOf({ a, b, need });
     if (have >= need) continue;
     if (kept) {
       gaps[b - 1] = (gaps[b - 1] as number) + need - have;

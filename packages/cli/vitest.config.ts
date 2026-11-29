@@ -17,7 +17,15 @@ export default defineConfig({
         replacement: core('text/faces/$1.ts'),
       },
       { find: '@drawsmith/core/render', replacement: core('render/index.ts') },
+      {
+        find: '@drawsmith/core/drawio/write',
+        replacement: core('drawio/write/index.ts'),
+      },
       { find: '@drawsmith/core/drawio', replacement: core('drawio/index.ts') },
+      {
+        find: '@drawsmith/core/plantuml',
+        replacement: core('plantuml/index.ts'),
+      },
       { find: '@drawsmith/core/layout', replacement: core('layout/index.ts') },
       {
         find: '@drawsmith/core/mermaid/write',

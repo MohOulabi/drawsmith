@@ -14,6 +14,7 @@ import {
   contextFor,
   type DiagramStore,
   lookup,
+  placesByHand,
   type TidyArgs,
 } from '@drawsmith/core/edit';
 import {
@@ -89,7 +90,9 @@ export function createRearrange(deps: RearrangeDeps): Rearrange {
    */
   function tidy(run: Command<TidyArgs>, args: unknown): boolean {
     const p = deps.picture();
-    if (!p?.editable || deps.destroyed()) return false;
+    if (!p || deps.destroyed()) return false;
+    // Nothing a person places: every place is a rule's.
+    if (!placesByHand(store.getState().doc, store.getState())) return false;
     const titles: Record<Id, { w: number; h: number }> = {};
     for (const t of p.measured.sizes.groupTitles)
       titles[t.id] = { w: t.w, h: t.h };
@@ -123,8 +126,9 @@ export function createRearrange(deps: RearrangeDeps): Rearrange {
    */
   function startAutoLayout(whole: boolean, args: AutoLayoutArgs): boolean {
     const p = deps.picture();
-    if (!p?.editable || !deps.measurer() || deps.destroyed()) return false;
+    if (!p || !deps.measurer() || deps.destroyed()) return false;
     const st = store.getState();
+    if (!placesByHand(st.doc, st)) return false;
     const ctx = contextFor(st.doc, {
       selection: st.selection,
       entered: st.entered,
@@ -208,13 +212,7 @@ export function createRearrange(deps: RearrangeDeps): Rearrange {
             labeled(straightPath(id, a, b), labelSizes.get(id))
           );
       }
-      const next = new Picture(
-        doc,
-        measured,
-        geometry,
-        deps.sceneOptions,
-        true
-      );
+      const next = new Picture(doc, measured, geometry, deps.sceneOptions);
       next.carry(next.move(doc).deltas);
       next.redrawAll();
       deps.glideFrom(deps.picture());

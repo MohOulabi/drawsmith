@@ -51,13 +51,26 @@ const PICTURE = doc({
   groups: [{ id: 'g', label: 'G', x: 380, y: -20, w: 160, h: 100 }],
 });
 
+/** Two swimlanes, one under the other. */
+const LANES = doc({
+  nodes: [{ id: 's', label: 'S', x: 20, y: 20, w: 80, h: 40, group: 'l1' }],
+  edges: [],
+  groups: [
+    { id: 'l1', label: 'One', x: 0, y: 0, w: 300, h: 100 },
+    { id: 'l2', label: 'Two', x: 0, y: 100, w: 300, h: 100 },
+  ],
+});
+
 const SEQUENCE = doc({
   kind: 'sequence',
   nodes: [
     { id: 'p', shape: 'lifeline', label: 'P' },
     { id: 'q', shape: 'lifeline', label: 'Q' },
   ],
-  edges: [{ id: 'm', from: 'p', to: 'q', variant: 'message', y: 50 }],
+  edges: [
+    { id: 'm', from: 'p', to: 'q', variant: 'message', y: 50 },
+    { id: 'n', from: 'q', to: 'p', variant: 'message', y: 90 },
+  ],
 });
 
 /** A mind map: a root with two branches, the second with a child. */
@@ -93,6 +106,7 @@ const SAMPLES: Record<string, [DiagramDoc, Id[], unknown]> = {
   moveSibling: [MAP, ['q'], { dir: 'before' }],
   moveUnder: [MAP, [], { id: 'q1', under: 'p' }],
   addConnectedNode: [PICTURE, ['a'], { side: 'bottom' }],
+  addMessage: [SEQUENCE, [], { from: 'q', to: 'p', index: 0 }],
   addNode: [PICTURE, [], { node: { label: 'New' } }],
   addRow: [PICTURE, [], { id: 'k', section: 0, row: 0, text: 'more' }],
   addWaypoint: [PICTURE, [], { id: 'e', index: 0, at: { x: 160, y: 100 } }],
@@ -126,6 +140,9 @@ const SAMPLES: Record<string, [DiagramDoc, Id[], unknown]> = {
   matchSize: [PICTURE, [], { ids: ['a', 'k'] }],
   moveBy: [PICTURE, [], { ids: ['a'], by: { x: 5, y: 0 } }],
   moveGroup: [PICTURE, [], { id: 'g', over: 'a' }],
+  moveLane: [LANES, [], { id: 'l2', index: 0 }],
+  moveLifeline: [SEQUENCE, [], { id: 'q', index: 0 }],
+  moveMessage: [SEQUENCE, [], { id: 'n', index: 0 }],
   reorderByOne: [PICTURE, [], { id: 'a', dir: 'up' }],
   moveWaypoint: [PICTURE, [], { id: 'e', index: 0, at: { x: 150, y: 120 } }],
   paste: [
@@ -148,6 +165,7 @@ const SAMPLES: Record<string, [DiagramDoc, Id[], unknown]> = {
     { ids: ['a', 'b'], to: { x: 0, y: 0, w: 600, h: 80 } },
   ],
   reverseEdge: [PICTURE, [], { ids: ['e'] }],
+  rotate: [PICTURE, [], { ids: ['a'], angle: 30 }],
   sendBackward: [PICTURE, [], { ids: ['b'] }],
   sendToBack: [PICTURE, [], { ids: ['b'] }],
   setBackground: [PICTURE, [], { color: '#ff0000' }],
@@ -168,6 +186,7 @@ const SAMPLES: Record<string, [DiagramDoc, Id[], unknown]> = {
   setGridSize: [PICTURE, [], { size: 20 }],
   setFrame: [PICTURE, [], { ids: ['g'], frame: false }],
   setGroup: [PICTURE, [], { ids: ['a'], group: 'g' }],
+  setStack: [PICTURE, [], { ids: ['g'], axis: 'down' }],
   setBackdrop: [PICTURE, [], { ids: ['a'] }],
   setHidden: [PICTURE, [], { ids: ['a'] }],
   setLabelAt: [PICTURE, [], { id: 'e', at: 0.3, offset: 6 }],
@@ -257,6 +276,7 @@ describe('useAbilities', () => {
     expect(result.current).toEqual({
       move: true,
       resize: false,
+      rotate: true,
       connect: true,
       editText: true,
       delete: true,
@@ -267,6 +287,7 @@ describe('useAbilities', () => {
     expect(result.current).toEqual({
       move: false,
       resize: false,
+      rotate: false,
       connect: false,
       editText: false,
       delete: false,

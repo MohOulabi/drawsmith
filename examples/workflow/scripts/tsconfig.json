@@ -13,7 +13,9 @@
     "skipLibCheck": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
-    "types": ["bun"]
+    "types": ["bun"],
+    /* The page's words reach the registry's files as the page does. */
+    "paths": { "@/*": ["../../../registry/src/*"] }
   },
   "include": ["."]
 }

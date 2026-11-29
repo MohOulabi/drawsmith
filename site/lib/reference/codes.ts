@@ -49,11 +49,25 @@ export const CODE_LISTS: readonly CodeList[] = [
     name: 'WRITE_WARNING_CODES',
   },
   {
+    id: 'plantuml',
+    title: 'Reading PlantUML',
+    from: 'fromPlantUML and loadPlantUML, each with a line and column. The array is PLANTUML_WARNING_CODES in @drawsmith/core/plantuml.',
+    file: 'plantuml/warnings.ts',
+    name: 'PLANTUML_WARNING_CODES',
+  },
+  {
     id: 'drawio',
     title: 'Reading draw.io files',
     from: 'fromDrawio, each naming the cell it is about. The array is DRAWIO_WARNING_CODES in @drawsmith/core/drawio.',
     file: 'drawio/warnings.ts',
     name: 'DRAWIO_WARNING_CODES',
+  },
+  {
+    id: 'drawio-write',
+    title: 'Writing draw.io files',
+    from: 'toDrawio, each naming the element it is about. The array is DRAWIO_WRITE_WARNING_CODES in @drawsmith/core/drawio/write.',
+    file: 'drawio/write/warnings.ts',
+    name: 'DRAWIO_WRITE_WARNING_CODES',
   },
   {
     id: 'layout',

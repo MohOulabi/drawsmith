@@ -12,6 +12,7 @@
    left out of the declaration files. */
 
 import { type ArrangeBox, type ArrangeFrame, arrange } from '../arrange';
+import { rotatedBounds } from '../geometry/angle';
 import { bendsAfter, keptBends, type MovedBox } from '../geometry/bends';
 import type {
   EdgePath,
@@ -23,7 +24,13 @@ import type {
 import type { DiagramDoc, Id } from '../model/types';
 import type { ShapeRegistry } from '../shapes/registry';
 import { finish } from './finish';
-import { frameInsets, frameMinWidth, type Prepared, prepare } from './graph';
+import {
+  frameInsets,
+  frameMinWidth,
+  type Prepared,
+  prepare,
+  turned,
+} from './graph';
 import type { LayoutDocOptions, LayoutDocResult } from './layout-doc';
 import { type LayoutNote, layoutNote } from './notes';
 import type { PlacedBoxes } from './positioned';
@@ -59,17 +66,44 @@ export function placeKept(
   notes: LayoutNote[]
 ): PlacedBoxes & Arranged & { doc: DiagramDoc } {
   const filled = filledIn(p, earlier);
+  /* A turned node takes the room of its bounds, the box round it as drawn:
+     the keeper is given that box, and the node's own box is put back in
+     the middle of where it lands. `start` is where each node's room was,
+     with its own box there, so a room the keeper leaves where it was gives
+     back the own box exactly. */
+  const start = new Map<Id, { room: Rect; own: Rect }>();
+  const roomOf = (id: Id, own: Rect): Rect => {
+    const angle = p.angles.get(id);
+    if (angle === undefined) return own;
+    const room = rotatedBounds({ ...own, angle });
+    start.set(id, { room, own });
+    return room;
+  };
+  const earlierRooms = new Map<Id, Rect>();
+  for (const [id, b] of earlier) {
+    const s = p.nodeSize.get(id);
+    earlierRooms.set(
+      id,
+      p.angles.has(id) && s ? roomOf(id, { x: b.x, y: b.y, ...s }) : b
+    );
+  }
   /* `self`: a box filled in moves itself and the others hold still. */
   const boxesFor = (self: boolean): ArrangeBox[] =>
     p.nodes.map(n => {
-      const s = p.nodeSize.get(n.id) as { w: number; h: number };
+      const own = p.nodeSize.get(n.id) as { w: number; h: number };
+      const angle = p.angles.get(n.id);
+      const s =
+        angle === undefined
+          ? own
+          : rotatedBounds({ x: 0, y: 0, ...own, angle });
       const frame = p.nodeGroup.get(n.id);
       const box: ArrangeBox = { id: n.id, w: s.w, h: s.h };
       if (frame !== undefined) box.frame = frame;
-      const was = earlier.get(n.id);
+      const was = earlierRooms.get(n.id);
       if (n.x !== undefined && n.y !== undefined) {
-        box.x = n.x;
-        box.y = n.y;
+        const room = roomOf(n.id, { x: n.x, y: n.y, ...own });
+        box.x = room.x;
+        box.y = room.y;
         box.pinned = true;
       } else if (was) {
         box.x = was.x;
@@ -112,15 +146,24 @@ export function placeKept(
   /* A box filled in that would have to jump past another to fit makes
      room as any box that grew does. */
   let out = filled.size > 0 ? run(true) : undefined;
-  if (!out || jumped(out.boxes, filled, earlier)) out = run(false);
+  if (!out || jumped(out.boxes, filled, earlierRooms)) out = run(false);
 
-  const nodes: NodeBox[] = out.boxes.map(({ id, x, y, w, h }) => ({
-    id,
-    x,
-    y,
-    w,
-    h,
-  }));
+  const nodes: NodeBox[] = out.boxes.map(({ id, x, y, w, h }) => {
+    const angle = p.angles.get(id);
+    if (angle === undefined) return turned(p, { id, x, y, w, h });
+    const at = start.get(id);
+    if (at && at.room.x === x && at.room.y === y)
+      return { id, ...at.own, angle };
+    const s = p.nodeSize.get(id) as { w: number; h: number };
+    return {
+      id,
+      x: x + (w - s.w) / 2,
+      y: y + (h - s.h) / 2,
+      w: s.w,
+      h: s.h,
+      angle,
+    };
+  });
   const frameBox = new Map(out.frames.map(f => [f.id, f]));
   const groups: GroupBox[] = [];
   const ends: GroupBox[] = [];
@@ -266,7 +309,7 @@ export async function layoutKept(
     )
   )
     return undefined;
-  const p = prepare(doc, sizes, shapes, notes);
+  const p = prepare(doc, sizes, shapes, notes, o);
   const placed = placeKept(doc, p, earlier, notes);
   const edges = await route(
     placed.doc,

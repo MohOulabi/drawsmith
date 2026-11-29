@@ -7,7 +7,7 @@ runs: Anywhere a store runs
 
 A command is a named change to a document. The editor runs one for every key, menu row and control, and your code runs the same ones by name: `store.run(duplicate)` with the function from `@drawsmith/core/edit`, `useCommand('duplicate').run()` in React, or a key binding that names it. One run is one undo step.
 
-A command never changes a document that its switch forbids. The five switches, `move`, `resize`, `connect`, `editText` and `delete`, are given as `abilities` to `EditorRoot`, `Canvas` or the store, and `readOnly` turns every command off, your own included. A command that acts on the selection takes no arguments to do so. [Build your own editor](/docs/use-cases/own-editor) shows the hooks that run them, and [Restrict what people may do](/docs/packages/react-edit/policy) shows the switches.
+A command never changes a document that its switch forbids. The six switches, `move`, `resize`, `rotate`, `connect`, `editText` and `delete`, are given as `abilities` to `EditorRoot`, `Canvas` or the store, and `readOnly` turns every command off, your own included. A command that acts on the selection takes no arguments to do so. [Build your own editor](/docs/use-cases/own-editor) shows the hooks that run them, and [Restrict what people may do](/docs/packages/react-edit/policy) shows the switches. [Turning nodes](/docs/packages/core/turning-nodes) shows `rotate` and its switch.
 
 `autoLayout` and `autoLayoutSelection` lay out with the layout the document gets, which is a layout of your own when you give one, dagre or your own ELK included ([Auto layout in an editor](/docs/packages/core/layouts-of-your-own#auto-layout-in-an-editor)).
 

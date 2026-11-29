@@ -13,9 +13,10 @@ import type {
   Sizes,
 } from '../geometry/types';
 import type { DiagramDoc, Id } from '../model/types';
+import type { HostLayouts } from '../parts/layouts';
 import type { ShapeRegistry } from '../shapes/registry';
 import { finish } from './finish';
-import { prepare } from './graph';
+import { prepare, turned } from './graph';
 import type { LayoutDocResult } from './layout-doc';
 import { type LayoutNote, layoutNote } from './notes';
 import { fitFrames } from './positioned';
@@ -43,7 +44,8 @@ export async function layOutAround(
   backdrops: ReadonlySet<Id>,
   notes: LayoutNote[],
   layOut: (inner: DiagramDoc) => Promise<LayoutDocResult>,
-  route: RouteOver
+  route: RouteOver,
+  host?: HostLayouts
 ): Promise<LayoutDocResult> {
   const inner: DiagramDoc = {
     ...doc,
@@ -51,7 +53,7 @@ export async function layOutAround(
   };
   const laid = await layOut(inner);
   if (!laid.ok) return laid;
-  const p = prepare(doc, sizes, shapes, []);
+  const p = prepare(doc, sizes, shapes, [], host);
   const boxes = new Map<Id, Rect>();
   for (const b of laid.geometry.nodes) boxes.set(b.id, b);
   let unplaced = 0;
@@ -74,7 +76,7 @@ export async function layOutAround(
   const nodes: NodeBox[] = [];
   for (const n of p.nodes) {
     const box = placed.get(n.id) ?? boxes.get(n.id);
-    if (box) nodes.push({ ...box, id: n.id });
+    if (box) nodes.push(turned(p, { ...box, id: n.id }));
   }
   const touching = doc.edges.filter(
     e => backdrops.has(e.from) || backdrops.has(e.to)

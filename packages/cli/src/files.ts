@@ -6,9 +6,12 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { compareText, glob, isGlob } from './glob';
 import type { FileReport } from './report';
 
-/** What a file holds, by its name: Mermaid, a document, or a draw.io
- *  file, which only `convert` reads. */
-export type InputKind = 'mermaid' | 'json' | 'drawio';
+/** What a file can hold: Mermaid, a document, or a draw.io file or
+ *  PlantUML, which only `convert` reads. */
+export const INPUT_KINDS = ['mermaid', 'json', 'drawio', 'plantuml'] as const;
+
+/** What a file holds, by its name or by `--from`. */
+export type InputKind = (typeof INPUT_KINDS)[number];
 
 /** One input: a file, or standard input. */
 export interface Input {
@@ -45,6 +48,9 @@ const EXTENSIONS: readonly [string, InputKind][] = [
   ['.drawio.xml', 'drawio'],
   ['.drawio', 'drawio'],
   ['.xml', 'drawio'],
+  ['.puml', 'plantuml'],
+  ['.plantuml', 'plantuml'],
+  ['.pu', 'plantuml'],
 ];
 
 /** The kind of a file by its name, if the name says. */

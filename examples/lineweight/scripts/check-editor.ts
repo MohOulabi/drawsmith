@@ -11,8 +11,19 @@
 // the regions, the arrow keys mirrored, and the
 // side columns over the canvas in a narrow editor; a group and a frame in
 // the inspector and the context menu, each with its own words and the
-// switch that turns one into the other; and nothing moving under
-// reduced motion. Pictures of the four states go to the folder given with
+// switch that turns one into the other; a kanban board read from Mermaid
+// with a card reordered, a card moved to another column, a card and a
+// column added, and the board written back in its new order; the
+// template dialog opened from an empty canvas, the bar and the palette,
+// every default template drawn with no warning, one used on an empty
+// canvas as one undo step, put in place of the sample or beside it, a
+// sequence diagram and a mind map beside it as regions edited in place, a
+// host's own list and none,
+// the keys mirrored in Arabic and axe clean in both modes; the templates
+// under More shapes, found by name, added beside by key and by pointer,
+// dropped where they are let go, a sequence diagram and a mind map added
+// beside as regions, the row that opens the dialog, and none for a host
+// that gives none; and nothing moving under reduced motion. Pictures of the four states go to the folder given with
 // --pictures (or a temporary one).
 //
 //   bun scripts/check-editor.ts                      (from examples/lineweight)
@@ -58,7 +69,14 @@ import {
   ringOfFocused,
   TAB_WALK,
 } from '@drawsmith/checks/page-checks';
+import type { DiagramDoc } from '@drawsmith/core';
+import { fromMermaid } from '@drawsmith/core/mermaid';
+import { toMermaid } from '@drawsmith/core/mermaid/write';
 import { DEFAULT_LABELS } from '@drawsmith/react/edit';
+import {
+  DEFAULT_TEMPLATES,
+  DEFAULT_TEMPLATES_AR,
+} from '@drawsmith/registry/src/components/editor/default-templates.ts';
 import { EDITOR_AR } from '@drawsmith/registry/src/components/editor/engine-labels-ar.ts';
 import { EDITOR_LABELS } from '@drawsmith/registry/src/components/editor/labels.tsx';
 import { EDITOR_LABELS_AR } from '@drawsmith/registry/src/components/editor/labels-ar.ts';
@@ -2080,6 +2098,919 @@ try {
       paletteAxe.join(', ')
     );
   }
+
+  // A kanban board read from Mermaid is edited as its stacks are: a card
+  // dragged to the top of its column, a card dragged into another column,
+  // a card added after the selected one, a column added after the
+  // selected one, and the board written back as Mermaid in its new order.
+  // In English and Arabic.
+  for (const state of [STATES[0], STATES[2]] as const) {
+    if (!state) continue;
+    const tag = state.name;
+    console.log(`\n-- a kanban board, ${tag}`);
+    const words = state.rtl
+      ? [
+          'للتنفيذ',
+          'كتابة ملاحظات الإصدار مع كل تغيير منذ النسخة الأخيرة',
+          'إصلاح الشعار',
+          'تخطيط المراجعة',
+          'تم',
+          'الإطلاق',
+        ]
+      : [
+          'To do',
+          'Write the release notes with every change since the last version',
+          'Fix the logo',
+          'Plan the review',
+          'Done',
+          'Ship it',
+        ];
+    const read = fromMermaid(
+      `kanban\n  todo[${words[0]}]\n    a[${words[1]}]\n    b[${words[2]}]\n    c[${words[3]}]\n  done[${words[4]}]\n    d[${words[5]}]`
+    );
+    if (read.status !== 'ok') throw new Error('the board did not read');
+    await load(state.query);
+    await evaluate(`${STORE}.load(${js(read.doc)})`);
+    await need(`document.querySelectorAll(${js(NODES)}).length === 4`, WAIT_MS);
+    await Bun.sleep(400);
+    // Shown whole in the middle of the view, clear of the side columns.
+    await evaluate(
+      `${STORE}.select(['todo', 'done']); window.lineweightEditor.session().fitSelection(); ${STORE}.clearSelection()`
+    );
+    await Bun.sleep(600);
+    const doc = () => evaluate<DiagramDoc>(`${STORE}.getState().doc`);
+    const steps = () =>
+      evaluate<number>(`${STORE}.getState().history.undo.length`);
+    /** The cards of a column, in the order the document holds them. */
+    const cards = async (column: string): Promise<string[]> =>
+      (await doc()).nodes.filter(n => n.group === column).map(n => n.id);
+    const stepsBefore = await steps();
+
+    // Reordered: the last card dropped on the top half of the first.
+    const first = await nodeBox('a');
+    await drag(await nodeCentre('c'), {
+      x: (first.left + first.right) / 2,
+      y: first.top + 4,
+    });
+    const reordered = await until(
+      `${STORE}.getState().doc.nodes.filter(n => n.group === 'todo').map(n => n.id).join() === 'c,a,b'`,
+      3000
+    );
+    check(
+      `${tag}: a card dragged to the top of its column goes first, one undo step`,
+      reordered && (await steps()) === stepsBefore + 1,
+      (await cards('todo')).join()
+    );
+
+    // Moved: a card dropped on the bottom half of the other column's card.
+    await Bun.sleep(300);
+    const last = await nodeBox('d');
+    await drag(await nodeCentre('b'), {
+      x: (last.left + last.right) / 2,
+      y: last.bottom - 4,
+    });
+    const moved = await until(
+      `${STORE}.getState().doc.nodes.filter(n => n.group === 'done').map(n => n.id).join() === 'd,b'`,
+      3000
+    );
+    const placeless = (await doc()).nodes.every(
+      n => n.x === undefined && n.y === undefined
+    );
+    check(
+      `${tag}: a card dragged into another column joins it with no place of its own`,
+      moved && placeless && (await steps()) === stepsBefore + 2,
+      `${(await cards('todo')).join()} | ${(await cards('done')).join()}`
+    );
+    await picture(`editor-${tag}-kanban-moved`);
+
+    // Added: a shape from the rail with a card selected goes right after it.
+    await evaluate(`${STORE}.select(['a'])`);
+    const before = await nodeIds();
+    await focus('[role=toolbar] [data-shape=rect]');
+    await press(KEYS.Enter);
+    const card = await added(before);
+    await Bun.sleep(200);
+    check(
+      `${tag}: a card added with one selected goes after it in its column`,
+      card !== undefined && (await cards('todo')).join() === `c,a,${card}`,
+      `${card}: ${(await cards('todo')).join()}`
+    );
+    const made = (await doc()).nodes.find(n => n.id === card);
+    const madeBox = await nodeBox(card ?? '');
+    const sibling = await nodeBox('a');
+    check(
+      `${tag}: and it is as wide and as aligned as the card it follows`,
+      made?.w === 240 &&
+        made.style?.align === 'left' &&
+        Math.abs(
+          madeBox.right - madeBox.left - (sibling.right - sibling.left)
+        ) < 1,
+      JSON.stringify(made)
+    );
+
+    // A column added after the selected one, by Frame selection.
+    const groupsBefore = ((await doc()).groups ?? []).map(g => g.id);
+    await evaluate(
+      `${STORE}.select(['done']); window.lineweightEditor.session().focus()`
+    );
+    await Bun.sleep(100);
+    await press({ key: 'G', code: 'KeyG', keyCode: 71 }, ALT | MOD);
+    await until(
+      `(${STORE}.getState().doc.groups ?? []).length === ${groupsBefore.length + 1}`,
+      3000
+    );
+    const groups = (await doc()).groups ?? [];
+    const column = groups.at(-1);
+    check(
+      `${tag}: Frame selection on a column adds an empty column after it`,
+      groups.length === groupsBefore.length + 1 &&
+        column?.group === 'board' &&
+        JSON.stringify(column.layout) === '{"name":"stack"}' &&
+        groups.at(-2)?.id === 'done',
+      JSON.stringify(column)
+    );
+    await need(
+      `!!document.querySelector('.drawsmith-diagram [data-drawsmith-kind=group][data-drawsmith-id="${column?.id}"]')`,
+      3000
+    );
+    const columnBox = await evaluate<{ w: number; done: number }>(
+      `(() => { const g = window.lineweightEditor.session().getGeometry().groups; const w = id => g.find(x => x.id === id)?.w ?? -1; return { w: w(${js(column?.id)}), done: w('done') }; })()`
+    );
+    check(
+      `${tag}: the new column has an empty title and is as wide as the one beside it`,
+      column?.label === '' && columnBox.w === columnBox.done,
+      `${JSON.stringify(column?.label)} ${JSON.stringify(columnBox)}`
+    );
+    // The whole board in view, the new column with it.
+    await evaluate(
+      'window.lineweightEditor.session().viewport.fit({ animate: false })'
+    );
+    await Bun.sleep(300);
+    await picture(`editor-${tag}-kanban-added`);
+
+    // Written back as Mermaid: the columns and cards in their new order.
+    const written = toMermaid(await doc());
+    const order = written.text
+      .split('\n')
+      .slice(1)
+      .filter(l => l.trim())
+      .map(
+        l =>
+          `${l.startsWith('    ') ? '-' : ''}${/^\s*([^[]*)\[/.exec(l)?.[1] ?? '?'}`
+      );
+    const expected = [
+      'todo',
+      '-c',
+      '-a',
+      `-${card}`,
+      'done',
+      '-d',
+      '-b',
+      column?.id ?? '',
+    ];
+    const again = fromMermaid(written.text);
+    /** Each column with its title and its cards, as Mermaid can say them. */
+    const columnsOf = (d: DiagramDoc) =>
+      (d.groups ?? []).map(g => [
+        g.id,
+        g.label,
+        d.nodes.filter(n => n.group === g.id).map(n => n.id),
+      ]);
+    check(
+      `${tag}: the board is written back as Mermaid in its new order`,
+      written.type === 'kanban' &&
+        JSON.stringify(order) === JSON.stringify(expected) &&
+        again.status === 'ok' &&
+        JSON.stringify(columnsOf(again.doc)) ===
+          JSON.stringify(columnsOf(await doc())),
+      `${JSON.stringify(order)} ${written.warnings.map(w => w.code).join()}`
+    );
+    // Each step undoes back to the board as read.
+    for (let i = 0; i < 4; i++) await evaluate(`${STORE}.undo()`);
+    await Bun.sleep(200);
+    check(
+      `${tag}: undo gives the board back as it was read`,
+      JSON.stringify(await doc()) === JSON.stringify(read.doc)
+    );
+    check(
+      `${tag}: no console errors on the board`,
+      browser.errors.length === 0,
+      browser.errors.slice(0, 3).join(' | ')
+    );
+  }
+
+  // Templates: the dialog opened three ways, every default template drawn
+  // with no warning, used on an empty canvas as one undo step, put in
+  // place of the sample or beside it, a sequence diagram and a mind map
+  // beside it as regions edited in place, a host's own list, none at all, the keys mirrored in
+  // Arabic and axe clean in both modes.
+  console.log('\n-- templates');
+  const TEMPLATES = '[data-dialog=templates]';
+  const docCounts = () =>
+    evaluate<{ nodes: number; groups: number; steps: number }>(
+      `(() => { const s = ${STORE}.getState(); return { nodes: s.doc.nodes.length, groups: (s.doc.groups ?? []).length, steps: s.history.undo.length }; })()`
+    );
+  /** Whether the newest undo step is named `label`, in the store and in
+   *  the history list. */
+  const stepNamed = (label: string) =>
+    evaluate<boolean>(
+      `(() => { const step = ${STORE}.getState().history.undo[0]; return step?.name.label === ${js(label)} && [...document.querySelectorAll('[data-slot=history-title]')].some(t => t.textContent === ${js(label)}); })()`
+    );
+  /** Opens the page with nothing drawn, or with the sample. */
+  const openTemplates = async (query: string, empty: boolean) => {
+    browser.errors.length = 0;
+    await browser.goto(`${server.origin}/editor.html${query}`);
+    const ready = await until(
+      empty
+        ? `document.readyState === 'complete' && !!window.lineweightEditor?.session()?.getScene()`
+        : `document.readyState === 'complete' && document.querySelectorAll(${js(NODES)}).length >= 7`,
+      WAIT_MS
+    );
+    await evaluate('document.fonts.ready.then(() => true)');
+    await Bun.sleep(400);
+    return ready;
+  };
+  /** Waits for the dialog and for every picture in it. */
+  const dialogDrawn = async () => {
+    await need(`!!document.querySelector(${js(TEMPLATES)})`, 3000);
+    return until(
+      `[...document.querySelectorAll('[data-slot=template-picture]')].every(p => p.dataset.state === 'ready')`,
+      60_000
+    );
+  };
+  const pictures13 = () =>
+    evaluate<{ ids: string[]; warned: string[]; empty: string[] }>(`(() => {
+      const all = [...document.querySelectorAll('[data-slot=template]')];
+      return {
+        ids: all.map(t => t.dataset.id),
+        warned: all.filter(t => t.querySelector('[data-slot=template-picture]').dataset.warnings !== '0').map(t => t.dataset.id),
+        empty: all.filter(t => !t.querySelector('[data-slot=template-picture] svg [data-drawsmith-kind=node]')).map(t => t.dataset.id),
+      };
+    })()`);
+  const closeDialog = async () => {
+    await press(KEYS.Escape);
+    await need(`!document.querySelector(${js(TEMPLATES)})`, 3000);
+  };
+
+  for (const lang of ['en', 'ar'] as const) {
+    const rtl = lang === 'ar';
+    const tag = rtl ? 'templates, Arabic, dark' : 'templates';
+    const query = rtl ? '?sample=empty&theme=dark&lang=ar' : '?sample=empty';
+    check(
+      `${tag}: the page opens with nothing drawn`,
+      await openTemplates(query, true)
+    );
+    check(
+      `${tag}: an empty canvas offers the templates in its middle`,
+      await until(
+        '!!document.querySelector("[data-slot=empty-canvas] [data-action=empty-templates]")',
+        3000
+      )
+    );
+    await picture(`editor-${rtl ? 'dark-ar' : 'light'}-empty`);
+    // One: the empty canvas's button.
+    await click(await centreOf('[data-action=empty-templates]'));
+    const drawn = await dialogDrawn();
+    // Focus is on the chosen template as the dialog opens.
+    const first = await until(
+      "document.activeElement?.dataset.id === 'flowchart'",
+      2000
+    );
+    const firstAt = await evaluate<string>(
+      "(() => { const a = document.activeElement; return a ? a.tagName + ' ' + (a.dataset.slot ?? '') + ' ' + (a.dataset.id ?? '') : 'none'; })()"
+    );
+    const listed = await pictures13();
+    await picture(`editor-${rtl ? 'dark-ar' : 'light'}-templates`);
+    check(
+      `${tag}: the empty canvas opens the dialog, whose thirteen templates each draw a picture with no warning`,
+      drawn &&
+        listed.ids.length === 13 &&
+        listed.warned.length === 0 &&
+        listed.empty.length === 0,
+      JSON.stringify(listed)
+    );
+    const names = await evaluate<string[]>(
+      `[...document.querySelectorAll('[data-slot=template-name]')].map(n => n.textContent)`
+    );
+    check(
+      `${tag}: the templates are named in the editor's language`,
+      names.length === 13 &&
+        names.every(n => /\p{Script=Arabic}/u.test(n) === rtl),
+      names.join(', ')
+    );
+    const dialogAxe = (
+      await axeViolations(browser, `document.querySelector(${js(DIALOG)})`)
+    ).map(describeViolation);
+    check(
+      `${tag}: axe finds nothing in the dialog`,
+      dialogAxe.length === 0,
+      dialogAxe.join('; ')
+    );
+    // The arrow keys move between templates, mirrored in Arabic.
+    await focus('[data-slot=template][data-id=flowchart]');
+    await press(rtl ? KEYS.ArrowLeft : KEYS.ArrowRight);
+    const moved = await until(
+      "document.activeElement?.dataset.id === 'kanban' && document.activeElement.dataset.state === 'checked'",
+      2000
+    );
+    check(
+      `${tag}: focus starts on the first template and ${rtl ? 'Left' : 'Right'} moves to the next`,
+      first && moved,
+      `${firstAt}, then ${await evaluate<string>('document.activeElement?.dataset.id ?? ""')}`
+    );
+    // Enter uses it on the empty canvas: one undo step, named for the
+    // template, undone to nothing.
+    const before = await docCounts();
+    const boardName = await evaluate<string>(
+      `document.querySelector('[data-slot=template][data-id=kanban] [data-slot=template-name]')?.textContent ?? ''`
+    );
+    await press(KEYS.Enter);
+    await need(`!document.querySelector(${js(TEMPLATES)})`, 5000);
+    await need(`${STORE}.getState().doc.groups?.length === 4`, 10_000);
+    const used = await docCounts();
+    await need(
+      `document.querySelectorAll(${js(NODES)}).length === ${used.nodes}`,
+      5000
+    );
+    await Bun.sleep(600);
+    await picture(`editor-${rtl ? 'dark-ar' : 'light'}-kanban-used`);
+    const cardGone = !(await exists('[data-slot=empty-canvas]'));
+    const startedAs = (
+      rtl ? EDITOR_LABELS_AR : EDITOR_LABELS
+    ).templateStartedStep(boardName);
+    const named = await stepNamed(startedAs);
+    await evaluate(`${STORE}.undo()`);
+    await Bun.sleep(200);
+    const undone = await docCounts();
+    check(
+      `${tag}: Enter uses the board on the empty canvas as one undo step named for it, and undo empties it again`,
+      used.nodes === 4 &&
+        named &&
+        used.steps === before.steps + 1 &&
+        cardGone &&
+        undone.nodes === 0 &&
+        undone.groups === 0,
+      JSON.stringify({ before, used, undone, cardGone, startedAs, named })
+    );
+    // Two: the bar's button, by key. Escape gives focus back to it.
+    await focus('[data-action=templates]');
+    await press(KEYS.Enter);
+    await dialogDrawn();
+    await closeDialog();
+    check(
+      `${tag}: the bar's button opens the dialog and Escape gives focus back to it`,
+      await until(
+        "document.activeElement?.dataset.action === 'templates'",
+        2000
+      )
+    );
+    // Three: the command palette.
+    await focus('.drawsmith-diagram');
+    await press(KEYS.K, MOD);
+    await need(
+      "document.activeElement?.getAttribute('data-slot') === 'command-input'",
+      3000
+    );
+    await browser.insertText(rtl ? 'قالب' : 'template');
+    await need(
+      '!!document.querySelector("[data-slot=command-item][data-id=templates][data-selected=true]")',
+      3000
+    );
+    await press(KEYS.Enter);
+    check(
+      `${tag}: the command palette finds the templates and opens the dialog`,
+      await dialogDrawn()
+    );
+    await closeDialog();
+    check(
+      `${tag}: no console errors or warnings`,
+      browser.errors.length === 0,
+      browser.errors.slice(0, 3).join(' | ')
+    );
+  }
+
+  // A canvas with the sample on it: beside and replace.
+  check('templates: the sample loads', await openTemplates('', false));
+  const sample = await docCounts();
+  await click(await centreOf('[data-action=templates]'));
+  await dialogDrawn();
+  const twoButtons = await evaluate<string[]>(
+    `[...document.querySelectorAll(${js(`${DIALOG} [data-action^=template-]`)})].map(b => b.dataset.action)`
+  );
+  await click(await centreOf('[data-slot=template][data-id=org]'));
+  await click(await centreOf('[data-action=template-beside]'));
+  await need(`!document.querySelector(${js(TEMPLATES)})`, 5000);
+  await need(
+    `${STORE}.getState().doc.nodes.length === ${sample.nodes + 6}`,
+    10_000
+  );
+  const beside = await docCounts();
+  const selected = await evaluate<number>(
+    `${STORE}.getState().selection.length`
+  );
+  // The keys reach what was added: focus is on the canvas, not on the
+  // bar's button that opened the dialog.
+  const besideFocused = await until(
+    "document.activeElement?.classList.contains('drawsmith-diagram') ?? false",
+    2000
+  );
+  const besideNamed = await stepNamed(
+    EDITOR_LABELS.templateAddedStep(
+      DEFAULT_TEMPLATES.find(t => t.id === 'org')?.name ?? ''
+    )
+  );
+  await Bun.sleep(600);
+  await picture('editor-light-template-beside');
+  await evaluate(`${STORE}.undo()`);
+  await Bun.sleep(200);
+  check(
+    'templates: on a full canvas the dialog offers Replace and Add beside, and Add beside adds the org chart as one undo step named for it, selected, with focus on the canvas',
+    JSON.stringify(twoButtons) ===
+      JSON.stringify(['template-replace', 'template-beside']) &&
+      besideNamed &&
+      besideFocused &&
+      beside.steps === sample.steps + 1 &&
+      selected > 0 &&
+      (await docCounts()).nodes === sample.nodes,
+    JSON.stringify({
+      twoButtons,
+      sample,
+      beside,
+      selected,
+      besideNamed,
+      besideFocused,
+    })
+  );
+  // A sequence diagram and a mind map go beside the sample too: each is
+  // one region, added as one undo step, and edited in place.
+  const SESSION = 'window.lineweightEditor.session()';
+  for (const id of ['sequence', 'mindmap'] as const) {
+    const name = DEFAULT_TEMPLATES.find(t => t.id === id)?.name ?? '';
+    const rule = id === 'sequence' ? 'sequence' : 'radial';
+    const before = await docCounts();
+    await click(await centreOf('[data-action=templates]'));
+    await dialogDrawn();
+    await click(await centreOf(`[data-slot=template][data-id=${id}]`));
+    const offered = await evaluate<string[]>(
+      `[...document.querySelectorAll(${js(`${DIALOG} [data-action^=template-]`)})].map(b => b.dataset.action)`
+    );
+    await click(await centreOf('[data-action=template-beside]'));
+    await need(`!document.querySelector(${js(TEMPLATES)})`, 5000);
+    await need(
+      `(${STORE}.getState().doc.groups ?? []).some(g => g.layout?.name === ${js(rule)})`,
+      10_000
+    );
+    await need(`${SESSION}?.getStatus() === 'ok'`, 10_000);
+    const added = await docCounts();
+    const named = await stepNamed(EDITOR_LABELS.templateAddedStep(name));
+    const region = await evaluate<{ id: string; members: string[] }>(`(() => {
+      const d = ${STORE}.getState().doc;
+      const g = d.groups.find(g => g.layout?.name === ${js(rule)});
+      return { id: g.id, members: d.nodes.filter(n => n.group === g.id).map(n => n.id) };
+    })()`);
+    const flowKept = await evaluate<boolean>(
+      `${STORE}.getState().doc.kind !== 'sequence' && ${STORE}.getState().doc.kind !== 'mindmap'`
+    );
+    await Bun.sleep(400);
+    await picture(`editor-light-template-${id}-beside`);
+    // Edited in place: Tab adds a topic to the map, and a lifeline takes
+    // a new name.
+    const first = region.members[0] ?? '';
+    await evaluate(`${STORE}.select([${js(first)}])`);
+    await evaluate('window.lineweightEditor.session()?.focus()');
+    await press(id === 'mindmap' ? KEYS.Tab : KEYS.Enter);
+    await need("!!document.querySelector('.drawsmith-text-field')", 3000);
+    await browser.insertText('Renamed');
+    await press(KEYS.Enter);
+    await need("!document.querySelector('.drawsmith-text-field')", 3000);
+    const edited = await evaluate<boolean>(`(() => {
+      const d = ${STORE}.getState().doc;
+      const n = d.nodes.find(n => n.label === 'Renamed');
+      return !!n && n.group === ${js(region.id)} && n.x === undefined;
+    })()`);
+    await picture(`editor-light-template-${id}-edited`);
+    // Back to before the template: the edit may be a step or two.
+    await evaluate(
+      `(() => { const s = ${STORE}; while (s.getState().history.undo.length > ${before.steps} && s.undo()); })()`
+    );
+    await Bun.sleep(200);
+    const back = await docCounts();
+    check(
+      `templates: the ${id} template goes beside the sample as one region, one undo step named for it, edited in place, and undo takes it away`,
+      JSON.stringify(offered) ===
+        JSON.stringify(['template-replace', 'template-beside']) &&
+        named &&
+        flowKept &&
+        added.steps === before.steps + 1 &&
+        region.members.length > 0 &&
+        edited &&
+        back.nodes === before.nodes &&
+        back.groups === before.groups,
+      JSON.stringify({ offered, before, added, named, region, edited, back })
+    );
+  }
+  await click(await centreOf('[data-action=templates]'));
+  await dialogDrawn();
+  await click(await centreOf('[data-slot=template][data-id=sequence]'));
+  await click(await centreOf('[data-action=template-replace]'));
+  await need(`!document.querySelector(${js(TEMPLATES)})`, 5000);
+  await need(
+    `(${STORE}.getState().doc.groups ?? []).some(g => g.layout?.name === 'sequence')`,
+    10_000
+  );
+  const replaced = await docCounts();
+  const replaceNamed = await stepNamed(
+    EDITOR_LABELS.templateStartedStep(
+      DEFAULT_TEMPLATES.find(t => t.id === 'sequence')?.name ?? ''
+    )
+  );
+  await evaluate(`${STORE}.undo()`);
+  await Bun.sleep(200);
+  const back = await docCounts();
+  check(
+    'templates: Replace puts the sequence diagram in place of the sample as one undo step named for it, and undo brings the sample back',
+    replaced.nodes === 3 &&
+      replaceNamed &&
+      replaced.steps === sample.steps + 1 &&
+      back.nodes === sample.nodes &&
+      back.groups === sample.groups,
+    JSON.stringify({ sample, replaced, back, replaceNamed })
+  );
+  // Beside a mind map, which opens as one region on a free canvas, every
+  // template can be added.
+  const mindMap = fromMermaid('mindmap\n  root((Root))\n    A\n    B');
+  if (mindMap.status !== 'ok') throw new Error('the mind map did not read');
+  await evaluate(`${STORE}.load(${js(mindMap.doc)})`);
+  await need(
+    `(${STORE}.getState().doc.groups ?? []).some(g => g.layout?.name === 'radial')`,
+    5000
+  );
+  await click(await centreOf('[data-action=templates]'));
+  await dialogDrawn();
+  const besideMap = await evaluate<string[]>(
+    `[...document.querySelectorAll(${js(`${DIALOG} [data-action^=template-]`)})].map(b => b.dataset.action)`
+  );
+  await closeDialog();
+  check(
+    'templates: on a mind map the dialog offers Replace and Add beside',
+    JSON.stringify(besideMap) ===
+      JSON.stringify(['template-replace', 'template-beside']),
+    JSON.stringify(besideMap)
+  );
+  check(
+    'templates: no console errors on a full canvas',
+    browser.errors.length === 0,
+    browser.errors.slice(0, 3).join(' | ')
+  );
+
+  // A host's own list, and none.
+  await openTemplates('?templates=host', false);
+  await click(await centreOf('[data-action=templates]'));
+  await dialogDrawn();
+  const own = await pictures13();
+  await closeDialog();
+  check(
+    "templates: a host's own list is offered in place of the defaults",
+    JSON.stringify(own.ids) === JSON.stringify(['pipeline', 'handshake']) &&
+      own.warned.length === 0,
+    JSON.stringify(own)
+  );
+  await openTemplates('?templates=none&sample=empty', true);
+  await focus('.drawsmith-diagram');
+  await press(KEYS.K, MOD);
+  await need(
+    "document.activeElement?.getAttribute('data-slot') === 'command-input'",
+    3000
+  );
+  await browser.insertText('template');
+  await Bun.sleep(300);
+  const none = await evaluate<{ bar: boolean; card: boolean; row: boolean }>(`({
+    bar: !!document.querySelector('[data-action=templates]'),
+    card: !!document.querySelector('[data-slot=empty-canvas]'),
+    row: !!document.querySelector('[data-slot=command-item][data-id=templates]'),
+  })`);
+  await press(KEYS.Escape);
+  check(
+    'templates: with none given, there is no button, no card on the empty canvas and no palette row',
+    !none.bar && !none.card && !none.row,
+    JSON.stringify(none)
+  );
+  await openTemplates('?readonly&sample=empty', true);
+  const readOnlyParts = await evaluate<{ card: boolean; off: boolean }>(`({
+    card: !!document.querySelector('[data-slot=empty-canvas]'),
+    off: document.querySelector('[data-action=templates]')?.getAttribute('aria-disabled') === 'true',
+  })`);
+  check(
+    'templates: a read-only editor shows no card on its empty canvas and turns the button off',
+    !readOnlyParts.card && readOnlyParts.off,
+    JSON.stringify(readOnlyParts)
+  );
+
+  // Templates under More shapes: listed after the shapes with their
+  // pictures, found by name, chosen by key and by pointer to be added
+  // beside the sample as one undo step named for it and selected, dragged
+  // onto the canvas to land where they are let go, a sequence diagram and
+  // a mind map added beside as regions edited in place, the row that opens the
+  // dialog, an empty canvas taking one as its diagram, none for a host
+  // that gives none, and axe clean, in English and in Arabic.
+  console.log('\n-- templates under More shapes');
+  const PANEL = '[data-slot=popover-content]';
+  const TILES = `${PANEL} [data-slot=template-option]`;
+  const openPanel = async () => {
+    await focus('[data-action=more-shapes]');
+    await press(KEYS.Enter);
+    await need("document.activeElement?.dataset.slot === 'shape-search'", 3000);
+  };
+  const closePanel = async () => {
+    if (!(await exists(PANEL))) return;
+    await press(KEYS.Escape);
+    await need(`!document.querySelector(${js(PANEL)})`, 3000);
+  };
+  /** The ids of what the newest undo step added and the selection. */
+  const addedNow = (before: string[]) =>
+    evaluate<{ ids: string[]; selected: string[] }>(`(() => {
+      const s = ${STORE}.getState();
+      const was = new Set(${js(before)});
+      return {
+        ids: s.doc.nodes.map(n => n.id).filter(id => !was.has(id)),
+        selected: [...s.selection],
+      };
+    })()`);
+  const storeNodeIds = () =>
+    evaluate<string[]>(`${STORE}.getState().doc.nodes.map(n => n.id)`);
+  for (const lang of ['en', 'ar'] as const) {
+    const rtl = lang === 'ar';
+    const tag = rtl
+      ? 'templates under More shapes, Arabic, dark'
+      : 'templates under More shapes';
+    const words = rtl ? EDITOR_LABELS_AR : EDITOR_LABELS;
+    const list = rtl ? DEFAULT_TEMPLATES_AR : DEFAULT_TEMPLATES;
+    const nameOf = (id: string) => list.find(t => t.id === id)?.name ?? '';
+    check(
+      `${tag}: the sample loads`,
+      await openTemplates(rtl ? '?theme=dark&lang=ar' : '', false)
+    );
+    await openPanel();
+    await evaluate(
+      `document.querySelector(${js(`${PANEL} [data-slot=template-group]`)})?.scrollIntoView({ block: 'start' })`
+    );
+    const drawn = await until(
+      `(() => { const t = [...document.querySelectorAll(${js(TILES)})]; return t.length > 0 && t.every(e => e.querySelector('[data-slot=template-picture][data-state=ready] svg [data-drawsmith-kind=node]')); })()`,
+      60_000
+    );
+    const tiles = await evaluate<{
+      ids: string[];
+      names: string[];
+      all: boolean;
+    }>(`({
+      ids: [...document.querySelectorAll(${js(TILES)})].map(t => t.dataset.id),
+      names: [...document.querySelectorAll(${js(`${TILES} [data-slot=template-option-name]`)})].map(t => t.textContent),
+      all: !!document.querySelector(${js(`${PANEL} [data-slot=all-templates]`)}),
+    })`);
+    await picture(`editor-${rtl ? 'dark-ar' : 'light'}-rail-templates`);
+    check(
+      `${tag}: the panel lists the thirteen templates after the shapes, each with its picture and its name, and a row for all of them`,
+      drawn &&
+        JSON.stringify(tiles.ids) === JSON.stringify(list.map(t => t.id)) &&
+        JSON.stringify(tiles.names) === JSON.stringify(list.map(t => t.name)) &&
+        tiles.all,
+      JSON.stringify(tiles)
+    );
+    const panelAxe = (
+      await axeViolations(browser, `document.querySelector(${js(PANEL)})`)
+    ).map(describeViolation);
+    check(
+      `${tag}: axe finds nothing in the panel`,
+      panelAxe.length === 0,
+      panelAxe.join('; ')
+    );
+
+    // A sequence diagram and a mind map are added beside the sample from
+    // here too, each as one region in one undo step, and edited in place.
+    for (const id of ['sequence', 'mindmap'] as const) {
+      const rule = id === 'sequence' ? 'sequence' : 'radial';
+      const regionsBefore = await evaluate<number>(
+        `(${STORE}.getState().doc.groups ?? []).filter(g => g.layout?.name === ${js(rule)}).length`
+      );
+      const stepsBefore = (await docCounts()).steps;
+      if (!(await exists(PANEL))) await openPanel();
+      const tile = await evaluate<{ refused: boolean }>(
+        `(() => { const t = document.querySelector(${js(`${TILES}[data-id=${id}]`)}); return { refused: t?.getAttribute('aria-disabled') === 'true' }; })()`
+      );
+      await click(await centreOf(`${TILES}[data-id=${id}]`));
+      await need(
+        `(${STORE}.getState().doc.groups ?? []).filter(g => g.layout?.name === ${js(rule)}).length === ${regionsBefore + 1}`,
+        10_000
+      );
+      const named = await stepNamed(words.templateAddedStep(nameOf(id)));
+      const steps = (await docCounts()).steps;
+      const first = await evaluate<string>(`(() => {
+        const d = ${STORE}.getState().doc;
+        const g = d.groups.filter(g => g.layout?.name === ${js(rule)}).at(-1);
+        return d.nodes.find(n => n.group === g.id)?.id ?? '';
+      })()`);
+      await need(
+        `!!window.lineweightEditor.session()?.getGeometry()?.nodes.some(n => n.id === ${js(first)})`,
+        10_000
+      );
+      await settle();
+      await Bun.sleep(400);
+      await picture(`editor-${rtl ? 'dark-ar' : 'light'}-rail-${id}-beside`);
+      await evaluate(`${STORE}.select([${js(first)}])`);
+      await evaluate('window.lineweightEditor.session()?.focus()');
+      await press(id === 'mindmap' ? KEYS.Tab : KEYS.Enter);
+      await need("!!document.querySelector('.drawsmith-text-field')", 3000);
+      await browser.insertText('Renamed');
+      await press(KEYS.Enter);
+      await need("!document.querySelector('.drawsmith-text-field')", 3000);
+      const edited = await evaluate<boolean>(
+        `${STORE}.getState().doc.nodes.some(n => n.label === 'Renamed' && n.x === undefined)`
+      );
+      check(
+        `${tag}: the ${id} tile adds it beside the sample as one region in one undo step named for it, edited in place`,
+        !tile.refused && named && steps === stepsBefore + 1 && edited,
+        JSON.stringify({ tile, named, stepsBefore, steps, edited })
+      );
+      await evaluate(
+        `(() => { const s = ${STORE}; while (s.getState().history.undo.length > ${stepsBefore} && s.undo()); })()`
+      );
+      await need(
+        `${STORE}.getState().history.undo.length === ${stepsBefore}`,
+        3000
+      );
+    }
+
+    // Found by name and chosen by key: added beside as one undo step
+    // named for it, with what it added selected.
+    await closePanel();
+    await openPanel();
+    const org = nameOf('org');
+    await browser.insertText(org);
+    await need(`document.querySelectorAll(${js(TILES)}).length === 1`, 3000);
+    const orgOption = await evaluate<string>(
+      `document.querySelector(${js(TILES)}).id`
+    );
+    for (let i = 0; i < 12; i++) {
+      if (
+        await evaluate<boolean>(
+          `document.activeElement?.getAttribute('aria-activedescendant') === ${js(orgOption)}`
+        )
+      )
+        break;
+      await press(KEYS.ArrowDown);
+    }
+    let before = await storeNodeIds();
+    const steps = (await docCounts()).steps;
+    await press(KEYS.Enter);
+    await need(
+      `${STORE}.getState().doc.nodes.length === ${before.length + 6}`,
+      10_000
+    );
+    let got = await addedNow(before);
+    const keyedNamed = await stepNamed(words.templateAddedStep(org));
+    const keyedSteps = (await docCounts()).steps;
+    const keyedFocused = await until(
+      "document.activeElement?.classList.contains('drawsmith-diagram') ?? false",
+      2000
+    );
+    await Bun.sleep(700);
+    await picture(`editor-${rtl ? 'dark-ar' : 'light'}-rail-template-added`);
+    check(
+      `${tag}: the keys reach the org chart found by name, and Enter adds it beside as one undo step named for it, selected, with focus on the canvas`,
+      keyedNamed &&
+        keyedFocused &&
+        keyedSteps === steps + 1 &&
+        got.ids.length === 6 &&
+        got.ids.every(id => got.selected.includes(id)) &&
+        !(await exists(PANEL)),
+      JSON.stringify({ got, keyedNamed, steps, keyedSteps, keyedFocused })
+    );
+    await evaluate(`${STORE}.undo()`);
+    await need(
+      `${STORE}.getState().doc.nodes.length === ${before.length}`,
+      3000
+    );
+
+    // Chosen by pointer.
+    await openPanel();
+    before = await storeNodeIds();
+    await click(await centreOf(`${TILES}[data-id=flowchart]`));
+    await need(
+      `${STORE}.getState().doc.nodes.length > ${before.length}`,
+      10_000
+    );
+    got = await addedNow(before);
+    check(
+      `${tag}: a click on the flowchart adds it beside, named for it and selected`,
+      (await stepNamed(words.templateAddedStep(nameOf('flowchart')))) &&
+        got.ids.length > 0 &&
+        got.ids.every(id => got.selected.includes(id)),
+      JSON.stringify(got)
+    );
+    await evaluate(`${STORE}.undo()`);
+    await need(
+      `${STORE}.getState().doc.nodes.length === ${before.length}`,
+      3000
+    );
+
+    // Dragged onto the canvas: its top left lands where it is let go.
+    await settle();
+    const drop = await emptyPoint();
+    await openPanel();
+    before = await storeNodeIds();
+    // By hand rather than with `drag`, for a picture while it is held.
+    const grab = await centreOf(`${TILES}[data-id=org]`);
+    await browser.mouse('move', grab);
+    await browser.mouse('down', grab, { clickCount: 1 });
+    for (let i = 1; i <= 12; i++) {
+      const t = i / 12;
+      await browser.mouse(
+        'move',
+        {
+          x: grab.x + (drop.x - grab.x) * t,
+          y: grab.y + (drop.y - grab.y) * t,
+        },
+        { pressed: true }
+      );
+      await Bun.sleep(16);
+    }
+    const ghostShown = await until(
+      "!!document.querySelector('[data-slot=template-ghost] [data-slot=template-picture][data-state=ready]')",
+      2000
+    );
+    await picture(`editor-${rtl ? 'dark-ar' : 'light'}-rail-template-dragged`);
+    await browser.mouse('up', drop, { clickCount: 1 });
+    await need(
+      `${STORE}.getState().doc.nodes.length === ${before.length + 6}`,
+      10_000
+    );
+    const landed = await evaluate<{
+      at: Point;
+      x: number;
+      y: number;
+      named: boolean;
+    }>(`(() => {
+      const s = ${STORE}.getState();
+      const was = new Set(${js(before)});
+      const nodes = s.doc.nodes.filter(n => !was.has(n.id));
+      const at = window.lineweightEditor.session().viewport.toCanvas(${drop.x}, ${drop.y});
+      return { at, x: Math.min(...nodes.map(n => n.x)), y: Math.min(...nodes.map(n => n.y)), named: s.history.undo[0]?.name.label === ${js(words.templateAddedStep(org))} };
+    })()`);
+    await Bun.sleep(700);
+    await picture(`editor-${rtl ? 'dark-ar' : 'light'}-rail-template-dropped`);
+    check(
+      `${tag}: the org chart dragged onto the canvas lands with its top left at the pointer, as one step named for it`,
+      ghostShown &&
+        landed.named &&
+        Math.abs(landed.x - landed.at.x) <= 1 &&
+        Math.abs(landed.y - landed.at.y) <= 1 &&
+        !(await exists('[data-slot=template-ghost]')),
+      JSON.stringify(landed)
+    );
+    await evaluate(`${STORE}.undo()`);
+
+    // The last row opens the dialog, reached by key.
+    await openPanel();
+    await press(KEYS.ArrowUp);
+    await need(
+      `document.querySelector(${js(`${PANEL} [data-slot=all-templates]`)})?.getAttribute('aria-selected') === 'true'`,
+      2000
+    );
+    await press(KEYS.Enter);
+    check(
+      `${tag}: the row at the end, reached by key, opens the template dialog`,
+      await dialogDrawn()
+    );
+    await closeDialog();
+    check(
+      `${tag}: no console errors or warnings`,
+      browser.errors.length === 0,
+      browser.errors.slice(0, 3).join(' | ')
+    );
+  }
+  // On an empty canvas a template chosen there becomes the diagram.
+  await openTemplates('?sample=empty', true);
+  await openPanel();
+  await click(await centreOf(`${TILES}[data-id=kanban]`));
+  await need(`${STORE}.getState().doc.groups?.length === 4`, 10_000);
+  check(
+    'templates under More shapes: on an empty canvas the board becomes the diagram, named as the dialog names it',
+    await stepNamed(
+      EDITOR_LABELS.templateStartedStep(
+        DEFAULT_TEMPLATES.find(t => t.id === 'kanban')?.name ?? ''
+      )
+    )
+  );
+  await openTemplates('?templates=none', false);
+  await openPanel();
+  const noTemplates =
+    !(await exists(`${PANEL} [data-slot=template-group]`)) &&
+    (await exists(`${PANEL} [data-slot=shape-option]`));
+  await closePanel();
+  check(
+    'templates under More shapes: a host that gives no templates sees no Templates part',
+    noTemplates
+  );
 
   // Motion: what floats fades in, except under reduced motion, where
   // nothing changes over time.

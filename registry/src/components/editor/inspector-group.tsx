@@ -3,28 +3,43 @@
 // The inspector's sections for a group or a frame, a node's link, and
 // arranging the selection.
 
-import { type Id, isUsableLink } from '@drawsmith/core';
+import { type Id, isUsableLink, LIMITS } from '@drawsmith/core';
 import {
+  editingOf,
   lookup,
   type StoreState,
   setCollapsed,
   setFrame,
 } from '@drawsmith/core/edit';
+import { lockedBy } from '@drawsmith/core/svg';
 import {
   MIXED,
   useCommand,
   useCommands,
+  useLabels,
+  useRunCommand,
   useStyle,
+  useUndoStep,
 } from '@drawsmith/react/edit';
 import * as React from 'react';
-import { ALIGN_CALLS, ORDER_CALLS } from '@/components/editor/arrange';
+import {
+  ALIGN_CALLS,
+  lockedWithName,
+  ORDER_CALLS,
+  useFitToContents,
+} from '@/components/editor/arrange';
 import { BarButton } from '@/components/editor/bar-button';
 import {
   InspectorSection,
+  NumberField,
   TextField,
   useRead,
 } from '@/components/editor/fields';
-import { useRun, useSetStyle } from '@/components/editor/inspector-parts';
+import {
+  Allowed,
+  useRun,
+  useSetStyle,
+} from '@/components/editor/inspector-parts';
 import { useEditorLabels } from '@/components/editor/labels';
 import { AlignBottomIcon } from '@/components/icons/align-bottom';
 import { AlignMiddleIcon } from '@/components/icons/align-middle';
@@ -34,6 +49,7 @@ import { EyeOffIcon } from '@/components/icons/eye-off';
 import type { IconProps } from '@/components/icons/icon';
 import { LockIcon } from '@/components/icons/lock';
 import { UnlockIcon } from '@/components/icons/unlock';
+import { Button } from '@/components/ui/button';
 import { Toggle } from '@/components/ui/toggle';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Toolbar } from '@/components/ui/toolbar';
@@ -46,14 +62,19 @@ export function usableLink(text: string): boolean {
 
 /** A group's or a frame's own fields: whether it is a group (not drawn)
  *  or a frame (drawn), as a choice of two, each with what it means in one
- *  line and the chosen one marked, one undo step to change; and for a
- *  frame whether it is collapsed. */
+ *  line and the chosen one marked, one undo step to change; for a frame
+ *  whether it is collapsed; and how it stacks its members. Nothing for a
+ *  region (a group whose own rule draws what it holds, as a mind map on
+ *  the canvas). */
 export function GroupSection({ id }: { id: Id }): React.JSX.Element | null {
   const words = useEditorLabels();
   const run = useRun();
   const kind = useRead(s => {
     const found = lookup(s.doc, id);
     if (found?.kind !== 'group') return undefined;
+    // A region's rule draws what it holds: it is neither a group a
+    // person frames nor a stack.
+    if (found.el.layout && found.el.layout.name !== 'stack') return undefined;
     if (found.el.frame === false) return 'group';
     return found.el.collapsed === true ? 'collapsed' : 'frame';
   });
@@ -121,7 +142,108 @@ export function GroupSection({ id }: { id: Id }): React.JSX.Element | null {
           {words.collapsed}
         </Toggle>
       ) : null}
+      <StackField id={id} />
+      <FitToContentsButton id={id} />
     </InspectorSection>
+  );
+}
+
+/** Fit to contents for one frame, shown only while it keeps bounds of its
+ *  own. */
+function FitToContentsButton({ id }: { id: Id }): React.JSX.Element | null {
+  const words = useEditorLabels();
+  const ids = React.useMemo(() => [id], [id]);
+  const fit = useFitToContents(ids);
+  if (fit.frames.length === 0) return null;
+  return (
+    <Button
+      variant='plain'
+      size='sm'
+      data-action='fit-to-contents'
+      disabled={!fit.enabled}
+      onClick={fit.run}
+      className='w-fit'
+    >
+      {words.fitToContents}
+    </Button>
+  );
+}
+
+/** The gap a stack leaves between members when it gives none, shown in
+ *  the empty field. */
+const DEFAULT_GAP = 16;
+
+/** How a group or frame stacks its members: None, Down or Across, each
+ *  one `setStack` step, and while it stacks the gap between members, a
+ *  run of arrow keys one step. Not offered where the diagram's layout
+ *  sets every place itself, since a stack is not drawn there. */
+function StackField({ id }: { id: Id }): React.JSX.Element | null {
+  const words = useEditorLabels();
+  const commands = useRunCommand();
+  const step = useUndoStep();
+  const offered = useRead(s => editingOf(s.doc, id, s).byPosition);
+  const stack = useRead(s => {
+    const found = lookup(s.doc, id);
+    return found?.kind === 'group' && found.el.layout?.name === 'stack'
+      ? found.el.layout
+      : undefined;
+  });
+  const label = React.useId();
+  if (!offered) return null;
+  const axis = stack ? (stack.axis ?? 'down') : 'none';
+  const ways = ['none', 'down', 'across'] as const;
+  return (
+    <div
+      data-slot='inspector-field'
+      data-field='stack'
+      data-value={axis}
+      className='grid gap-1'
+    >
+      <span id={label} className='text-meta leading-snug text-ink-soft'>
+        {words.stack}
+      </span>
+      <ToggleGroup
+        type='single'
+        aria-labelledby={label}
+        value={axis}
+        onValueChange={next => {
+          const way = ways.find(w => w === next);
+          if (way && way !== axis)
+            commands.run('setStack', {
+              ids: [id],
+              axis: way === 'none' ? null : way,
+            });
+        }}
+        className='grid w-full grid-cols-3'
+      >
+        {ways.map(way => (
+          <ToggleGroupItem key={way} value={way} data-value={way}>
+            {words.stackAxes[way]}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      {stack ? (
+        <NumberField
+          data-field='stack-gap'
+          label={words.stackGap}
+          value={stack.gap ?? null}
+          min={0}
+          max={LIMITS.inset}
+          clearable
+          placeholder={String(DEFAULT_GAP)}
+          onCommit={(gap, continued) =>
+            step(continued, options =>
+              commands.run(
+                'setStack',
+                { ids: [id], gap: gap === null ? null : Math.round(gap) },
+                options
+              )
+            )
+          }
+          className='mt-1.5'
+        />
+      ) : null}
+    </div>
   );
 }
 
@@ -131,22 +253,27 @@ export function LinkSection(): React.JSX.Element | null {
   const words = useEditorLabels();
   const { values } = useStyle();
   const set = useSetStyle();
+  const locked = useRead(s =>
+    s.selection.some(id => lockedBy(s.doc, id) !== undefined)
+  );
   if (!('link' in values)) return null;
   const link = values.link === MIXED ? '' : (values.link ?? '');
   return (
     <InspectorSection data-section='link'>
-      <TextField
-        data-field='link'
-        label={words.link}
-        value={link}
-        dir='ltr'
-        problem={text =>
-          text.trim() === '' || usableLink(text)
-            ? undefined
-            : words.linkUnusable
-        }
-        onCommit={text => set({ link: text.trim() || null })}
-      />
+      <Allowed on={!locked}>
+        <TextField
+          data-field='link'
+          label={words.link}
+          value={link}
+          dir='ltr'
+          problem={text =>
+            text.trim() === '' || usableLink(text)
+              ? undefined
+              : words.linkUnusable
+          }
+          onCommit={text => set({ link: text.trim() || null })}
+        />
+      </Allowed>
     </InspectorSection>
   );
 }
@@ -168,6 +295,17 @@ function allSelected(state: StoreState, key: 'locked' | 'hidden'): boolean {
   );
 }
 
+/** The name of the group whose lock holds the one selected element
+ *  still, named as the inspector's heading names it, or null when the
+ *  element is not held by a group round it (`lockedBy`). */
+function useLockedThrough(): string | null {
+  const labels = useLabels();
+  return useRead(s => {
+    const one = s.selection.length === 1 ? s.selection[0] : undefined;
+    return one === undefined ? null : lockedWithName(s.doc, one, labels);
+  });
+}
+
 /** Align and space evenly when there are enough to, the four ways of
  *  changing what is drawn over what (all the way to the front, one step
  *  forward, one step backward, all the way to the back, each off only
@@ -185,6 +323,7 @@ export function ArrangeSection({
   const hide = useCommand('setHidden');
   const locked = useRead(s => allSelected(s, 'locked'));
   const hidden = useRead(s => allSelected(s, 'hidden'));
+  const through = useLockedThrough();
   return (
     <InspectorSection title={words.groupArrange} data-section='arrange'>
       <Toolbar
@@ -244,6 +383,15 @@ export function ArrangeSection({
           onClick={() => hide.run()}
         />
       </Toolbar>
+      {through === null ? null : (
+        <p
+          data-slot='inspector-note'
+          data-field='locked-by'
+          className='mt-1.5 text-meta leading-snug text-ink-soft'
+        >
+          {words.lockedWith(through)}
+        </p>
+      )}
     </InspectorSection>
   );
 }

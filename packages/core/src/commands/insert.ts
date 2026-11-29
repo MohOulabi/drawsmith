@@ -2,6 +2,7 @@
    elements come from (the system clipboard, a template file) is the
    editor's business; these commands only turn them into ops. */
 
+import { nextRegionId } from '../model/as-region';
 import type {
   DiagramDoc,
   DiagramEdge,
@@ -12,9 +13,11 @@ import type {
   Point,
 } from '../model/types';
 import type { Op } from '../ops/types';
+import type { DrawnBoxesArgs } from './boxes';
 import type { TargetArgs } from './elements';
 import { copiedIcons, pastedIcons } from './icons';
-import { lookup, targets, withDescendants } from './model';
+import { lanesOf, roomForLane } from './lanes';
+import { isLocked, lookup, parentOf, targets, withDescendants } from './model';
 import type {
   Command,
   CommandContext,
@@ -79,11 +82,48 @@ export interface PasteArgs {
 
 type Shifted = { x?: number; y?: number };
 
+/** Whether a group is a region whose rule places its members (a mind map,
+ *  a sequence diagram, a host's layout), which is named `region:<n>`. */
+function isRegion(g: DiagramGroup): boolean {
+  return g.layout !== undefined && g.layout.name !== 'stack';
+}
+
 function shift<T extends Shifted>(el: T, by: Point): T {
   const out = { ...el };
   if (out.x !== undefined) out.x += by.x;
   if (out.y !== undefined) out.y += by.y;
   return out;
+}
+
+/** The message indices of `node`, taken off it and counted past the
+ *  `before` messages the document already has; undefined when it holds
+ *  none. */
+function pastedIndices(
+  node: DiagramNode,
+  before: number
+): Record<string, unknown> | undefined {
+  const { createAt, destroyAt, messageRange, branches } = node;
+  if (
+    createAt === undefined &&
+    destroyAt === undefined &&
+    messageRange === undefined &&
+    branches === undefined
+  )
+    return undefined;
+  const set: Record<string, unknown> = {};
+  if (createAt !== undefined) set.createAt = createAt + before;
+  if (destroyAt !== undefined) set.destroyAt = destroyAt + before;
+  if (messageRange)
+    set.messageRange = {
+      from: messageRange.from + before,
+      to: messageRange.to + before,
+    };
+  if (branches) set.branches = branches.map(b => ({ ...b, at: b.at + before }));
+  delete node.createAt;
+  delete node.destroyAt;
+  delete node.messageRange;
+  delete node.branches;
+  return set;
 }
 
 /**
@@ -92,8 +132,14 @@ function shift<T extends Shifted>(el: T, by: Point): T {
  * References among the copies follow them. A reference to something not
  * copied is kept when the document has it, so a member pasted alone lands in
  * its group and an edge copied alone runs between the same nodes again;
- * otherwise it is dropped, and so is an edge that loses an end. The
+ * otherwise it is dropped, and so is an edge that loses an end. A locked
+ * group (`lockedBy`) takes nothing in: what would land in one lands in the
+ * nearest group round it that is not locked, or on the canvas. The
  * document icons the copies draw are added where the document lacks them.
+ * A region that needs a new id gets the next `region:<n>`, as `asRegion`
+ * names one. Message indices (`createAt`, `destroyAt`, `messageRange`, a branch's
+ * `at`) count the pasted messages, which go after the document's own, so
+ * two sequence diagrams pasted into one never point at each other's.
  */
 export const paste: Command<PasteArgs> = (ctx, args) => {
   const { nodes, edges, groups } = args.elements;
@@ -115,6 +161,13 @@ export const paste: Command<PasteArgs> = (ctx, args) => {
   for (const [kind, list] of lists)
     for (const el of list) {
       if (ids.has(el.id)) continue;
+      // A region is named as every region is, past those in use.
+      if (kind === 'group' && isRegion(el as DiagramGroup)) {
+        const id = nextRegionId(ctx.doc, [...ids.values()]);
+        ids.set(el.id, id);
+        kept.add(id);
+        continue;
+      }
       // The id source knows the document, not the ids kept above.
       let id: Id;
       do id = ctx.newId(kind);
@@ -128,8 +181,18 @@ export const paste: Command<PasteArgs> = (ctx, args) => {
     const found = lookup(ctx.doc, id);
     return found && kinds.includes(found.kind) ? id : undefined;
   };
+  // The group a copy lands in: its copied group, or one of the document's
+  // that is not locked.
+  const home = (id: Id | undefined): Id | undefined => {
+    if (id === undefined || ids.has(id)) return ref(id, ['group']);
+    let at = ref(id, ['group']);
+    while (at !== undefined && isLocked(ctx, at)) at = parentOf(ctx.doc, at);
+    return at;
+  };
   // The glyphs the pasted nodes draw come with them.
   const icons = pastedIcons(ctx.doc, args.elements.icons ?? []);
+  let messages = 0;
+  for (const e of ctx.doc.edges) if (e.variant === 'message') messages++;
   const ops: Op[] = [...icons.ops];
   const later: Op[] = [];
   const added = new Set<Id>();
@@ -142,7 +205,7 @@ export const paste: Command<PasteArgs> = (ctx, args) => {
     if (k < 0) k = 0;
     const g = pending.splice(k, 1)[0] as DiagramGroup;
     const group = shift({ ...g, id: ids.get(g.id) as Id }, by);
-    const parent = ref(g.group, ['group']);
+    const parent = home(g.group);
     if (
       parent === undefined ||
       (ids.has(g.group as Id) && !added.has(g.group as Id))
@@ -154,7 +217,7 @@ export const paste: Command<PasteArgs> = (ctx, args) => {
   }
   for (const n of nodes) {
     const node = shift({ ...n, id: ids.get(n.id) as Id }, by);
-    const inGroup = ref(n.group, ['group']);
+    const inGroup = home(n.group);
     if (inGroup === undefined) delete node.group;
     else node.group = inGroup;
     const icon = icons.rename(n.icon);
@@ -180,6 +243,11 @@ export const paste: Command<PasteArgs> = (ctx, args) => {
         node[key] = host;
       else later.push({ op: 'update', id: node.id, set: { [key]: host } });
     }
+    // Message indices count the pasted messages: they are set once those
+    // are added after the document's own, which adding them would
+    // otherwise shift.
+    const indices = pastedIndices(node, messages);
+    if (indices) later.push({ op: 'update', id: node.id, set: indices });
     added.add(n.id);
     ops.push({ op: 'add', node });
   }
@@ -205,17 +273,31 @@ export const paste: Command<PasteArgs> = (ctx, args) => {
 };
 
 /** Arguments of `duplicate`. */
-export interface DuplicateArgs extends TargetArgs {
-  /** Added to every position. Absent: 28 units right and down. */
+export interface DuplicateArgs extends TargetArgs, DrawnBoxesArgs {
+  /** Added to every position. Absent: 28 units right and down, or for one
+   *  swimlane, the place of the next lane. */
   offset?: Point;
 }
 
 /** Copies elements, or the selection, in place, offset, and selects the
- *  copies. */
+ *  copies. One swimlane (`lanesOf`) with no offset given is copied with
+ *  its steps as the next lane after it, the lanes after it moving along
+ *  to make room. */
 export const duplicate: Command<DuplicateArgs> = (ctx, args) => {
   const ids = targets(ctx, args.ids);
   if (ids.length === 0) return { ops: [] };
   const elements = collectElements(ctx.doc, ids);
+  const lone = ids.length === 1 ? (ids[0] as Id) : undefined;
+  const lanes =
+    args.offset === undefined && lone !== undefined
+      ? lanesOf(ctx.doc, lone)
+      : undefined;
+  if (lone !== undefined && lanes) {
+    const room = roomForLane(ctx, lone, lanes, args.boxes);
+    if (!room) return { ops: [] };
+    const copy = paste(ctx, { elements, offset: room.offset });
+    return { ...copy, ops: [...room.ops, ...copy.ops] };
+  }
   return paste(
     ctx,
     args.offset ? { elements, offset: args.offset } : { elements }

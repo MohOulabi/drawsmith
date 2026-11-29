@@ -85,6 +85,9 @@ export interface MermaidWarning extends Span {
   severity: Severity;
   /** A sentence for people and models. Not stable. */
   message: string;
+  /** For `too-many-warnings`: how many more were found and not listed,
+   *  for a host that says it in its own words. */
+  count?: number;
 }
 
 /** Warnings kept before the rest are only counted. */
@@ -136,6 +139,7 @@ export function mergeWarnings(
         code: 'too-many-warnings',
         severity: 'warning',
         message: `${own.dropped} more warning${own.dropped === 1 ? '' : 's'} not shown.`,
+        count: own.dropped,
       });
   }
   return order;

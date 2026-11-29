@@ -6,7 +6,7 @@
    head sits on a stretch shorter than itself and the corner shows
    through it. */
 
-import type { Rect } from '../geometry/types';
+import { facingSide, isTurned, type Rotated, toPage } from '../geometry/angle';
 import type {
   ArrowHead,
   DiagramDoc,
@@ -15,6 +15,7 @@ import type {
   Side,
 } from '../model';
 import { isSide } from '../model/constants';
+import { regionsOf } from '../model/region';
 import { ROUTER_DEFAULTS } from '../router/types';
 import {
   DEFAULT_STROKE,
@@ -22,7 +23,7 @@ import {
   headScale,
   headsOf,
 } from '../shapes/heads';
-import { resolvePort, shapePorts } from '../shapes/ports';
+import { isBar, resolvePort, shapePorts } from '../shapes/ports';
 import type { ShapeRegistry } from '../shapes/registry';
 import type { EndPoint } from './end-point';
 import { routingOf } from './routing-of';
@@ -65,13 +66,19 @@ export function endRuns(edge: DiagramEdge): { from: number; to: number } {
 /**
  * The side a port name stands for on `node`: the side itself, or the side
  * a named port of its shape faces (its direction, else the nearest side).
- * Undefined when the shape has no such port.
+ * On a node turned by `angle`, the page side that side now faces
+ * (`facingSide`). Undefined when the shape has no such port.
  */
 export function portSide(
   shapes: ShapeRegistry,
   node: DiagramNode,
-  port: string | undefined
+  port: string | undefined,
+  angle?: number
 ): Side | undefined {
+  if (angle !== undefined) {
+    const own = portSide(shapes, node, port);
+    return own && facingSide(own, angle);
+  }
   if (port === undefined) return undefined;
   if (isSide(port)) return port;
   const p = shapePorts(shapes.get(node.shape), node).find(q => q.name === port);
@@ -89,14 +96,27 @@ export function portSide(
 }
 
 /** The point a port name gives on a node placed at `box`, with the side
- *  it leaves by, or undefined when the name gives no point. */
+ *  it leaves by, or undefined when the name gives no point. On a turned
+ *  box the point turns with it and the side is the page side its own side
+ *  faces (`facingSide`). */
 export function anchorOf(
   shapes: ShapeRegistry,
   node: DiagramNode | undefined,
-  box: Rect,
+  box: Rotated,
   port: string | undefined
 ): EndPoint | undefined {
   if (!node || port === undefined) return undefined;
+  if (isTurned(box)) {
+    const flat = anchorOf(
+      shapes,
+      node,
+      { x: box.x, y: box.y, w: box.w, h: box.h },
+      port
+    );
+    if (!flat) return undefined;
+    const p = toPage(box, flat);
+    return { x: p.x, y: p.y, side: facingSide(flat.side, box.angle) };
+  }
   const placed = { ...node, x: box.x, y: box.y, w: box.w, h: box.h };
   const a = resolvePort(shapes, placed, port);
   if (!a) return undefined;
@@ -126,9 +146,9 @@ export const BUS_HEADS: readonly ArrowHead[] = [
  * org chart whose lines draw no head. Ends of one name also agree in
  * dash, stroke width and how the line is drawn; colour is not read. An
  * end with an end label there, a line bent by hand, a hidden line, a
- * message, a self-loop and an end on a group never ride one. Whether a
- * name has two ends that may ride it, and the rule for two lines to the
- * same far node, are `busesOf`'s.
+ * message, a self-loop, an end on a group and an end on a bar never ride
+ * one. Whether a name has two ends that may ride it, and the rule for two
+ * lines to the same far node, are `busesOf`'s.
  */
 export function busKey(
   edge: DiagramEdge,
@@ -143,7 +163,9 @@ export function busKey(
     return undefined;
   const id = end === 'from' ? edge.from : edge.to;
   const node = doc.nodes.find(n => n.id === id);
-  if (!node || node.hidden) return undefined;
+  // The ends on a fork or join bar are spread along it (`barEnds`), never
+  // gathered at one point.
+  if (!node || node.hidden || isBar(node)) return undefined;
   const port = end === 'from' ? edge.fromPort : edge.toPort;
   if (port === undefined) return undefined;
   const at = end === 'from' ? edge.fromAt : edge.toAt;
@@ -159,6 +181,7 @@ export function busKey(
   else if (BUS_HEADS.includes(own)) kind = own;
   else if (
     doc.kind === 'org' &&
+    !regionsOf(doc).at.has(edge.id) &&
     end === 'from' &&
     own === 'none' &&
     other === 'none'

@@ -20,6 +20,7 @@
    border leaves from further along instead, square to it. Only + - * /
    and comparisons are used. */
 
+import { withBounds } from '../geometry/angle';
 import type { EdgePath, GroupBox, NodeBox, Rect } from '../geometry/types';
 import type { DiagramDoc, DiagramEdge, Id, Point } from '../model/types';
 import { ROUTER_DEFAULTS } from '../router/types';
@@ -471,7 +472,8 @@ export function clearDocOfFrames(
     orthogonal,
     ...(runs.size > 0 ? { runs } : {}),
     frames: g.groups,
-    nodes: new Map(g.nodes.map(n => [n.id, n])),
+    // A turned node is kept clear of by the box it is drawn in.
+    nodes: new Map(g.nodes.map(n => [n.id, withBounds(n)])),
     ends,
     groups: new Map(groups.map(b => [b.id, b])),
     ...(onOutline

@@ -49,6 +49,7 @@ import {
   ROW_GAP,
   SELF_LABEL_DX,
   STEM_TAIL,
+  TAB_H,
   TAB_W,
   TEXT_INSET,
 } from './metrics';
@@ -273,13 +274,16 @@ export function layoutSequence(
           { x: b, y },
         ],
       };
-      if (label)
+      if (label) {
+        const top = y - LABEL_GAP - label.h;
+        const [s0, s1] = clearStretch(boxes, m, a, b, top, y);
         path.label = {
-          x: (a + b) / 2 - label.w / 2,
-          y: y - LABEL_GAP - label.h,
+          x: (s0 + s1) / 2 - label.w / 2,
+          y: top,
           w: label.w,
           h: label.h,
         };
+      }
     }
     paths.set(msg.edge.id, path);
   }
@@ -358,7 +362,14 @@ export function layoutSequence(
       const box = boxes.get((m.fragments[c] as typeof f).node.id);
       if (box) take(box.x, box.x + box.w, FRAG_NEST);
     }
-    for (const id of touched) take(stem(id), stem(id), FRAG_PAD_X);
+    for (const id of touched) {
+      take(stem(id), stem(id), FRAG_PAD_X);
+      /* A lifeline a message inside creates has its header in here. */
+      const at = m.lifelines[m.column.get(id) ?? -1]?.createAt;
+      const head = boxes.get(id);
+      if (head && at !== undefined && at >= f.span.from && at <= f.span.to)
+        take(head.x, head.x + head.w, FRAG_PAD_X);
+    }
     if (x0 === Number.POSITIVE_INFINITY) {
       /* Nothing inside: over the lifelines of the message before it. */
       const cover = coverBefore(m, f.span.from);
@@ -379,6 +390,18 @@ export function layoutSequence(
       x1 += more;
     }
     const y = rows.fragTop[i] as number;
+    if (f.node.label) {
+      const band = Math.max(TAB_H, measured?.guard?.h ?? 0);
+      [x0, x1] = tabClear(
+        m,
+        boxes,
+        stems,
+        [x0, x1],
+        [y, y + band],
+        measured?.tab?.w ?? TAB_W,
+        f.node.style?.align === 'right'
+      );
+    }
     const box: NodeBox = {
       id: f.node.id,
       x: x0,
@@ -490,6 +513,94 @@ export function layoutSequence(
   return now
     ? shift(draft, anchor.x - now.x, anchor.y - now.y)
     : moveToOrigin(draft);
+}
+
+/**
+ * A fragment's sides, `x0` and `x1`, with room for its tab: the corner the
+ * tab is drawn in (top left, or top right when the fragment is aligned
+ * right) moves outwards until the tab ends `TEXT_INSET` short of every
+ * activation bar that crosses the band of the title (`top` to `bottom`),
+ * and is never on a stem. The guard beside the tab and the section labels
+ * run on across the lifelines inside, so they are drawn over the bars on
+ * their backing instead (see `buildScene`).
+ */
+function tabClear(
+  m: SequenceModel,
+  boxes: Map<Id, NodeBox>,
+  stems: Map<Id, number>,
+  [x0, x1]: [number, number],
+  [top, bottom]: [number, number],
+  tab: number,
+  right: boolean
+): [number, number] {
+  const room = tab + TEXT_INSET;
+  for (let k = 0; k < 4 * (m.bars.length + m.lifelines.length) + 1; k++) {
+    let moved = false;
+    for (const bar of m.bars) {
+      const r = boxes.get(bar.node.id);
+      if (!r || r.y >= bottom || r.y + r.h <= top) continue;
+      if (!right && r.x < x0 + room && r.x + r.w > x0) {
+        x0 = r.x - room;
+        moved = true;
+      } else if (right && r.x + r.w > x1 - room && r.x < x1) {
+        x1 = r.x + r.w + room;
+        moved = true;
+      }
+    }
+    for (const x of stems.values()) {
+      if (!right && Math.abs(x0 - x) < TEXT_INSET) {
+        x0 = x - TEXT_INSET;
+        moved = true;
+      } else if (right && Math.abs(x1 - x) < TEXT_INSET) {
+        x1 = x + TEXT_INSET;
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+  return [x0, x1];
+}
+
+/**
+ * The stretch of a message's line, from `a` to `b`, that its label is
+ * centred on: the widest stretch no activation bar crosses between `top`
+ * and `bottom` (the band of the label and its line), the one nearest the
+ * sender on a tie. Columns are spaced so that the stretch beside the
+ * sender holds the label (`spaceColumns`), so the widest holds it too.
+ * With no bar in the way it is the whole line.
+ */
+function clearStretch(
+  boxes: Map<Id, NodeBox>,
+  m: SequenceModel,
+  a: number,
+  b: number,
+  top: number,
+  bottom: number
+): [number, number] {
+  const lo = Math.min(a, b);
+  const hi = Math.max(a, b);
+  const cuts: [number, number][] = [];
+  for (const bar of m.bars) {
+    const r = boxes.get(bar.node.id);
+    if (!r || r.y >= bottom || r.y + r.h <= top) continue;
+    if (r.x + r.w <= lo || r.x >= hi) continue;
+    cuts.push([r.x, r.x + r.w]);
+  }
+  if (cuts.length === 0) return [a, b];
+  cuts.sort((p, q) => p[0] - q[0]);
+  const stretches: [number, number][] = [];
+  let at = lo;
+  for (const [x0, x1] of cuts) {
+    if (x0 > at) stretches.push([at, x0]);
+    at = Math.max(at, x1);
+  }
+  if (hi > at) stretches.push([at, hi]);
+  /* From the sender's side, so a tie goes to the one nearest it. */
+  if (b < a) stretches.reverse();
+  let best: [number, number] = stretches[0] ?? [a, b];
+  for (const s of stretches)
+    if (s[1] - s[0] > best[1] - best[0] + 0.001) best = s;
+  return best;
 }
 
 /** Frames around their members. A lifeline counts as its whole column,

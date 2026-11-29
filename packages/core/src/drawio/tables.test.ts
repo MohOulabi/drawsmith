@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { BUILTIN_SHAPES } from '../model/constants';
+import { ARROW_HEADS, BUILTIN_SHAPES, ROUTINGS } from '../model/constants';
 import { type DrawioImported, fromDrawio } from '.';
 import {
   DRAWIO_HEADS,
+  DRAWIO_NEAREST,
   DRAWIO_ROUTINGS,
   DRAWIO_SHAPES,
+  DRAWIO_STYLE_STARTS,
   type DrawioShapeRow,
+  writeHead,
+  writeRouting,
+  writeShape,
 } from './tables';
 
 /** A page with one vertex per style, side by side. */
@@ -171,5 +176,56 @@ describe('the routing table', () => {
     expect(result.doc.edges.map(e => e.routing)).toEqual(
       DRAWIO_ROUTINGS.map(r => r.routing)
     );
+  });
+});
+
+describe('the tables turned round, for writing', () => {
+  it('give every built-in a row, exact where one names it and the nearest where none does', () => {
+    for (const shape of BUILTIN_SHAPES) {
+      const w = writeShape(shape);
+      expect(DRAWIO_SHAPES, shape).toContain(w.row);
+      if (w.fit === 'exact') expect(w.row.to, shape).toBe(shape);
+      else
+        expect(
+          DRAWIO_SHAPES.some(r => r.fit === 'exact' && r.to === shape),
+          shape
+        ).toBe(false);
+    }
+    for (const name of Object.values(DRAWIO_NEAREST))
+      expect(DRAWIO_SHAPES.map(r => r.drawio)).toContain(name);
+  });
+
+  it('start each style so the reader finds the row it was written from', async () => {
+    const rows = BUILTIN_SHAPES.map(s => writeShape(s));
+    const result = (await fromDrawio(
+      page(rows.map(w => w.style))
+    )) as DrawioImported;
+    rows.forEach((w, i) => {
+      const node = result.doc.nodes.find(n => n.id === `v${i}`);
+      const to = w.row.to;
+      const want =
+        to === 'rect' || to === 'text' || to === 'image' ? undefined : to;
+      expect(node?.shape, w.row.drawio).toBe(want);
+    });
+    for (const name of Object.keys(DRAWIO_STYLE_STARTS))
+      expect(DRAWIO_SHAPES.map(r => r.drawio)).toContain(name);
+  });
+
+  it('give every arrowhead and routing a draw.io word the reader reads back', () => {
+    for (const head of ARROW_HEADS) {
+      const w = writeHead(head);
+      const row = DRAWIO_HEADS.find(r => r.drawio === w?.drawio);
+      expect(row, head).toBeDefined();
+      if (w?.fit === 'exact')
+        expect(w.filled ? row?.filled : row?.hollow).toBe(head);
+    }
+    for (const routing of ROUTINGS) {
+      const name = writeRouting(routing);
+      if (routing === 'curved') expect(name).toBeUndefined();
+      else
+        expect(DRAWIO_ROUTINGS.find(r => r.drawio === name)?.routing).toBe(
+          routing
+        );
+    }
   });
 });

@@ -5,9 +5,13 @@
    its shape. Frames fitted round what they hold are fitted again, as
    always. Locked elements stay where they are. */
 
+import { rotatedBounds } from '../geometry/angle';
 import { keptBends, type MovedBox } from '../geometry/bends';
 import type { Rect } from '../geometry/types';
-import { editingOf } from '../model/editing';
+import { angleOf } from '../model/angle';
+import { editingReader } from '../model/editing';
+import { lockedBy } from '../model/locked';
+import { isSeated, isStack } from '../model/stack';
 import type { DiagramDoc, DiagramGroup, Id, Point } from '../model/types';
 import type { Op } from '../ops/types';
 import { bendOp } from './bends';
@@ -41,7 +45,8 @@ function bounded(g: DiagramGroup): boolean {
  * What resizing `ids` together scales: a node unless it is locked; a drawn
  * frame with everything it holds, unless it or anything in it is locked;
  * a group that is not drawn stands for its members, each by the same rule.
- * Edges are carried and are never parts. With `ignoreLocks`, locked
+ * A stack and its members are never parts: the stack sizes and places
+ * them. Edges are carried and are never parts. With `ignoreLocks`, locked
  * elements count as any other, as a program's own edit takes them.
  */
 export function resizeParts(
@@ -49,8 +54,7 @@ export function resizeParts(
   ids: readonly Id[],
   ignoreLocks = false
 ): ResizeParts {
-  const locked = (id: Id) =>
-    !ignoreLocks && lookup(doc, id)?.el.locked === true;
+  const locked = (id: Id) => !ignoreLocks && lockedBy(doc, id) !== undefined;
   const given = new Set<Id>();
   for (const id of ids) {
     const kind = lookup(doc, id)?.kind;
@@ -73,6 +77,10 @@ export function resizeParts(
     seen.add(id);
     const found = lookup(doc, id);
     if (!found || found.kind === 'edge') return false;
+    // A stack sizes and places what it holds, and itself round them, and
+    // a region whose rule places its members sizes them.
+    if (isSeated(doc, id) || (found.kind === 'group' && isStack(found.el)))
+      return false;
     if (found.kind === 'node') {
       if (locked(id)) return false;
       scaled.push(id);
@@ -119,6 +127,11 @@ export interface ResizeSelectionArgs extends TargetArgs, DrawnBoxesArgs {
   grid?: boolean;
 }
 
+/* `n` to 0.01, as the places of turned nodes are kept. */
+function round2(n: number): number {
+  return Math.round(n * 100) / 100 + 0;
+}
+
 /** The scale along one axis after the least sizes: never below what
  *  keeps every part at its least, unless the parts are below it already,
  *  when the scale is kept from shrinking them further. */
@@ -148,7 +161,9 @@ function axis(
  * Scales the selected nodes and groups (or `ids`) from the box round them
  * to `to`: each node's place and size, and each frame's with bounds of its
  * own, is mapped by the change, rounded to whole units at its edges, so
- * gaps and sizes keep their proportions. Frames fitted round what they
+ * gaps and sizes keep their proportions. A turned node is mapped by the
+ * box it is drawn in and keeps its angle; one off a quarter turn only
+ * moves with the change, keeping its size. Frames fitted round what they
  * hold are fitted again; a group that is not drawn stands for its members;
  * locked nodes, and frames holding one, stay as they are. A node placed or
  * sized by layout takes a stored box from `boxes`. Bend points of lines
@@ -158,14 +173,29 @@ function axis(
  */
 export const resizeSelection: Command<ResizeSelectionArgs> = (ctx, args) => {
   const doc = ctx.doc;
-  if (!editingOf(doc, ctx).byPosition) return NOTHING;
-  const parts = resizeParts(doc, targets(ctx, args.ids), ctx.ignorePolicy);
+  // What a region's rule places is the rule's to size.
+  const editing = editingReader(doc, ctx);
+  const ids = targets(ctx, args.ids).filter(id => editing(id).byPosition);
+  const parts = resizeParts(doc, ids, ctx.ignorePolicy);
   if (parts.scaled.length === 0) return NOTHING;
+  // A turned node takes part by the box it is drawn in.
   const start = new Map<Id, Rect>();
+  const angles = new Map<Id, number>();
   for (const id of parts.scaled) {
     const b = boxOf(doc, args.boxes, id);
-    if (b && b.w > 0 && b.h > 0) start.set(id, b);
+    if (!b || !(b.w > 0 && b.h > 0)) continue;
+    const found = lookup(doc, id);
+    const angle = found?.kind === 'node' ? angleOf(doc, found.el, ctx) : 0;
+    if (angle !== 0) angles.set(id, angle);
+    start.set(id, angle === 0 ? b : rotatedBounds({ ...b, angle }));
   }
+  /** The least size of part `id` along the page: across for a node
+   *  turned a quarter or three quarters. */
+  const leastOf = (id: Id): { w: number; h: number } | undefined => {
+    const l = args.least?.[id];
+    const angle = angles.get(id);
+    return l && (angle === 90 || angle === 270) ? { w: l.h, h: l.w } : l;
+  };
   if (start.size === 0) return NOTHING;
   let from = args.from;
   if (!from) {
@@ -203,7 +233,7 @@ export const resizeSelection: Command<ResizeSelectionArgs> = (ctx, args) => {
   let leastX = 0;
   let leastY = 0;
   for (const [id, b] of start) {
-    const l = args.least?.[id];
+    const l = leastOf(id);
     leastX = Math.max(leastX, Math.max(1, l?.w ?? 1) / b.w);
     leastY = Math.max(leastY, Math.max(1, l?.h ?? 1) / b.h);
   }
@@ -214,6 +244,25 @@ export const resizeSelection: Command<ResizeSelectionArgs> = (ctx, args) => {
   const mapX = (v: number) => Math.round(tx + (v - from.x) * (tw / from.w));
   const mapY = (v: number) => Math.round(ty + (v - from.y) * (th / from.h));
   const mapPoint = (p: Point): Point => ({ x: mapX(p.x), y: mapY(p.y) });
+  /** The box to store for part `id` drawn in `now`: a turned node's own
+   *  box about the same centre, its sides across for a quarter or three
+   *  quarter turn; at any other angle it keeps its size, since a turned
+   *  box stretched along the page is no longer a rectangle. */
+  function ownBox(id: Id, now: Rect): Rect {
+    const angle = angles.get(id);
+    if (angle === undefined) return now;
+    const was = boxOf(doc, args.boxes, id) as Rect;
+    const across = angle === 90 || angle === 270;
+    const [w, h] =
+      angle % 90 !== 0
+        ? [was.w, was.h]
+        : across
+          ? [now.h, now.w]
+          : [now.w, now.h];
+    const cx = now.x + now.w / 2;
+    const cy = now.y + now.h / 2;
+    return { x: round2(cx - w / 2), y: round2(cy - h / 2), w, h };
+  }
 
   const ops: Op[] = [];
   const moved = new Set<Id>();
@@ -222,7 +271,7 @@ export const resizeSelection: Command<ResizeSelectionArgs> = (ctx, args) => {
     const x = mapX(b.x);
     const y = mapY(b.y);
     // Rounding never takes a part below its least size.
-    const l = args.least?.[id];
+    const l = leastOf(id);
     const w = Math.max(1, Math.ceil((l?.w ?? 1) - 1e-6), mapX(b.x + b.w) - x);
     const h = Math.max(1, Math.ceil((l?.h ?? 1) - 1e-6), mapY(b.y + b.h) - y);
     const el = lookup(doc, id)?.el as {
@@ -231,10 +280,13 @@ export const resizeSelection: Command<ResizeSelectionArgs> = (ctx, args) => {
       w?: number;
       h?: number;
     };
-    if (el.x === x && el.y === y && el.w === w && el.h === h) continue;
-    ops.push({ op: 'update', id, set: { x, y, w, h } });
+    const now = { x, y, w, h };
+    const set = ownBox(id, now);
+    if (el.x === set.x && el.y === set.y && el.w === set.w && el.h === set.h)
+      continue;
+    ops.push({ op: 'update', id, set: { ...set } });
     moved.add(id);
-    changed.set(id, { was: b, now: { x, y, w, h } });
+    changed.set(id, { was: b, now });
   }
   if (ops.length === 0) return NOTHING;
   // Frames fitted round what changed change with it.

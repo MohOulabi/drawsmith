@@ -11,16 +11,24 @@
 // and Alt sizes from the centre, the opposite edges moving as far the
 // other way, as in Figma, with no snapping. A node never becomes smaller than
 // its label needs at its width, nor than its shape's minimum; a frame
-// never smaller than its title or the members it holds.
+// never smaller than its title or the members it holds. A stack and its
+// members have none: the stack sizes and places them itself. A turned
+// node's handles stand round its own box, turned with it, and a drag
+// resizes it along its own sides, holding the opposite corner or edge
+// where it is drawn, with no snapping.
 
-import type { DiagramDoc, Id, Rect } from '@drawsmith/core';
-import { lookup, resize } from '@drawsmith/core/edit';
+import type { DiagramDoc, HostLayouts, Id, Rect } from '@drawsmith/core';
+import { editingOf, lookup, resize } from '@drawsmith/core/edit';
+import { isSeated, lockedBy } from '@drawsmith/core/svg';
+import type { SnapHandle } from '../../snap';
 import { bentLineEnds } from '../boxes';
 import { frameLimits, type Limits, nodeLimits } from '../limits';
 import type { Picture } from '../picture';
 import {
   alone,
+  type Edges,
   HANDLE_OFFSET,
+  type HandleMods,
   type HandleTarget,
   handleGesture,
   handlesOf,
@@ -30,21 +38,36 @@ import type { GestureContext, GestureFactory } from './types';
 
 /** The element whose handles are shown: the one selected element, lines
  *  selected with it aside, when it is a node or a drawn frame, not
- *  locked, in a picture whose positions are the document's. */
+ *  locked, whose box is the document's and no rule's. */
 function resizable(
   picture: Picture | null,
   doc: DiagramDoc,
-  selection: readonly Id[]
-): { id: Id; box: Rect } | null {
-  if (!picture?.editable) return null;
+  selection: readonly Id[],
+  host: HostLayouts
+): HandleTarget | null {
+  if (!picture) return null;
   const one = alone(doc, selection);
   if (one === null) return null;
   const id = one;
   const found = lookup(doc, id);
-  if (!found || found.kind === 'edge' || found.el.locked) return null;
+  if (!found || found.kind === 'edge' || lockedBy(doc, id) !== undefined)
+    return null;
+  // A stack sizes itself round its members, and seats them; a region whose
+  // rule places its members sizes them too.
+  if (
+    isSeated(doc, id) ||
+    !editingOf(doc, id, host).byPosition ||
+    (found.kind === 'group' && found.el.layout?.name === 'stack')
+  )
+    return null;
   if (found.kind === 'node') {
     const b = picture.node(id);
-    return b ? { id, box: { x: b.x, y: b.y, w: b.w, h: b.h } } : null;
+    if (!b) return null;
+    return {
+      id,
+      box: { x: b.x, y: b.y, w: b.w, h: b.h },
+      ...(b.angle ? { angle: b.angle } : {}),
+    };
   }
   // A group that is not drawn stands for what it holds. A collapsed
   // frame is drawn as a box of its own, which is no size to give a frame
@@ -60,9 +83,13 @@ export const createResize: GestureFactory = ctx =>
   handleGesture<HandleTarget, Limits>(ctx, {
     target() {
       const st = ctx.store.getState();
-      return resizable(ctx.picture(), st.doc, st.selection);
+      return resizable(ctx.picture(), st.doc, st.selection, st);
     },
-    handles: (t, zoom) => handlesOf(t.box, HANDLE_OFFSET / zoom),
+    handles: (t, zoom) =>
+      handlesOf(
+        t.angle ? { ...t.box, angle: t.angle } : t.box,
+        HANDLE_OFFSET / zoom
+      ),
     moving: t => [t.id],
     start(t, picture) {
       const found = lookup(ctx.store.getState().doc, t.id);
@@ -71,81 +98,92 @@ export const createResize: GestureFactory = ctx =>
         ? nodeLimits(ctx, found.el)
         : frameLimits(picture, t.id);
     },
-    fit(t, lim, asked, handle, { alt, shift }) {
-      const b = t.box;
-      const [sx, sy] = sides(handle);
-      let w = Math.max(1, asked.r - asked.l);
-      let h = Math.max(1, asked.b - asked.t);
-      if (shift) {
-        const ratio = b.w / b.h;
-        if (sx !== 0 && sy !== 0) {
-          const k = Math.max(w / b.w, h / b.h);
-          w = b.w * k;
-          h = b.h * k;
-        } else if (sx !== 0) h = w / ratio;
-        else w = h * ratio;
-      }
-      // The least size, pushing the moving edges out; with Shift both
-      // sides grow so the proportions hold.
-      for (let i = 0; i < 3; i++) {
-        let grew = false;
-        if (w < lim.w) {
-          if (shift) h = (h * lim.w) / w;
-          w = lim.w;
-          grew = true;
-        }
-        const minH = lim.h(w);
-        if (h < minH) {
-          if (shift) w = (w * minH) / h;
-          h = minH;
-          grew = true;
-        }
-        if (!grew) break;
-      }
-      w = Math.max(Math.ceil(lim.w - 1e-9), Math.round(w));
-      h = Math.max(Math.ceil(lim.h(w) - 1e-9), Math.round(h));
-      // The edges that hold stay; an axis no handle moves stays put unless
-      // Shift grows it about its middle.
-      const place = (
-        side: number,
-        start: number,
-        end: number,
-        size: number
-      ) => {
-        // From the centre, a side the handle moves grows about the middle.
-        const s = alt ? 0 : side;
-        return s < 0
-          ? Math.round(end) - size
-          : s > 0
-            ? Math.round(start)
-            : Math.round((start + end) / 2 - size / 2);
-      };
-      let x =
-        sx === 0 && !shift ? Math.round(b.x) : place(sx, b.x, b.x + b.w, w);
-      let y =
-        sy === 0 && !shift ? Math.round(b.y) : place(sy, b.y, b.y + b.h, h);
-      if (sx === 0 && !shift) w = Math.max(w, Math.round(b.w));
-      if (sy === 0 && !shift) h = Math.max(h, Math.round(b.h));
-      // A frame keeps holding what it holds.
-      const hold = lim.holds;
-      if (hold) {
-        if (sx < 0 && x > hold.x) {
-          w += x - Math.floor(hold.x);
-          x = Math.floor(hold.x);
-        }
-        if (sx > 0) w = Math.max(w, Math.ceil(hold.x + hold.w) - x);
-        if (sy < 0 && y > hold.y) {
-          h += y - Math.floor(hold.y);
-          y = Math.floor(hold.y);
-        }
-        if (sy > 0) h = Math.max(h, Math.ceil(hold.y + hold.h) - y);
-      }
-      return { x, y, w, h };
-    },
+    fit: (t, lim, asked, handle, mods) =>
+      fitBox(t.box, lim, asked, handle, mods),
     apply(edit, t, _lim, box) {
       edit.run(resize, { id: t.id, box, boxes: endBoxes(ctx, t.id) });
     },
   });
+
+/**
+ * The box a drag of `handle` on `b` gives for the edges `asked`: never
+ * smaller than `lim` allows, in whole sizes, Shift keeping the
+ * proportions and Alt the centre. Places are whole units, but under
+ * `exact` (a turned node, worked out in its own frame at the origin),
+ * where the held or middle edge is placed exactly.
+ */
+export function fitBox(
+  b: Rect,
+  lim: Limits,
+  asked: Edges,
+  handle: SnapHandle,
+  { alt, shift, exact = false }: HandleMods
+): Rect {
+  const [sx, sy] = sides(handle);
+  let w = Math.max(1, asked.r - asked.l);
+  let h = Math.max(1, asked.b - asked.t);
+  if (shift) {
+    const ratio = b.w / b.h;
+    if (sx !== 0 && sy !== 0) {
+      const k = Math.max(w / b.w, h / b.h);
+      w = b.w * k;
+      h = b.h * k;
+    } else if (sx !== 0) h = w / ratio;
+    else w = h * ratio;
+  }
+  // The least size, pushing the moving edges out; with Shift both
+  // sides grow so the proportions hold.
+  for (let i = 0; i < 3; i++) {
+    let grew = false;
+    if (w < lim.w) {
+      if (shift) h = (h * lim.w) / w;
+      w = lim.w;
+      grew = true;
+    }
+    const minH = lim.h(w);
+    if (h < minH) {
+      if (shift) w = (w * minH) / h;
+      h = minH;
+      grew = true;
+    }
+    if (!grew) break;
+  }
+  w = Math.max(Math.ceil(lim.w - 1e-9), Math.round(w));
+  h = Math.max(Math.ceil(lim.h(w) - 1e-9), Math.round(h));
+  // The edges that hold stay; an axis no handle moves stays put unless
+  // Shift grows it about its middle.
+  const place = (side: number, start: number, end: number, size: number) => {
+    // From the centre, a side the handle moves grows about the middle.
+    const s = alt ? 0 : side;
+    // Worked out exactly, in a turned node's own frame.
+    if (exact)
+      return s < 0 ? end - size : s > 0 ? start : (start + end) / 2 - size / 2;
+    return s < 0
+      ? Math.round(end) - size
+      : s > 0
+        ? Math.round(start)
+        : Math.round((start + end) / 2 - size / 2);
+  };
+  let x = sx === 0 && !shift ? Math.round(b.x) : place(sx, b.x, b.x + b.w, w);
+  let y = sy === 0 && !shift ? Math.round(b.y) : place(sy, b.y, b.y + b.h, h);
+  if (sx === 0 && !shift) w = Math.max(w, Math.round(b.w));
+  if (sy === 0 && !shift) h = Math.max(h, Math.round(b.h));
+  // A frame keeps holding what it holds.
+  const hold = lim.holds;
+  if (hold) {
+    if (sx < 0 && x > hold.x) {
+      w += x - Math.floor(hold.x);
+      x = Math.floor(hold.x);
+    }
+    if (sx > 0) w = Math.max(w, Math.ceil(hold.x + hold.w) - x);
+    if (sy < 0 && y > hold.y) {
+      h += y - Math.floor(hold.y);
+      y = Math.floor(hold.y);
+    }
+    if (sy > 0) h = Math.max(h, Math.ceil(hold.y + hold.h) - y);
+  }
+  return { x, y, w, h };
+}
 
 /** The drawn boxes of `id` and of the far ends of its bent lines, so
  *  `resize` can tell which bends still hold. */

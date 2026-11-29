@@ -54,7 +54,7 @@ describe('a picture as nodes move', { timeout: 60_000 }, () => {
       const doc = placed(read.doc, await laidOut(read.doc));
       const geometry = await laidOut(doc);
       const measured = measure(doc, { shapes, measurer });
-      const picture = new Picture(doc, measured, geometry, { shapes }, true);
+      const picture = new Picture(doc, measured, geometry, { shapes });
       // Move every third node in a group by an awkward offset.
       const moving = new Set(
         doc.nodes.filter((n, i) => n.group && i % 3 === 0).map(n => n.id)
@@ -149,7 +149,7 @@ describe('items drawn moved by a transform', () => {
     const doc = placed(read.doc, await laidOut(read.doc));
     const geometry = await laidOut(doc);
     const measured = measure(doc, { shapes, measurer });
-    const picture = new Picture(doc, measured, geometry, { shapes }, true);
+    const picture = new Picture(doc, measured, geometry, { shapes });
     const before = new Map(
       picture.scene.items.map(i => [`${i.part}:${i.id}`, i])
     );
@@ -227,7 +227,7 @@ describe('a fixed end carried without routing', () => {
   it('goes to its point at the box the node has now, as every drawer puts it', async () => {
     const geometry = await laidOut(doc);
     const measured = measure(doc, { shapes, measurer });
-    const picture = new Picture(doc, measured, geometry, { shapes }, true);
+    const picture = new Picture(doc, measured, geometry, { shapes });
     for (const next of [
       { x: 40, y: 20, w: 120, h: 60 },
       { x: 40, y: 20, w: 200, h: 90 },

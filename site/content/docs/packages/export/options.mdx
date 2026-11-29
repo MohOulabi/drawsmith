@@ -15,7 +15,7 @@ runs: Everywhere the package runs
 
 ## The flattener
 
-`flattenSvg(svg, options)` from `@drawsmith/export` writes the same picture as a plain SVG a strict renderer draws as a browser does: variables and `color-mix()` worked out to colours, the stylesheet and classes left out, the bundled family named with a face for every weight, right to left lines anchored, a shadow written with the older filter primitives, and the background kept, left out or painted. It is a string in and a string out, the same bytes in Node, Bun and browsers. `checkFlatSvg` lists what a strict renderer would still draw wrongly. The flat SVG keeps a node's link and every opacity. A PNG keeps every opacity and holds no link, since it is pixels: export the SVG where a link must be followed.
+`flattenSvg(svg, options)` from `@drawsmith/export` writes the same picture as a plain SVG a strict renderer draws as a browser does: variables and `color-mix()` worked out to colours, the stylesheet and classes left out, the bundled family named with a face for every weight, right to left lines anchored, a shadow's colour worked out with its strength kept, and the background kept, left out or painted. It is a string in and a string out, the same bytes in Node, Bun and browsers. `checkFlatSvg` lists what a strict renderer would still draw wrongly. The flat SVG keeps a node's link and every opacity. A PNG keeps every opacity and holds no link, since it is pixels: export the SVG where a link must be followed.
 
 Both draw what is in the scene and nothing else. A look your page's stylesheet gives, or a card drawn by React content, is not in a picture ([What a picture keeps of your look](/docs/packages/core/looks-in-pictures)).
 

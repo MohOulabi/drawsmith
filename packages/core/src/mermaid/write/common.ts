@@ -3,6 +3,7 @@
  * written, label escaping, Mermaid ids, style declarations, and the fields
  * of a document no Mermaid type can carry.
  */
+import { normalAngle } from '../../geometry/angle';
 import type {
   BuiltinShape,
   DiagramDoc,
@@ -144,6 +145,15 @@ export class Notes {
       id,
       `dropped ${what}`
     );
+  }
+
+  /** A field that only says how a document of this type is shown, which
+   *  the type has no word for and its reader leaves to the host (a board's
+   *  reading direction): reported as `dropped`, and not counted as lost
+   *  when this type is weighed against another. */
+  droppedShown(what: string, id?: string): void {
+    this.dropped(what, id);
+    this.lost.delete(`dropped ${what}`);
   }
 }
 
@@ -336,6 +346,7 @@ const NODE_FIELDS: [keyof DiagramNode, string][] = [
   ['y', 'A position'],
   ['w', 'A size'],
   ['h', 'A size'],
+  ['angle', 'An angle'],
   ['name', 'A display name'],
   ['locked', 'A lock'],
   ['hidden', 'Hiding'],
@@ -366,6 +377,7 @@ const GROUP_FIELDS: [keyof DiagramGroup, string][] = [
   ['hidden', 'Hiding'],
   ['name', 'A display name'],
   ['locked', 'A lock'],
+  ['layout', 'A group that lays out its own members'],
   ['meta', 'Host data (meta)'],
 ];
 
@@ -386,7 +398,9 @@ export function nodeFields(
   notes: Notes,
   keep: readonly (keyof DiagramNode)[] = []
 ): void {
-  droppedFields(n, NODE_FIELDS, notes, keep);
+  // An angle of 0 is no turn, the same as none.
+  const still = n.angle !== undefined && normalAngle(n.angle) === 0;
+  droppedFields(n, NODE_FIELDS, notes, still ? [...keep, 'angle'] : keep);
   // Absent and false mean the same: only a backdrop, or a folded branch,
   // is lost.
   if (n.backdrop === true) notes.dropped('A backdrop', n.id);

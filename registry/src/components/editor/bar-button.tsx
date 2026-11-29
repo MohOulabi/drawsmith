@@ -2,7 +2,7 @@
 
 import type { Shortcut } from '@drawsmith/react/edit';
 import { Direction } from 'radix-ui';
-import type * as React from 'react';
+import * as React from 'react';
 import { Kbd } from '@/components/ui/kbd';
 import { ToolbarButton } from '@/components/ui/toolbar';
 import {
@@ -32,6 +32,9 @@ export interface BarButtonProps
    *  focusable, so it can be found and its tooltip read, and does
    *  nothing. */
   enabled?: boolean;
+  /** Why it would do nothing, in one line: shown under its name in the
+   *  tooltip and given as its description while it is turned off. */
+  why?: string | null | undefined;
   /** For a tool or a toggle: whether it is on. */
   pressed?: boolean;
   /** Where its tooltip opens. Default `below`. */
@@ -62,6 +65,7 @@ export function BarButton({
   children,
   shortcut,
   enabled = true,
+  why,
   pressed,
   tooltip = 'below',
   className,
@@ -70,6 +74,8 @@ export function BarButton({
 }: BarButtonProps): React.JSX.Element {
   const dir = Direction.useDirection();
   const iconOnly = children === undefined;
+  const whyId = React.useId();
+  const said = !enabled && why ? why : null;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -79,6 +85,7 @@ export function BarButton({
           aria-disabled={enabled ? undefined : true}
           aria-pressed={pressed}
           aria-keyshortcuts={shortcut?.aria}
+          aria-describedby={said ? whyId : undefined}
           className={cn(
             // An icon button is the icon and 7 px either side, as the bars
             // are drawn; one with words grows to fit them.
@@ -102,10 +109,23 @@ export function BarButton({
           {children}
         </ToolbarButton>
       </TooltipTrigger>
-      <TooltipContent side={sideOf(tooltip, dir)}>
+      <TooltipContent
+        side={sideOf(tooltip, dir)}
+        className={said ? 'flex-wrap gap-y-0.5 whitespace-normal' : undefined}
+      >
         {label}
         {shortcut ? <Kbd>{shortcut.label}</Kbd> : null}
+        {said ? (
+          <span data-slot='bar-button-why' className='basis-full text-ink-soft'>
+            {said}
+          </span>
+        ) : null}
       </TooltipContent>
+      {said ? (
+        <span id={whyId} hidden>
+          {said}
+        </span>
+      ) : null}
     </Tooltip>
   );
 }

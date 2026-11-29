@@ -56,6 +56,53 @@ describe('loadEncoder', () => {
   });
 });
 
+describe('the PDF encoder', () => {
+  const writer = (seen: unknown[]) => async () => ({
+    renderPdf: async (svg: string, options: unknown) => {
+      seen.push([svg, options]);
+      return { pdf: new Uint8Array([0x25, 0x50]) };
+    },
+  });
+
+  it('is a usage mistake without the export package or harfbuzzjs', async () => {
+    const missing = () => Promise.reject(new Error('Cannot find package'));
+    await expect(loadEncoder('pdf', missing)).rejects.toThrow(
+      /PDF output needs @drawsmith\/export/
+    );
+    await expect(loadEncoder('pdf', writer([]), missing)).rejects.toThrow(
+      /needs harfbuzzjs.*npm install harfbuzzjs/
+    );
+    await expect(
+      loadEncoder('pdf', writer([]), missing)
+    ).rejects.toBeInstanceOf(UsageError);
+  });
+
+  it('hands the colours, the paper and the fonts to the PDF writer', async () => {
+    const seen: unknown[] = [];
+    const encode = await loadEncoder('pdf', writer(seen), async () => ({}));
+    const drawn = { svg: '<svg/>', width: 10, height: 10 };
+    await encode(drawn, { format: 'pdf', scale: 1, colors: 'dark' });
+    await encode(drawn, {
+      format: 'pdf',
+      scale: 1,
+      colors: 'light',
+      paper: 'letter',
+      fallbackFonts: ['/f/cjk.ttf'],
+    });
+    expect(seen).toEqual([
+      ['<svg/>', { colors: 'dark' }],
+      [
+        '<svg/>',
+        {
+          colors: 'light',
+          paper: { size: 'letter' },
+          fallbackFonts: ['/f/cjk.ttf'],
+        },
+      ],
+    ]);
+  });
+});
+
 describe('readFonts', () => {
   const dir = mkdtempSync(join(tmpdir(), 'drawsmith-fonts-'));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -94,7 +141,7 @@ describe('readFonts', () => {
       'notes.ttf is not a TrueType, OpenType or WOFF font.'
     );
     expect(await usage([file('e.woff2', 'wOF2....')])).toBe(
-      'e.woff2 is a WOFF2 font, which cannot be drawn into a PNG; give its TrueType, OpenType or WOFF file.'
+      'e.woff2 is a WOFF2 font, which cannot be drawn into a PNG or PDF; give its TrueType, OpenType or WOFF file.'
     );
     expect(await usage([file('short.ttf', [0, 1])])).toMatch(/is not a/);
   });

@@ -27,6 +27,7 @@ import {
   resizeParts,
   resizeSelection,
 } from '@drawsmith/core/edit';
+import { rotatedBounds } from '@drawsmith/core/svg';
 import { frameLimits, type Limits, nodeLimits } from '../limits';
 import type { ResizeHandle } from '../overlay';
 import type { Picture } from '../picture';
@@ -52,9 +53,11 @@ interface Shown {
 /**
  * The box round several selected elements, when the handles go round
  * them: two or more nodes, frames and groups (lines aside), or one group
- * that is not drawn, which stands for what it holds. Null for one node or
- * frame, which have handles of their own, and when nothing selected can
- * be resized.
+ * that is not drawn, which stands for what it holds, round the boxes
+ * they are drawn in. Null for one node or frame, which have handles of
+ * their own, when nothing selected can be resized, and while a node
+ * among them is turned off a quarter turn, which a box stretched along
+ * the page cannot scale and keep a rectangle.
  */
 function shownFor(
   picture: Picture,
@@ -71,7 +74,9 @@ function shownFor(
   if (first === undefined) return null;
   const boxes: Rect[] = [];
   for (const id of [...parts.scaled, ...parts.fitted]) {
-    const b = picture.node(id) ?? picture.group(id);
+    const n = picture.node(id);
+    if (n?.angle && n.angle % 90 !== 0) return null;
+    const b = n ? rotatedBounds(n) : picture.group(id);
     if (b) boxes.push(b);
   }
   const box = boxesBox(boxes);
@@ -103,6 +108,9 @@ interface Part {
   /** Its box when the drag started. */
   box: Rect;
   node: DiagramNode | null;
+  /** True for a node turned a quarter or three quarters, whose width on
+   *  the page is its own height. */
+  across?: boolean;
   /** The width at and above which its label is whole, measured once: a
    *  width no shrink below which needs its least width measured. */
   natural?: number;
@@ -156,11 +164,24 @@ class Least {
     return p.natural;
   }
 
+  /** Its least height at its least width, the most any width needs. */
+  private tallest(p: Part): number {
+    if (p.tallest === undefined) {
+      const lim = this.limits(p);
+      p.tallest = lim.h(lim.w);
+    }
+    return p.tallest;
+  }
+
   /** The least scale across that keeps every part at its least width,
    *  given the scale `k` asked for. */
   x(k: number): number {
     let out = 0;
     for (const p of this.parts) {
+      if (p.across) {
+        out = Math.max(out, this.tallest(p) / p.box.h);
+        continue;
+      }
       const w = p.box.w * k;
       if (w >= p.box.w || w >= this.naturalOf(p)) continue;
       out = Math.max(out, this.limits(p).w / p.box.w);
@@ -173,6 +194,10 @@ class Least {
   y(k: number, kx: number): number {
     let out = 0;
     for (const p of this.parts) {
+      if (p.across) {
+        out = Math.max(out, this.limits(p).w / p.box.w);
+        continue;
+      }
       const h = p.box.h * k;
       if (h >= p.box.h && kx >= 1) continue;
       const lim = this.limits(p);
@@ -239,10 +264,15 @@ export const createResizeSelection: GestureFactory = ctx => {
         const box = boxes[id];
         if (!box) continue;
         const found = lookup(doc, id);
+        // Across the page a node turned a quarter is as tall as it is
+        // wide on its own: its least sizes are read the other way round,
+        // its height kept to what its label needs at any width.
+        const angle = picture.node(id)?.angle;
         parts.push({
           id,
           box,
           node: found?.kind === 'node' ? found.el : null,
+          ...(angle === 90 || angle === 270 ? { across: true } : {}),
         });
       }
       return { boxes, waypoints, least: new Least(ctx, picture, parts) };

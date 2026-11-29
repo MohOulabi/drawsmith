@@ -17,7 +17,7 @@ runs: Browsers, Node, Bun and workers
 | `tree` | Org charts whose every node has one parent | Rows by depth, each parent over its children, the lines of one parent sharing a trunk. |
 | `radial` | Mind maps | Branches round the root on two sides, sized by what they hold ([Mind maps](/docs/packages/core/mind-maps)). |
 | sequence | Sequence diagrams | Lifelines in columns, a row per message, never ELK. |
-| positions | A document whose nodes all have places | Nothing is laid out. Frames are fitted and lines routed. |
+| positions | A document whose nodes all have places or stand in a stack | Nothing is laid out. Stacks place their members, frames are fitted and lines routed. |
 | arranged | A document where only some nodes have places | Those stay exactly where they are, and the rest are placed beside their neighbours. |
 
 A document's own `layout` wins. Without one it gets the layout you name in `defaultLayout`, if you give one for its kind. Otherwise a mind map is radial, an org chart that is a tree is a tree, and anything else is layered.

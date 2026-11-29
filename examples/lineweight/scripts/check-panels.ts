@@ -7,7 +7,7 @@
 // label, a shape, a colour (a pigment, a drag and a run of keys in the
 // picker, a hex typed, the default), a size by typing and by arrow keys and
 // an opacity by its slider's pointer and keys and by its number, a shadow
-// by pointer and by keys drawn through its filter and None taking it out,
+// by pointer and by keys drawn by copies of the outline and None taking it out,
 // each with its number of undo steps, mixed values across two different nodes
 // never written back, an unusable link said to be so, an input method's
 // Enter not committing, and with nothing selected the direction and the
@@ -23,7 +23,7 @@
 // same document, Mermaid to the same diagram, SVG is the canvas's
 // picture, PNG is a PNG), of the
 // selection too; import of Mermaid and JSON pasted and dropped, and of a
-// compressed draw.io file dropped, each one
+// compressed draw.io file and a PlantUML file dropped, each one
 // undo step; and the columns in a narrow editor. Then the 2,000-node
 // sample: the element list's rows in the page and its frames while
 // scrolling, a selection's cost, a letter typed into its find field,
@@ -32,6 +32,19 @@
 // context menu's two rows by pointer and by key, the element list's
 // section of what is behind the lines with rows dragged into and out of
 // it, the minimap drawing them first, axe, and read-only turning it off.
+// A kanban board read from Mermaid in the element list, its cards listed
+// in column order, with Select all taking the board, no position and size
+// in the inspector for a card or a column, a card moved up its column by
+// key in the list and the board written back in that order, and a mind
+// map line's inspector with no Ends
+// section and no arrowheads, in English and Arabic. The inspector's Stack
+// row making a plain frame stack down in its drawn order, a drag to
+// another turn, Across, the gap, None leaving everything where it is
+// drawn and undo all the way back, and no row for a mind map's frame, in
+// English and Arabic. A sequence message's label and kind in the
+// inspector, the kind changed by a button, in English and Arabic.
+// Fit to contents on a frame resized by a handle, in
+// English and Arabic.
 // Pictures of the four states go to the folder given with --pictures.
 //
 //   bun scripts/check-panels.ts                      (from examples/lineweight)
@@ -81,6 +94,7 @@ import {
 import { frameInterval, percentile } from '@drawsmith/checks/timing';
 import type { DiagramDoc } from '@drawsmith/core';
 import { fromMermaid } from '@drawsmith/core/mermaid';
+import { toMermaid } from '@drawsmith/core/mermaid/write';
 import { DEFAULT_LABELS } from '@drawsmith/react/edit';
 import { EDITOR_AR } from '@drawsmith/registry/src/components/editor/engine-labels-ar.ts';
 import { EDITOR_LABELS } from '@drawsmith/registry/src/components/editor/labels.tsx';
@@ -759,6 +773,162 @@ try {
       `${w0} > ${typedW} > ${steppedW}, back ${stepsBack} then ${typedBack}`
     );
 
+    // The Angle field: a typed angle turns the node, a run of arrow keys is
+    // one undo step, the quarter turn buttons turn it from where it is, and
+    // the reset takes the field out of the document.
+    {
+      const L = state.rtl ? EDITOR_LABELS_AR : EDITOR_LABELS;
+      const ANGLE = `${field('angle')} input`;
+      const angleOf = (): Promise<number | undefined> =>
+        nodeOf('cart', 'angle') as Promise<number | undefined>;
+      const turnDrawn = (): Promise<string | null> =>
+        evaluate<string | null>(`(() => {
+          const g = document.querySelector(${js(`${NODES}[data-drawsmith-id="cart"]`)});
+          const inner = g && [...g.querySelectorAll('g')].find(e => (e.getAttribute('transform') || '').startsWith('rotate('));
+          return inner ? inner.getAttribute('transform').split(' ')[0] : null;
+        })()`);
+      const shownAngle = () =>
+        evaluate<{
+          value: string;
+          sign: string;
+          reset: boolean;
+          name: string;
+        }>(`(() => {
+          const f = document.querySelector(${js(field('angle'))});
+          return {
+            value: f.querySelector('input').value,
+            sign: f.textContent.includes(${js(L.degree)}) ? 'yes' : 'no',
+            reset: !!f.querySelector('[data-action=reset-angle]'),
+            name: f.querySelector('input').getAttribute('aria-label') || f.querySelector('label')?.textContent || '',
+          };
+        })()`);
+      await select('cart');
+      const upright = await shownAngle();
+      await typeInto(ANGLE, '30');
+      await press(KEYS.Enter);
+      await Bun.sleep(200);
+      const typedAngle = await angleOf();
+      const typedTurn = await turnDrawn();
+      const typedShown = await shownAngle();
+      await picture(`angle-${tag}`);
+      check(
+        `${tag}: the Angle field reads 0 with a degree sign and no reset for an upright node, and a typed angle turns the node on the canvas`,
+        upright.value === '0' &&
+          upright.sign === 'yes' &&
+          !upright.reset &&
+          typedAngle === 30 &&
+          typedTurn === 'rotate(30' &&
+          typedShown.value === '30' &&
+          typedShown.reset,
+        JSON.stringify({ upright, typedAngle, typedTurn, typedShown })
+      );
+      for (let i = 0; i < 5; i++) await press(KEYS.ArrowUp);
+      await Bun.sleep(150);
+      const steppedAngle = await angleOf();
+      const runBack = await undoSteps(
+        `doc.nodes.find(n => n.id === 'cart').angle === 30`
+      );
+      check(
+        `${tag}: five arrow keys turn the node five degrees, one undo step`,
+        steppedAngle === 35 && runBack === 1,
+        `${steppedAngle}, back in ${runBack}`
+      );
+      await click(await centreOf(`${field('angle')} [data-action=turn-right]`));
+      await Bun.sleep(150);
+      const right = await angleOf();
+      await click(await centreOf(`${field('angle')} [data-action=turn-left]`));
+      await Bun.sleep(150);
+      await click(await centreOf(`${field('angle')} [data-action=turn-left]`));
+      await Bun.sleep(150);
+      const left = await angleOf();
+      const names = await evaluate<string[]>(
+        `[...document.querySelectorAll(${js(`${field('angle')} button`)})].map(b => b.getAttribute('aria-label'))`
+      );
+      check(
+        `${tag}: the quarter turn buttons turn a quarter from the node's own angle, each one undo step, named in ${state.rtl ? 'Arabic' : 'English'}`,
+        right === 120 &&
+          left === 300 &&
+          names.join('|') === [L.turnLeft, L.turnRight, L.resetAngle].join('|'),
+        `${right}, ${left}, ${names.join('|')}`
+      );
+      await click(
+        await centreOf(`${field('angle')} [data-action=reset-angle]`)
+      );
+      await Bun.sleep(150);
+      const reset = await docValue<boolean>(
+        `'angle' in doc.nodes.find(n => n.id === 'cart')`
+      );
+      const resetShown = await shownAngle();
+      const resetDrawn = await turnDrawn();
+      await evaluate(`${STORE}.undo()`);
+      await Bun.sleep(150);
+      const undone = await angleOf();
+      check(
+        `${tag}: the reset takes the angle out of the document and draws the node upright, and undo turns it back`,
+        !reset &&
+          resetShown.value === '0' &&
+          !resetShown.reset &&
+          resetDrawn === null &&
+          undone === 300,
+        JSON.stringify({ reset, resetShown, resetDrawn, undone })
+      );
+      const clean = await undoSteps(
+        `!('angle' in doc.nodes.find(n => n.id === 'cart'))`
+      );
+      check(
+        `${tag}: undo takes every turn back to the upright node`,
+        clean === 4,
+        `${clean} steps`
+      );
+      // The field goes round: down from 0 is 359, and up again is 0, which
+      // takes the angle out of the document.
+      await click(await centreOf(ANGLE));
+      await press(KEYS.ArrowDown);
+      await Bun.sleep(150);
+      const below = await angleOf();
+      await press(KEYS.ArrowUp);
+      await Bun.sleep(150);
+      const round = await angleOf();
+      check(
+        `${tag}: the Angle field goes round past 0 and 359 by the arrow keys`,
+        below === 359 && round === undefined,
+        `${below}, then ${round}`
+      );
+      // Of several nodes where one may not turn, the field turns the one
+      // that may, and one quiet line says how many cannot.
+      await evaluate(
+        `${STORE}.apply([{ op: 'update', id: 'paid', set: { locked: true } }], { source: 'user' })`
+      );
+      await select('cart', 'paid');
+      await until(
+        `!!document.querySelector(${js(field('angle-refused'))})`,
+        3000
+      );
+      const some = await evaluate<{ input: boolean; line: string }>(`(() => {
+        const f = document.querySelector(${js(field('angle'))});
+        const r = document.querySelector(${js(field('angle-refused'))});
+        return { input: !!f?.querySelector('input'), line: r?.textContent ?? '' };
+      })()`);
+      await typeInto(ANGLE, '45');
+      await press(KEYS.Enter);
+      await Bun.sleep(200);
+      const cartTurned = await angleOf();
+      const paidTurned = await nodeOf('paid', 'angle');
+      await picture(`angle-some-${tag}`);
+      check(
+        `${tag}: of a selection where one node is locked, the field turns the other and one line says one cannot be turned`,
+        some.input &&
+          some.line === L.cannotTurnSome(1) &&
+          cartTurned === 45 &&
+          paidTurned === undefined,
+        JSON.stringify({ some, cartTurned, paidTurned })
+      );
+      await evaluate(`${STORE}.undo()`);
+      await evaluate(`${STORE}.undo()`);
+      await Bun.sleep(150);
+      await select('cart');
+    }
+
     // How opaque the node is drawn: the slider dragged and fadedByKeys by its
     // keys, each run one undo step, the number typed, the canvas following,
     // and 100 leaving nothing in the document.
@@ -900,7 +1070,7 @@ try {
 
     // The shadow the node casts: None for a node that names none, a shadow
     // chosen from the list by pointer and by keys, each one undo step, the
-    // canvas drawing it through a filter in the same picture, and None
+    // canvas drawing it by copies of the node's outline in its group, and None
     // taking the field out of the document. A frame is offered one and a
     // line selected alone is not.
     {
@@ -911,23 +1081,21 @@ try {
       const castIs = (value: string): string =>
         `doc.nodes.find(n => n.id === 'cart').style?.shadow === ${value}`;
       /** The row as the page shows it, with the node as the canvas draws
-       *  it: its shadow's name, and whether its filter is in its own
-       *  picture. */
+       *  it: its shadow's name, and whether its copies are drawn first in
+       *  its group. */
       const shadowShown = (): Promise<{
         row: string | null;
         drawn: string | null;
-        filter: boolean;
+        copies: boolean;
       }> =>
         evaluate(`(() => {
           const row = document.querySelector(${js(TRIGGER)});
           const g = document.querySelector(${js(`${NODES}[data-drawsmith-id="cart"]`)});
-          const url = /^url\\(#(.+)\\)$/.exec(g?.getAttribute('filter') ?? '');
-          const svg = g?.closest('svg');
-          const target = url && svg ? svg.querySelector('[id="' + url[1] + '"]') : null;
+          const copies = g?.firstElementChild;
           return {
             row: row ? row.textContent.trim() : null,
             drawn: g?.getAttribute('data-drawsmith-shadow') ?? null,
-            filter: !!target && target.tagName.toLowerCase() === 'filter',
+            copies: !!copies && copies.getAttribute('data-drawsmith-shadow-copies') === g.getAttribute('data-drawsmith-shadow') && copies.querySelectorAll('path').length >= 3,
           };
         })()`);
       /** Opens the list by pointer and picks the item that reads `text`. */
@@ -955,7 +1123,7 @@ try {
       await picture(`shadow-${tag}`);
       const highBack = await undoSteps(castIs('undefined'));
       check(
-        `${tag}: the shadow row reads ${L.noShadow} for a node that names none, offers the theme's shadows, and one picked by pointer is drawn through a filter in the same picture as one undo step`,
+        `${tag}: the shadow row reads ${L.noShadow} for a node that names none, offers the theme's shadows, and one picked by pointer is drawn by copies of the node's outline as one undo step`,
         plain.row === L.noShadow &&
           plain.drawn === null &&
           JSON.stringify(offered) ===
@@ -963,7 +1131,7 @@ try {
           high === 'high' &&
           highShown.row === L.shadows.high &&
           highShown.drawn === 'high' &&
-          highShown.filter &&
+          highShown.copies &&
           highBack === 1,
         JSON.stringify({ plain, offered, high, highShown, highBack })
       );
@@ -990,13 +1158,13 @@ try {
         `${tag}: a shadow chosen by keys is set and drawn, None takes the field out of the document and the drawing, and undo brings it back, each one step`,
         byKeys === 'low' &&
           byKeysShown.drawn === 'low' &&
-          byKeysShown.filter &&
+          byKeysShown.copies &&
           !('shadow' in ((cleared as object | undefined) ?? {})) &&
           clearedShown.row === L.noShadow &&
           clearedShown.drawn === null &&
           restored === 'low' &&
           restoredShown.drawn === 'low' &&
-          restoredShown.filter &&
+          restoredShown.copies &&
           keysBack === 1,
         JSON.stringify({
           byKeys,
@@ -1969,6 +2137,11 @@ try {
     const beside = await docValue<boolean>(
       "['north', 'south'].every(id => doc.nodes.some(n => n.id === id))"
     );
+    // Focus goes to the canvas, where the keys reach what was added.
+    const besideFocused = await until(
+      "document.activeElement?.classList.contains('drawsmith-diagram') ?? false",
+      2000
+    );
     const besideBack = await undoSteps(`doc.nodes.length === ${count0}`);
 
     // JSON dropped, replacing the diagram as one undo step.
@@ -2036,7 +2209,65 @@ try {
       "['start', 'check', 'db'].map(id => doc.nodes.find(n => n.id === id)?.shape).join()"
     );
     const drawioBack = await undoSteps(`doc.nodes.length === ${countDrawio}`);
+    // A PlantUML file dropped: read by the reader for its type, described
+    // as PlantUML with the line it skipped, and added beside as one undo
+    // step.
     await openImport();
+    await drop(
+      '@startuml\nclass Cart\nclass Item\nCart *-- Item\nnot a statement\n@enduml\n',
+      'cart.puml'
+    );
+    const droppedPlantUML = await summary();
+    const plantumlWarnings = await until(
+      `!!document.querySelector('${DIALOG} [data-slot=import-warnings]')`,
+      3000
+    );
+    const countPlantUML = await docValue<number>('doc.nodes.length');
+    await click(await centreOf(`${DIALOG} [data-action=import-beside]`));
+    await need(`!document.querySelector(${js(DIALOG)})`, 10_000);
+    await need(
+      `${STORE}.getState().doc.nodes.length === ${countPlantUML + 2}`,
+      10_000
+    );
+    const plantumlBack = await undoSteps(
+      `doc.nodes.length === ${countPlantUML}`
+    );
+    await openImport();
+    // A draw.io file whose shapes share a warning: one line for them,
+    // with the count and the first names, in the page's words.
+    await drop(drawioFixture('looks.drawio'), 'week.drawio');
+    await need(
+      `!!document.querySelector('${DIALOG} [data-slot=import-warnings]')`,
+      3000
+    );
+    const repeated = await evaluate<string[]>(
+      `[...document.querySelectorAll('${DIALOG} [data-slot=import-warnings] li')].map(li => li.textContent)`
+    );
+    await picture(`editor-${tag}-import-repeated`);
+    // A file that asks for a font this page has not loaded says so in one
+    // line, in the page's words, with nothing to fetch it.
+    await drop(fontFile(), 'fonts.drawio');
+    await need(
+      `!!document.querySelector('${DIALOG} [data-slot=import-fonts]')`,
+      3000
+    );
+    const fontLine = await evaluate<string>(
+      `document.querySelector('${DIALOG} [data-slot=import-fonts]')?.textContent ?? ''`
+    );
+    await picture(`editor-${tag}-import-fonts`);
+    check(
+      `${tag}: a draw.io file that asks for a font the page has not loaded says so in one line`,
+      fontLine ===
+        (state.rtl ? EDITOR_LABELS_AR : EDITOR_LABELS).importFontsMissing([
+          'Recursive',
+        ]),
+      fontLine
+    );
+    // In Arabic the line is the dictionary's own sentence, made from the
+    // code and the style key the reader gives, with no English in it.
+    const repeatedWanted = state.rtl
+      ? `${new Intl.NumberFormat('ar').format(3)} أشكال: لم يُنقل من تنسيقه «gradientColor»`
+      : '3 shapes: the gradient is not carried';
     // Something that is not a diagram is said to be so, in ink.
     await evaluate(`(() => {
       const t = document.querySelector('${DIALOG} [data-slot=import-text]');
@@ -2050,9 +2281,9 @@ try {
     await press(KEYS.Escape);
     await need(`!document.querySelector(${js(DIALOG)})`, 3000);
     check(
-      `${tag}: Mermaid pasted is described and added beside, one undo step`,
-      pastedMermaid.length > 0 && beside && besideBack === 1,
-      `${pastedMermaid} / ${beside} / ${besideBack}`
+      `${tag}: Mermaid pasted is described and added beside, one undo step, with focus on the canvas`,
+      pastedMermaid.length > 0 && beside && besideFocused && besideBack === 1,
+      `${pastedMermaid} / ${beside} / ${besideFocused} / ${besideBack}`
     );
     check(
       `${tag}: JSON dropped is described and replaces the diagram, one undo step`,
@@ -2066,6 +2297,24 @@ try {
         drawioShapes === 'stadium,diamond,cylinder' &&
         drawioBack === 1,
       `${droppedDrawio} / ${drawioWarnings} / ${drawioShapes} / ${drawioBack}`
+    );
+    check(
+      `${tag}: a PlantUML file dropped is read, described with its warnings and added beside, one undo step`,
+      /PlantUML/.test(droppedPlantUML) &&
+        plantumlWarnings &&
+        plantumlBack === 1,
+      `${droppedPlantUML} / ${plantumlWarnings} / ${plantumlBack}`
+    );
+    check(
+      `${tag}: warnings of one kind about several shapes are one line, counted, with the first names`,
+      repeated.length === 3 &&
+        repeated.filter(l => l.startsWith(repeatedWanted)).length === 1 &&
+        (!state.rtl ||
+          !repeated.some(l => /not carried|is drawn|was read/.test(l))) &&
+        !repeated.some(
+          l => l.includes('gradient') && !l.startsWith(repeatedWanted)
+        ),
+      JSON.stringify(repeated)
     );
     check(
       `${tag}: JSON pasted and Mermaid dropped are read too, and text that is no diagram is refused in words`,
@@ -2411,6 +2660,877 @@ try {
     scale: 1,
     mobile: false,
   });
+
+  // A kanban board read from Mermaid is listed as its board, its columns
+  // and their cards, with no line anywhere; Select all takes the board; a
+  // card moved by key in the list takes another turn in its column, which
+  // the canvas shows and Mermaid writes back. A mind map line's inspector
+  // has no Ends section and no arrowheads, since the map draws neither. In
+  // English and Arabic, with pictures of each.
+  for (const lang of ['en', 'ar'] as const) {
+    const tag = `board and map (${lang})`;
+    console.log(`\n-- ${tag}`);
+    const query = lang === 'ar' ? '?lang=ar' : '';
+    const t =
+      lang === 'ar'
+        ? [
+            'للتنفيذ',
+            'كتابة ملاحظات الإصدار',
+            'إصلاح الشعار',
+            'تم',
+            'الإطلاق',
+            'الخطة',
+            'البناء',
+            'الاختبارات',
+          ]
+        : [
+            'To do',
+            'Write the release notes',
+            'Fix the logo',
+            'Done',
+            'Ship it',
+            'Plan',
+            'Build',
+            'Tests',
+          ];
+    const read = fromMermaid(
+      `kanban\n  todo[${t[0]}]\n    a[${t[1]}]\n    b[${t[2]}]\n  done[${t[3]}]\n    d[${t[4]}]`
+    );
+    if (read.status !== 'ok') throw new Error('the board did not read');
+    check(`${tag}: the editor is drawn`, await load(query));
+    await evaluate(`${STORE}.load(${js(read.doc)})`);
+    await need(`(${SESSION}?.getGeometry()?.nodes.length ?? 0) === 3`, WAIT_MS);
+    await Bun.sleep(400);
+    const rows = await evaluate<string[]>(
+      `[...document.querySelectorAll('${TREE} [role=treeitem]')].map(r => r.dataset.id)`
+    );
+    check(
+      `${tag}: the element list holds the board, its columns and their cards`,
+      read.doc.edges.length === 0 &&
+        ['board', 'todo', 'a', 'b', 'done', 'd'].every(id => rows.includes(id)),
+      rows.join(' ')
+    );
+    await evaluate(`${STORE}.selectAll()`);
+    await Bun.sleep(150);
+    const all = await evaluate<string[]>(`[...${STORE}.getState().selection]`);
+    check(
+      `${tag}: Select all takes the board`,
+      all.join(' ') === 'board',
+      all.join(' ')
+    );
+    // A card and a column are placed by their stack: the inspector has no
+    // Position and size for them.
+    const placeShown: Record<string, boolean> = {};
+    for (const id of ['a', 'todo']) {
+      await select(id);
+      await need(`!!document.querySelector(${js(INSPECTOR)})`, 3000);
+      await settle();
+      placeShown[id] = await evaluate<boolean>(
+        `!!document.querySelector('${INSPECTOR} [data-section=place]')`
+      );
+    }
+    check(
+      `${tag}: the inspector shows no position and size for a card or a column`,
+      !placeShown.a && !placeShown.todo,
+      JSON.stringify(placeShown)
+    );
+    await picture(`board-${lang}-column-inspector`);
+    await evaluate(`${STORE}.clearSelection()`);
+    await settle();
+    await picture(`board-${lang}-element-list`);
+
+    // A column's cards are listed in its order, top to bottom, and Alt
+    // with Up moves a card's row one turn up its column.
+    const row = (id: string) => `${TREE} [role=treeitem][data-id="${id}"]`;
+    const listed = rows.filter(id => ['a', 'b', 'd'].includes(id));
+    check(
+      `${tag}: the element list shows a column's cards in their order, first card first`,
+      listed.join() === 'a,b,d',
+      rows.join(' ')
+    );
+    const cards = () =>
+      docValue<string>(
+        "doc.nodes.filter(n => n.group === 'todo').map(n => n.id).join()"
+      );
+    await click(await centreOf(row('b')));
+    await focus(TREE);
+    await press(KEYS.ArrowUp, ALT);
+    await until(
+      `${STORE}.getState().doc.nodes.filter(n => n.group === 'todo').map(n => n.id).join() === 'b,a'`,
+      3000
+    );
+    await settle();
+    const below = await evaluate<boolean>(`(() => {
+      const box = id => document.querySelector('${NODES}[data-drawsmith-id="' + id + '"] .drawsmith-shape').getBoundingClientRect();
+      return box('a').top > box('b').bottom;
+    })()`);
+    const written = toMermaid(await docValue<DiagramDoc>('doc'));
+    check(
+      `${tag}: a card moved up by key in the list takes the turn before, drawn, listed and written so`,
+      (await cards()) === 'b,a' &&
+        below &&
+        (await evaluate<string>(
+          `[...document.querySelectorAll('${TREE} [role=treeitem]')].map(r => r.dataset.id).filter(id => id === 'a' || id === 'b').join()`
+        )) === 'b,a' &&
+        /\n {4}b\[[^\n]*\n {4}a\[/.test(written.text),
+      `${await cards()} ${below} ${JSON.stringify(written.text)}`
+    );
+    await picture(`board-${lang}-reordered`);
+
+    // Every node of the board is seated by its column, so Tidy up and
+    // Auto layout are off, saying why, and the arrow keys on a selected
+    // card move it a turn: Up within its column, Right into the next
+    // column at the same turn, the run of presses one undo step.
+    const L = lang === 'ar' ? EDITOR_LABELS_AR : EDITOR_LABELS;
+    await evaluate(`${STORE}.clearSelection()`);
+    await settle();
+    const tidyOff = await evaluate<{ off: boolean; why: string }>(`(() => {
+      const b = document.querySelector('[data-slot=bar-button][data-command=tidy]');
+      const id = b?.getAttribute('aria-describedby');
+      return { off: b?.getAttribute('aria-disabled') === 'true', why: (id && document.getElementById(id)?.textContent) || '' };
+    })()`);
+    const corner = await evaluate<Point>(`(() => {
+      const boxes = ${SESSION}.getGeometry().groups;
+      const left = Math.min(...boxes.map(b => b.x));
+      const bottom = Math.max(...boxes.map(b => b.y + b.h));
+      const p = ${SESSION}.viewport.toClient(left + 20, bottom + 24);
+      return { x: p.x, y: p.y };
+    })()`);
+    await browser.mouse('move', corner);
+    await browser.mouse('down', corner, { button: 'right', clickCount: 1 });
+    await browser.mouse('up', corner, { button: 'right', clickCount: 1 });
+    await need("!!document.querySelector('[data-slot=context-menu-content]')");
+    const layoutRow = await evaluate<{ off: boolean; why: string }>(`(() => {
+      const r = document.querySelector('[data-slot=context-menu-content] [data-command=autoLayout]');
+      const id = r?.getAttribute('aria-describedby');
+      return { off: r?.hasAttribute('data-disabled') ?? false, why: (id && document.getElementById(id)?.textContent) || '' };
+    })()`);
+    await picture(`board-${lang}-menu-auto-layout-off`);
+    await press(KEYS.Escape);
+    await settle();
+    check(
+      `${tag}: on a board Tidy up and Auto layout are off and say why`,
+      tidyOff.off &&
+        tidyOff.why === L.nothingToArrange &&
+        layoutRow.off &&
+        layoutRow.why === L.nothingToArrange,
+      JSON.stringify({ tidyOff, layoutRow })
+    );
+    const done = () =>
+      docValue<string>(
+        "doc.nodes.filter(n => n.group === 'done').map(n => n.id).join()"
+      );
+    const stepsBefore = await evaluate<number>(
+      `${STORE}.getState().history.undo.length`
+    );
+    await select('a');
+    await evaluate(`${SESSION}.focus()`);
+    await press(KEYS.ArrowUp);
+    await until(
+      `${STORE}.getState().doc.nodes.filter(n => n.group === 'todo').map(n => n.id).join() === 'a,b'`,
+      3000
+    );
+    const upped = await cards();
+    await press(KEYS.ArrowRight);
+    await until(
+      `${STORE}.getState().doc.nodes.filter(n => n.group === 'done').map(n => n.id).join() === 'a,d'`,
+      3000
+    );
+    // The run ends once the keys rest.
+    await Bun.sleep(900);
+    const moved = { todo: await cards(), done: await done() };
+    const stepsAfter = await evaluate<number>(
+      `${STORE}.getState().history.undo.length`
+    );
+    await picture(`board-${lang}-card-by-keys`);
+    await settle();
+    await evaluate(`${STORE}.undo()`);
+    await settle();
+    check(
+      `${tag}: arrow keys move a selected card up its column and into the next column, one undo step`,
+      upped === 'a,b' &&
+        moved.todo === 'b' &&
+        moved.done === 'a,d' &&
+        stepsAfter === stepsBefore + 1 &&
+        (await cards()) === 'b,a' &&
+        (await done()) === 'd',
+      `${upped} ${JSON.stringify(moved)} ${stepsBefore}>${stepsAfter} ${await cards()}`
+    );
+
+    const map = fromMermaid(
+      `mindmap\n  root((${t[5]}))\n    ${t[6]}\n      ${t[7]}`
+    );
+    if (map.status !== 'ok') throw new Error('the mind map did not read');
+    await evaluate(`${STORE}.load(${js(map.doc)})`);
+    await need(`(${SESSION}?.getGeometry()?.nodes.length ?? 0) === 3`, WAIT_MS);
+    await Bun.sleep(400);
+    const line = map.doc.edges[0]?.id as string;
+    // A topic of the map is placed by its layout, which a typed place
+    // would throw it out of: the inspector has no Position and size.
+    await select(map.doc.nodes[1]?.id as string);
+    await need(`!!document.querySelector('${INSPECTOR} [data-section]')`, 3000);
+    await settle();
+    check(
+      `${tag}: the inspector shows no position and size for a mind map topic`,
+      !(await exists(`${INSPECTOR} [data-section=place]`))
+    );
+    // Nor can it be turned, which the inspector says once in plain words
+    // where the angle would be.
+    const cannotTurn = async (id: string) => {
+      await select(id);
+      await until(
+        `!!document.querySelector('${INSPECTOR} [data-field=angle]')`,
+        3000
+      );
+      return evaluate<{
+        reason: string;
+        text: string;
+        count: number;
+        inputs: number;
+      }>(`(() => {
+        const all = document.querySelectorAll('${INSPECTOR} [data-field=angle]');
+        const el = all[0];
+        return { reason: el?.dataset.reason ?? '', text: el?.textContent ?? '', count: all.length, inputs: document.querySelectorAll('${INSPECTOR} [data-section=angle] input, ${INSPECTOR} [data-section=angle] button').length };
+      })()`);
+    };
+    const mapTurn = await cannotTurn(map.doc.nodes[1]?.id as string);
+    check(
+      `${tag}: the inspector says once that a mind map topic cannot be turned, with no Angle field`,
+      mapTurn.reason === 'mindmap' &&
+        mapTurn.count === 1 &&
+        mapTurn.inputs === 0 &&
+        mapTurn.text.length > 10 &&
+        (lang === 'ar') === /[\u0600-\u06ff]/.test(mapTurn.text),
+      JSON.stringify(mapTurn)
+    );
+    await picture(`mindmap-${lang}-topic-inspector`);
+    await settle();
+    // The map reads only one way across or mirrored: selected, its
+    // direction offers Right and Left, Right chosen, and Left mirrors it.
+    const mapRegion = await evaluate<string>(
+      `${STORE}.getState().doc.groups.find(g => g.layout?.name === 'radial').id`
+    );
+    await select(mapRegion);
+    await need(
+      `!!document.querySelector('${INSPECTOR} [data-section=region] [data-field=direction]')`,
+      3000
+    );
+    const ways = () =>
+      evaluate<{ offered: string; on: string }>(`(() => {
+        const items = [...document.querySelectorAll('${INSPECTOR} [data-field=direction] [data-value]')];
+        return {
+          offered: items.map(i => i.dataset.value).join(),
+          on: items.filter(i => i.getAttribute('data-state') === 'on').map(i => i.dataset.value).join(),
+        };
+      })()`);
+    const offered = await ways();
+    const rootX = async () =>
+      (await nodeCentre(map.doc.nodes[1]?.id as string)).x -
+      (await nodeCentre(map.doc.nodes[0]?.id as string)).x;
+    const before = await rootX();
+    await picture(`mindmap-${lang}-region-selected`);
+    await click(
+      await centreOf(`${INSPECTOR} [data-field=direction] [data-value=RL]`)
+    );
+    await need(
+      `${STORE}.getState().doc.groups.find(g => g.id === ${js(mapRegion)}).layout.direction === 'RL'`,
+      3000
+    );
+    const turned = await ways();
+    await settle();
+    const after = await rootX();
+    check(
+      `${tag}: a selected mind map's direction offers Right and Left only, shows Right in force, and Left mirrors the map`,
+      offered.offered === 'LR,RL' &&
+        offered.on === 'LR' &&
+        turned.on === 'RL' &&
+        Math.sign(before) === -Math.sign(after),
+      `${JSON.stringify(offered)} ${before} ${after}`
+    );
+    await picture(`mindmap-${lang}-direction`);
+
+    // The text and connect tools are on beside a mind map; a rectangle
+    // placed on a topic becomes its child, never a second root, one undo
+    // step.
+    const toolWhy = await evaluate<string[]>(
+      `[...document.querySelectorAll('[data-slot=tool-rail] [data-tool=text], [data-slot=tool-rail] [data-tool=connect]')].map(b => b.getAttribute('aria-disabled') === 'true' ? 'off' : 'on')`
+    );
+    // The map in view, mirrored as it is now.
+    await evaluate(`${SESSION}.viewport.fit()`);
+    await Bun.sleep(300);
+    // The leaf, past which nothing is nearer.
+    const topic = map.doc.nodes[2]?.id as string;
+    const topicBox = await evaluate<{
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+    }>(`${SESSION}.getGeometry().nodes.find(n => n.id === ${js(topic)})`);
+    const mapSteps = await evaluate<number>(
+      `${STORE}.getState().history.undo.length`
+    );
+    await click(await centreOf('[data-slot=tool-rail] [data-shape=rect]'));
+    const beside = await evaluate<Point>(`(() => {
+      const b = ${js(topicBox)};
+      const root = ${SESSION}.getGeometry().nodes.find(n => n.id === ${js(map.doc.nodes[0]?.id)});
+      const out = b.x < root.x ? b.x + 4 : b.x + b.w - 4;
+      const p = ${SESSION}.viewport.toClient(out, b.y + b.h / 2);
+      return { x: p.x, y: p.y };
+    })()`);
+    await click(beside);
+    await until(`${STORE}.getState().doc.nodes.length === 4`, 3000);
+    const placed = await evaluate<{
+      from: string | null;
+      roots: number;
+    }>(`(() => {
+      const d = ${STORE}.getState().doc;
+      const made = d.nodes.find(n => !${js(map.doc.nodes.map(n => n.id))}.includes(n.id));
+      const line = made && d.edges.find(e => e.to === made.id);
+      return { from: line ? line.from : null, roots: d.nodes.filter(n => !d.edges.some(e => e.to === n.id)).length };
+    })()`);
+    await Bun.sleep(400);
+    await picture(`mindmap-${lang}-shape-placed`);
+    check(
+      `${tag}: beside a mind map the text and connect tools are on, and a shape placed on a topic becomes its child, one undo step`,
+      toolWhy.every(w => w === 'on') &&
+        toolWhy.length === 2 &&
+        placed.from === topic &&
+        placed.roots === 1 &&
+        (await evaluate<number>(`${STORE}.getState().history.undo.length`)) ===
+          mapSteps + 1,
+      JSON.stringify({ toolWhy, placed })
+    );
+    await settle();
+    await evaluate(`${STORE}.undo()`);
+    await need(`${STORE}.getState().doc.nodes.length === 3`, 3000);
+    await settle();
+    await select(line);
+    await need(`!!document.querySelector(${js(INSPECTOR)})`, 3000);
+    const shown = await evaluate<{
+      ends: boolean;
+      heads: boolean;
+      line: boolean;
+    }>(`({
+      ends: !!document.querySelector('${INSPECTOR} [data-section=ends]'),
+      heads: !!document.querySelector('${INSPECTOR} [data-field=fromHead], ${INSPECTOR} [data-field=toHead]'),
+      line: !!document.querySelector('${INSPECTOR} [data-section=line]'),
+    })`);
+    check(
+      `${tag}: a mind map line's inspector shows no Ends section and no arrowheads`,
+      !shown.ends && !shown.heads,
+      JSON.stringify(shown)
+    );
+    await picture(`mindmap-${lang}-line-inspector`);
+    // The same line in a flowchart has both.
+    await evaluate(
+      `${STORE}.load({ ...${js(map.doc)}, kind: 'flowchart', layout: 'layered' })`
+    );
+    await need(`(${SESSION}?.getGeometry()?.nodes.length ?? 0) === 3`, WAIT_MS);
+    await Bun.sleep(400);
+    await select(line);
+    const plain = await evaluate<boolean>(
+      `!!document.querySelector('${INSPECTOR} [data-section=ends]') && !!document.querySelector('${INSPECTOR} [data-field=toHead]')`
+    );
+    check(`${tag}: the same line in a flowchart shows both`, plain);
+    // A lifeline stands where the sequence layout puts it: no Position
+    // and size either.
+    const seq = fromMermaid(
+      `sequenceDiagram\n  participant p as ${t[6]}\n  participant q as ${t[7]}\n  p->>q: ${t[5]}`
+    );
+    if (seq.status !== 'ok') throw new Error('the sequence did not read');
+    await evaluate(`${STORE}.load(${js(seq.doc)})`);
+    await need(`(${SESSION}?.getGeometry()?.nodes.length ?? 0) === 2`, WAIT_MS);
+    await Bun.sleep(400);
+    await select('p');
+    await need(`!!document.querySelector('${INSPECTOR} [data-section]')`, 3000);
+    await settle();
+    check(
+      `${tag}: the inspector shows no position and size for a lifeline`,
+      !(await exists(`${INSPECTOR} [data-section=place]`))
+    );
+    const lifeTurn = await cannotTurn('p');
+    await picture(`sequence-${lang}-lifeline-inspector`);
+    await settle();
+    check(
+      `${tag}: the inspector says a lifeline cannot be turned`,
+      lifeTurn.reason === 'sequence' && lifeTurn.count === 1,
+      JSON.stringify(lifeTurn)
+    );
+    // A selected message: its label, and its kind, a call, an
+    // asynchronous message or a reply, set by one button, one undo step.
+    const message = seq.doc.edges[0]?.id ?? '';
+    await select(message);
+    await need(
+      `!!document.querySelector('${INSPECTOR} [data-section=message]')`,
+      3000
+    );
+    const kinds = await evaluate<{
+      values: string[];
+      on: string;
+      label: boolean;
+    }>(`({
+      values: [...document.querySelectorAll('${INSPECTOR} [data-field=messageType] [data-value]')].map(b => b.dataset.value),
+      on: document.querySelector('${INSPECTOR} [data-field=messageType] [data-state=on]')?.dataset.value ?? '',
+      label: !!document.querySelector('${INSPECTOR} [data-field=label]'),
+    })`);
+    check(
+      `${tag}: a message's inspector shows its label and its kind, a call by default`,
+      kinds.values.join() === 'sync,async,return' &&
+        kinds.on === 'sync' &&
+        kinds.label,
+      JSON.stringify(kinds)
+    );
+    const kindWas = await docValue<string>(
+      `doc.edges.find(e => e.id === ${js(message)})?.messageType ?? 'none'`
+    );
+    const kindBefore = await evaluate<number>(
+      `${STORE}.getState().history.undo.length`
+    );
+    await click(
+      await centreOf(`${INSPECTOR} [data-field=messageType] [data-value=async]`)
+    );
+    await Bun.sleep(120);
+    const asyncKind = await docValue<string | undefined>(
+      `doc.edges.find(e => e.id === ${js(message)})?.messageType`
+    );
+    const kindAfter = await evaluate<number>(
+      `${STORE}.getState().history.undo.length`
+    );
+    await picture(`sequence-${lang}-message-inspector`);
+    await evaluate(`${STORE}.undo()`);
+    await Bun.sleep(60);
+    const undone = await docValue<string | undefined>(
+      `doc.edges.find(e => e.id === ${js(message)})?.messageType ?? 'none'`
+    );
+    check(
+      `${tag}: choosing Async makes the message asynchronous, one undo step`,
+      asyncKind === 'async' &&
+        kindAfter === kindBefore + 1 &&
+        undone === kindWas,
+      JSON.stringify({ asyncKind, kindBefore, kindAfter, undone, kindWas })
+    );
+    // A rectangle placed between the two lifelines, inside the diagram,
+    // becomes a participant there, never a loose box.
+    await settle();
+    await click(await centreOf('[data-slot=tool-rail] [data-shape=rect]'));
+    const between = await evaluate<Point>(`(() => {
+      const g = ${SESSION}.getGeometry().nodes;
+      const p = g.find(n => n.id === 'p'), q = g.find(n => n.id === 'q');
+      const c = ${SESSION}.viewport.toClient((p.x + p.w / 2 + q.x + q.w / 2) / 2, p.y + p.h + 8);
+      return { x: c.x, y: c.y };
+    })()`);
+    await click(between);
+    await until(`${STORE}.getState().doc.nodes.length === 3`, 3000);
+    await Bun.sleep(400);
+    const participants = await evaluate<string>(
+      `${STORE}.getState().doc.nodes.map(n => n.shape === 'lifeline' ? (['p', 'q'].includes(n.id) ? n.id : 'new') : 'box:' + n.id).join()`
+    );
+    await picture(`sequence-${lang}-shape-placed`);
+    check(
+      `${tag}: a shape placed in a sequence diagram becomes a lifeline between the two it falls between`,
+      participants === 'p,new,q',
+      participants
+    );
+    await settle();
+    await evaluate(`${STORE}.undo()`);
+    await need(`${STORE}.getState().doc.nodes.length === 2`, 3000);
+    await Bun.sleep(300);
+    // The element list draws each node as what it is: a lifeline as its
+    // head over its line, a node that is its icon as that icon (or a
+    // plain node mark while it names none), a text element as a letter;
+    // never the line's picture.
+    const glyphOf = (id: string) =>
+      evaluate<string>(`(() => {
+        const svg = document.querySelector('${TREE} [role=treeitem][data-id="${id}"] svg');
+        return svg?.dataset.glyph ?? svg?.dataset.slot ?? '';
+      })()`);
+    const lifelineGlyph = await glyphOf('p');
+    await evaluate(
+      `${STORE}.load(${js({
+        version: 1,
+        nodes: [
+          { id: 'i', shape: 'icon', icon: 'bell', label: t[6], x: 0, y: 0 },
+          { id: 'j', shape: 'icon', label: t[7], x: 200, y: 0 },
+          { id: 'w', shape: 'text', label: t[5], x: 400, y: 0 },
+        ],
+        edges: [],
+      })})`
+    );
+    await need(`(${SESSION}?.getGeometry()?.nodes.length ?? 0) === 3`, WAIT_MS);
+    await Bun.sleep(300);
+    const glyphs = {
+      lifeline: lifelineGlyph,
+      icon: await glyphOf('i'),
+      none: await glyphOf('j'),
+      text: await glyphOf('w'),
+    };
+    await picture(`elements-${lang}-icon-and-text`);
+    check(
+      `${tag}: the element list draws a lifeline, an icon node and a text element as what they are`,
+      glyphs.lifeline === 'lifeline' &&
+        glyphs.icon === 'icon-picture' &&
+        glyphs.none === 'node' &&
+        glyphs.text === 'text',
+      JSON.stringify(glyphs)
+    );
+    check(
+      `${tag}: no console errors`,
+      browser.errors.length === 0,
+      browser.errors.slice(0, 3).join(' | ')
+    );
+  }
+
+  // The inspector's Stack row: a plain frame holding three placed nodes
+  // is made to stack down, its nodes lining up in a column in the order
+  // they were drawn top to bottom and losing their places, the frame
+  // staying where it was; one is dragged to another turn; Across keeps
+  // that order in a row; the gap is set; None gives each member the
+  // place it is drawn at, so nothing moves; and undo goes all the way
+  // back. A mind map's frame has no such row. In English in light and in
+  // Arabic in dark, with pictures of each.
+  for (const lang of ['en', 'ar'] as const) {
+    const tag = `stack row (${lang})`;
+    console.log(`\n-- ${tag}`);
+    const L = lang === 'ar' ? EDITOR_LABELS_AR : EDITOR_LABELS;
+    const t =
+      lang === 'ar'
+        ? ['المراحل', 'الفكرة', 'التصميم', 'الإطلاق']
+        : ['Stages', 'Idea', 'Design', 'Launch'];
+    const plain: DiagramDoc = {
+      version: 1,
+      kind: 'flowchart',
+      groups: [{ id: 'f', label: t[0] }],
+      nodes: [
+        { id: 'mid', label: t[2], x: 260, y: 200, w: 140, h: 56, group: 'f' },
+        { id: 'top', label: t[1], x: 120, y: 80, w: 140, h: 56, group: 'f' },
+        { id: 'end', label: t[3], x: 180, y: 320, w: 140, h: 56, group: 'f' },
+      ],
+      edges: [],
+    };
+    const members = ['mid', 'top', 'end'];
+    check(
+      `${tag}: the editor is drawn`,
+      await load(lang === 'ar' ? '?theme=dark&lang=ar' : '')
+    );
+    await evaluate(`${STORE}.load(${js(plain)})`);
+    await need(`(${SESSION}?.getGeometry()?.nodes.length ?? 0) === 3`, WAIT_MS);
+    await Bun.sleep(400);
+    const start = await docValue<string>('JSON.stringify(doc)');
+    /** The drawn boxes of the members and the frame. */
+    const drawn = () =>
+      evaluate<Record<string, { x: number; y: number; w: number; h: number }>>(
+        `(() => { const g = ${SESSION}.getGeometry(); const out = {}; for (const b of [...g.nodes, ...g.groups]) out[b.id] = { x: b.x, y: b.y, w: b.w, h: b.h }; return out; })()`
+      );
+    const order = () =>
+      docValue<string>(
+        "doc.nodes.filter(n => n.group === 'f').map(n => n.id).join()"
+      );
+    const placed = () =>
+      docValue<boolean>(
+        "doc.nodes.filter(n => n.group === 'f').some(n => n.x !== undefined || n.y !== undefined)"
+      );
+    const choice = (way: string) =>
+      `${field('stack')} button[data-value="${way}"]`;
+    await select('f');
+    await need(`!!document.querySelector(${js(field('stack'))})`, 3000);
+    const words = await evaluate<string[]>(
+      `[...document.querySelectorAll(${js(`${field('stack')} button`)})].map(b => b.textContent)`
+    );
+    check(
+      `${tag}: a plain frame's inspector offers the Stack row with None, Down and Across, None chosen, and no gap`,
+      words.join() ===
+        [L.stackAxes.none, L.stackAxes.down, L.stackAxes.across].join() &&
+        (await evaluate<string>(
+          `document.querySelector(${js(field('stack'))}).dataset.value`
+        )) === 'none' &&
+        !(await exists(field('stack-gap'))),
+      words.join()
+    );
+    await picture(`stack-${lang}-row-none`);
+    const before = await drawn();
+
+    // Down: a column in the old top to bottom order, no places, the frame
+    // where it was.
+    await click(await centreOf(choice('down')));
+    await need(
+      `${STORE}.getState().doc.groups[0].layout?.name === 'stack' && (${SESSION}?.getGeometry()?.nodes.length ?? 0) === 3`,
+      3000
+    );
+    await Bun.sleep(300);
+    const down = await drawn();
+    const column = ['top', 'mid', 'end'].map(id => down[id]);
+    check(
+      `${tag}: Down lines the nodes up in a column in their old top to bottom order and takes their places away`,
+      (await order()) === 'top,mid,end' &&
+        !(await placed()) &&
+        column.every(b => Math.abs((b?.x ?? 0) - (column[0]?.x ?? 1)) < 1) &&
+        column.every(
+          (b, i) => i === 0 || (b?.y ?? 0) > (column[i - 1]?.y ?? 0)
+        ),
+      `${await order()} ${JSON.stringify(column)}`
+    );
+    check(
+      `${tag}: the frame stays where it was and the gap field shows the default`,
+      Math.abs((down.f?.x ?? 0) - (before.f?.x ?? 1)) < 1 &&
+        Math.abs((down.f?.y ?? 0) - (before.f?.y ?? 1)) < 1 &&
+        (await evaluate<string>(
+          `document.querySelector(${js(field('stack-gap'))})?.placeholder ?? ''`
+        )) === '16',
+      `${JSON.stringify(before.f)} ${JSON.stringify(down.f)}`
+    );
+    await picture(`stack-${lang}-row-down`);
+
+    // A drag puts the last node first.
+    const first = down.top as { x: number; y: number; w: number; h: number };
+    const firstTop = await centreOf(
+      `${NODES}[data-drawsmith-id="top"] .drawsmith-shape`
+    );
+    await drag(await nodeCentre('end'), {
+      x: firstTop.x,
+      y: firstTop.y - (first.h / 2) * 0.6,
+    });
+    await until(`${STORE}.getState().doc.nodes[0].id === 'end'`, 3000);
+    await Bun.sleep(300);
+    check(
+      `${tag}: a node dragged to the top of the stack takes the first turn`,
+      (await order()) === 'end,top,mid' && !(await placed()),
+      await order()
+    );
+
+    // Across keeps that order, in a row.
+    await select('f');
+    await need(`!!document.querySelector(${js(choice('across'))})`, 3000);
+    await click(await centreOf(choice('across')));
+    await need(
+      `${STORE}.getState().doc.groups[0].layout?.axis === 'across'`,
+      3000
+    );
+    await Bun.sleep(300);
+    const across = await drawn();
+    const row = ['end', 'top', 'mid'].map(id => across[id]);
+    check(
+      `${tag}: Across keeps the order and puts the nodes in a row`,
+      (await order()) === 'end,top,mid' &&
+        row.every(b => Math.abs((b?.y ?? 0) - (row[0]?.y ?? 1)) < 1) &&
+        row.every((b, i) => i === 0 || (b?.x ?? 0) > (row[i - 1]?.x ?? 0)),
+      `${await order()} ${JSON.stringify(row)}`
+    );
+
+    // The gap.
+    await typeInto(field('stack-gap'), '40');
+    await press(KEYS.Enter);
+    await need(`${STORE}.getState().doc.groups[0].layout?.gap === 40`, 3000);
+    await Bun.sleep(300);
+    const spaced = await drawn();
+    const a = spaced.end as { x: number; w: number };
+    const b = spaced.top as { x: number };
+    check(
+      `${tag}: the gap set in its field is written and drawn between the nodes`,
+      Math.abs(b.x - (a.x + a.w) - 40) < 1,
+      JSON.stringify(spaced)
+    );
+    await picture(`stack-${lang}-row-across`);
+
+    // None: each member is placed where it is drawn, and nothing moves.
+    await click(await centreOf(choice('none')));
+    await need(`${STORE}.getState().doc.groups[0].layout === undefined`, 3000);
+    await Bun.sleep(400);
+    const after = await drawn();
+    const kept = members.every(id => {
+      const was = spaced[id];
+      const now = after[id];
+      return (
+        !!was &&
+        !!now &&
+        Math.abs(was.x - now.x) < 1 &&
+        Math.abs(was.y - now.y) < 1
+      );
+    });
+    const places = await docValue<{ id: string; x?: number; y?: number }[]>(
+      'doc.nodes.map(n => ({ id: n.id, x: n.x, y: n.y }))'
+    );
+    check(
+      `${tag}: None gives each node the place it is drawn at, and nothing moves`,
+      kept &&
+        places.every(
+          p =>
+            Math.abs((p.x ?? -1e9) - (spaced[p.id]?.x ?? 0)) <= 1 &&
+            Math.abs((p.y ?? -1e9) - (spaced[p.id]?.y ?? 0)) <= 1
+        ) &&
+        Math.abs((after.f?.x ?? 0) - (spaced.f?.x ?? 1)) < 1 &&
+        Math.abs((after.f?.y ?? 0) - (spaced.f?.y ?? 1)) < 1,
+      `${JSON.stringify(spaced)} ${JSON.stringify(after)}`
+    );
+
+    // Undo all the way back: None, the gap, Across, the drag and Down.
+    let steps = 0;
+    while (
+      steps < 8 &&
+      (await docValue<string>('JSON.stringify(doc)')) !== start
+    ) {
+      await evaluate(`${STORE}.undo()`);
+      await Bun.sleep(60);
+      steps++;
+    }
+    check(
+      `${tag}: undo goes back to the plain frame in five steps`,
+      steps === 5 && (await docValue<string>('JSON.stringify(doc)')) === start,
+      String(steps)
+    );
+
+    // A mind map's frame is not offered a stack: the map places its topics.
+    await evaluate(
+      `${STORE}.load(${js({
+        version: 1,
+        kind: 'mindmap',
+        groups: [{ id: 'g', label: t[0] }],
+        nodes: [
+          { id: 'r', label: t[1], group: 'g' },
+          { id: 'c', label: t[2] },
+        ],
+        edges: [{ id: 'e', from: 'r', to: 'c' }],
+      })})`
+    );
+    await need(`(${SESSION}?.getGeometry()?.nodes.length ?? 0) === 2`, WAIT_MS);
+    await select('g');
+    await need(
+      `!!document.querySelector(${js(INSPECTOR)} + ' [data-section=frame]')`,
+      3000
+    );
+    check(
+      `${tag}: a mind map's frame has no Stack row`,
+      !(await exists(field('stack')))
+    );
+    check(
+      `${tag}: no console errors`,
+      browser.errors.length === 0,
+      browser.errors.slice(0, 3).join(' | ')
+    );
+  }
+
+  // Fit to contents: a frame resized by a handle keeps its bounds and no
+  // longer follows its members, and the inspector's Frame section then
+  // offers a button that takes the bounds off, so the frame hugs its
+  // members again, as one undo step. In English in light and in Arabic in
+  // dark, with pictures of each.
+  for (const lang of ['en', 'ar'] as const) {
+    const tag = `fit to contents (${lang})`;
+    console.log(`\n-- ${tag}`);
+    const L = lang === 'ar' ? EDITOR_LABELS_AR : EDITOR_LABELS;
+    const t =
+      lang === 'ar' ? ['الطلبات', 'استلام', 'شحن'] : ['Orders', 'Take', 'Ship'];
+    check(
+      `${tag}: the editor is drawn`,
+      await load(lang === 'ar' ? '?theme=dark&lang=ar' : '')
+    );
+    await evaluate(
+      `${STORE}.load(${js({
+        version: 1,
+        kind: 'flowchart',
+        groups: [{ id: 'f', label: t[0] }],
+        nodes: [
+          { id: 'a', label: t[1], x: 120, y: 120, w: 140, h: 56, group: 'f' },
+          { id: 'b', label: t[2], x: 340, y: 120, w: 140, h: 56, group: 'f' },
+        ],
+        edges: [],
+      } satisfies DiagramDoc)})`
+    );
+    await need(`(${SESSION}?.getGeometry()?.nodes.length ?? 0) === 2`, WAIT_MS);
+    await Bun.sleep(400);
+    const frameBox = () =>
+      evaluate<{ x: number; y: number; w: number; h: number } | null>(
+        `(() => { const b = ${SESSION}.getGeometry()?.groups.find(g => g.id === 'f'); return b ? { x: b.x, y: b.y, w: b.w, h: b.h } : null; })()`
+      );
+    const same = (
+      p: { x: number; y: number; w: number; h: number } | null,
+      q: { x: number; y: number; w: number; h: number } | null
+    ) =>
+      !!p &&
+      !!q &&
+      Math.abs(p.x - q.x) < 1 &&
+      Math.abs(p.y - q.y) < 1 &&
+      Math.abs(p.w - q.w) < 1 &&
+      Math.abs(p.h - q.h) < 1;
+    const fitted = await frameBox();
+    const button = `${INSPECTOR} [data-section=frame] [data-action=fit-to-contents]`;
+    await select('f');
+    await need(
+      `!!document.querySelector(${js(`${INSPECTOR} [data-section=frame]`)})`,
+      3000
+    );
+    check(
+      `${tag}: a frame that follows its members is offered no Fit to contents`,
+      !(await exists(button))
+    );
+
+    // A drag on the bottom right handle makes it larger, which stores
+    // bounds of its own.
+    const handle = await centreOf('[data-drawsmith-handle="se"]');
+    await drag(handle, { x: handle.x + 120, y: handle.y + 90 });
+    await need(`${STORE}.getState().doc.groups[0].w !== undefined`, 3000);
+    await Bun.sleep(300);
+    const resized = await frameBox();
+    check(
+      `${tag}: a frame resized by a handle keeps its larger bounds`,
+      !!resized &&
+        !!fitted &&
+        resized.w > fitted.w + 60 &&
+        resized.h > fitted.h + 60,
+      `${JSON.stringify(fitted)} ${JSON.stringify(resized)}`
+    );
+    await need(`!!document.querySelector(${js(button)})`, 3000);
+    const text = await evaluate<string>(
+      `document.querySelector(${js(button)}).textContent`
+    );
+    check(
+      `${tag}: the Frame section now offers "${L.fitToContents}"`,
+      text === L.fitToContents,
+      text
+    );
+    await picture(`fit-to-contents-${lang}-offered`);
+
+    // Pressed, the frame hugs its members again as one step.
+    const steps = await evaluate<number>(
+      `${STORE}.getState().history.undo.length`
+    );
+    await click(await centreOf(button));
+    await need(`${STORE}.getState().doc.groups[0].w === undefined`, 3000);
+    await Bun.sleep(400);
+    const hugged = await frameBox();
+    check(
+      `${tag}: pressed, it takes the bounds off and the frame hugs its members as it did, in one step named "${L.fitToContents}"`,
+      same(hugged, fitted) &&
+        (await docValue<boolean>(
+          "['x', 'y', 'w', 'h'].every(k => doc.groups[0][k] === undefined)"
+        )) &&
+        (await evaluate<number>(`${STORE}.getState().history.undo.length`)) ===
+          steps + 1 &&
+        (await evaluate<string>(
+          `${STORE}.getState().history.undo[0].name.label`
+        )) === L.fitToContents,
+      `${JSON.stringify(fitted)} ${JSON.stringify(hugged)}`
+    );
+    check(
+      `${tag}: the button goes once the frame follows its members`,
+      !(await exists(button))
+    );
+    await picture(`fit-to-contents-${lang}-fitted`);
+
+    // Undo gives the resized bounds back.
+    await evaluate(`${STORE}.undo()`);
+    await need(`${STORE}.getState().doc.groups[0].w !== undefined`, 3000);
+    await Bun.sleep(400);
+    check(
+      `${tag}: undo restores the size the handle gave it`,
+      same(await frameBox(), resized),
+      JSON.stringify(await frameBox())
+    );
+    check(
+      `${tag}: no console errors`,
+      browser.errors.length === 0,
+      browser.errors.slice(0, 3).join(' | ')
+    );
+  }
 
   // The element list's menu and the four ways of arranging: a right click
   // on a row opens the canvas's menu for that row's element, selecting it
@@ -3314,14 +4434,27 @@ process.exit(checks.failures() > 0 ? 1 : 0);
 
 /** The core package's flowchart fixture with its page compressed as
  *  draw.io saves it: URI-encoded, deflated with no header, base64. */
-function compressedDrawio(): string {
-  const file = readFileSync(
-    join(
-      import.meta.dir,
-      '../../../packages/core/src/drawio/fixtures/flowchart.drawio'
-    ),
+/** A draw.io file whose shapes ask for a font and say where it comes
+ *  from, as draw.io writes it. */
+function fontFile(): string {
+  return (
+    '<mxfile><diagram id="p" name="Page 1"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>' +
+    '<mxCell id="a" value="Plan" style="rounded=1;fontFamily=Recursive;fontSource=https%3A%2F%2Ffonts.googleapis.com%2Fcss%3Ffamily%3DRecursive;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="120" height="60" as="geometry"/></mxCell>' +
+    '<mxCell id="b" value="Do" style="rounded=1;fontFamily=Recursive;" vertex="1" parent="1"><mxGeometry x="200" y="0" width="120" height="60" as="geometry"/></mxCell>' +
+    '</root></mxGraphModel></diagram></mxfile>'
+  );
+}
+
+/** One of the draw.io reader's fixtures, by its file name. */
+function drawioFixture(name: string): string {
+  return readFileSync(
+    join(import.meta.dir, '../../../packages/core/src/drawio/fixtures', name),
     'utf8'
   );
+}
+
+function compressedDrawio(): string {
+  const file = drawioFixture('flowchart.drawio');
   return file.replace(
     /(<diagram\b[^>]*>)\s*(<mxGraphModel[\s\S]*?<\/mxGraphModel>)\s*<\/diagram>/,
     (_, open: string, model: string) =>

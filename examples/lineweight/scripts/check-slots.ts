@@ -279,7 +279,7 @@ try {
   await closeFloating();
 
   // The element list: a frame closed and opened, a row hidden and locked
-  // and given back, renamed in place and left, and dragged far enough to
+  // and given back, a frame locked and given back, renamed in place and left, and dragged far enough to
   // show where it would land.
   const row = (id: string) => `[data-slot=element-row][data-id=${js(id)}]`;
   await click(
@@ -292,6 +292,12 @@ try {
   for (const toggle of ['hidden', 'locked'])
     for (let i = 0; i < 2; i++)
       await click(await centreOf(`${row('ship')} [data-toggle=${toggle}]`));
+  // A frame locked and given back: its members' lock toggles show the
+  // lock it holds them with meanwhile.
+  for (let i = 0; i < 2; i++) {
+    await click(await centreOf(`${row('storefront')} [data-toggle=locked]`));
+    await Bun.sleep(150);
+  }
   await focus(browser, '[data-slot=element-tree]');
   await key(F2);
   await need('!!document.querySelector("[data-slot=rename]")', 3000);
@@ -444,7 +450,36 @@ try {
   );
   await browser.insertText('flowchart LR\n  a --> b\n  click a callback\n');
   await need('!!document.querySelector("[data-slot=import-summary]")', 3000);
+  // A draw.io diagram that asks for a font this page has not loaded.
+  await evaluate(
+    "(() => { const t = document.querySelector('[data-slot=import-text]'); t.select(); })()"
+  );
+  await browser.insertText(
+    '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="a" value="Plan" style="rounded=0;fontFamily=Drawsmith Missing Face;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="120" height="60" as="geometry"/></mxCell></root></mxGraphModel>'
+  );
+  await need('!!document.querySelector("[data-slot=import-fonts]")', 3000);
   await closeFloating();
+
+  // Templates: the dialog with its pictures drawn and a template chosen,
+  // and the card an empty canvas shows.
+  await click(await centreOf('[data-action=templates]'));
+  await need(
+    "[...document.querySelectorAll('[data-slot=template-picture]')].length > 0 && [...document.querySelectorAll('[data-slot=template-picture]')].every(p => p.dataset.state === 'ready')",
+    60_000
+  );
+  await click(await centreOf('[data-slot=template][data-id=sequence]'));
+  await need(
+    '!!document.querySelector("[data-slot=template][data-id=sequence][data-state=checked]")',
+    3000
+  );
+  await closeFloating();
+  await evaluate(`(() => {
+    window.__doc = ${STORE}.getState().doc;
+    ${STORE}.load({ version: 1, nodes: [], edges: [] });
+  })()`);
+  await need('!!document.querySelector("[data-slot=empty-canvas]")', 5000);
+  await evaluate(`${STORE}.load(window.__doc)`);
+  await need(`document.querySelectorAll(${js(NODES)}).length >= 7`, 10_000);
 
   // The parts that float over the canvas: the bar for each kind of
   // selection, and a card with a link.

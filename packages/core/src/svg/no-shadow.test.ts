@@ -34,7 +34,7 @@ describe('a drawing with no shadow', () => {
     }
   });
 
-  it('holds nothing of one, in any sample but the scene words', () => {
+  it('holds nothing of one, in any sample but the scene words and the turned nodes', () => {
     const using: string[] = [];
     for (const sample of samples()) {
       const { svg } = drawDoc(sample.doc, {
@@ -45,6 +45,6 @@ describe('a drawing with no shadow', () => {
       });
       if (SHADOW.test(svg)) using.push(sample.name);
     }
-    expect(using).toEqual(['scene-words']);
+    expect(using).toEqual(['scene-words', 'rotated']);
   });
 });

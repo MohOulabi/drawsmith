@@ -6,6 +6,7 @@
 
 import type { Id, Point, Rect, Side } from '@drawsmith/core';
 import { childrenOf, lookup } from '@drawsmith/core/edit';
+import { rotatedBounds } from '@drawsmith/core/svg';
 import type { SnapGuide, SnapHandle } from '../snap';
 import type { EndSetting } from './ends';
 import type { TextField } from './field';
@@ -14,10 +15,61 @@ import type { Picture } from './picture';
 /** An outline round one element. */
 export type Outline =
   /** A node or a frame: round its box; a group that is not drawn: round
-   *  the box of everything drawn inside it. */
-  | { kind: 'node' | 'group'; id: Id; box: Rect }
+   *  the box of everything drawn inside it; a region (a group whose rule
+   *  places its members, as a mind map or a sequence diagram on a free
+   *  canvas): round its box, all it draws. A turned node's box is the
+   *  box before turning, and `angle` says how far it is drawn turned, in
+   *  degrees clockwise about the box's centre (absent: not turned). */
+  | { kind: 'node' | 'group' | 'region'; id: Id; box: Rect; angle?: number }
   /** An edge: along its line. */
   | { kind: 'edge'; id: Id; points: readonly Point[] };
+
+/** A region shown in the overlay, never in a picture of the diagram: a
+ *  hairline round its box while the pointer is over it or something in it
+ *  is selected, and a small chip outside it above its top leading corner
+ *  that a press selects it by, a drag moves it by and a double click
+ *  names it by. */
+export interface RegionMark {
+  /** The region's group. */
+  id: Id;
+  /** Its box, in canvas units. */
+  box: Rect;
+  /** The chip, in canvas units: the same size on screen at every zoom. */
+  chip: Rect;
+  /** What the chip says (the region's name, or the word for its kind);
+   *  null where the view is too far out for words, when the chip is a
+   *  grip alone. */
+  words: string | null;
+  /** The chip stands at the box's top right, for a right to left page. */
+  rtl: boolean;
+  /** The region itself is selected. */
+  selected: boolean;
+}
+
+/** The chip's height, its padding at each end and its words' size, and
+ *  its gap from the region's box, in screen pixels. */
+export const REGION_CHIP = { h: 20, pad: 7, font: 11, gap: 4 } as const;
+/** Below this zoom a region's chip is a grip without words. */
+export const REGION_WORDS_ZOOM = 0.5;
+
+/** Where the chip of a region with box `box` stands, in canvas units:
+ *  above the box, outside it, at its top leading corner, `width` screen
+ *  pixels wide. */
+export function regionChip(
+  box: Rect,
+  width: number,
+  zoom: number,
+  rtl: boolean
+): Rect {
+  const w = width / zoom;
+  const h = REGION_CHIP.h / zoom;
+  return {
+    x: rtl ? box.x + box.w - w : box.x,
+    y: box.y - h - REGION_CHIP.gap / zoom,
+    w,
+    h,
+  };
+}
 
 /** A resize handle: where its middle is, in canvas units. It is drawn the
  *  same size on screen at every zoom. */
@@ -25,6 +77,28 @@ export interface ResizeHandle {
   handle: SnapHandle;
   x: number;
   y: number;
+  /** How far the square is turned, in degrees clockwise, as the node it
+   *  resizes is. Absent: upright. */
+  angle?: number;
+}
+
+/** The round handle that turns the one selected node: off the top right
+ *  corner of the node's own box, along the corner's diagonal, turned with
+ *  the node. Drawn the same size on screen at every zoom, with a thin
+ *  line to the corner. */
+export interface RotateHandle {
+  /** The node it turns. */
+  id: Id;
+  /** Where its middle is, in canvas units. */
+  x: number;
+  y: number;
+  /** The corner of the node's box it stands off, as drawn. */
+  corner: Point;
+  /** How far the node is turned now, in degrees clockwise. */
+  angle: number;
+  /** The centre the node turns about. */
+  cx: number;
+  cy: number;
 }
 
 /** Everything drawn over the diagram. */
@@ -36,6 +110,9 @@ export interface Overlay {
   selection: readonly Outline[];
   /** The element under the pointer, when it is not selected. */
   hover: Outline | null;
+  /** The regions shown: under the pointer, holding the selection, or
+   *  selected. */
+  regions: readonly RegionMark[];
   /** The selection rectangle being drawn, in canvas units. */
   marquee: Rect | null;
   /** What to draw where a moving or resized box snapped: lines, gap
@@ -47,19 +124,23 @@ export interface Overlay {
   /** With several selected, the box round what the handles resize, in
    *  canvas units; null for one element's handles or none. */
   resizeBox: Rect | null;
+  /** The handle that turns the one selected node, when it may turn. */
+  rotate: RotateHandle | null;
   /** Connection points, edge end handles and an edge being drawn. */
   connect: ConnectOverlay | null;
   /** The text field over an element whose text is being edited. */
   field: TextField | null;
   /** The frame a drag would drop into, when it is over one. */
   drop: Outline | null;
-  /** The node about to be placed, where it would land; or, while the
-   *  pointer is on a connection point and a listener for clicks on points
-   *  asked for it (`onPortClick` with `ghost`), where a connected copy
-   *  would go. */
+  /** The node about to be placed, where it would land; the member of a
+   *  stack being dragged, under the pointer; or, while the pointer is on
+   *  a connection point and a listener for clicks on points asked for it
+   *  (`onPortClick` with `ghost`), where a connected copy would go. */
   ghost: Ghost | null;
   /** Where a topic dragged in a mind map will land among the children of
-   *  the topic `drop` outlines: a short line in the gap it goes into. */
+   *  the topic `drop` outlines, or where what is dragged or placed into
+   *  the stack `drop` outlines takes its turn: a short line in the gap it
+   *  goes into. */
   insert: { from: Point; to: Point } | null;
   /** The handles that bend the one selected edge. */
   bends: readonly BendHandle[];
@@ -111,17 +192,27 @@ export interface PointerHint {
   text: string;
   /** How to give it back; null when it is automatic already. */
   back: string | null;
+  /** A point the words keep clear of, in canvas units: they are drawn on
+   *  the far side of the pointer from it (the centre of a node being
+   *  turned). Absent: above and after the pointer. */
+  away?: Point;
 }
 
 /** A node about to be placed: its box in canvas units and its shape's
  *  outline as path data in the box's own coordinates. */
 export interface Ghost {
+  /** The box before turning. */
   box: Rect;
   d: string;
+  /** How far the node is turned about the middle of `box`, in degrees
+   *  clockwise. Absent: upright. */
+  angle?: number;
 }
 
 /** What gestures add to the overlay. */
 export interface GestureOverlay {
+  /** The regions shown. */
+  regions?: readonly RegionMark[];
   /** The selection rectangle being drawn. */
   marquee?: Rect | null;
   /** The guides of a snap that holds. */
@@ -130,6 +221,8 @@ export interface GestureOverlay {
   handles?: readonly ResizeHandle[];
   /** The box round several elements that the handles resize together. */
   resizeBox?: Rect | null;
+  /** The handle that turns the one selected node. */
+  rotate?: RotateHandle | null;
   /** What connecting draws. */
   connect?: ConnectOverlay | null;
   /** A text field. */
@@ -161,6 +254,7 @@ export interface GestureOverlay {
 const NO_GUIDES: readonly SnapGuide[] = [];
 const NO_HANDLES: readonly ResizeHandle[] = [];
 const NO_BENDS: readonly BendHandle[] = [];
+const NO_REGIONS: readonly RegionMark[] = [];
 
 /** The overlay with nothing to draw, at zoom 1: what a session hands out
  *  before its first picture. */
@@ -168,10 +262,12 @@ export const EMPTY_OVERLAY: Overlay = {
   zoom: 1,
   selection: [],
   hover: null,
+  regions: NO_REGIONS,
   marquee: null,
   guides: NO_GUIDES,
   handles: NO_HANDLES,
   resizeBox: null,
+  rotate: null,
   connect: null,
   field: null,
   drop: null,
@@ -192,9 +288,14 @@ export function outlineOf(picture: Picture, id: Id): Outline | null {
   const kind = lookup(picture.doc, id)?.kind;
   if (kind === 'node') {
     const b = picture.node(id);
-    return b ? { kind, id, box: { x: b.x, y: b.y, w: b.w, h: b.h } } : null;
+    if (!b) return null;
+    const box = { x: b.x, y: b.y, w: b.w, h: b.h };
+    return b.angle ? { kind, id, box, angle: b.angle } : { kind, id, box };
   }
   if (kind === 'group') {
+    const r = picture.region(id);
+    if (r)
+      return { kind: 'region', id, box: { x: r.x, y: r.y, w: r.w, h: r.h } };
     const b = picture.group(id) ?? membersBox(picture, id);
     return b ? { kind, id, box: { x: b.x, y: b.y, w: b.w, h: b.h } } : null;
   }
@@ -206,8 +307,8 @@ export function outlineOf(picture: Picture, id: Id): Outline | null {
 }
 
 /** The box round every node and frame drawn inside group `id`, for a
- *  group that has no frame of its own drawn; undefined when nothing in it
- *  is drawn. */
+ *  group that has no frame of its own drawn, a turned node by its bounds;
+ *  undefined when nothing in it is drawn. */
 export function membersBox(picture: Picture, id: Id): Rect | undefined {
   let x0 = Infinity;
   let y0 = Infinity;
@@ -218,7 +319,8 @@ export function membersBox(picture: Picture, id: Id): Rect | undefined {
   for (let d = todo.pop(); d !== undefined; d = todo.pop()) {
     if (seen.has(d)) continue;
     seen.add(d);
-    const b = picture.node(d) ?? picture.group(d);
+    const node = picture.node(d);
+    const b = node ? rotatedBounds(node) : picture.group(d);
     if (b) {
       x0 = Math.min(x0, b.x);
       y0 = Math.min(y0, b.y);
@@ -255,6 +357,7 @@ export function overlayOf(
       guides,
       handles: NO_HANDLES,
       resizeBox: null,
+      rotate: null,
       drop,
       ghost,
       insert,
@@ -278,10 +381,12 @@ export function overlayOf(
     zoom,
     selection: outlines,
     hover: over,
+    regions: parts.regions ?? NO_REGIONS,
     marquee,
     guides,
     handles,
     resizeBox: parts.resizeBox ?? null,
+    rotate: parts.rotate ?? null,
     connect,
     field,
     drop,
@@ -304,6 +409,7 @@ export function sameOverlay(a: Overlay, b: Overlay): boolean {
     return false;
   if (!sameRect(a.marquee, b.marquee) || a.guides !== b.guides) return false;
   if (!sameRect(a.resizeBox, b.resizeBox)) return false;
+  if (!sameRotate(a.rotate, b.rotate)) return false;
   if (a.field !== b.field || a.bends !== b.bends) return false;
   if (
     a.handles.length !== b.handles.length ||
@@ -322,6 +428,7 @@ export function sameOverlay(a: Overlay, b: Overlay): boolean {
   if (a.ghost !== b.ghost || a.touch !== b.touch || a.hold !== b.hold)
     return false;
   if (a.labelPlace !== b.labelPlace) return false;
+  if (!sameRegions(a.regions, b.regions)) return false;
   if (!sameHint(a.hint, b.hint)) return false;
   if (a.dragging !== b.dragging) return false;
   if (a.insert !== b.insert) return false;
@@ -330,9 +437,49 @@ export function sameOverlay(a: Overlay, b: Overlay): boolean {
   return a.selection.every((o, i) => sameOutline(o, b.selection[i] ?? null));
 }
 
+function sameRegions(
+  a: readonly RegionMark[],
+  b: readonly RegionMark[]
+): boolean {
+  if (a === b) return true;
+  return (
+    a.length === b.length &&
+    a.every((m, i) => {
+      const n = b[i] as RegionMark;
+      return (
+        m.id === n.id &&
+        m.words === n.words &&
+        m.rtl === n.rtl &&
+        m.selected === n.selected &&
+        sameRect(m.box, n.box) &&
+        sameRect(m.chip, n.chip)
+      );
+    })
+  );
+}
+
 function sameHint(a: PointerHint | null, b: PointerHint | null): boolean {
   if (!a || !b) return a === b;
-  return a.x === b.x && a.y === b.y && a.text === b.text && a.back === b.back;
+  return (
+    a.x === b.x &&
+    a.y === b.y &&
+    a.text === b.text &&
+    a.back === b.back &&
+    a.away?.x === b.away?.x &&
+    a.away?.y === b.away?.y
+  );
+}
+
+function sameRotate(a: RotateHandle | null, b: RotateHandle | null): boolean {
+  if (!a || !b) return a === b;
+  return (
+    a.id === b.id &&
+    a.x === b.x &&
+    a.y === b.y &&
+    a.angle === b.angle &&
+    a.corner.x === b.corner.x &&
+    a.corner.y === b.corner.y
+  );
 }
 
 function sameRect(a: Rect | null, b: Rect | null): boolean {
@@ -344,7 +491,8 @@ function sameOutline(a: Outline | null, b: Outline | null): boolean {
   if (!a || !b) return a === b;
   if (a.id !== b.id || a.kind !== b.kind) return false;
   if (a.kind === 'edge' && b.kind === 'edge') return a.points === b.points;
-  if (a.kind !== 'edge' && b.kind !== 'edge') return sameRect(a.box, b.box);
+  if (a.kind !== 'edge' && b.kind !== 'edge')
+    return sameRect(a.box, b.box) && (a.angle ?? 0) === (b.angle ?? 0);
   return false;
 }
 
@@ -451,4 +599,24 @@ export interface BendHandle {
   /** A bend a person set (one of the line's waypoints), drawn solid; the
    *  router's own corners and the middles are drawn hollow. */
   set: boolean;
+}
+
+/** What two gestures draw of connecting, together: the points and end
+ *  handles of both, and the line, target, side, refusal and slide of the
+ *  first that has one. */
+export function joinConnect(
+  a: ConnectOverlay | null,
+  b: ConnectOverlay | null
+): ConnectOverlay | null {
+  if (!a || !b) return a ?? b;
+  return {
+    ports: [...a.ports, ...b.ports],
+    ends: [...a.ends, ...b.ends],
+    preview: a.preview ?? b.preview,
+    target: a.target ?? b.target,
+    side: a.side ?? b.side,
+    head: a.preview ? a.head : b.head,
+    refused: a.refused ?? b.refused,
+    slide: a.slide ?? b.slide,
+  };
 }

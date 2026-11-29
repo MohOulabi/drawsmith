@@ -36,6 +36,7 @@ export const FORMAT_SECTIONS: readonly FormatSection[] = [
   { id: 'edge-style', title: 'An edge’s style', def: 'EdgeStyle' },
   { id: 'group', title: 'A group', def: 'DiagramGroup' },
   { id: 'group-style', title: 'A group’s style', def: 'GroupStyle' },
+  { id: 'group-layout', title: 'A group’s own layout', def: 'GroupLayout' },
   { id: 'notation', title: 'Where a document was read from', def: 'Notation' },
   { id: 'doc-icon', title: 'An icon the document carries', def: 'DocIcon' },
   { id: 'icon-path', title: 'A path of an icon', def: 'IconPath' },
@@ -54,6 +55,7 @@ export const VALUE_TYPES: readonly string[] = [
   'PortName',
   'FontName',
   'LayoutName',
+  'GroupLayoutName',
   'Meta',
 ];
 

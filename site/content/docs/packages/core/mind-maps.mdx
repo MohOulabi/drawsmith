@@ -88,12 +88,14 @@ These commands, in `@drawsmith/core/edit`, edit a mind map, or any document laid
 | Command | What it does |
 | --- | --- |
 | `addChild` | Adds a node as the last child, with a line like the lines beside it, and selects it. In an empty map, adds the first topic. |
-| `addSibling` | Adds a node right after the one given, under the same parent. A root's sibling is its child. |
+| `addSibling` | Adds a node right after the one given, under the same parent. The sibling of a root that stands alone is its child. Where roots stand side by side, as a journey's stages and a timeline's periods do, it is a new root after it, built like it, with a first child like its first. |
 | `indent` | Moves a node, with its branch, to the end of the children of the sibling before it. |
 | `outdent` | Moves a node, with its branch, up a level, right after its parent. |
-| `moveSibling` | Moves a node one place among its siblings, `dir: 'before'` or `'after'`. With the drawn `boxes` (which the editor gives), the sibling drawn above or below it. |
+| `moveSibling` | Moves a node one place among its siblings, `dir: 'before'` or `'after'`. With the drawn `boxes` (which the editor gives), the sibling drawn above or below it. In a tree placed by position the two also swap places on the canvas, each with its branch. |
 | `moveUnder` | Moves a node, with its branch, under another at a place among its children (`at`, last when absent). |
 | `setCollapsed` | Folds the selected nodes that have children, or unfolds them. |
+
+`deleteElements` keeps a tree whole too. The children of a deleted topic hang under its parent, in its place, and a deleted root's children become roots. Pass `children: 'roots'` to leave the children of every deleted node as roots of their own.
 
 None of them makes a cycle or gives a node a second parent, and none of them changes a line that is not a branch of the tree. `moveUnder`, `indent` and `outdent` start a line at a new parent, so the `connect` switch governs them and `canConnect` is asked about the new line. Adding and reordering are governed as adding and reordering are.
 
@@ -106,11 +108,12 @@ store.run(addChild, { node: { label: 'Pricing' } });
 store.run(moveUnder, { id: 'marketing', under: 'product', at: 0 });
 ```
 
-In the editor these commands have keys, and a topic dragged onto another moves there ([Editing trees](/docs/packages/react-edit/trees)).
+In the editor these commands have keys, and a topic dragged onto another moves there ([Editing trees](/docs/packages/react-edit/trees)). A shape added from the tool rail becomes a subtopic of the topic it lands on, or of the one nearest it, as Tab would add it. It is never a second root.
 
 ## What it does not do
 
-- Places are the layout's: a topic cannot be dragged to a place of its own, and Tidy up has nothing to do.
+- Places are the layout's: a topic cannot be dragged to a place of its own, and the inspector shows no position or size for it. In the editor the map is a region on a free canvas, so free shapes, text and lines can go beside it ([Diagrams side by side](/docs/packages/core/side-by-side)).
+- The map reads one way or mirrored, so its direction offers Right and Left only.
 - Lines that are not branches of the tree are drawn as plain curves and are left alone by the tree commands.
 - Mermaid cannot hold folding or `oneSided`, and writing either warns.
 

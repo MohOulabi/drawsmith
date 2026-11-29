@@ -594,6 +594,7 @@ export function Canvas(props: CanvasProps): ReactElement {
     hover: overlay?.hover?.id ?? null,
     colorMode,
     marks,
+    shapes,
   });
   content.current = custom ? shown : null;
   const swap = farOut ? undefined : shown.swap;

@@ -3,6 +3,7 @@
    with exit code 2. */
 
 import { parseArgs } from 'node:util';
+import { INPUT_KINDS, type InputKind } from './files';
 import {
   CHECK_HELP,
   CONVERT_HELP,
@@ -62,9 +63,12 @@ export interface RenderOptions extends CommonOptions {
   background: boolean;
   direction?: DirectionName;
   title?: string;
-  format: 'svg' | 'png';
+  format: 'svg' | 'png' | 'pdf';
   scale?: number;
-  /** For PNG: font files to draw with after the bundled ones, as given. */
+  /** For PDF: the paper, a page the diagram's own size or a sheet. */
+  paper?: 'fit' | 'a4' | 'letter' | 'a3';
+  /** For PNG and PDF: font files to draw with after the bundled ones, as
+   *  given. */
   fallbackFonts: string[];
   /** A module exporting a font set, as given. */
   fontSet?: string;
@@ -77,10 +81,13 @@ export interface RenderOptions extends CommonOptions {
 
 export interface ConvertOptions extends CommonOptions {
   command: 'convert';
-  to: 'mermaid' | 'json';
+  to: 'mermaid' | 'json' | 'drawio';
   /** The Mermaid type to write, for `--to mermaid`. Absent: the type each
    *  document was read from, or the one chosen for it. */
   type?: MermaidTypeName;
+  /** What every input holds, in place of what its name or its first
+   *  line says. */
+  from?: InputKind;
   out?: string;
   strict: boolean;
 }
@@ -141,6 +148,7 @@ const OPTIONS: Record<Command, Record<string, OptionSpec>> = {
     to: { type: 'string' },
     scale: { type: 'string' },
     'fallback-font': { type: 'string', multiple: true },
+    paper: { type: 'string' },
     'font-set': { type: 'string' },
     theme: { type: 'string' },
     marks: { type: 'string' },
@@ -148,6 +156,7 @@ const OPTIONS: Record<Command, Record<string, OptionSpec>> = {
   },
   convert: {
     to: { type: 'string' },
+    from: { type: 'string' },
     type: { type: 'string' },
     out: { type: 'string', short: 'o' },
     strict: { type: 'boolean' },
@@ -299,21 +308,28 @@ export function parseCommandLine(argv: readonly string[]): Parsed {
 
   switch (command) {
     case 'render': {
-      const format = oneOf(str('to') ?? 'svg', ['svg', 'png'], '--to');
+      const format = oneOf(str('to') ?? 'svg', ['svg', 'png', 'pdf'], '--to');
       const scale = parseScale(str('scale'));
       if (scale !== undefined && format !== 'png')
         throw new UsageError('--scale applies only with --to png.');
       const fallbackFonts =
         (values['fallback-font'] as string[] | undefined) ?? [];
-      if (fallbackFonts.length > 0 && format !== 'png')
+      if (fallbackFonts.length > 0 && format === 'svg')
         throw new UsageError(
-          '--fallback-font applies only with --to png: an SVG names its fonts and whatever shows it draws them with its own.'
+          '--fallback-font applies only with --to png or pdf: an SVG names its fonts and whatever shows it draws them with its own.'
         );
+      const paperGiven = str('paper');
+      if (paperGiven !== undefined && format !== 'pdf')
+        throw new UsageError('--paper applies only with --to pdf.');
+      const paper =
+        paperGiven === undefined
+          ? undefined
+          : oneOf(paperGiven, ['fit', 'a4', 'letter', 'a3'], '--paper');
       const direction = str('direction');
       const colors = parseColors(str('colors'));
-      if (format === 'png' && colors.includes('page'))
+      if (format !== 'svg' && colors.includes('page'))
         throw new UsageError(
-          'A PNG needs colours of its own: use --colors light, dark or system, not page.'
+          `A ${format.toUpperCase()} needs colours of its own: use --colors light, dark or system, not page.`
         );
       if (flag('background') && flag('no-background'))
         throw new UsageError('Give --background or --no-background, not both.');
@@ -342,6 +358,7 @@ export function parseCommandLine(argv: readonly string[]): Parsed {
         ...(title !== undefined ? { title } : {}),
         format,
         ...(scale !== undefined ? { scale } : {}),
+        ...(paper !== undefined ? { paper } : {}),
         fallbackFonts,
         ...(fontSet !== undefined ? { fontSet } : {}),
         ...(theme !== undefined ? { theme } : {}),
@@ -352,18 +369,24 @@ export function parseCommandLine(argv: readonly string[]): Parsed {
     case 'convert': {
       const to = str('to');
       if (to === undefined)
-        throw new UsageError('convert needs --to mermaid or --to json.');
+        throw new UsageError(
+          'convert needs --to mermaid, --to json or --to drawio.'
+        );
       const type = str('type');
-      if (type !== undefined && to === 'json')
+      const from = str('from');
+      if (type !== undefined && to !== 'mermaid')
         throw new UsageError(
           '--type names a Mermaid type, so it goes with --to mermaid.'
         );
       return {
         command,
         ...common,
-        to: oneOf(to, ['mermaid', 'json'], '--to'),
+        to: oneOf(to, ['mermaid', 'json', 'drawio'], '--to'),
         ...(type !== undefined
           ? { type: oneOf(type, MERMAID_TYPES, '--type') }
+          : {}),
+        ...(from !== undefined
+          ? { from: oneOf(from, INPUT_KINDS, '--from') }
           : {}),
         ...(out !== undefined ? { out } : {}),
         strict: flag('strict'),

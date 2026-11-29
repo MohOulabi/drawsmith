@@ -125,7 +125,7 @@ describe("a host's command and the switches", () => {
   it('refuses a list whose command needs something that is not a switch', () => {
     const bad = [{ ...SILENT, needs: ['fly'] }] as unknown as CommandEntry[];
     expect(() => commandRegistry(bad)).toThrow(
-      'needs must be a list of move, resize, connect, editText and delete'
+      'needs must be a list of move, resize, rotate, connect, editText and delete'
     );
     const loose = [{ ...SILENT, needs: 'move' }] as unknown as CommandEntry[];
     expect(() => commandRegistry(loose)).toThrow('commands[0]: needs must be');

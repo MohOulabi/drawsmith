@@ -1,10 +1,12 @@
 'use client';
 
 import { Canvas, EditorRoot } from '@drawsmith/react/edit';
-import { StepInspector } from '@workflow/ui/step-inspector';
+import { fieldsOf, type Kind } from '@workflow/workflow/kinds';
 import { sampleWorkflow } from '@workflow/workflow/sample';
 import { useState } from 'react';
+import { StepInspector } from '@/components/workflow/step-inspector';
 import {
+  KINDS_EN,
   renderStep,
   STEP_SHAPES,
   WORDS_EN,
@@ -20,7 +22,17 @@ export function WorkflowSettings() {
     <div className='workflow-builder workflow-piece workflow-columns'>
       <EditorRoot defaultDoc={doc} shapes={STEP_SHAPES} theme={WORKFLOW_THEME}>
         <Canvas style={{ height: 420 }} renderNode={renderStep} />
-        <StepInspector words={WORDS_EN} />
+        <StepInspector
+          kinds={KINDS_EN}
+          fields={kind => fieldsOf(KINDS_EN, kind as Kind)}
+          words={{
+            step: WORDS_EN.stepSettings,
+            name: WORDS_EN.name,
+            more: WORDS_EN.moreSettings,
+            field: key => WORDS_EN.fields[key] ?? key,
+            choice: value => WORDS_EN.choices[value] ?? value,
+          }}
+        />
       </EditorRoot>
     </div>
   );

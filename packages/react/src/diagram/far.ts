@@ -21,7 +21,13 @@
 // chunk or two and not the whole drawing.
 
 import type { Geometry, Id } from '@drawsmith/core';
-import type { Scene, SceneElement, SceneItem } from '@drawsmith/core/svg';
+import {
+  rotatedPath,
+  type Scene,
+  type SceneElement,
+  type SceneItem,
+  type SceneRotation,
+} from '@drawsmith/core/svg';
 
 /** How much is drawn: 0 everything, 1 no text, 2 merged blocks and lines.
  *  @internal */
@@ -126,8 +132,8 @@ export function farNear(sizes: FarSizes, zoom: number): boolean {
 
 /**
  * The stylesheet a live view carries for the levels, keyed on `data-drawsmith-far` on
- * its `<svg>`. Level 1 hides the text and icons of every item and
- * switches every shadow off, which from that far is a smudge; level 2
+ * its `<svg>`. Level 1 hides the text and icons of every item and the
+ * copies that draw every shadow, which from that far is a smudge; level 2
  * hides every item but the one in the tab order, the one with focus
  * (which stay real, focusable elements over the merged drawing) and those
  * a host has marked (see `Marks`), which are drawn alone over it with
@@ -138,7 +144,7 @@ export function farNear(sizes: FarSizes, zoom: number): boolean {
 export const FAR_STYLE: string = [
   '.drawsmith-diagram[data-drawsmith-far] [data-drawsmith-kind] text,.drawsmith-diagram[data-drawsmith-far] [data-drawsmith-kind] .drawsmith-icon{display:none}',
   '.drawsmith-diagram[data-drawsmith-far="2"] [data-drawsmith-kind]:not([tabindex="0"]):not([data-drawsmith-mark]):not(:focus-within):not(:has(>a[tabindex="0"])){display:none}',
-  '.drawsmith-diagram[data-drawsmith-far] [data-drawsmith-shadow]{filter:none}',
+  '.drawsmith-diagram[data-drawsmith-far] .drawsmith-shadow-copies{display:none}',
   '.drawsmith-diagram:not([data-drawsmith-far="2"]) .drawsmith-far{display:none}',
 ].join('');
 
@@ -187,6 +193,9 @@ export interface FarMoved {
   part: SceneItem['part'];
   /** The item's own opacity, when it has one. */
   opacity?: number | undefined;
+  /** The turn of the item before it was moved, when it is turned: its
+   *  elements are turned by it inside the move. */
+  rotation?: SceneRotation | undefined;
   elements: SceneElement[];
 }
 
@@ -207,6 +216,16 @@ interface Pieces {
   list: Piece[];
   x: number;
   y: number;
+}
+
+/** Whether `el` is the group of copies that draws its item's shadow
+ *  (`isShadowCopies` in `@drawsmith/core/svg`, asked the same way here so
+ *  the viewer loads nothing of that entry up front). Shadows are off from
+ *  the first far level, so the merged drawing leaves them out. */
+function isShadowCopies(el: SceneElement): boolean {
+  return (
+    el.type === 'g' && typeof el['data-drawsmith-shadow-copies'] === 'string'
+  );
 }
 
 /** Parts merged into chunks; every other part is drawn item by item. */
@@ -410,7 +429,7 @@ function piecesOf(elements: readonly SceneElement[]): Pieces {
     }
   };
   for (const el of elements) {
-    if (el.type === 'text') continue;
+    if (el.type === 'text' || isShadowCopies(el)) continue;
     if (el.type === 'path') {
       const { look, style } = lookOf(el);
       if (/^\s*M/.test(el.d)) {
@@ -462,13 +481,28 @@ function itemPieces(item: SceneItem): Pieces {
     item.part === 'edge' ? edgeLine(item.elements) : item.elements;
   // The item's own opacity joins here and not in `piecesOf`, whose pieces
   // are kept by the element list: two items may share one list.
-  const at = piecesOf(elements);
+  const at = turnedPieces(piecesOf(elements), item.rotation);
   const out =
     item.opacity !== undefined && item.opacity < 1
       ? { ...at, list: at.list.map(p => faded(p, item.opacity)) }
       : at;
   ITEM_PIECES.set(item, out);
   return out;
+}
+
+/** `at`, the pieces of an item's elements, as drawn under the item's
+ *  turn: each path flattened and turned (`rotatedPath`), since a merged
+ *  path has no group of its own to turn it. As they are when not turned. */
+function turnedPieces(at: Pieces, rotation: SceneRotation | undefined): Pieces {
+  if (!rotation) return at;
+  const list = at.list.map(p => {
+    const d = rotatedPath(p.d, rotation);
+    return d === p.d ? p : { ...p, d };
+  });
+  if (list.every((p, i) => p === at.list[i])) return at;
+  const first = list[0];
+  const start = first ? startOf(first.d) : { x: at.x, y: at.y };
+  return { list, x: start.x, y: start.y };
 }
 
 /** Edge lines by the element list they were taken from. */
@@ -489,7 +523,8 @@ function edgeLine(elements: readonly SceneElement[]): SceneElement[] {
   return out;
 }
 
-/** An item without its text and icons, for the items drawn one by one. */
+/** An item without its text, its icons and its shadow, for the items
+ *  drawn one by one. */
 const PLAIN = new WeakMap<SceneItem, SceneItem>();
 
 /** Element lists without their text and icons, by the list they were made
@@ -503,7 +538,7 @@ function strip(elements: readonly SceneElement[]): SceneElement[] {
   for (const el of elements) {
     if (el.type === 'text') continue;
     if (el.type === 'g') {
-      if (el.className === 'drawsmith-icon') continue;
+      if (el.className === 'drawsmith-icon' || isShadowCopies(el)) continue;
       out.push({ ...el, children: strip(el.children) });
     } else out.push(el);
   }
@@ -839,11 +874,16 @@ export function createFarBuilder(): FarBuilder {
           ) {
             const byMove = moved[rank(item.part)] as Map<string, FarMoved[]>;
             const list = byMove.get(g.transform);
-            const m = {
+            // A turned item's turn was moved with it: the record carries
+            // the turn of the item before the move, inside the move.
+            const r = a.rotation;
+            const [dx, dy] = r ? translation(g.transform) : [0, 0];
+            const m: FarMoved = {
               key,
               kind: a.kind,
               part: a.part,
               opacity: a.opacity,
+              ...(r ? { rotation: { ...r, x: r.x - dx, y: r.y - dy } } : {}),
               elements: g.children,
             };
             if (list) list.push(m);

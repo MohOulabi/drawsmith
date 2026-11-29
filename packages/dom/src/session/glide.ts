@@ -3,10 +3,7 @@
 // animate.
 
 import type { Geometry, Id, Point, Rect } from '@drawsmith/core';
-
-function sameBox(a: Rect, b: Rect): boolean {
-  return a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
-}
+import { sameBox } from '@drawsmith/core/svg';
 
 /** Nodes and frames gliding from where they were to where a command put
  *  them, for a binding to animate. */

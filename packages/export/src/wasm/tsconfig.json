@@ -8,6 +8,6 @@
     "lib": ["ES2023", "DOM"],
     "types": ["node"]
   },
-  "include": [".", "../png", "../flatten", "../node"],
+  "include": [".", "../png", "../flatten", "../fonts", "../node"],
   "references": [{ "path": "../../../core" }]
 }

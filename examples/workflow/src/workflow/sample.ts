@@ -3,7 +3,8 @@
 // timing a run.
 
 import type { DiagramDoc, DiagramEdge, DiagramNode } from '@drawsmith/core';
-import { type Kind, type Settings, STEP_SIZE } from './kinds';
+import type { StepSettings } from '@drawsmith/workflow';
+import { type Kind, STEP_SIZE } from './kinds';
 
 /** One step, placed at column `x` and row `y` of a grid. */
 function step(
@@ -11,7 +12,7 @@ function step(
   kind: Kind,
   label: string,
   at: [number, number],
-  settings: Settings
+  settings: StepSettings
 ): DiagramNode {
   return {
     id,
@@ -121,7 +122,7 @@ export function largeWorkflow(chains = 20, length = 10): DiagramDoc {
           : i === length - 1
             ? 'end'
             : (middle[i % 3] as Kind);
-      const settings: Settings =
+      const settings: StepSettings =
         kind === 'condition'
           ? { question: 'Go on?', chance: 100 }
           : kind === 'wait'

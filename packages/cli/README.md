@@ -1,6 +1,6 @@
 # @drawsmith/cli
 
-The `drawsmith` command: draw Mermaid files and Drawsmith documents as SVG, convert between the two (and from draw.io files), check them, and save laid-out positions, over files and glob patterns. Made for build steps and CI: the same input always gives the same bytes, problems are printed with the file, line and column, and the exit code says whether anything was wrong.
+The `drawsmith` command: draw Mermaid files and Drawsmith documents as SVG, convert Mermaid, PlantUML, draw.io files and documents into documents, Mermaid or draw.io files, check them, and save laid-out positions, over files and glob patterns. Made for build steps and CI: the same input always gives the same bytes, problems are printed with the file, line and column, and the exit code says whether anything was wrong.
 
 ```sh
 drawsmith render 'docs/**/*.mmd' --out docs/img --colors light,dark
@@ -56,7 +56,7 @@ Labels are measured with the bundled font, Fustat (with Inter Arabic for Greek, 
 
 **PNG** comes from `@drawsmith/export`, an optional package: install it beside `@drawsmith/cli` and `--to png` draws each colour mode as a PNG, at `--scale` pixels per unit, with the fonts that package ships. Without it, `--to png` stops with exit code 2 and says so. `--colors system` gives the light picture as a PNG; `--no-background` gives a transparent one. Colour emoji are drawn as outlines, and Chinese, Japanese and Korean text needs a font of your own, given with `--fallback-font` (Noto Sans CJK, for example).
 
-### `drawsmith convert <files...> --to mermaid|json`
+### `drawsmith convert <files...> --to mermaid|json|drawio`
 
 `--to json` turns Mermaid into Drawsmith documents (`flow.mmd` gives `flow.drawsmith.json`); `--to mermaid` turns documents into Mermaid (`flow.drawsmith.json` gives `flow.mmd`). Mermaid cannot hold everything a document can, such as positions, sizes or nodes a sequence diagram has no place for, so whatever is left out is printed as a warning naming the element.
 
@@ -64,9 +64,16 @@ A document made from Mermaid remembers the type it was read from, so a timeline,
 
 It also reads draw.io files (`.drawio`, `.drawio.xml`, `.xml`, or standard input that starts with `<`): `--to json` writes the first page as a document with every node placed (`flow.drawio` gives `flow.drawsmith.json`), and `--to mermaid` writes it as Mermaid through the document. Whatever the document cannot hold of the page is printed as a warning naming the cell. `render`, `check` and `layout` do not read draw.io files; convert one first.
 
+PlantUML is read the same way (`.puml`, `.plantuml`, `.pu`, or standard input with an `@startuml` line): `--to json` writes its first diagram as a document and `--to mermaid` writes it as Mermaid through the document, each warning printed with its line and column. `--from plantuml` reads a file as PlantUML whatever its name, and `--from` takes `mermaid`, `json` and `drawio` too. `render`, `check` and `layout` do not read PlantUML; convert it first.
+
+`--to drawio` writes Mermaid, PlantUML and documents as draw.io files (`flow.mmd` gives `flow.drawio`): one page of plain XML, each input laid out as `render` lays it out, with whatever draw.io cannot hold printed as a warning naming the element. With `--pack`, a pack's shapes are written as their stand-ins.
+
+An input already in the format asked for (a document with `--to json`, Mermaid with `--to mermaid`, a draw.io file with `--to drawio`) is refused with `same-kind`.
+
 | Option | Meaning |
 | --- | --- |
-| `--to <format>` | `mermaid` or `json`. Required. |
+| `--to <format>` | `mermaid`, `json` or `drawio`. Required. |
+| `--from <kind>` | What every input holds, whatever its name says: `mermaid`, `json`, `drawio` or `plantuml`. |
 | `--type <type>` | With `--to mermaid`, the Mermaid type to write: `flowchart`, `sequence`, `class`, `er`, `state`, `mindmap`, `architecture`, `requirement`, `timeline`, `c4`, `journey` or `kanban`. Without it each document is written as the type it was read from, or the one chosen from what it holds. With `--to json`, or with a type not in this list, the command stops with exit code 2. |
 | `-o, --out <folder>` | Where to write, as for `render`. Without it a single input goes to standard output; several inputs need a folder. |
 | `--strict` | As for `render`. |
@@ -87,6 +94,7 @@ Lays each document out and writes each node's `x` and `y`, in whole units, into 
 - When only some nodes have positions, those stay exactly where they are and the others are placed beside their neighbours.
 - `--fresh` ignores the positions and lays every node out again. It still writes only places: unlike the editor's Auto layout it never takes anything out of a file, so a line's bends (`waypoints`), its ends' places along their sides (`fromAt`, `toAt`) and its label's place (`labelAt`, `labelOffset`) stay as written.
 - Sequence diagrams and mind maps are laid out the same way every time, so no positions are written for them.
+- A member of a stack (a group with `layout: { name: 'stack' }`), such as a card on a kanban board, gets no position, since the stack places it, and the stacking group keeps its bounds, which say where it stands.
 - A Mermaid file is read into a document first and written with `--out` as `name.drawsmith.json`.
 - A document must be valid (see `check`) before positions are written into it.
 
@@ -100,7 +108,7 @@ Lays each document out and writes each node's `x` and `y`, in whole units, into 
 
 | Option | Meaning |
 | --- | --- |
-| `--pack <module>` | A module whose default export, or `pack` export, is a pack: an object with any of `shapes`, `layouts`, `rules`, `commands` and `icons`. `render` draws with its shapes, layouts and icons, `layout` lays out with them, `check` runs its rules, and `convert --to mermaid` writes each of its shapes as its stand-in. Repeatable: the packs are joined in the order given. See Packs below. |
+| `--pack <module>` | A module whose default export, or `pack` export, is a pack: an object with any of `shapes`, `layouts`, `rules`, `commands` and `icons`. `render` draws with its shapes, layouts and icons, `layout` lays out with them, `check` runs its rules, and `convert --to mermaid` and `--to drawio` write each of its shapes as its stand-in. Repeatable: the packs are joined in the order given. See Packs below. |
 | `-h, --help` | Help for the tool, or for one command (`drawsmith render --help`). |
 | `-q, --quiet` | Print only problems. |
 | `--json` | Print one JSON object describing the run on standard output, and nothing else. Not allowed when a diagram is written to standard output. |

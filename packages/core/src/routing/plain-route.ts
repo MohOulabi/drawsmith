@@ -12,6 +12,7 @@
    bus at one point, the others where the router puts ends sharing a
    side's middle (`shareMiddle`). */
 
+import { isTurned, type Rotated, toPage } from '../geometry/angle';
 import type { EdgeLabelSizes, EdgePath, Rect } from '../geometry/types';
 import { ENDS, type EndName, endOf } from '../model/ends';
 import type {
@@ -30,7 +31,13 @@ import type { ShapeRegistry } from '../shapes/registry';
 import { busesOf } from './bus';
 import { clipEnds, type OutlineOf } from './clip-ends';
 import { placeEndLabels } from './end-labels';
-import { type EndPoint, endSpec, sideHit } from './end-point';
+import {
+  type BarEnds,
+  barEnds,
+  type EndPoint,
+  endSpec,
+  sideHit,
+} from './end-point';
 import { anchorOf } from './ends';
 
 /** How a route is drawn. */
@@ -319,7 +326,8 @@ const SPACING = ROUTER_DEFAULTS.spacing;
  * sides, with middles out of line by less than the smallest step the
  * corners can draw, has both ends give way by half, and is drawn
  * straight. Ends alone on their side are not listed: they sit at its
- * middle.
+ * middle. The ends on bars are listed at the places `bars` gives them,
+ * else at those `barEnds` gives among `edges`.
  */
 export function plainPlaces(
   doc: DiagramDoc,
@@ -327,7 +335,8 @@ export function plainPlaces(
   boxes: ReadonlyMap<Id, Rect>,
   nodes: ReadonlyMap<Id, DiagramNode>,
   shapes: ShapeRegistry,
-  outlineOf: OutlineOf
+  outlineOf: OutlineOf,
+  bars: BarEnds = barEnds(edges, boxes, nodes, outlineOf, doc.direction)
 ): PlainPlaces {
   const buses = busesOf(doc, shapes);
   interface One {
@@ -344,8 +353,15 @@ export function plainPlaces(
       const box = boxes.get(id);
       const far = boxes.get(endOf(e, end === 'from' ? 'to' : 'from').id);
       if (!box || !far || e.from === e.to) continue;
-      const spec = endSpec(e, end, shapes, nodes, box, () =>
-        outlineOf(id, box)
+      const spec = endSpec(
+        e,
+        end,
+        shapes,
+        nodes,
+        box,
+        () => outlineOf(id, box),
+        bars,
+        doc.direction
       );
       if (spec.kind !== 'middle') continue;
       const port = spec.side;
@@ -365,6 +381,10 @@ export function plainPlaces(
       else sides.set(key, { id, side: port, ends: [one] });
     }
   const out: PlainPlaces = new Map();
+  for (const e of edges) {
+    const placed = bars.get(e.id);
+    if (placed) out.set(e.id, { ...placed });
+  }
   const byId = new Map(edges.map(e => [e.id, e]));
   const put = (x: One, p: EndPoint): void => {
     const was = out.get(x.edge) ?? {};
@@ -441,7 +461,10 @@ export function plainPlaces(
  *  has no box. Ends on nodes lie on their outlines. End labels keep clear
  *  of `obstacles` (the node boxes) where they can; the middle label is
  *  placed later, once every route is known. `places` gives where its ends
- *  on named sides sit (`plainPlaces`); absent, at their sides' middles. */
+ *  on named sides sit (`plainPlaces`); absent, at their sides' middles.
+ *  `ownOf` gives a turned node's box before turning, with its angle, where
+ *  `boxes` holds its bounds: a self loop on a turned node bows out from
+ *  the node's own side, turned with it. */
 export function plainEdge(
   edge: DiagramEdge,
   boxes: ReadonlyMap<Id, Rect>,
@@ -451,7 +474,8 @@ export function plainEdge(
   labels: EdgeLabelSizes | undefined,
   obstacles: readonly Rect[],
   outlineOf: OutlineOf,
-  places?: PlainPlaces
+  places?: ReadonlyMap<Id, { from?: EndPoint; to?: EndPoint }>,
+  ownOf?: (id: Id) => Rotated | undefined
 ): EdgePath | undefined {
   const from = boxes.get(edge.from);
   const to = boxes.get(edge.to);
@@ -487,13 +511,20 @@ export function plainEdge(
     fromOutline
   );
   const { fixed: toFixed, anchor: toAnchor } = endAt('to', to, toOutline);
-  const boxPoints = simpleRoute(from, to, {
-    vertical,
-    ...(fromAnchor ? { fromAnchor } : {}),
-    ...(toAnchor ? { toAnchor } : {}),
-    ...(edge.waypoints ? { waypoints: edge.waypoints } : {}),
-    ...(edge.loopSide ? { loopSide: edge.loopSide } : {}),
-  });
+  const self =
+    edge.from === edge.to && !edge.waypoints?.length
+      ? (ownOf?.(edge.from) ?? (from as Rotated))
+      : undefined;
+  const boxPoints =
+    self && isTurned(self)
+      ? selfLoop(self, edge.loopSide).map(p => toPage(self, p))
+      : simpleRoute(from, to, {
+          vertical,
+          ...(fromAnchor ? { fromAnchor } : {}),
+          ...(toAnchor ? { toAnchor } : {}),
+          ...(edge.waypoints ? { waypoints: edge.waypoints } : {}),
+          ...(edge.loopSide ? { loopSide: edge.loopSide } : {}),
+        });
   const points = clipEnds(
     boxPoints,
     fromFixed ? undefined : fromOutline,

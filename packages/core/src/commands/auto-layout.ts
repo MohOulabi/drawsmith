@@ -6,7 +6,10 @@
 
    Locked nodes, and the members of locked frames, keep their places. */
 
+import { angleOf } from '../model/angle';
 import { backdropIds } from '../model/backdrop';
+import { placesByHand } from '../model/editing';
+import { isSeated, isStack } from '../model/stack';
 import type {
   DiagramDoc,
   DiagramEdge,
@@ -56,18 +59,13 @@ export interface AutoLayoutRequest {
   pinned: Id[];
 }
 
-/** Nodes that keep their places: backdrops, and nodes locked or inside a
- *  locked frame. */
+/** Nodes that keep their places: backdrops, and nodes locked by their own
+ *  lock or a group's (`isLocked`). */
 function pinnedSet(ctx: CommandContext): Set<Id> {
   const out = new Set<Id>();
   const backdrops = backdropIds(ctx.doc);
   for (const n of ctx.doc.nodes)
-    if (
-      backdrops.has(n.id) ||
-      isLocked(ctx, n.id) ||
-      ancestors(ctx.doc, n.id).some(g => isLocked(ctx, g))
-    )
-      out.add(n.id);
+    if (backdrops.has(n.id) || isLocked(ctx, n.id)) out.add(n.id);
   return out;
 }
 
@@ -171,7 +169,9 @@ function inScope(
  * What to lay out for an auto layout of the whole diagram (`whole`) or the selection
  * (`ids`, else the selection), in `direction` (else the document's).
  * Null when there is nothing to lay out: no node free to move, or fewer
- * than two in a selection, or a policy that keeps things from moving.
+ * than two in a selection, or a policy that keeps things from moving;
+ * and where no node is placed by hand (`placesByHand`: the layout or a
+ * stack places every node).
  * @internal
  */
 export function autoLayoutRequest(
@@ -181,8 +181,11 @@ export function autoLayoutRequest(
 ): AutoLayoutRequest | null {
   if (!allows(ctx, 'move')) return null;
   const { doc } = ctx;
+  if (!placesByHand(doc, ctx)) return null;
   const s = scopeOf(ctx, whole, args.ids);
-  if (s.nodes.size < (whole ? 1 : 2)) return null;
+  let free = 0;
+  for (const id of s.nodes) if (!isSeated(doc, id)) free++;
+  if (free < (whole ? 1 : 2)) return null;
   const direction = args.direction ?? doc.direction;
   const laid = doc.nodes.filter(n => s.nodes.has(n.id)).map(n => n.id);
   const given = inScope(ctx, s, whole);
@@ -244,6 +247,11 @@ export function autoLayoutRequest(
   return { doc: out, nodes: laid, pinned: [] };
 }
 
+/* `n` to 0.01, as the places of turned nodes are kept. */
+function round2(n: number): number {
+  return Math.round(n * 100) / 100 + 0;
+}
+
 /** The ops that put the nodes laid out at their places, give the lines in
  *  scope back to the drawer and fit the frames again. */
 function write(
@@ -255,10 +263,15 @@ function write(
   if (!places) return [];
   const ops: Op[] = [];
   for (const n of ctx.doc.nodes) {
+    // A seated member's place is its stack's or its region's.
+    if (isSeated(ctx.doc, n.id)) continue;
     const p = s.nodes.has(n.id) ? places[n.id] : undefined;
     if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
-    const x = Math.round(p.x);
-    const y = Math.round(p.y);
+    // A turned node keeps a place off whole units, so it is never nudged
+    // by half a unit; every other place is whole.
+    const whole = angleOf(ctx.doc, n, ctx) === 0 ? Math.round : round2;
+    const x = whole(p.x);
+    const y = whole(p.y);
     if (n.x !== x || n.y !== y)
       ops.push({ op: 'update', id: n.id, set: { x, y } });
   }
@@ -270,7 +283,7 @@ function write(
     if (unset.length > 0) ops.push({ op: 'update', id: e.id, unset });
   }
   for (const g of ctx.doc.groups ?? [])
-    if (s.frames.has(g.id) && g.x !== undefined)
+    if (s.frames.has(g.id) && g.x !== undefined && !isStack(g))
       ops.push({ op: 'update', id: g.id, unset: ['x', 'y', 'w', 'h'] });
   return ops;
 }

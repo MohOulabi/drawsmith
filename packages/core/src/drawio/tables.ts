@@ -254,3 +254,107 @@ export function routingRow(name: string): DrawioRoutingRow | undefined {
   const key = name.toLowerCase();
   return DRAWIO_ROUTINGS.find(r => r.drawio.toLowerCase() === key);
 }
+
+/** For a writer of draw.io files: the built-ins no row maps exactly, and
+ *  the draw.io name each is written as, whose row reads back as the
+ *  nearest thing. A built-in in neither is written as a rectangle. */
+export const DRAWIO_NEAREST: Readonly<Partial<Record<BuiltinShape, string>>> = {
+  icon: 'umlActor',
+  lifeline: 'umlLifeline',
+  fragment: 'umlFrame',
+  bar: 'line',
+  initial: 'startState',
+  lollipop: 'lollipop',
+  socket: 'requiredInterface',
+  arrowRight: 'singleArrow',
+  arrowLeft: 'singleArrow',
+  arrowBi: 'doubleArrow',
+};
+
+/** The style a writer starts a vertex of each draw.io name with, where
+ *  `shape=<name>` alone would not draw it as draw.io's own library does:
+ *  a style name draw.io keeps for it, or the outline lines attach to. */
+export const DRAWIO_STYLE_STARTS: Readonly<Record<string, string>> = {
+  rectangle: '',
+  ellipse: 'ellipse',
+  rhombus: 'rhombus',
+  triangle: 'triangle',
+  text: 'text;strokeColor=none;fillColor=none',
+  line: 'line',
+  hexagon: 'shape=hexagon;perimeter=hexagonPerimeter2',
+  parallelogram: 'shape=parallelogram;perimeter=parallelogramPerimeter',
+  trapezoid: 'shape=trapezoid;perimeter=trapezoidPerimeter',
+  step: 'shape=step;perimeter=stepPerimeter',
+  callout: 'shape=callout;perimeter=calloutPerimeter',
+  cloud: 'ellipse;shape=cloud',
+  cylinder3: 'shape=cylinder3;boundedLbl=1;backgroundOutline=1',
+  orEllipse: 'ellipse;shape=orEllipse;perimeter=ellipsePerimeter',
+  sumEllipse: 'ellipse;shape=sumEllipse;perimeter=ellipsePerimeter',
+  endState: 'ellipse;shape=endState',
+  startState: 'ellipse;shape=startState',
+  umlEntity: 'ellipse;shape=umlEntity',
+  umlControl: 'ellipse;shape=umlControl',
+  umlActor:
+    'shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;outlineConnect=0',
+  umlLifeline: 'shape=umlLifeline;perimeter=lifelinePerimeter;container=0',
+  'mxgraph.flowchart.on-page_reference':
+    'shape=mxgraph.flowchart.on-page_reference;perimeter=ellipsePerimeter',
+};
+
+/** How a writer writes one built-in: the row it takes, which reads back
+ *  as the built-in when the fit is exact, and the start of its style. */
+export interface DrawioWriteShape {
+  readonly row: DrawioShapeRow;
+  readonly fit: DrawioFit;
+  readonly style: string;
+}
+
+const RECTANGLE = DRAWIO_SHAPES[1] as DrawioShapeRow;
+
+/** The way a writer writes a built-in: the first exact row that names it,
+ *  else the row of its nearest draw.io name, else a rectangle. */
+export function writeShape(shape: BuiltinShape): DrawioWriteShape {
+  const exactRow = DRAWIO_SHAPES.find(r => r.fit === 'exact' && r.to === shape);
+  const nearName = DRAWIO_NEAREST[shape];
+  const row =
+    exactRow ??
+    (nearName === undefined
+      ? undefined
+      : DRAWIO_SHAPES.find(r => r.drawio === nearName)) ??
+    RECTANGLE;
+  const start = DRAWIO_STYLE_STARTS[row.drawio] ?? `shape=${row.drawio}`;
+  const rounded =
+    row.drawio === 'rectangle' ? (row.rounded ? 'rounded=1' : 'rounded=0') : '';
+  return {
+    row,
+    fit: exactRow ? 'exact' : 'approximate',
+    style: [start, rounded].filter(Boolean).join(';'),
+  };
+}
+
+/** How a writer writes one arrowhead: the draw.io name and whether it is
+ *  filled, from the first exact row that draws it, else the first row. */
+export interface DrawioWriteHead {
+  readonly drawio: string;
+  readonly filled: boolean;
+  readonly fit: DrawioFit;
+}
+
+/** The way a writer writes an arrowhead, undefined for one no row draws. */
+export function writeHead(head: ArrowHead): DrawioWriteHead | undefined {
+  for (const fit of ['exact', 'approximate'] as const)
+    for (const row of DRAWIO_HEADS) {
+      if (row.fit !== fit) continue;
+      if (row.filled === head) return { drawio: row.drawio, filled: true, fit };
+      if (row.hollow === head)
+        return { drawio: row.drawio, filled: false, fit };
+    }
+  return undefined;
+}
+
+/** The `edgeStyle` a writer writes for a routing, from the first exact
+ *  row; undefined for `curved`, which draw.io says as `curved=1`. */
+export function writeRouting(routing: Routing): string | undefined {
+  return DRAWIO_ROUTINGS.find(r => r.fit === 'exact' && r.routing === routing)
+    ?.drawio;
+}

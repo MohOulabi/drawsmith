@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "kind": "free",
+  "groups": [
+    { "id": "region:1", "frame": false, "layout": { "name": "sequence" }, "x": 320, "y": 0, "w": 476, "h": 230 }
+  ],
+  "nodes": [
+    { "id": "start", "label": "Customer taps Pay", "x": 0, "y": 0, "w": 170, "h": 56, "shape": "stadium" },
+    { "id": "check", "label": "Card on file?", "x": 0, "y": 120, "w": 170, "h": 80, "shape": "diamond" },
+    { "id": "add", "label": "Ask for a card", "x": 0, "y": 260, "w": 170, "h": 56 },
+    { "id": "app", "label": "App", "shape": "lifeline", "group": "region:1" },
+    { "id": "api", "label": "Payments API", "shape": "lifeline", "group": "region:1" },
+    { "id": "psp", "label": "Card network", "shape": "lifeline", "group": "region:1" }
+  ],
+  "edges": [
+    { "id": "f1", "from": "start", "to": "check" },
+    { "id": "f2", "from": "check", "to": "add", "label": "no" },
+    { "id": "s1", "from": "app", "to": "api", "variant": "message", "label": "POST /charges" },
+    { "id": "s2", "from": "api", "to": "psp", "variant": "message", "label": "authorise" },
+    { "id": "s3", "from": "psp", "to": "api", "variant": "message", "messageType": "return", "label": "approved" },
+    { "id": "s4", "from": "api", "to": "app", "variant": "message", "messageType": "return", "label": "201 Created" },
+    { "id": "x1", "from": "check", "to": "app", "label": "yes" }
+  ]
+}

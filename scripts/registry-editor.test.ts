@@ -7,8 +7,16 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fromMermaid } from '@drawsmith/core/mermaid';
-import { MERMAID_WRITE_TYPES, toMermaid } from '@drawsmith/core/mermaid/write';
+import { COERCE_CODES } from '@drawsmith/core';
+import { DRAWIO_WARNING_CODES } from '@drawsmith/core/drawio';
+import { DRAWIO_WRITE_WARNING_CODES } from '@drawsmith/core/drawio/write';
+import { fromMermaid, IMPORT_WARNING_CODES } from '@drawsmith/core/mermaid';
+import {
+  MERMAID_WRITE_TYPES,
+  toMermaid,
+  WRITE_WARNING_CODES,
+} from '@drawsmith/core/mermaid/write';
+import { PLANTUML_WARNING_CODES } from '@drawsmith/core/plantuml';
 import {
   createKeymap,
   DEFAULT_BINDINGS,
@@ -37,10 +45,13 @@ import {
   mermaidLosses,
   pictureSize,
 } from '@/components/editor/export-dialog';
-import { readImport } from '@/components/editor/import-dialog';
+import {
+  importWarningLines,
+  readImport,
+} from '@/components/editor/import-dialog';
 import { EDITOR_LABELS, type EditorLabels } from '@/components/editor/labels';
 import { EDITOR_LABELS_AR } from '@/components/editor/labels-ar';
-import { fitMapping } from '@/components/editor/minimap';
+import { drawGeometry, fitMapping } from '@/components/editor/minimap';
 
 describe("the minimap's mapping", () => {
   it('fits the drawing in the picture with room round it, centred', async () => {
@@ -57,6 +68,93 @@ describe("the minimap's mapping", () => {
     // The drawing's corner lands where centring puts it.
     expect(-50 * m.scale + m.x).toBeCloseTo((200 - 100 * m.scale) / 2);
     expect(30 * m.scale + m.y).toBeCloseTo(10);
+  });
+
+  it('draws an upright node as its box and a turned one by its four turned corners', () => {
+    const calls: string[] = [];
+    // The path's points, through the transform in force as each is added,
+    // as a canvas takes them.
+    let m = [1, 0, 0, 1, 0, 0] as number[];
+    const at = (x: number, y: number): string => {
+      const [a, b, c, d, e, f] = m as [
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+      ];
+      return `${Math.round(a * x + c * y + e)} ${Math.round(b * x + d * y + f)}`;
+    };
+    const ctx = {
+      setTransform: (...v: number[]) => {
+        m = v;
+      },
+      translate: (x: number, y: number) => {
+        m = [
+          m[0],
+          m[1],
+          m[2],
+          m[3],
+          ...at(x, y).split(' ').map(Number),
+        ] as number[];
+      },
+      rotate: (r: number) => {
+        const [a, b, c, d, e, f] = m as [
+          number,
+          number,
+          number,
+          number,
+          number,
+          number,
+        ];
+        const cos = Math.round(Math.cos(r));
+        const sin = Math.round(Math.sin(r));
+        m = [
+          a * cos + c * sin,
+          b * cos + d * sin,
+          c * cos - a * sin,
+          d * cos - b * sin,
+          e,
+          f,
+        ];
+      },
+      clearRect: () => undefined,
+      beginPath: () => undefined,
+      fill: () => undefined,
+      stroke: () => undefined,
+      moveTo: () => undefined,
+      lineTo: () => undefined,
+      rect: (x: number, y: number, w: number, h: number) => {
+        calls.push(
+          [at(x, y), at(x + w, y), at(x + w, y + h), at(x, y + h)].join(', ')
+        );
+      },
+    } as unknown as CanvasRenderingContext2D;
+    drawGeometry(
+      ctx,
+      {
+        nodes: [
+          { id: 'up', x: 0, y: 0, w: 100, h: 40 },
+          { id: 'turned', x: 200, y: 0, w: 100, h: 40, angle: 90 },
+        ],
+        groups: [],
+        edges: [],
+        bounds: { x: 0, y: -30, w: 300, h: 100 },
+      },
+      new Set(),
+      { scale: 1, x: 0, y: 0 },
+      { node: 'black', nodeFill: 'white', frame: 'grey', edge: 'grey' },
+      1,
+      300,
+      100
+    );
+    // Turned a quarter about (250, 20): standing upright, its corners
+    // in the order of its own.
+    expect(calls).toEqual([
+      '0 0, 100 0, 100 40, 0 40',
+      '270 -30, 270 70, 230 70, 230 -30',
+    ]);
   });
 
   it('centres on nothing when there is nothing drawn', async () => {
@@ -112,7 +210,7 @@ describe("the import dialog's reader", () => {
     expect(read.format).toBe('drawio');
     expect(read.kind).toBe('free');
     expect(read.doc.nodes.map(n => n.id)).toEqual(['n1', 'n2', 'n3', 'n4']);
-    expect(read.warnings).toContain(
+    expect(read.warnings.map(w => w.text)).toContain(
       'Cell c8: its end is not attached to a shape, which a Drawsmith line needs, so it was left out.'
     );
     expect(await readImport('<svg width="1"/>')).toEqual({
@@ -120,6 +218,168 @@ describe("the import dialog's reader", () => {
       root: 'svg',
     });
     expect(await readImport('<mxfile></mxfile>')).toEqual({ status: 'empty' });
+  });
+
+  it('recognises PlantUML, even inside a reply, and names a type it does not read', async () => {
+    const read = await readImport(
+      'Here it is:\n\n```plantuml\n@startuml\nclass Order\nclass Line\nOrder *-- Line\nnot a statement\n@enduml\n```\n'
+    );
+    expect(read.status).toBe('ok');
+    if (read.status !== 'ok') return;
+    expect(read.format).toBe('plantuml');
+    expect(read.kind).toBe('class');
+    expect(read.doc.nodes.map(n => n.id)).toEqual(['Order', 'Line']);
+    expect(read.warnings.map(w => w.text)).toEqual([
+      '8:1 Line 8 is not a statement of a class diagram this reader knows, so it was skipped.',
+    ]);
+    expect(
+      await readImport('@startgantt\n[Build] lasts 2 days\n@endgantt')
+    ).toEqual({
+      status: 'unsupported',
+      keyword: 'gantt',
+      format: 'plantuml',
+    });
+    for (const words of [EDITOR_LABELS, EDITOR_LABELS_AR]) {
+      expect(words.importUnsupportedPlantUML('gantt')).toContain('PlantUML');
+      expect(
+        words.importFound({ format: 'plantuml', kind: 'x', nodes: 1, edges: 1 })
+      ).toContain('PlantUML');
+      for (const kind of [
+        'activity',
+        'component',
+        'deployment',
+        'usecase',
+        'wbs',
+      ])
+        expect(words.diagramKind(kind)).not.toBe(words.diagramKind('free'));
+    }
+  });
+
+  it('shows warnings of one kind about several things as one line, with a count and the first names', async () => {
+    // Numbers as the Arabic words write them, in this runtime's digits.
+    const ar = (n: number) => new Intl.NumberFormat('ar').format(n);
+    const file = readFileSync(
+      join(
+        import.meta.dirname,
+        '../packages/core/src/drawio/fixtures/looks.drawio'
+      ),
+      'utf8'
+    );
+    const read = await readImport(file);
+    if (read.status !== 'ok') throw new Error(read.status);
+    // The reader still gives one warning for each shape.
+    expect(read.warnings.filter(w => w.text.includes('gradient')).length).toBe(
+      3
+    );
+    expect(importWarningLines(read.warnings, EDITOR_LABELS)).toEqual([
+      '3 shapes: the gradient is not carried: Plan the week, Buy groceries and Think it over',
+      '"An aside" (cell aside): italic is not carried.',
+      'Cell weigh: shadow is not carried.',
+    ]);
+    // In Arabic each line is the dictionary's sentence for the code,
+    // filled from the style keys the reader gives.
+    expect(importWarningLines(read.warnings, EDITOR_LABELS_AR)).toEqual([
+      `${ar(3)} أشكال: لم يُنقل من تنسيقه «gradientColor»: Plan the week، Buy groceries وThink it over`,
+      '«An aside»: لم يُنقل من تنسيقه «fontStyle».',
+      'الخلية weigh: لم يُنقل من تنسيقه «shadow».',
+    ]);
+
+    // Past three names the rest are counted, and the plural follows the
+    // count in both languages. These carry no code, so the Arabic line
+    // keeps the reader's English sentence.
+    const many = Array.from({ length: 6 }, (_, i) => ({
+      text: `x ${i}`,
+      kind: 'style-dropped the gradient is not carried',
+      subject:
+        i === 4
+          ? { cell: `c${i}` }
+          : {
+              name: [
+                'Christmas',
+                'Go shopping',
+                'Let me think',
+                'Pack',
+                '',
+                'Rest',
+              ][i] as string,
+            },
+      of: 'shape' as const,
+    }));
+    expect(importWarningLines(many, EDITOR_LABELS)).toEqual([
+      '6 shapes: the gradient is not carried: Christmas, Go shopping, Let me think and 3 more',
+    ]);
+    expect(importWarningLines(many, EDITOR_LABELS_AR)).toEqual([
+      `${ar(6)} أشكال: the gradient is not carried: Christmas، Go shopping، Let me think و${ar(3)} غيرها`,
+    ]);
+    const two = many.slice(3, 5);
+    expect(importWarningLines(two, EDITOR_LABELS)).toEqual([
+      '2 shapes: the gradient is not carried: Pack and cell c4',
+    ]);
+    expect(importWarningLines(two, EDITOR_LABELS_AR)).toEqual([
+      'شكلان: the gradient is not carried: Pack والخلية c4',
+    ]);
+    const eleven = Array.from({ length: 11 }, (_, i) => ({
+      ...(many[0] as (typeof many)[number]),
+      subject: { name: `n${i}` },
+    }));
+    expect(importWarningLines(eleven, EDITOR_LABELS_AR)[0]).toMatch(
+      new RegExp(`^${ar(11)} شكلًا: `)
+    );
+    // One alone is shown as the reader said it.
+    expect(importWarningLines(many.slice(0, 1), EDITOR_LABELS)).toEqual([
+      'x 0',
+    ]);
+
+    // Mermaid and PlantUML are grouped by their sentence, named by line.
+    const mermaid = await readImport(
+      'flowchart LR\n  a --> b\n  style a font-style:italic\n  style b font-style:italic\n'
+    );
+    if (mermaid.status !== 'ok') throw new Error(mermaid.status);
+    expect(mermaid.warnings.map(w => w.text)).toEqual([
+      '3:3 Not kept on a node: font-style:italic.',
+      '4:3 Not kept on a node: font-style:italic.',
+    ]);
+    expect(importWarningLines(mermaid.warnings, EDITOR_LABELS)).toEqual([
+      '2 times: Not kept on a node: font-style:italic: lines 3 and 4',
+    ]);
+    expect(importWarningLines(mermaid.warnings, EDITOR_LABELS_AR)).toEqual([
+      `مرتان: تنسيق لا مكان له في المستند، فتُرك: السطران ${ar(3)} و${ar(4)}`,
+    ]);
+    const plantuml = await readImport(
+      '@startuml\nclass A\nnot one\nnot two\n@enduml\n'
+    );
+    if (plantuml.status !== 'ok') throw new Error(plantuml.status);
+    expect(importWarningLines(plantuml.warnings, EDITOR_LABELS)).toEqual(
+      plantuml.warnings.map(w => w.text)
+    );
+  });
+
+  it('passes on the fonts a draw.io file asks for, and names them in both languages', async () => {
+    const read = await readImport(
+      '<mxfile><diagram id="p" name="P"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>' +
+        '<mxCell id="a" value="A" style="fontFamily=Recursive;fontSource=https%3A%2F%2Ffonts.googleapis.com%2Fcss%3Ffamily%3DRecursive;" vertex="1" parent="1"><mxGeometry width="80" height="40" as="geometry"/></mxCell>' +
+        '</root></mxGraphModel></diagram></mxfile>'
+    );
+    if (read.status !== 'ok') throw new Error(read.status);
+    expect(read.fonts).toEqual([
+      {
+        family: 'Recursive',
+        source: 'https://fonts.googleapis.com/css?family=Recursive',
+        count: 1,
+      },
+    ]);
+    expect(EDITOR_LABELS.importFontsMissing(['Recursive'])).toBe(
+      'This file uses the font Recursive, which this page has not loaded.'
+    );
+    expect(EDITOR_LABELS.importFontsMissing(['A', 'B', 'C'])).toBe(
+      'This file uses the fonts A, B and C, which this page has not loaded.'
+    );
+    expect(EDITOR_LABELS_AR.importFontsMissing(['Recursive'])).toBe(
+      'يستعمل هذا الملف الخط Recursive، ولم تحمّله هذه الصفحة.'
+    );
+    expect(EDITOR_LABELS_AR.importFontsMissing(['A', 'B'])).toBe(
+      'يستعمل هذا الملف الخطين A وB، ولم تحمّلهما هذه الصفحة.'
+    );
   });
 
   it('names a Mermaid type that cannot be drawn, and never throws', async () => {
@@ -332,12 +592,78 @@ describe("the export dialog's Mermaid", () => {
     round: 'Rounded rectangle',
   };
 
-  it('says each grade: JSON and SVG keep everything, Mermaid the nearest it has', async () => {
+  it('says each grade: JSON and SVG keep everything, Mermaid and draw.io the nearest they have', async () => {
     expect(defaultExporters(EDITOR_LABELS).map(e => [e.id, e.grade])).toEqual([
       ['json', 'whole'],
       ['mermaid', 'nearest'],
+      ['drawio', 'nearest'],
       ['svg', 'whole'],
     ]);
+  });
+
+  it('writes a draw.io file with each host shape as its stand-in, and lists what it loses', async () => {
+    const drawio = defaultExporters(EDITOR_LABELS).find(e => e.id === 'drawio');
+    expect(drawio?.extension).toBe('drawio');
+    const out = (await drawio?.create(context)) as ExportResult;
+    expect(String(out.content)).toMatch(/^<mxfile /);
+    expect(String(out.content)).toContain('<mxCell id="a" value="A"');
+    expect(out.warnings).toContain(
+      "draw.io cannot draw the host's shape custom:step, so its nodes are written as round."
+    );
+    // In Arabic, the dictionary's sentence, with both shapes named in the
+    // editor's words.
+    const ar = (await defaultExporters(EDITOR_LABELS_AR, n => names[n] ?? n)
+      .find(e => e.id === 'drawio')
+      ?.create(context)) as ExportResult;
+    expect(ar.warnings).toContain(
+      `لا يرسم draw.io الشكل «${names['custom:step'] ?? ''}»، فكُتبت عقده «${names.round ?? ''}».`
+    );
+  });
+
+  it('has an Arabic sentence for every code the dialogs can show, and keeps the English sentence for one it does not know', async () => {
+    // The Mermaid parser's codes are not exported from a published entry,
+    // so they are read from the list that declares them.
+    const parser = readFileSync(
+      join(import.meta.dirname, '../packages/core/src/mermaid-parser/types.ts'),
+      'utf8'
+    );
+    const list = /PARSE_WARNING_CODES = \[([\s\S]*?)\] as const/.exec(parser);
+    const parseCodes = [
+      ...(list?.[1] ?? '').matchAll(/^ {2}'([a-z-]+)',/gm),
+    ].map(m => m[1] as string);
+    expect(parseCodes.length).toBeGreaterThan(10);
+    const reading = [
+      ...DRAWIO_WARNING_CODES,
+      ...IMPORT_WARNING_CODES,
+      ...parseCodes,
+      ...PLANTUML_WARNING_CODES,
+      ...COERCE_CODES,
+    ];
+    const writing = [...DRAWIO_WRITE_WARNING_CODES, ...WRITE_WARNING_CODES];
+    expect(
+      reading.filter(c => !EDITOR_LABELS_AR.importWarningCodes[c])
+    ).toEqual([]);
+    expect(
+      writing.filter(c => !EDITOR_LABELS_AR.exportWarningCodes[c])
+    ).toEqual([]);
+    // None says an English sentence.
+    for (const code of reading) {
+      const said = EDITOR_LABELS_AR.importWarningCodes[code]?.({
+        format: 'drawio',
+        code,
+      });
+      expect(said).not.toMatch(/\b(the|is|was|not)\b/);
+    }
+    const unknown = importWarningLines(
+      [
+        {
+          text: 'Something new happened.',
+          note: { format: 'drawio', code: 'no-such-code' },
+        },
+      ],
+      EDITOR_LABELS_AR
+    );
+    expect(unknown).toEqual(['Something new happened.']);
   });
 
   it("lists what a host shape loses in the dialog's words, from the writer's own warnings", async () => {

@@ -213,7 +213,7 @@ const EARLIER = withCorners(shapeRegistry(), {
 
 /** Shapes added since the earlier renderer, which never drew them: the
  *  scene's goldens hold how they are drawn. */
-const LATER: readonly string[] = ['text'];
+const LATER: readonly string[] = ['text', 'initial'];
 const EARLIER_SHAPES = BUILTIN_SHAPES.filter(s => !LATER.includes(s));
 
 describe('the golden comparison', () => {

@@ -1,0 +1,54 @@
+<mxfile host="app.diagrams.net" agent="Mozilla/5.0" version="24.7.17">
+  <diagram id="looks-1" name="Week">
+    <mxGraphModel dx="1100" dy="700" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <UserObject label="" mermaidData="{&quot;data&quot;:&quot;flowchart TD\n  plan --&gt; shop&quot;}" id="week">
+          <mxCell style="group;transparentBounds=1;" vertex="1" connectable="0" parent="1">
+            <mxGeometry x="20" y="20" width="640" height="420" as="geometry" />
+          </mxCell>
+        </UserObject>
+        <mxCell id="plan" value="Plan the week" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;gradientColor=#7ea6e0;shadow=1;shadowColor=#000000;shadowOffsetX=4;shadowOffsetY=4;shadowBlur=0;shadowOpacity=6;fontFamily=Recursive;fontSource=https%3A%2F%2Ffonts.googleapis.com%2Fcss%3Ffamily%3DRecursive;" vertex="1" parent="week">
+          <mxGeometry x="20" y="20" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="shop" value="Buy groceries" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;gradientColor=#97d077;shadow=1;shadowColor=#000000;shadowOffsetX=4;shadowOffsetY=4;shadowBlur=0;shadowOpacity=6;fontFamily=Recursive;fontSource=https%3A%2F%2Ffonts.googleapis.com%2Fcss%3Ffamily%3DRecursive;" vertex="1" parent="week">
+          <mxGeometry x="240" y="20" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="think" value="Think it over" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;gradientColor=#ffd966;shadow=1;fontFamily=Recursive;fontSource=https%3A%2F%2Ffonts.googleapis.com%2Fcss%3Ffamily%3DRecursive;" vertex="1" parent="week">
+          <mxGeometry x="440" y="10" width="140" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="faded" value="Maybe later" style="whiteSpace=wrap;html=1;fillColor=#f8cecc;fillOpacity=50;opacity=40;strokeColor=#b85450;" vertex="1" parent="week">
+          <mxGeometry x="20" y="140" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="wide" value="Inset on every side" style="whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=12;" vertex="1" parent="week">
+          <mxGeometry x="240" y="140" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="left" value="Inset on the left" style="text;html=1;align=left;verticalAlign=middle;spacingLeft=10;spacingTop=-4;" vertex="1" parent="week">
+          <mxGeometry x="440" y="140" width="140" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="aside" value="An aside" style="whiteSpace=wrap;html=1;fontStyle=2;" vertex="1" parent="week">
+          <mxGeometry x="440" y="200" width="140" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="desk" value="Desk" style="swimlane;whiteSpace=wrap;html=1;startSize=26;shadow=1;opacity=70;" vertex="1" parent="week">
+          <mxGeometry x="20" y="260" width="360" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="mail" value="Answer mail" style="whiteSpace=wrap;html=1;" vertex="1" parent="desk">
+          <mxGeometry x="20" y="50" width="120" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="file" value="File papers" style="whiteSpace=wrap;html=1;" vertex="1" parent="desk">
+          <mxGeometry x="200" y="50" width="120" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="go" value="then" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#cccccc;opacity=60;" edge="1" parent="week" source="plan" target="shop">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="weigh" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=#cccccc;shadow=1;" edge="1" parent="week" source="shop" target="think">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sort" value="" style="html=1;" edge="1" parent="desk" source="mail" target="file">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

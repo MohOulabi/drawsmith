@@ -18,14 +18,44 @@
    line leaves square to the side.
 
    A side with no place is not fixed: the router shares the middle of the
-   side among the ends there, and the plain line takes its middle. */
+   side among the ends there, and the plain line takes its middle.
 
+   On a turned node, sides, places and ports are the node's own: `top` is
+   the side that was on top before turning. The point is worked out on the
+   box before turning and turned with it, and the side the line leaves by
+   is the page side its own side now faces (`facingSide`), unless the
+   line would leave through the node's own outline that way: then it is
+   the clear page side nearest the outline's outward direction there. A
+   side with no place is given one: the ends on it are spread along it as
+   ends on a bar are, each fixed at its point. */
+
+import {
+  facingSide,
+  isTurned,
+  type Rotated,
+  toOwn,
+  toPage,
+  turnedWay,
+} from '../geometry/angle';
 import type { Rect } from '../geometry/types';
 import { isSide } from '../model/constants';
-import { type EndName, endOf } from '../model/ends';
-import type { DiagramEdge, DiagramNode, Id, Point, Side } from '../model/types';
+import { ENDS, type EndName, endOf } from '../model/ends';
+import type {
+  DiagramEdge,
+  DiagramNode,
+  Direction,
+  Id,
+  Point,
+  Side,
+} from '../model/types';
 import { ROUTER_DEFAULTS } from '../router/types';
-import { flattenPath, type OutlinePolygon } from '../shapes/outline';
+import {
+  insideOutline,
+  lineCrossings,
+  type OutlinePolygon,
+} from '../shapes/outline';
+import { placedOutline } from '../shapes/placed';
+import { isBar, longSides } from '../shapes/ports';
 import type { ShapeRegistry } from '../shapes/registry';
 import { anchorOf } from './ends';
 
@@ -37,22 +67,20 @@ export interface EndPoint {
   side: Side;
 }
 
-/** The outline of `node` placed at `box`, in canvas units, or undefined
- *  when its shape draws none. */
+/** The outline of `node` placed at `box`, in canvas units, turned as the
+ *  box is, or undefined when its shape draws none. */
 function outlineAt(
   shapes: ShapeRegistry,
   node: DiagramNode,
-  box: Rect
+  box: Rotated
 ): OutlinePolygon[] | undefined {
-  let d: string;
+  let polys: OutlinePolygon[];
   try {
-    d = shapes.get(node.shape).outline(box.w, box.h, node);
+    polys = placedOutline(shapes.get(node.shape), node, box);
   } catch {
     return undefined;
   }
-  const polys = flattenPath(d);
-  if (polys.length === 0) return undefined;
-  return polys.map(poly => poly.map(p => ({ x: p.x + box.x, y: p.y + box.y })));
+  return polys.length === 0 ? undefined : polys;
 }
 
 /** Across a side: x for top and bottom, y for left and right. */
@@ -204,12 +232,13 @@ export function sideHit(
 export function fixedEnd(
   shapes: ShapeRegistry,
   node: DiagramNode | undefined,
-  box: Rect,
+  box: Rotated,
   port: string | undefined,
   at: number | undefined,
   outline?: OutlinePolygon[]
 ): EndPoint | undefined {
   if (!node || port === undefined) return undefined;
+  if (isTurned(box)) return turnedEnd(shapes, node, box, port, at);
   if (isSide(port)) {
     if (at === undefined) return undefined;
     const p = placeOnSide(
@@ -221,6 +250,104 @@ export function fixedEnd(
     return { x: p.x, y: p.y, side: port };
   }
   return anchorOf(shapes, node, box, port);
+}
+
+/* The box before turning, with no angle. */
+function ownFrame(box: Rotated): Rect {
+  return { x: box.x, y: box.y, w: box.w, h: box.h };
+}
+
+/* `fixedEnd` on a turned box: the point worked out on the box before
+   turning, by the same rule, then turned with it, leaving by the page side
+   `leavingSide` gives. The only place an own side becomes a page side. */
+function turnedEnd(
+  shapes: ShapeRegistry,
+  node: DiagramNode,
+  box: Rotated,
+  port: string,
+  at: number | undefined
+): EndPoint | undefined {
+  const own = ownFrame(box);
+  let flat: EndPoint | undefined;
+  if (isSide(port)) {
+    if (at === undefined) return undefined;
+    const p = placeOnSide(own, outlineAt(shapes, node, own), port, at);
+    flat = { x: p.x, y: p.y, side: port };
+  } else flat = anchorOf(shapes, node, own, port);
+  if (!flat) return undefined;
+  const p = toPage(box, flat);
+  const side = leavingSide(
+    outlineAt(shapes, node, box),
+    p,
+    facingSide(flat.side, box.angle)
+  );
+  return { x: p.x, y: p.y, side };
+}
+
+/** How far out from a point on an outline a line is looked along, to tell
+ *  whether it leaves clear. */
+const CLEAR_STEP = 0.5;
+
+/* Whether a line leaving `p`, a point on `polys`, towards `side` keeps
+   out of them: it does not go inside, and meets them nowhere further on. */
+function leavesClear(polys: OutlinePolygon[], p: Point, side: Side): boolean {
+  const d = OUT[side];
+  if (
+    insideOutline(polys, {
+      x: p.x + d.x * CLEAR_STEP,
+      y: p.y + d.y * CLEAR_STEP,
+    })
+  )
+    return false;
+  return lineCrossings(polys, p, d).every(t => t <= CLEAR_STEP);
+}
+
+/* The outward direction of `polys` at `p`, a point on them: square to the
+   nearest stretch, pointing out; null where there is no stretch. */
+function outwardAt(polys: OutlinePolygon[], p: Point): Point | null {
+  let best: Point | null = null;
+  let far = Number.POSITIVE_INFINITY;
+  for (const poly of polys)
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i] as Point;
+      const b = poly[(i + 1) % poly.length] as Point;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len = Math.hypot(dx, dy);
+      if (len === 0) continue;
+      const t = Math.max(
+        0,
+        Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (len * len))
+      );
+      const d = Math.hypot(a.x + t * dx - p.x, a.y + t * dy - p.y);
+      if (d < far - 1e-9) {
+        far = d;
+        best = { x: dy / len, y: -dx / len };
+      }
+    }
+  if (!best) return null;
+  const probe = { x: p.x + best.x * CLEAR_STEP, y: p.y + best.y * CLEAR_STEP };
+  return insideOutline(polys, probe) ? { x: -best.x, y: -best.y } : best;
+}
+
+/* The page side a line leaves a turned node by at `p`, on its outline
+   `polys`: `facing`, the page side its own side faces, unless a line that
+   way would go through the node's own outline; then the clear page side
+   nearest the outline's outward direction at the point, never simply the
+   next one round. `facing` when none is clear. */
+function leavingSide(
+  polys: OutlinePolygon[] | undefined,
+  p: Point,
+  facing: Side
+): Side {
+  if (!polys || leavesClear(polys, p, facing)) return facing;
+  const n = outwardAt(polys, p);
+  if (!n) return facing;
+  const order = NEAR_ORDER.filter(s => s !== facing)
+    .map(s => ({ s, d: OUT[s].x * n.x + OUT[s].y * n.y }))
+    .sort((a, b) => b.d - a.d);
+  for (const { s } of order) if (leavesClear(polys, p, s)) return s;
+  return facing;
 }
 
 /**
@@ -236,27 +363,255 @@ export type EndSpec =
   | { readonly kind: 'middle'; readonly side: Side }
   | { readonly kind: 'free' };
 
-/** How end `which` of `edge` meets its node, placed at `box`; see
- *  `EndSpec`. Without a box nothing is fixed. `outline` gives the node's
- *  outline at `box` where the caller keeps it, asked only for an end that
- *  may be fixed. */
+/** How end `which` of `edge` meets its node, placed at `box` (a turned
+ *  node's box before turning, with its angle); see `EndSpec`. Without a
+ *  box nothing is fixed. `outline` gives the node's outline at `box` where
+ *  the caller keeps it, asked only for an end that may be fixed. `bars`
+ *  gives where the ends on bars and on turned nodes sit (`barEnds`,
+ *  `turnedEnds`): an end listed there is fixed at its place. Without it,
+ *  an end on a bar that names a side wishes the middle of the long side
+ *  `barSide` gives for `direction`, the document's, and an end on a turned
+ *  node that names a side with no place is fixed at its middle. */
 export function endSpec(
   edge: DiagramEdge,
   which: EndName,
   shapes: ShapeRegistry,
   nodeById: ReadonlyMap<Id, DiagramNode>,
-  box: Rect | undefined,
-  outline?: () => OutlinePolygon[] | undefined
+  box: Rotated | undefined,
+  outline?: () => OutlinePolygon[] | undefined,
+  bars?: BarEnds,
+  direction?: Direction
 ): EndSpec {
   const { id, port, at } = endOf(edge, which);
   const node = nodeById.get(id);
-  if (!node || port === undefined) return FREE;
-  const point = box && fixedEnd(shapes, node, box, port, at, outline?.());
+  if (!node) return FREE;
+  const placed = box && bars?.get(edge.id)?.[which];
+  if (placed) return { kind: 'fixed', point: placed };
+  if (box && isBar(node)) {
+    if (port === undefined) return FREE;
+    const long = longSides(box);
+    if (at !== undefined && long.includes(port as Side)) {
+      const p = placeOnSide(box, outline?.(), port as Side, at);
+      return { kind: 'fixed', point: { x: p.x, y: p.y, side: port as Side } };
+    }
+    return { kind: 'middle', side: barSide(box, port, at, which, direction) };
+  }
+  if (port === undefined) return FREE;
+  // A turned node's side with no place is held at its own middle, which
+  // turns with it, unless `bars` spread it.
+  const place = at ?? (box && isTurned(box) && isSide(port) ? 0.5 : undefined);
+  const point = box && fixedEnd(shapes, node, box, port, place, outline?.());
   if (point) return { kind: 'fixed', point };
   return isSide(port) ? { kind: 'middle', side: port } : FREE;
 }
 
+/**
+ * Where the ends of `edges` on turned nodes that name a side or a port
+ * sit, by edge id: each fixed, so it turns with its node. A side with a
+ * place, or a named port, is where `fixedEnd` puts it. The ends on one
+ * side with no place are spread along the node's own side as `barEnds`
+ * spreads ends on a bar, the nth of k at n / (k + 1) of its length, in
+ * the order of the centres of their other ends along it, the ends of one
+ * bus (`buses`) counted once and given one point. `boxes` holds the boxes
+ * routing reads (a turned node's bounds) and `own` each node's box before
+ * turning, with its angle. Empty when no node is turned.
+ */
+export function turnedEnds(
+  edges: readonly DiagramEdge[],
+  boxes: ReadonlyMap<Id, Rect>,
+  own: ReadonlyMap<Id, Rotated>,
+  nodeById: ReadonlyMap<Id, DiagramNode>,
+  shapes: ShapeRegistry,
+  buses?: ReadonlyMap<Id, { from?: string; to?: string }>
+): BarEnds {
+  const out = new Map<Id, { from?: EndPoint; to?: EndPoint }>();
+  const put = (edge: Id, end: EndName, p: EndPoint): void => {
+    const was = out.get(edge) ?? {};
+    was[end] = p;
+    out.set(edge, was);
+  };
+  interface One {
+    edge: Id;
+    end: EndName;
+    far: number;
+    order: number;
+    bus: string | undefined;
+  }
+  const sides = new Map<string, { id: Id; side: Side; ends: One[] }>();
+  let order = 0;
+  for (const e of edges)
+    for (const end of ENDS) {
+      const { id, port, at } = endOf(e, end);
+      const node = nodeById.get(id);
+      const box = own.get(id);
+      if (!node || !box || port === undefined || !isTurned(box) || isBar(node))
+        continue;
+      if (!isSide(port) || at !== undefined) {
+        const p = fixedEnd(shapes, node, box, port, at);
+        if (p) put(e.id, end, p);
+        continue;
+      }
+      const other = boxes.get(endOf(e, end === 'from' ? 'to' : 'from').id);
+      const centre = other
+        ? { x: other.x + other.w / 2, y: other.y + other.h / 2 }
+        : { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+      const far = toOwn(box, centre)[across(port)];
+      const key = `${id}\n${port}`;
+      const one: One = {
+        edge: e.id,
+        end,
+        far,
+        order: order++,
+        bus: buses?.get(e.id)?.[end],
+      };
+      const list = sides.get(key);
+      if (list) list.ends.push(one);
+      else sides.set(key, { id, side: port, ends: [one] });
+    }
+  for (const { id, side, ends } of sides.values()) {
+    const box = own.get(id) as Rotated;
+    const node = nodeById.get(id) as DiagramNode;
+    // The ends of one bus are one place, at the mean of their far ends.
+    const rows: One[][] = [];
+    const byBus = new Map<string, One[]>();
+    for (const x of ends) {
+      const row = x.bus === undefined ? undefined : byBus.get(x.bus);
+      if (row) row.push(x);
+      else {
+        const fresh = [x];
+        if (x.bus !== undefined) byBus.set(x.bus, fresh);
+        rows.push(fresh);
+      }
+    }
+    const farOf = (row: One[]): number => {
+      let sum = 0;
+      for (const x of row) sum += x.far;
+      return sum / row.length;
+    };
+    rows.sort(
+      (a, b) => farOf(a) - farOf(b) || (a[0] as One).order - (b[0] as One).order
+    );
+    rows.forEach((row, n) => {
+      const p = fixedEnd(shapes, node, box, side, (n + 1) / (rows.length + 1));
+      if (p) for (const x of row) put(x.edge, x.end, p);
+    });
+  }
+  return out;
+}
+
 const FREE: EndSpec = { kind: 'free' };
+
+/* A fork or join bar takes lines only along its two long sides, whichever
+   way it lies, and the lines on one side are spread evenly along it, so
+   that none meets the bar at its end and none sits on top of another. */
+
+/**
+ * The long side of a bar at `box` that end `which` of a line, naming
+ * `port` at `at` along it, is drawn on. A long side named is kept. A short
+ * side with a place off its middle is moved to the nearer long side. Any
+ * other end follows the flow, as a fork or join is drawn: a line comes in
+ * on the side the flow comes from and leaves by the side it goes to, so
+ * in a diagram drawn top to bottom (`direction`, absent `TB`) or left to
+ * right, a line's `to` end is on the top or left side and its `from` end on
+ * the bottom or right side, and the other way round in one drawn bottom
+ * to top or right to left.
+ */
+export function barSide(
+  box: Rect,
+  port: string | undefined,
+  at: number | undefined,
+  which: EndName,
+  direction: Direction | undefined
+): Side {
+  const [first, second] = longSides(box);
+  if (port === first || port === second) return port;
+  if (isSide(port) && at !== undefined && at !== 0.5)
+    return at < 0.5 ? first : second;
+  const backwards = direction === 'BT' || direction === 'RL';
+  return (which === 'to') !== backwards ? first : second;
+}
+
+/** Where the ends on bars sit, by edge id: each at its place along its
+ *  long side. */
+export type BarEnds = ReadonlyMap<Id, { from?: EndPoint; to?: EndPoint }>;
+
+/**
+ * Where the ends of `edges` on bars sit. Each end on a bar goes to the long
+ * side `barSide` gives for `direction`, the document's, and the ends on
+ * one long side are spread evenly along it, the nth of k at n / (k + 1) of
+ * its length, in the order of the centres of their other ends along it,
+ * so that lines to the bar cross as little as they can. An end the document gives a place on a long side
+ * keeps it and is not listed; the others are spread round nothing but each
+ * other. A line from a bar to itself and an end whose other end has no box
+ * are not listed. `outlineOf` gives a bar's outline at its box.
+ */
+export function barEnds(
+  edges: readonly DiagramEdge[],
+  boxes: ReadonlyMap<Id, Rect>,
+  nodeById: ReadonlyMap<Id, DiagramNode>,
+  outlineOf: (id: Id, box: Rect) => OutlinePolygon[] | undefined,
+  direction: Direction | undefined
+): BarEnds {
+  const out = new Map<Id, { from?: EndPoint; to?: EndPoint }>();
+  interface One {
+    edge: Id;
+    end: EndName;
+    far: number;
+    order: number;
+  }
+  const sides = new Map<string, { id: Id; side: Side; ends: One[] }>();
+  let order = 0;
+  for (const e of edges) {
+    if (e.from === e.to) continue;
+    for (const end of ENDS) {
+      const { id, port, at } = endOf(e, end);
+      const node = nodeById.get(id);
+      const box = boxes.get(id);
+      if (!node || !box || !isBar(node)) continue;
+      const other = boxes.get(endOf(e, end === 'from' ? 'to' : 'from').id);
+      if (!other) continue;
+      const long = longSides(box);
+      if (at !== undefined && long.includes(port as Side)) continue;
+      const far = { x: other.x + other.w / 2, y: other.y + other.h / 2 };
+      const side = barSide(box, port, at, end, direction);
+      const key = `${id}\n${side}`;
+      const one: One = {
+        edge: e.id,
+        end,
+        far: side === 'top' || side === 'bottom' ? far.x : far.y,
+        order: order++,
+      };
+      const list = sides.get(key);
+      if (list) list.ends.push(one);
+      else sides.set(key, { id, side, ends: [one] });
+    }
+  }
+  for (const { id, side, ends } of sides.values()) {
+    const box = boxes.get(id) as Rect;
+    const outline = outlineOf(id, box);
+    ends.sort((a, b) => a.far - b.far || a.order - b.order);
+    ends.forEach((x, n) => {
+      const p = placeOnSide(box, outline, side, (n + 1) / (ends.length + 1));
+      const was = out.get(x.edge) ?? {};
+      was[x.end] = { x: p.x, y: p.y, side };
+      out.set(x.edge, was);
+    });
+  }
+  return out;
+}
+
+/** Whether any of `edges` ends on a bar, so that `barEnds` has work. */
+export function anyBarEnd(
+  edges: readonly DiagramEdge[],
+  nodeById: ReadonlyMap<Id, DiagramNode>
+): boolean {
+  for (const e of edges)
+    for (const end of ENDS) {
+      const node = nodeById.get(endOf(e, end).id);
+      if (node && isBar(node)) return true;
+    }
+  return false;
+}
 
 /** A place along a side of a node and where it is drawn, with the way
  *  the outline runs there. */
@@ -331,20 +686,42 @@ function wayAt(polys: OutlinePolygon[], side: Side, p: Point): Point | null {
  * and right of a diamond wider than it is tall) has no place of its own:
  * every place on it is drawn at the outline's furthest point that way,
  * which the facing sides reach too. Undefined when the place is drawn
- * further than `reach` from `p`. With `side`, only that side is tried.
+ * further than `reach` from `p`. With `side`, only that side is tried; on
+ * a bar without it, only its two long sides.
  * `at` is rounded to four places here, once.
  */
 export function fixedEndNear(
   shapes: ShapeRegistry,
   node: DiagramNode,
-  box: Rect,
+  box: Rotated,
   p: Point,
   reach: number,
   options: { side?: Side; outline?: OutlinePolygon[] } = {}
 ): EndPlace | undefined {
+  if (isTurned(box)) {
+    // On the box before turning, with the pointer taken into its frame;
+    // the side and place stay the node's own, as the document holds them.
+    const flat = fixedEndNear(
+      shapes,
+      node,
+      ownFrame(box),
+      toOwn(box, p),
+      reach,
+      options.side ? { side: options.side } : {}
+    );
+    if (!flat) return undefined;
+    const q = toPage(box, flat);
+    return { ...flat, x: q.x, y: q.y, along: turnedWay(box, flat.along) };
+  }
   const polys = options.outline ?? outlineAt(shapes, node, box);
   let best: { side: Side; at: number; point: Point; d: number } | undefined;
-  for (const side of options.side ? [options.side] : NEAR_ORDER) {
+  // A bar takes lines only along its long sides.
+  const sides = options.side
+    ? [options.side]
+    : isBar(node)
+      ? longSides(box)
+      : NEAR_ORDER;
+  for (const side of sides) {
     const l = across(side);
     const lo = l === 'x' ? box.x : box.y;
     const len = (l === 'x' ? box.w : box.h) || 1;

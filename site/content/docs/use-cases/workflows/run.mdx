@@ -1,16 +1,16 @@
 ---
 title: Run what you drew
 description: A drawn workflow is a program. Walk it yourself with a handler per kind of step, translate it into your engine's format, or run it on a server and show each step live on the drawing.
-packages: ['@drawsmith/core', '@drawsmith/react']
+packages: ['@drawsmith/core', '@drawsmith/react', '@drawsmith/workflow']
 runs: A page, a worker or a server
 ---
 
 A workflow builder is a diagram editor with rules. Steps are shapes of your own with cards on them, lines go from a step's outputs to the next step's input, and Run walks the drawing step by step while the canvas shows what is happening. The drawing is the program. This page shows three ways to run a drawn workflow for real. The code comes from the [workflow builder example](https://github.com/MohOulabi/drawsmith/tree/main/examples/workflow), a complete small builder you can read and copy from.
 
-## What the library gives you
+## What the packages give you
 
 - **The document as stable JSON.** What Save writes is the workflow: the steps are nodes, the lines are edges, and each step keeps its settings on itself under `meta`. What may change between releases is on [What stays stable](/docs/start/compatibility).
-- **Rules that check it before a run.** A rule reports and never repairs (`Rule` and `runRules` from `@drawsmith/core`). The example's rule finds a workflow with no trigger, a step nothing reaches and a condition with a branch missing. The page lists them, and the runner will not start while there are any. `canConnect` keeps most of them from being drawn at all.
+- **Rules that check it before a run.** A rule reports and never repairs. The step kinds' rules find a step nothing reaches and a condition with a branch missing, and `hasStart` a workflow with no trigger (`runStepRules` from `@drawsmith/workflow`). The page lists them, and will not start a run while there are any. `canConnect` keeps most of them from being drawn at all.
 - **The document read as a graph.** `readGraph(doc)` from `@drawsmith/core/graph` gives each node's lines in and out, grouped by the point they leave or arrive at, the starts and the ends, what no start reaches, which lines close loops, and an order to walk in. It is plain code with no DOM, so it runs in a page, a worker or a server and gives the same answers in each.
 - **Marks.** A mark is a word on a drawn element, styled by the theme (`createMarks`, `useMarks`, `theme.marks`). Whatever runs the workflow, wherever it runs, says what each step is doing, and the page shows it live on the drawing.
 
@@ -30,23 +30,20 @@ Here the graph and the marks meet on one small drawing: `readGraph` gives the or
 
 ## What it does not do
 
-The library is not a workflow engine. Retries, saving a run's state so it survives a restart, schedules, secrets and time limits are an engine's work, and the library has none of them. When you need them, use an engine, and let the drawing be how people build the workflow and watch it run.
+The runner is not a workflow engine. Retries, saving a run's state so it survives a restart, schedules, secrets and time limits are an engine's work, and the packages have none of them. When you need them, use an engine, and let the drawing be how people build the workflow and watch it run.
 
 ## Walk it yourself, with a handler per kind of step
 
-The example's runner is a small file, under three hundred lines with its comments. It checks the document with the rules, reads it with `readGraph`, starts at every step nothing leads to, calls your handler for the step's kind, and follows the lines that leave by the output your handler names:
-
-<Source file="examples/workflow/src/workflow/run.ts" from="const linesOf = (id: Id" to="  };" />
-
-A handler is an async function given the step, its settings (from the step's `meta`) and the value so far. It returns the output to leave by and the value to hand on. The page's condition waits and answers by a seeded chance. Yours would ask your stock service, where it waits.
+`runWorkflow` from `@drawsmith/workflow/run` walks the drawing ([Run a flow](/docs/packages/workflow/run)). Every start is called once, and each call returns values by out port: each key leaves by that out, along every line there, and each value that arrives is a call of the step it reaches. A handler is an async function given the step, its settings, the values at its ins and a signal. The page's condition waits and answers by a seeded chance. Yours would ask your stock service, where it waits.
 
 <Source file="examples/workflow/src/workflow/simulate.ts" from="condition: async" to="    }," />
 
-The runner says what happens as events: `started`, `finished` with the output taken, `skipped` for a step turned off, `failed` with the reason, and `done` with how the run ended. The page turns them into marks.
+The runner says what happens as events: `step-started`, `step-finished` with the outs taken and the lines followed, `step-held` for a step that named no out, `step-failed` with the reason, and `ended` with how the run ended. The page turns them into marks and a log.
 
-- A handler that throws fails its step and stops the run. One that names an output its step does not have fails too, and says so.
-- A loop runs until a handler leaves it by another output, or until the step limit (400 by default), which the log names.
-- Starts run side by side, and a step reached along two lines runs once for each.
+- A handler that throws fails its step and ends the run. One that names an out its step does not have fails too, and says so.
+- A loop runs until a handler leaves it by another out, or until the call limit, which the log names. The example sets 400.
+- Starts run side by side, and a step reached along two lines is called once for each, one call at a time.
+- A step turned off is passed over by its first out. The page wraps each handler for that, so the runner knows nothing of switches.
 
 The page's own handlers are simulated: each step only waits and makes seeded choices, on a clock of the simulation's own, so the same seed always gives the same log. The runner is plain code with no DOM, so the same file runs on a server or in a script with the same handlers and gives the same log.
 
@@ -56,11 +53,11 @@ Here the example's runner plays a run on the drawing with its simulated handlers
 
 <Example name='workflow-run' />
 
-## Stopping, and the step limit
+## Stopping, and the call limit
 
-`runWorkflow` returns a run with `stop()` and `done`, a promise of the last event. `stop()` ends the run where it is: no more handlers are called, and `done` says the run `stopped`. A run ends `finished`, `stopped`, `failed`, at the `limit`, or `refused` when the rules find problems before it starts. The options are the value the starts are given (`input`), the step limit (`maxSteps`, 400 by default), the clock events are timed by (`now`) and the listener told each event (`onEvent`):
+`runWorkflow` returns a run with `cancel()` and `ended`, a promise of the last event. `cancel()` stops the run where it is: no new call is made, what calls still running return is dropped, and their `signal` is aborted, so a handler with work to stop can stop it. A run ends `completed`, `cancelled`, `failed` or at the `limit`. The rules are checked before a run starts, and a run they find something in is refused by the page, not by the runner:
 
-<Source file="examples/workflow/src/workflow/run.ts" from="export interface RunOptions" to="}" />
+<Source file="examples/workflow/src/workflow/play.ts" from="export async function playLog" to="^}" />
 
 ## Translate it into your engine's format
 
@@ -76,17 +73,17 @@ Save gives the workflow as one JSON file. Send it to your server, run it there (
 
 The server's side is what the example's script does with a saved file, where `onEvent` would send the event instead of printing it:
 
-<Source file="examples/workflow/scripts/run.ts" from="const done = await runWorkflow" to="}).done;" />
+<Source file="examples/workflow/src/workflow/play.ts" from="  const ended = await runWorkflow(" to="  ).ended;" />
 
-The page's side is what its player does with each event it is told:
+The page's side is what its run panel does with each event it is told:
 
-<Source file="examples/workflow/src/workflow/player.ts" from="const changes = eventMarks(event);" to="if (Object.keys(changes).length) marks.update(changes);" />
+<Source file="registry/src/components/workflow/run-panel.tsx" from="const changes = options.marks?.(doc, event) ?? eventMarks(event);" to="if (Object.keys(changes).length) marks.update(changes);" />
 
-The marks the theme knows there are `waiting`, `running`, `done`, `failed` and `skipped` for steps, and `flowing` and `passed` for lines. A picture exported during a run shows them too.
+The marks here are the package's `running`, `held`, `done`, `failed`, `flowing` and `passed`, with the page's own `waiting` and `skipped`. A picture exported during a run shows them too.
 
 ## The editing that keeps a workflow whole
 
 - A click on an output's point makes a step of the same kind there, connected to it and named after its kind ("Action", then "Action 2"), with the focus in its name field.
-- Delete and Backspace run the workflow's own delete, `custom:deleteSteps`. A step with one line in and one out is taken out of the flow and the lines either side are joined, when the connection rules allow the joined line. Otherwise it deletes as the editor's delete does. It is one undo step.
+- Delete and Backspace run `deleteAndJoin` from `@drawsmith/workflow/edit`. A step with one line in and one out is taken out of the flow and the lines either side are joined, when the connection rule allows the joined line. Otherwise it deletes as the editor's delete does. It is one undo step.
 
 The whole example is in [examples/workflow](https://github.com/MohOulabi/drawsmith/tree/main/examples/workflow). Next: [Show a run live](/docs/use-cases/workflows/live-run).

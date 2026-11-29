@@ -17,7 +17,7 @@ Each hook reads the store of the `EditorRoot` it is inside, and re-renders only 
 | History | `useHistory` (undo, redo, every step by name, `goTo`), `useUndoStep` (a drag of a control as one step) |
 | Commands | `useCommand` (label, enabled, shortcut, run), `useCommands`, `useRunCommand`, `useAction` (the session's own actions) |
 | Clipboard | `useClipboard` (copy and cut from a control) and `useImportDoc` (a document beside, or in place) |
-| The element list | `useElementList` (every element in paint order, with its actions) |
+| The element list | `useElementList` (every element in paint order, a stack's members in their stack order, with its actions) |
 | The view | `useViewport` (zoom as state, fit, zoom to the selection, pan, and `subscribe` for a minimap), `useBox`, `useBoxes` |
 | What may be done | `useAbilities`, `useConnectionRefusal` |
 | Requests | `useContextMenu`, `useNewNodeRequest`, `useDoubleClick`, `useKeyAction` |

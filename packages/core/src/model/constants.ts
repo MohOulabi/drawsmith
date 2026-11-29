@@ -33,6 +33,18 @@ export const DIRECTIONS = ['TB', 'BT', 'LR', 'RL'] as const;
  *  value under `meta` and lays the document out with its default. */
 export const LAYOUTS = ['layered', 'radial', 'tree'] as const;
 
+/** The built-in rules a group may lay its members out by, which make it a
+ *  region: `stack` (one after another), `layered`, `tree`, `radial` (a
+ *  mind map round its root) and `sequence` (lifelines and messages).
+ *  Hosts add their own as `custom:<name>`. */
+export const GROUP_LAYOUTS = [
+  'stack',
+  'layered',
+  'tree',
+  'radial',
+  'sequence',
+] as const;
+
 /**
  * The built-in shape catalogue: today's 53 shapes less `frame` (a frame is a
  * group in v1, not a node), each pure geometry derived from the node's box.
@@ -61,6 +73,7 @@ export const BUILTIN_SHAPES = [
   'lifeline',
   'fragment',
   'bar',
+  'initial',
   'final',
   'sendSignal',
   'receiveSignal',
@@ -156,6 +169,10 @@ export const MESSAGE_TYPES = ['sync', 'async', 'return'] as const;
 
 /** The side a self-loop bows out to. */
 export const LOOP_SIDES = ['left', 'right'] as const;
+
+/** The way a stacking group places its members: `down` in a column,
+ *  `across` in a row. */
+export const STACK_AXES = ['down', 'across'] as const;
 
 /** The side of its lifeline a sequence note sits on, instead of over it. */
 export const NOTE_SIDES = ['left', 'right'] as const;

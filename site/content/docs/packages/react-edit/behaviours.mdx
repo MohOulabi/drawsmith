@@ -1,6 +1,6 @@
 ---
 title: Behaviours a host turns on
-description: What a document can say is the same for every editor. How a person's hands change it is yours to choose. The connected copy, snapping and its guides, what a double click places, and answering a click on a connection point or the canvas yourself.
+description: What a document can say is the same for every editor. How a person's hands change it is yours to choose. The connected copy, room round a shape that grows, snapping and its guides, what a double click places, and answering a click on a connection point or the canvas yourself.
 packages: ['@drawsmith/react/edit']
 runs: In the editor
 ---
@@ -16,6 +16,58 @@ The format, the drawing and the commands that change a document are the same for
 Keep the list in a module constant. A changed list reaches a running editor in place, what was taken out taken off and what was added attached, with the selection, the history and the view kept. A new array on every render would only be checked again each time. The ready-made editor takes the same prop.
 
 Without React, `createEditor` takes the list too, and `setDefinitions` changes it on a running session ([An editor with no framework](/docs/packages/dom/session#changing-a-running-session)).
+
+## Room round a shape that grows
+
+`makeRoom` keeps shapes from running into each other. When a person's edit makes a node taller, the shapes below it move down by as much as it grew, so each keeps the gap it had. When an edit makes a mind map, a sequence diagram or a stack on the canvas larger, the shapes on each side it grew on move away from it the same way. It is off until you pass it, like every behaviour here.
+
+```tsx
+import { Canvas, EditorRoot, makeRoom, type EditorExtension } from '@drawsmith/react/edit';
+
+const EXTENSIONS: readonly EditorExtension[] = [makeRoom];
+
+export function Editor() {
+  return (
+    <EditorRoot defaultDoc={doc} extensions={EXTENSIONS}>
+      <Canvas />
+    </EditorRoot>
+  );
+}
+```
+
+<Example name='make-room' />
+
+These edits make room: a longer label typed in the canvas field or set in an inspector, a row added to a table, and an icon or a text setting that makes the node taller. Resizing a node by its handles, moving it and laying the diagram out again make no room, since there the person chose the size and the place.
+
+What moves is every shape whose box lies below the node's old bottom edge and overlaps it from side to side. Then whatever lies below those moves too, so a column of five shapes shifts together. Each moves down by exactly as much as keeps its gap, rounded up to a whole unit. Shapes beside the node stay where they are. Lines follow what they connect, and keep their bends as they do when you drag.
+
+A frame moves with everything in it. When the node that grew is inside a frame, the shapes below it in the frame move down and the frame grows round them. A frame that keeps a size of its own is made taller by the same amount, so the room below its contents stays as it was. If the frame grew lower than before, the shapes below the frame move down in turn.
+
+### When a mind map, a sequence diagram or a stack grows
+
+A region on a free canvas, such as a mind map or a sequence diagram, and a stack such as a kanban column, grow when a person adds to them or a label inside them gets longer. A mind map grows on every side: a topic added on the right widens it to the right, and a long list of subtopics makes it taller above and below its root. A sequence diagram grows to the right for each participant and down for each message. A column grows down for each card.
+
+With `makeRoom`, the shapes on each side that grew move away by as much as that side grew. A shape counts when it lies beyond that side and overlaps the region across it, so a shape to the right of a map moves right when the map grows right, and a shape below it moves down when the map grows down. Whatever lies beyond those moves in turn, keeping its gap, as below a node. A side that did not grow pushes nothing. Two regions side by side push each other as boxes, so a second map beside a growing one moves away with everything it holds.
+
+The region itself stays where the person put it. A mind map keeps its root where it is and grows round it. A sequence diagram and a stack keep their top left corner and grow from it, so nothing on their left or above them moves. A region your own layout places keeps the point its layout draws from, and grows however your layout draws it. Moving a region, an edit of yours, an undo or a redo, and loading a document make no room.
+
+Without `makeRoom` nothing moves, and a region that grows covers what is beside it.
+
+The moves are part of the edit that caused them. One undo takes back both, and gives the document back exactly as it was.
+
+### What does not move
+
+Only what a person placed is moved. Everything else is left to whatever places it.
+
+- **Members of a stack, of a mind map or of a sequence diagram.** Their rule seats them. When such a member grows, the stack or region round it grows, and the shapes round that region make room instead.
+- **A document a layout places.** A mind map or a sequence diagram on its own is laid out by its rule, which keeps its own room.
+- **A locked shape, or one inside a locked group.** It stays, and the shapes below it in the same column stay too, since moving them would take them past it. A locked frame that keeps its own size stays as it is.
+- **Hidden shapes and backdrops.** A hidden shape is not drawn, and a backdrop lies behind the others, so nothing is kept clear of it.
+- **Anything when the editor's policy turns moving off.** With `abilities.move` false the edit still happens and nothing moves.
+
+When the label gets shorter again, nothing moves back. The shapes stay where the last edit left them, and the gap above them is larger. Shapes are only ever moved away to make room, never back to close it, so a person never sees their layout pulled together by a change they did not ask for.
+
+Without React, `makeRoom` comes from `@drawsmith/dom/make-room`, and `createEditor` takes it in `extensions` as it takes the others. The work of choosing what moves is `makeRoomPlan` in `@drawsmith/core/make-room`, a plain function of the document, where everything was drawn and the boxes of what grew before and after the edit, for a program of yours that wants the same answer. Both are entries of their own, so an editor that does not make room never loads them.
 
 ## Answering a click on a connection point yourself
 
@@ -39,6 +91,7 @@ The context is small on purpose. It holds what an extension needs and nothing of
 - `geometry()`: where everything is drawn now.
 - `layoutContext()`: what the session measures and lays out with now, its shapes, measurer, icons, theme and words. It is what `addBeside` and `attachClipboard` take, so elements an extension brings in are laid out as the session would lay them out. Ask each time, since a theme or a list given later changes the answer.
 - `onPortClick(listener, options)`: each click on a connection point.
+- `onShown(listener)`: each picture the session shows, with the document it shows and where everything is drawn in it. The listener is called at once with the picture shown, then while a person drags or types, and again each time a change is drawn. The session goes on moving boxes in that geometry, so copy what you need to keep. `makeRoom` compares the picture before an edit with the picture after it this way.
 
 ## The clipboard
 

@@ -330,7 +330,7 @@ describe('user journeys edited as trees', () => {
   );
 
   it('is edited as a tree whose layout places everything', () => {
-    expect(editingOf(doc)).toMatchObject({ byPosition: true });
+    expect(editingOf(doc, null)).toMatchObject({ byPosition: true });
   });
 
   it('adds a task under a section and beside a task, and writes them back', () => {

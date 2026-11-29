@@ -1,27 +1,27 @@
 ---
 title: Build a workflow builder
-description: Steps of your own with cards on them, connections a rule allows, settings in an inspector, a run shown live on the drawing, and a file a real engine can take. All of it from the public API, in one small example you can open and copy.
-packages: ['@drawsmith/core', '@drawsmith/react']
+description: Steps of your own with cards on them, connections a rule allows, settings in an inspector, a run shown live on the drawing, and a file a real engine can take. All of it from the public API and @drawsmith/workflow, in one small example you can open and copy.
+packages: ['@drawsmith/core', '@drawsmith/react', '@drawsmith/workflow']
 runs: In the browser, and the runner anywhere
 ---
 
 ## What you get
 
-A workflow builder is a diagram editor with rules. Steps are shapes of your own with cards on them, lines go from a step's outputs to the next step's input, and Run walks the drawing while the canvas shows what is happening. Add a step from the rail, draw a line from an output, select a step to change its settings, and press Run.
+A workflow builder is a diagram editor with rules. Steps are step kinds of your own with cards on them, lines go from a step's outs to the next step's in, and Run walks the drawing while the canvas shows what is happening. Add a step from the rail, draw a line from an output, select a step to change its settings, and press Run.
 
 <Example name='workflow-builder' />
 
 ## Packages you need
 
 ```npm
-npm install @drawsmith/react @drawsmith/core
+npm install @drawsmith/react @drawsmith/core @drawsmith/workflow
 ```
 
-With the two stylesheets imported once, and the ready-made editor copied with the shadcn command line ([Add a ready-made diagram editor](/docs/use-cases/ready-made-editor#packages-you-need)). PNG export in the builder needs `@drawsmith/export` too.
+With the two stylesheets and `@drawsmith/workflow/run.css` imported once, and the ready-made editor copied with the shadcn command line ([Add a ready-made diagram editor](/docs/use-cases/ready-made-editor#packages-you-need)), with its step parts (`step-card`, `step-inspector`, `next-step`, `run-panel`, and `workflow-labels-ar` for Arabic). PNG export in the builder needs `@drawsmith/export` too.
 
 ## Steps
 
-The code above is one file that puts parts in the editor's places. Imports from `@workflow/` are the example's own files, which you copy with it, and imports from `@/components` are the ready-made editor's. Each step takes one part apart:
+The code above is one file that puts parts in the editor's places. Imports from `@drawsmith/workflow` are the package's, imports from `@workflow/` are the example's own files, which you copy with it, and imports from `@/components` are the ready-made editor's and its step parts. Each step takes one part apart:
 
 1. [Steps of your own](/docs/use-cases/workflows/steps): the shapes, their inputs and outputs as ports, and the cards drawn on them.
 2. [Connections and rules](/docs/use-cases/workflows/rules): which lines may be drawn, and rules that find a broken workflow before a run.
@@ -34,15 +34,16 @@ The code above is one file that puts parts in the editor's places. Imports from 
 
 ## Make it yours
 
-- **Your kinds of step.** Each kind is data: its outputs and its settings ([Steps of your own](/docs/use-cases/workflows/steps)).
-- **Your rules.** `canConnect` and a rule of your own ([Connections and rules](/docs/use-cases/workflows/rules)).
+- **Your kinds of step.** Each kind is data: its ins and outs, the types they carry, and its settings ([Step kinds](/docs/packages/workflow/step-kinds)).
+- **Your rules.** The kinds' own, a loop through a wait on top, and rules of your own ([Connections and rules](/docs/use-cases/workflows/rules)).
 - **Your engine.** Translate the document into what it reads ([Save, load and hand it on](/docs/use-cases/workflows/save-and-hand-off)).
 - **Your look.** The run's states are marks in the theme ([Marks](/docs/packages/react/marks)).
 
-The library gives you the drawing, the editing, the document as stable JSON, the rules, the graph and marks. It is not a workflow engine: retries, saving a run so it survives a restart, schedules, secrets and time limits are an engine's work.
+The packages give you the drawing, the editing, the document as stable JSON, the step kinds, the rules, a small runner and marks. The runner is not a workflow engine: retries, saving a run so it survives a restart, schedules, secrets and time limits are an engine's work.
 
 ## Reference used
 
+- [`defineStepKinds`, `runStepRules` and `runWorkflow`](/docs/packages/workflow/reference)
 - [`readGraph`](/docs/packages/core/graph)
 - [`addConnectedNode` and the other commands](/docs/packages/core/commands#command-addconnectednode)
 - [`useAnchor`, `useCommands` and the editing hooks](/docs/packages/react-edit/hooks)

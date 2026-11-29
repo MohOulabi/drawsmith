@@ -10,9 +10,9 @@
 import type { Geometry, Id, Rect } from '@drawsmith/core';
 import { contains, grow } from '@drawsmith/core/edit';
 import {
-  collectShadows,
   fmt,
   itemAttributes,
+  itemRotation,
   type Scene,
   type SceneElement,
   type SceneItem,
@@ -20,13 +20,11 @@ import {
 import type { ItemShift } from '@drawsmith/dom/edit';
 import {
   groupProps,
-  idSafe,
   MarkContext,
   SceneNode,
-  ShadowDefs,
   useMarkOf,
 } from '@drawsmith/react';
-import { memo, type ReactElement, useContext, useId } from 'react';
+import { memo, type ReactElement, useContext } from 'react';
 
 /** The part of the canvas drawn, in canvas units; null for everything. */
 export type DrawnArea = Rect | null;
@@ -113,10 +111,13 @@ interface ItemProps {
   kind: SceneItem['kind'];
   id: Id | undefined;
   opacity: number | undefined;
-  /** The name of the item's shadow and the id of the filter that draws
-   *  it, as two strings: a record would be new on every build. */
+  /** The name of the item's shadow, as a string: a record would be new
+   *  on every build. */
   shadow: string | undefined;
-  filter: string | undefined;
+  /** How the elements are turned, as the `transform` of the group round
+   *  them (`itemRotation`): a string, as a record would be new on every
+   *  build. */
+  turn: string | undefined;
   elements: SceneElement[];
   x: number;
   y: number;
@@ -126,28 +127,31 @@ interface ItemProps {
  *  an item's fields one by one, so one whose fields are the same is not
  *  drawn again, and never its link: an editor does not follow one. */
 const Item = memo(function Item(props: ItemProps): ReactElement {
-  const { part, kind, id, opacity, shadow, filter, elements, x, y } = props;
+  const { part, kind, id, opacity, shadow, turn, elements, x, y } = props;
   const mark = useMarkOf(useContext(MarkContext), id);
   return (
     <g
       {...groupProps(
-        itemAttributes(
-          {
-            part,
-            kind,
-            id,
-            opacity,
-            shadow: shadow === undefined ? undefined : { name: shadow },
-          },
-          filter
-        )
+        itemAttributes({
+          part,
+          kind,
+          id,
+          opacity,
+          shadow: shadow === undefined ? undefined : { name: shadow },
+        })
       )}
       data-drawsmith-mark={mark}
       transform={
         x !== 0 || y !== 0 ? `translate(${fmt(x)} ${fmt(y)})` : undefined
       }
     >
-      <Elements elements={elements} />
+      {turn === undefined ? (
+        <Elements elements={elements} />
+      ) : (
+        <g transform={turn}>
+          <Elements elements={elements} />
+        </g>
+      )}
     </g>
   );
 });
@@ -172,9 +176,6 @@ export interface CanvasItemsProps {
 export function CanvasItems(props: CanvasItemsProps): ReactElement {
   const { scene, only, swap, shift } = props;
   const out: ReactElement[] = [];
-  /* Asked for each item as it is written, after its move and swap, so
-     every filter an item names is one written here. */
-  const shadows = collectShadows(idSafe(`drawsmith${useId()}`));
   scene.items.forEach((item, index) => {
     if (only && item.id !== undefined && !only.has(item.id)) return;
     const s = shift(item);
@@ -192,17 +193,12 @@ export function CanvasItems(props: CanvasItemsProps): ReactElement {
         id={shown.id}
         opacity={shown.opacity}
         shadow={shown.shadow?.name}
-        filter={shadows.of(shown.shadow)}
+        turn={itemRotation(shown)}
         elements={shown.elements}
         x={s?.x ?? 0}
         y={s?.y ?? 0}
       />
     );
   });
-  return (
-    <>
-      <ShadowDefs filters={shadows.filters} />
-      {out}
-    </>
-  );
+  return <>{out}</>;
 }

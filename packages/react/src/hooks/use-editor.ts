@@ -4,7 +4,7 @@
    `EditorRoot`, the one that last had focus is the one these see. */
 
 import type { Id } from '@drawsmith/core';
-import { placesByPosition, policyAllows } from '@drawsmith/core/edit';
+import { policyAllows } from '@drawsmith/core/edit';
 import {
   ariaKeys,
   CONNECT_MANY_TOOL,
@@ -76,9 +76,9 @@ export interface ToolInfo {
    *  one is bound. */
   readonly shortcut?: Shortcut;
   /** Whether a person may use it now: select and pan always; the connect
-   *  tools while connecting is allowed; the text tool while text may be
-   *  edited, in a diagram whose nodes are placed where they are drawn
-   *  (not a sequence diagram or a mind map). */
+   *  tools while connecting is allowed and the text tool while text may
+   *  be edited, each in a diagram whose nodes are placed where they are
+   *  drawn (not a sequence diagram or a mind map). */
   readonly enabled: boolean;
 }
 
@@ -107,6 +107,8 @@ export function useTool(): ToolValue {
   const editor = useEditorSession();
   const labels = useLabels();
   const tool = useEditorValue(editor, e => e.getTool(), 'select');
+  // Where each tool is used decides what it makes: a line from a free
+  // node, a topic inside a mind map, a text element beside it.
   const connect = useStoreSelector(
     store,
     s => policyAllows(s.policy, 'connect'),
@@ -114,7 +116,7 @@ export function useTool(): ToolValue {
   );
   const text = useStoreSelector(
     store,
-    s => policyAllows(s.policy, 'editText') && placesByPosition(s.doc, s),
+    s => policyAllows(s.policy, 'editText'),
     []
   );
   const setTool = useCallback(

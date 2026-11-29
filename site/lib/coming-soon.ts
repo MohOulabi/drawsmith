@@ -33,7 +33,6 @@ export const PLANNED_PAGES: PlannedPage[] = [
   { section: 'Packages', name: 'Use it in Vue', group: 'vue' },
   { section: 'Packages', name: 'Use it in Svelte', group: 'svelte' },
   { section: 'Packages', name: 'A web component', group: 'web-component' },
-  { section: '@drawsmith/core', name: 'Read PlantUML', group: 'plantuml' },
   { section: '@drawsmith/export', name: 'Export to PDF', group: 'pdf' },
   {
     section: '@drawsmith/core',

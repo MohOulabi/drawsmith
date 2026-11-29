@@ -28,6 +28,10 @@ export default defineConfig({
       },
       { find: '@drawsmith/core/edit', replacement: core('edit.ts') },
       {
+        find: '@drawsmith/core/make-room',
+        replacement: core('make-room/index.ts'),
+      },
+      {
         find: '@drawsmith/core/diagram-index',
         replacement: core('geometry/query.ts'),
       },
@@ -37,6 +41,14 @@ export default defineConfig({
       },
       { find: '@drawsmith/core/layout', replacement: core('layout/index.ts') },
       { find: '@drawsmith/core/drawio', replacement: core('drawio/index.ts') },
+      {
+        find: '@drawsmith/core/plantuml/load',
+        replacement: core('plantuml/load.ts'),
+      },
+      {
+        find: '@drawsmith/core/plantuml',
+        replacement: core('plantuml/index.ts'),
+      },
       {
         find: '@drawsmith/core/mermaid/write',
         replacement: core('mermaid/write/index.ts'),
@@ -65,6 +77,12 @@ export default defineConfig({
       },
       { find: /^@drawsmith\/core$/, replacement: core('index.ts') },
       /* The framework-free package, from source as well. */
+      {
+        find: '@drawsmith/dom/make-room',
+        replacement: fileURLToPath(
+          new URL('../dom/src/make-room.ts', import.meta.url)
+        ),
+      },
       {
         find: '@drawsmith/dom/edit',
         replacement: fileURLToPath(

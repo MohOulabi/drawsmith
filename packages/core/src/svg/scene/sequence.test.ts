@@ -46,7 +46,28 @@ describe('sequence diagrams', () => {
     const firstEdge = order.indexOf('edge');
     expect(order.indexOf('band')).toBeLessThan(firstEdge);
     expect(order.lastIndexOf('stem')).toBeLessThan(firstEdge);
-    expect(order.lastIndexOf('edge-label')).toBeLessThan(order.indexOf('node'));
+  });
+
+  it('paints bars over the message lines and beneath every word', () => {
+    const bars = new Set(
+      doc.nodes
+        .filter(
+          n => n.lifeline !== undefined && n.messageRange && n.shape !== 'note'
+        )
+        .map(n => n.id)
+    );
+    expect(bars.size).toBeGreaterThan(0);
+    const at = scene.items.map(i => ({
+      bar: bars.has(i.id ?? ''),
+      part: i.part,
+    }));
+    const firstBar = at.findIndex(i => i.bar);
+    const lastBar = at.findLastIndex(i => i.bar);
+    expect(order.lastIndexOf('edge')).toBeLessThan(firstBar);
+    expect(lastBar).toBeLessThan(order.indexOf('edge-label'));
+    expect(lastBar).toBeLessThan(
+      at.findIndex(i => i.part === 'node' && !i.bar)
+    );
   });
 
   it('backs every message label with what is behind it', () => {

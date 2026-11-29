@@ -5,13 +5,20 @@
 
 import type { DiagramDoc, Id, Rect, Size } from '@drawsmith/core';
 import { frameInsets, frameMinWidth } from '@drawsmith/core/routing/edit';
-import { round2 } from '@drawsmith/core/svg';
+import {
+  rotatedBounds,
+  round2,
+  seatsMembers,
+  stackOf,
+} from '@drawsmith/core/svg';
 
 /** Which group holds what, read once per document. */
 export interface FrameTree {
   /** The group each node or group sits in directly. */
   parent: ReadonlyMap<Id, Id>;
-  /** The nodes and groups each group holds directly. */
+  /** The nodes and groups each group holds directly; for a group with
+   *  `stack`, only its members, so a backdrop in it takes no part in its
+   *  frame, as when layout seats it. */
   members: ReadonlyMap<Id, readonly Id[]>;
   /** Groups whose author gave the frame its bounds. */
   bounded: ReadonlySet<Id>;
@@ -27,9 +34,13 @@ export function frameTree(
 ): FrameTree {
   const parent = new Map<Id, Id>();
   const members = new Map<Id, Id[]>();
+  const stacks = new Set<Id>();
+  for (const g of doc.groups ?? [])
+    if (g.layout?.name === 'stack') stacks.add(g.id);
   const add = (group: Id | undefined, id: Id) => {
     if (group === undefined) return;
     parent.set(id, group);
+    if (stacks.has(group) && !stackOf(doc, id)) return;
     const list = members.get(group);
     if (list) list.push(id);
     else members.set(group, [id]);
@@ -44,7 +55,11 @@ export function frameTree(
   };
 }
 
-/** The groups of `doc` whose frame has bounds of its own. */
+/** The groups of `doc` whose frame has bounds of its own. A group with
+ *  `stack` is never one: its bounds say only where it stands, and its
+ *  frame is fitted round its seated members. Nor is a region whose rule
+ *  places its members: its `x` and `y` are where its rule's frame starts,
+ *  and its box is the one its rule draws. */
 export function boundedFrames(doc: DiagramDoc): Set<Id> {
   const bounded = new Set<Id>();
   for (const g of doc.groups ?? [])
@@ -52,7 +67,9 @@ export function boundedFrames(doc: DiagramDoc): Set<Id> {
       g.x !== undefined &&
       g.y !== undefined &&
       g.w !== undefined &&
-      g.h !== undefined
+      g.h !== undefined &&
+      g.layout?.name !== 'stack' &&
+      !seatsMembers(g.layout?.name)
     )
       bounded.add(g.id);
   return bounded;
@@ -71,7 +88,8 @@ export function groupsAround(tree: FrameTree, id: Id): Id[] {
 
 /**
  * The frame of a group fitted round its members as they are in `boxes`,
- * as layout fits it: the members' bounds, the padding and title room
+ * as layout fits it: the members' bounds (a turned node's, the box it is
+ * drawn in), the padding and title room
  * round them, and at least wide enough for the title. Undefined when it
  * holds nothing that has a box.
  */
@@ -85,8 +103,9 @@ export function fitFrame(
   let x1 = Number.NEGATIVE_INFINITY;
   let y1 = Number.NEGATIVE_INFINITY;
   for (const m of tree.members.get(id) ?? []) {
-    const b = boxes.get(m);
-    if (!b) continue;
+    const given = boxes.get(m);
+    if (!given) continue;
+    const b = rotatedBounds(given);
     x0 = Math.min(x0, b.x);
     y0 = Math.min(y0, b.y);
     x1 = Math.max(x1, b.x + b.w);

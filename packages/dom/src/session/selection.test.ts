@@ -1,11 +1,15 @@
-import type { DiagramDoc } from '@drawsmith/core';
+import type { DiagramDoc, DiagramGroup } from '@drawsmith/core';
 import { describe, expect, it } from 'vitest';
+import { elementTree } from '../elements';
+import { DEFAULT_LABELS } from '../labels';
 import {
   describeSelection,
   marqueeSelection,
   pastThreshold,
   pressClick,
   pressDown,
+  selectedBoardRound,
+  withRegions,
 } from './selection';
 
 const DOC: DiagramDoc = {
@@ -164,5 +168,87 @@ describe('the selection in words', () => {
     expect(describeSelection(both, ['g', 'h', 'f'])).toBe(
       '1 group and 2 frames selected'
     );
+  });
+});
+
+/* A mind map region beside a free node, with a line from the free node
+   to a topic. */
+const REGIONS: DiagramDoc = {
+  version: 1,
+  kind: 'free',
+  groups: [{ id: 'region:1', frame: false, layout: { name: 'radial' } }],
+  nodes: [
+    { id: 'root', label: 'Root', group: 'region:1' },
+    { id: 'leaf', label: 'Leaf', group: 'region:1' },
+    { id: 'free', label: 'Free', x: 400, y: 0 },
+  ],
+  edges: [
+    { id: 'branch', from: 'root', to: 'leaf' },
+    { id: 'link', from: 'free', to: 'leaf' },
+  ],
+};
+
+describe('a region', () => {
+  it('is selected whole, without the lines that end in it', () => {
+    const found = ['root', 'leaf', 'branch', 'link', 'free'];
+    expect(withRegions(REGIONS, found, ['region:1'])).toEqual([
+      'free',
+      'region:1',
+    ]);
+    expect(describeSelection(REGIONS, ['region:1'])).toBe('Mind map selected');
+  });
+
+  it('says what lies in it with the region’s words', () => {
+    expect(describeSelection(REGIONS, ['leaf'])).toBe('Leaf, in Mind map');
+    expect(describeSelection(REGIONS, ['root', 'leaf', 'branch'])).toBe(
+      '2 nodes and 1 edge selected, in Mind map'
+    );
+    // Entering the region is said by its words alone.
+    expect(
+      describeSelection(REGIONS, ['root'], DEFAULT_LABELS, 'region:1')
+    ).toBe('Root, in Mind map');
+    // A line from outside it, and a selection across it, are the canvas's.
+    expect(describeSelection(REGIONS, ['link'])).toBe('1 edge selected');
+    expect(describeSelection(REGIONS, ['leaf', 'free'])).toBe(
+      '2 nodes selected'
+    );
+    const named: DiagramDoc = {
+      ...REGIONS,
+      groups: [{ ...(REGIONS.groups?.[0] as DiagramGroup), name: 'Plans' }],
+    };
+    expect(describeSelection(named, ['leaf'])).toBe('Leaf, in Plans');
+  });
+
+  it('is called by what it draws in the element list', () => {
+    const rows = elementTree(REGIONS, []);
+    expect(rows.find(r => r.id === 'region:1')?.name).toBe('Mind map');
+    const named: DiagramDoc = {
+      ...REGIONS,
+      groups: [
+        {
+          id: 'region:1',
+          frame: false,
+          layout: { name: 'radial' },
+          name: 'Plans',
+        },
+      ],
+    };
+    expect(elementTree(named, []).find(r => r.id === 'region:1')?.name).toBe(
+      'Plans'
+    );
+  });
+
+  it("leaves a stack as a stack: a press on a member is the member's", () => {
+    const column: DiagramDoc = {
+      version: 1,
+      groups: [{ id: 'col', label: 'To do', layout: { name: 'stack' } }],
+      nodes: [
+        { id: 'a', group: 'col' },
+        { id: 'b', group: 'col' },
+      ],
+      edges: [],
+    };
+    expect(selectedBoardRound(column, ['col'], 'a')).toBeUndefined();
+    expect(describeSelection(column, ['col'])).toBe('1 frame selected');
   });
 });

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { Rect } from '@drawsmith/core';
-import { createDiagramStore, moveBy } from '@drawsmith/core/edit';
+import { createDiagramStore, moveBy, rotate } from '@drawsmith/core/edit';
 import type { EditorSession } from '@drawsmith/dom/edit';
 import {
   act,
@@ -121,5 +121,17 @@ describe('useBox', () => {
     expect(seen.boxes).not.toBe(pair);
     expect(seen.boxes.b).toBe(pair.b);
     expect(seen.boxes.a?.x).toBe(20);
+  });
+
+  it('gives a turned node the box it is drawn in, and its own box to the commands', async () => {
+    const { store } = await setup();
+    act(() => {
+      store.run(rotate, { ids: ['a'], angle: 90 });
+    });
+    // A quarter turn about (60, 30): 60 wide and 120 tall.
+    await waitFor(() =>
+      expect(seen.box).toEqual({ x: 30, y: -30, w: 60, h: 120 })
+    );
+    expect(seen.boxes.a).toEqual({ x: 0, y: 0, w: 120, h: 60, angle: 90 });
   });
 });

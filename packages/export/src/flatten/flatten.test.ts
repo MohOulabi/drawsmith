@@ -61,63 +61,41 @@ describe('variables', () => {
     expect(out).toContain(`fill="${DEFAULT_THEME.light.edge}"`);
   });
 
-  it('flattens a shadow filter: its colour to a plain value, its drop shadow to older primitives', () => {
-    const shadowed =
-      '<g data-drawsmith-shadow="low" filter="url(#d-shadow-low)"><path d="M0,0H9V9Z" fill="#ffffff"/></g>';
+  it("flattens a shadow's copies: their colour to a plain value, their own opacities kept", () => {
     const named =
-      '<defs><filter id="d-shadow-low" x="-0.125" y="-0.25" width="1.25" height="1.5">' +
-      '<feDropShadow dx="0" dy="1" stdDeviation="2" flood-color="var(--drawsmith-shadow-low,#19151438)" color-interpolation-filters="sRGB"/></filter></defs>' +
-      shadowed;
+      '<g data-drawsmith-shadow="low"><g class="drawsmith-shadow-copies" data-drawsmith-shadow-copies="low" transform="translate(0 1)" pointer-events="none">' +
+      '<path d="M0,0H9V9Z" fill="var(--drawsmith-shadow-low,#19151438)" stroke="none" fill-opacity="0.32"/>' +
+      '<path d="M0,0H9V9Z" fill="none" stroke="var(--drawsmith-shadow-low,#19151438)" stroke-width="6.4" stroke-linejoin="round" stroke-opacity="0.24"/>' +
+      '</g><path d="M0,0H9V9Z" fill="#ffffff"/></g>';
     const flat = (color: string): string =>
-      '<defs><filter id="d-shadow-low" x="-0.125" y="-0.25" width="1.25" height="1.5">' +
-      '<feGaussianBlur stdDeviation="2" color-interpolation-filters="sRGB"/>' +
-      '<feOffset dx="0" dy="1" result="drawsmith-shadow-0" color-interpolation-filters="sRGB"/>' +
-      `<feFlood flood-color="${color}" color-interpolation-filters="sRGB"/>` +
-      '<feComposite in2="drawsmith-shadow-0" operator="in" color-interpolation-filters="sRGB"/>' +
-      '<feMerge color-interpolation-filters="sRGB"><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>' +
-      '</filter></defs>' +
-      shadowed;
-    // The SVG's own rule wins, in the mode asked for.
+      '<g data-drawsmith-shadow="low"><g data-drawsmith-shadow-copies="low" transform="translate(0 1)" pointer-events="none">' +
+      `<path d="M0,0H9V9Z" fill="${color}" stroke="none" fill-opacity="0.32"/>` +
+      `<path d="M0,0H9V9Z" fill="none" stroke="${color}" stroke-width="6.4" stroke-linejoin="round" stroke-opacity="0.24"/>` +
+      '</g><path d="M0,0H9V9Z" fill="#ffffff"/></g>';
+    // The SVG's own rule wins, in the mode asked for. The colour keeps
+    // its alpha, which each copy's own opacity multiplies, in resvg as in
+    // a browser.
     const css =
       '#d{--drawsmith-shadow-low:#11111180}@media (prefers-color-scheme:dark){#d{--drawsmith-shadow-low:#000000}}';
     const own = flattenSvg(svg(named, '', css));
     expect(own).toContain(flat('#11111180'));
     expect(checkFlatSvg(own)).toEqual([]);
     expect(flattenSvg(svg(named, '', css), { colors: 'dark' })).toContain(
-      'flood-color="#000000"'
+      flat('#000000')
     );
     // An SVG that takes its colours from the page gets the theme's.
     expect(flattenSvg(svg(named))).toContain(
-      `flood-color="${DEFAULT_THEME.light.shadows?.low}"`
+      flat(DEFAULT_THEME.light.shadows?.low as string)
     );
     expect(flattenSvg(svg(named), { colors: 'dark' })).toContain(
-      `flood-color="${DEFAULT_THEME.dark.shadows?.low}"`
+      flat(DEFAULT_THEME.dark.shadows?.low as string)
     );
     // A theme without the shadow leaves the colour written beside it.
     const bare = flattenSvg(svg(named), {
       theme: { ...DEFAULT_THEME, shadows: undefined },
     });
-    expect(bare).toContain('flood-color="#19151438"');
+    expect(bare).toContain(flat('#19151438'));
     expect(checkFlatSvg(bare)).toEqual([]);
-  });
-
-  it('writes any drop shadow that names its input, and leaves one that reads the result before it', () => {
-    const body =
-      '<defs><filter id="f"><feOffset dx="1" result="o"/>' +
-      '<feDropShadow in="o" flood-color="#000000" flood-opacity="0.5" result="r"/>' +
-      '<feDropShadow dx="3"/></filter></defs>';
-    const out = flattenSvg(svg(body));
-    expect(out).toContain(
-      '<feOffset dx="1" result="o"/>' +
-        '<feGaussianBlur in="o" stdDeviation="2"/>' +
-        '<feOffset dx="2" dy="2" result="drawsmith-shadow-0"/>' +
-        '<feFlood flood-color="#000000" flood-opacity="0.5"/>' +
-        '<feComposite in2="drawsmith-shadow-0" operator="in"/>' +
-        '<feMerge result="r"><feMergeNode/><feMergeNode in="o"/></feMerge>' +
-        '<feDropShadow dx="3"/>'
-    );
-    // What is left is said, never passed over.
-    expect(checkFlatSvg(out)).toEqual(['<feDropShadow>: element left in']);
   });
 
   it('chooses the dark block of an SVG that follows the page', () => {

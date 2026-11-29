@@ -9,6 +9,14 @@
 import type { DiagramDoc, Id, Point, Rect } from '@drawsmith/core';
 import { lookup } from '@drawsmith/core/edit';
 import {
+  cosSin,
+  isTurned,
+  type Rotated,
+  resizedAbout,
+  toOwn,
+  toPage,
+} from '@drawsmith/core/svg';
+import {
   createSnap,
   type SnapGuide,
   type SnapHandle,
@@ -54,6 +62,29 @@ export const CURSORS: Record<SnapHandle, string> = {
   se: 'nwse-resize',
 };
 
+/* The handles clockwise from the top, a 45 degree step apart, for
+   choosing a turned handle's cursor by the way it faces on the page. */
+const AROUND: readonly SnapHandle[] = [
+  'n',
+  'ne',
+  'e',
+  'se',
+  's',
+  'sw',
+  'w',
+  'nw',
+];
+
+/** The cursor over `handle` of a box turned by `angle` degrees: the
+ *  resize cursor for the way the handle faces on the page, its own way
+ *  turned by the angle, to the nearest 45 degrees. */
+export function cursorOf(handle: SnapHandle, angle = 0): string {
+  if (angle === 0) return CURSORS[handle];
+  const steps = Math.round(angle / 45);
+  const i = (AROUND.indexOf(handle) + steps) % 8;
+  return CURSORS[AROUND[(i + 8) % 8] as SnapHandle];
+}
+
 const NO_GUIDES: readonly SnapGuide[] = [];
 
 /** What a handle on each axis moves: -1 the start edge, 1 the end edge,
@@ -78,22 +109,31 @@ export function alone(doc: DiagramDoc, selection: readonly Id[]): Id | null {
   return one;
 }
 
-/** Where each handle of `box` is, `offset` canvas units outside it. */
-export function handlesOf(box: Rect, offset: number): ResizeHandle[] {
+/** Where each handle of `box` is, `offset` canvas units outside it. On a
+ *  turned box they stand round its own box, turned with it, and each
+ *  carries the angle. */
+export function handlesOf(box: Rotated, offset: number): ResizeHandle[] {
+  const turned = isTurned(box);
   return HANDLES.map(handle => {
     const [sx, sy] = sides(handle);
-    return {
-      handle,
+    const at = {
       x: box.x + (box.w * (sx + 1)) / 2 + sx * offset,
       y: box.y + (box.h * (sy + 1)) / 2 + sy * offset,
     };
+    if (!turned) return { handle, ...at };
+    return { handle, ...toPage(box, at), angle: box.angle as number };
   });
 }
 
 /** What handles go round: the id a handle target names and the box. */
 export interface HandleTarget {
   id: Id;
+  /** The box before turning. */
   box: Rect;
+  /** How far the box is turned, in degrees clockwise about its centre:
+   *  its handles turn with it and a drag resizes it along its own sides.
+   *  Absent: not turned. */
+  angle?: number;
 }
 
 /** The modifiers that change what a handle drag asks for. */
@@ -102,6 +142,63 @@ export interface HandleMods {
   alt: boolean;
   /** Shift: keep the proportions. */
   shift: boolean;
+  /** True while a turned box is worked out in its own frame, where an
+   *  edge kept in the middle is placed exactly and not on a whole unit. */
+  exact?: boolean;
+}
+
+/** The edges a drag of `handle` by `dx`, `dy` asks of `b`, before snapping
+ *  and least sizes; with Alt the opposite edges move as far the other way. */
+export function askedEdges(
+  b: Rect,
+  handle: SnapHandle,
+  dx: number,
+  dy: number,
+  alt: boolean
+): Edges {
+  const [sx, sy] = sides(handle);
+  const asked: Edges = { l: b.x, t: b.y, r: b.x + b.w, b: b.y + b.h };
+  if (sx < 0) asked.l += dx;
+  if (sx > 0) asked.r += dx;
+  if (sy < 0) asked.t += dy;
+  if (sy > 0) asked.b += dy;
+  // From the centre: the opposite edge moves as far the other way.
+  if (alt) {
+    if (sx < 0) asked.r -= dx;
+    if (sx > 0) asked.l -= dx;
+    if (sy < 0) asked.b -= dy;
+    if (sy > 0) asked.t -= dy;
+  }
+  return asked;
+}
+
+/**
+ * The box to store when `handle` of `box`, a turned box, is dragged by
+ * `dx`, `dy` on the page: the drag is taken into the box's own frame,
+ * `fitOwn` works out the new box there as for a box that is not turned, with
+ * its corner at the origin (so a half unit is never rounded into a held
+ * edge) and centring exact, and the result is placed so that what the
+ * drag held stays where it is drawn (`resizedAbout`).
+ */
+export function resizeTurned(
+  box: Rotated,
+  handle: SnapHandle,
+  dx: number,
+  dy: number,
+  mods: HandleMods,
+  fitOwn: (own: Rect, asked: Edges, mods: HandleMods) => Rect
+): Rect {
+  const [c, s] = cosSin(box.angle ?? 0);
+  const own = { x: 0, y: 0, w: box.w, h: box.h };
+  const asked = askedEdges(
+    own,
+    handle,
+    c * dx + s * dy,
+    -s * dx + c * dy,
+    mods.alt
+  );
+  const next = resizedAbout(box, fitOwn(own, asked, { ...mods, exact: true }));
+  return { x: next.x, y: next.y, w: next.w, h: next.h };
 }
 
 /** A box by its edges, as a handle drag moves them. */
@@ -153,6 +250,11 @@ interface Run<T, S> {
   applied: Rect;
 }
 
+/** The box of `t` with its angle, as the turning helpers take it. */
+function rotatedOf(t: HandleTarget): Rotated {
+  return t.angle ? { ...t.box, angle: t.angle } : t.box;
+}
+
 /** A gesture that resizes what `kind` says by its handles. */
 export function handleGesture<T extends HandleTarget, S>(
   ctx: GestureContext,
@@ -167,9 +269,9 @@ export function handleGesture<T extends HandleTarget, S>(
   const guides = guideList();
 
   /** What the handles are drawn round: none while the policy keeps things
-   *  from being resized, or the picture's positions are layout's. */
+   *  from being resized; each kind leaves out what a rule places. */
   function target(): T | null {
-    if (!ctx.allows('resize') || !ctx.picture()?.editable) return null;
+    if (!ctx.allows('resize') || !ctx.picture()) return null;
     return kind.target();
   }
 
@@ -203,7 +305,26 @@ export function handleGesture<T extends HandleTarget, S>(
     const [sx, sy] = sides(r.handle);
     const dx = p.x - r.origin.x;
     const dy = p.y - r.origin.y;
-    const asked: Edges = { l: b.x, t: b.y, r: b.x + b.w, b: b.y + b.h };
+    // A turned box is resized along its own sides, with no snapping.
+    if (isTurned(rotatedOf(r.target))) {
+      const box = resizeTurned(
+        rotatedOf(r.target),
+        r.handle,
+        dx,
+        dy,
+        { alt, shift },
+        (own, asked, mods) =>
+          kind.fit(
+            { ...r.target, box: own },
+            r.state as S,
+            asked,
+            r.handle,
+            mods
+          )
+      );
+      return { box, guides: [] };
+    }
+    let asked: Edges = { l: b.x, t: b.y, r: b.x + b.w, b: b.y + b.h };
     let snapped: Rect | null = null;
     let found: SnapGuide[] = [];
     if (r.snap && !mod && !alt && !shift) {
@@ -218,19 +339,7 @@ export function handleGesture<T extends HandleTarget, S>(
       asked.t = s.box.y;
       asked.r = s.box.x + s.box.w;
       asked.b = s.box.y + s.box.h;
-    } else {
-      if (sx < 0) asked.l += dx;
-      if (sx > 0) asked.r += dx;
-      if (sy < 0) asked.t += dy;
-      if (sy > 0) asked.b += dy;
-      // From the centre: the opposite edge moves as far the other way.
-      if (alt) {
-        if (sx < 0) asked.r -= dx;
-        if (sx > 0) asked.l -= dx;
-        if (sy < 0) asked.b -= dy;
-        if (sy > 0) asked.t -= dy;
-      }
-    }
+    } else asked = askedEdges(b, r.handle, dx, dy, alt);
     const box = kind.fit(r.target, r.state as S, asked, r.handle, {
       alt,
       shift,
@@ -277,17 +386,24 @@ export function handleGesture<T extends HandleTarget, S>(
       // of them, seen from far away) would be all handles: a press inside
       // it moves it.
       const b = t.box;
+      // A turned box's handles are hit as squares turned with it: the
+      // press is read in the box's own frame, where they stand upright.
+      const turned = rotatedOf(t);
+      const own = toOwn(turned, at);
       if (
         Math.min(b.w, b.h) * zoom < HANDLE_HIT &&
-        at.x > b.x &&
-        at.x < b.x + b.w &&
-        at.y > b.y &&
-        at.y < b.y + b.h
+        own.x > b.x &&
+        own.x < b.x + b.w &&
+        own.y > b.y &&
+        own.y < b.y + b.h
       )
         return null;
-      for (const m of kind.handles(t, zoom))
-        if (Math.abs(at.x - m.x) <= reach && Math.abs(at.y - m.y) <= reach)
+      for (const m of kind.handles(t, zoom)) {
+        const o = m.angle === undefined ? at : own;
+        const c = m.angle === undefined ? m : toOwn(turned, m);
+        if (Math.abs(o.x - c.x) <= reach && Math.abs(o.y - c.y) <= reach)
           return { kind: 'handle', id: t.id, handle: m.handle };
+      }
       return null;
     },
     press(input) {
@@ -369,8 +485,9 @@ export function handleGesture<T extends HandleTarget, S>(
       };
     },
     cursor(t) {
-      if (run) return CURSORS[run.handle];
-      return t?.kind === 'handle' ? CURSORS[t.handle] : null;
+      if (run) return cursorOf(run.handle, run.target.angle);
+      if (t?.kind !== 'handle') return null;
+      return cursorOf(t.handle, target()?.angle);
     },
   };
 }

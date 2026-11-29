@@ -7,16 +7,71 @@
 // leave by is an event, and the line from that output is the transition.
 // A loop in the drawing is a loop in the machine and needs nothing more.
 
-import type { DiagramDoc, Id } from '@drawsmith/core';
-import { readGraph } from '@drawsmith/core/graph';
 import {
-  KIND_INFO,
-  type Kind,
-  kindOf,
-  metaOf,
-  type Settings,
-  settingsOf,
-} from './kinds';
+  type DiagramDoc,
+  type DiagramEdge,
+  type Id,
+  SIDES,
+} from '@drawsmith/core';
+import { readGraph } from '@drawsmith/core/graph';
+import type { StepSettings } from '@drawsmith/workflow';
+import { isOff, type Kind, type OrderKinds } from './kinds';
+
+/** The side ins sit on and the side outs sit on, by the flow's way. */
+const SIDES_BY_WAY = {
+  LR: ['left', 'right'],
+  RL: ['right', 'left'],
+  TB: ['top', 'bottom'],
+  BT: ['bottom', 'top'],
+} as const;
+const SIDE_NAMES: readonly string[] = SIDES;
+
+/**
+ * The out each line leaves a step by, read as the kinds read it: no port
+ * is the first out, a port it names is that out, and a side is read by the
+ * way the flow runs (the outs' side the first out with room once the lines
+ * that name their outs are counted, the ins' side none, the two others the
+ * first out). Its other end must be at an in the same way.
+ */
+function outsOf(kinds: OrderKinds, doc: DiagramDoc): Map<Id, string> {
+  const [inSide, outSide] = SIDES_BY_WAY[kinds.direction];
+  const byId = new Map(doc.nodes.map(n => [n.id, n]));
+  const held = new Map<string, number>();
+  const out = new Map<Id, string>();
+  const atIn = (e: DiagramEdge) => {
+    const to = byId.get(e.to);
+    const ins = to ? kinds.portsOf(to).ins : [];
+    if (ins.length === 0 || e.toPort === outSide) return false;
+    if (e.toPort === undefined || SIDE_NAMES.includes(e.toPort)) return true;
+    return ins.some(p => p.name === e.toPort);
+  };
+  for (const late of [false, true])
+    for (const e of doc.edges) {
+      const side = SIDE_NAMES.includes(e.fromPort ?? '');
+      if (side !== late || !atIn(e)) continue;
+      const from = byId.get(e.from);
+      const outs = from ? kinds.portsOf(from).outs : [];
+      let port: string | undefined;
+      if (e.fromPort === undefined) port = outs[0]?.name;
+      else if (!side)
+        port = outs.some(p => p.name === e.fromPort) ? e.fromPort : undefined;
+      else if (e.fromPort === inSide) port = undefined;
+      else if (e.fromPort !== outSide) port = outs[0]?.name;
+      else
+        port = (
+          outs.find(
+            p =>
+              p.maxEdges === undefined ||
+              (held.get(`${e.from}\n${p.name}`) ?? 0) < p.maxEdges
+          ) ?? outs[0]
+        )?.name;
+      if (port === undefined) continue;
+      out.set(e.id, port);
+      const key = `${e.from}\n${port}`;
+      held.set(key, (held.get(key) ?? 0) + 1);
+    }
+  return out;
+}
 
 /** One step as a state. */
 export interface MachineState {
@@ -28,7 +83,7 @@ export interface MachineState {
   /** A step turned off: passed over at once, by its first output. */
   always?: Id;
   /** What the engine's handlers need to do the step's work. */
-  meta: { kind: Kind; name: string; settings: Settings };
+  meta: { kind: Kind; name: string; settings: StepSettings };
 }
 
 /** A workflow as a state machine. */
@@ -43,30 +98,39 @@ export interface MachineConfig {
 
 /** `doc` as a state machine named `id`. Nodes that are not steps are left
  *  out, and so are lines to them. */
-export function toMachine(doc: DiagramDoc, id = 'workflow'): MachineConfig {
+export function toMachine(
+  kinds: OrderKinds,
+  doc: DiagramDoc,
+  id = 'workflow'
+): MachineConfig {
   const graph = readGraph(doc);
+  const leaves = outsOf(kinds, doc);
   const steps = new Map(
     doc.nodes.flatMap(n => {
-      const kind = kindOf(n);
+      const kind = kinds.kindOf(n);
       return kind ? [[n.id, { node: n, kind }] as const] : [];
     })
   );
   const states: Record<Id, MachineState> = {};
   for (const [stepId, { node, kind }] of steps) {
-    const outputs = KIND_INFO[kind].outputs;
+    const outputs = kinds.portsOf(node).outs.map(p => p.name);
     const on: Record<string, Id[]> = {};
     for (const link of graph.outgoing(stepId)) {
       if (!steps.has(link.node)) continue;
-      const output = link.port ?? outputs[0];
-      if (output === undefined || !outputs.includes(output)) continue;
+      const output = leaves.get(link.edge);
+      if (output === undefined) continue;
       on[output] = [...(on[output] ?? []), link.node];
     }
     const state: MachineState = {
-      meta: { kind, name: node.label ?? stepId, settings: settingsOf(node) },
+      meta: {
+        kind,
+        name: node.label ?? stepId,
+        settings: kinds.settingsOf(node),
+      },
     };
     if (kind === 'end') state.type = 'final';
     const first = outputs[0] === undefined ? undefined : on[outputs[0]]?.[0];
-    if (metaOf(node).off && first !== undefined) state.always = first;
+    if (isOff(node) && first !== undefined) state.always = first;
     else if (Object.keys(on).length)
       state.on = Object.fromEntries(
         Object.entries(on).map(([event, to]) => [

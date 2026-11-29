@@ -1,0 +1,46 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="r" name="Rotated">
+    <mxGraphModel>
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="start" value="Start" style="rounded=1;whiteSpace=wrap;html=1;arcSize=50;" vertex="1" parent="1">
+          <mxGeometry x="40" y="60" width="120" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="tilt" value="Tilted step" style="whiteSpace=wrap;html=1;rotation=30;" vertex="1" parent="1">
+          <mxGeometry x="240" y="50" width="140" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="ask" value="Ready?" style="rhombus;whiteSpace=wrap;html=1;rotation=-45;" vertex="1" parent="1">
+          <mxGeometry x="460" y="40" width="120" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="side" value="On its side" style="ellipse;whiteSpace=wrap;html=1;rotation=450;" vertex="1" parent="1">
+          <mxGeometry x="440" y="240" width="160" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="flipped" value="Flipped" style="whiteSpace=wrap;html=1;flipH=1;direction=south;" vertex="1" parent="1">
+          <mxGeometry x="240" y="240" width="120" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="tray" value="Tray" style="swimlane;startSize=24;rotation=15;" vertex="1" parent="1">
+          <mxGeometry x="40" y="380" width="240" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="inside" value="Inside" style="whiteSpace=wrap;html=1;rotation=10;" vertex="1" parent="tray">
+          <mxGeometry x="40" y="50" width="120" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="l1" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" parent="1" source="start" target="tilt">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="l2" style="edgeStyle=orthogonalEdgeStyle;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;" edge="1" parent="1" source="tilt" target="ask">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="l3" value="yes" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" parent="1" source="ask" target="side">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="l4" value="no" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" parent="1" source="ask" target="flipped">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="l5" style="edgeStyle=orthogonalEdgeStyle;html=1;" edge="1" parent="1" source="flipped" target="inside">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

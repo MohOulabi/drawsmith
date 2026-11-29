@@ -5,13 +5,17 @@
 // node in a frame, the frame by its title), the selection rectangle,
 // dragging with the edges following, snapping with its guide and without
 // it while Cmd (Ctrl elsewhere) is held, Alt and a drag moving copies,
-// resizing with a handle, undo and redo, Escape, the first layout of a
-// Mermaid import, frame times at 200 and 2,000 nodes with snapping on, two
-// canvases on one page, a host's connection rule refusing and allowing
-// lines, marks changed ten times a second on 200 nodes with nothing but
-// the marks written, backdrops sent behind the lines, groups and frames,
+// resizing with a handle, turning a node by its rotate handle, undo and
+// redo, Escape, the first layout of a Mermaid import, frame times at 200
+// and 2,000 nodes with snapping on, two canvases on one page, a host's
+// connection rule refusing and allowing lines, marks changed ten times a
+// second on 200 nodes with nothing but the marks written, backdrops sent behind the lines, groups and frames,
 // text elements and the text and pan tools with their keys, Space, a
-// double click a host answers, mind maps, and axe in light and dark.
+// double click a host answers, mind maps, a board of stacks whose cards
+// move when one grows, a mind map and a sequence diagram as regions of a
+// free canvas, a sequence diagram edited by hand, swimlanes, a timeline,
+// an org chart and a message's ends built on by hand, and axe in light
+// and dark.
 //
 // A file that stops (a wait that gave up, or anything thrown) counts as
 // one failure and the next file runs. Each file also runs alone, on a
@@ -38,6 +42,7 @@ import { join } from 'node:path';
 import { argument } from '@drawsmith/checks/command-line';
 import * as backdrop from './edit/backdrop.ts';
 import * as bends from './edit/bends.ts';
+import * as byHand from './edit/by-hand.ts';
 import * as canvases from './edit/canvases.ts';
 import * as connect from './edit/connect.ts';
 import * as ends from './edit/ends.ts';
@@ -51,16 +56,21 @@ import * as keys from './edit/keys.ts';
 import * as label from './edit/label.ts';
 import * as large from './edit/large.ts';
 import * as layout from './edit/layout.ts';
+import * as makeRoom from './edit/make-room.ts';
 import * as mindmap from './edit/mindmap.ts';
 import { type EditPart, runPart, startEditCheck } from './edit/page.ts';
 import * as place from './edit/place.ts';
 import * as policy from './edit/policy.ts';
+import * as regions from './edit/regions.ts';
 import * as resize from './edit/resize.ts';
 import * as resizeMany from './edit/resize-many.ts';
+import * as rotate from './edit/rotate.ts';
 import * as routes from './edit/routes.ts';
 import * as safari from './edit/safari.ts';
 import * as select from './edit/select.ts';
+import * as sequence from './edit/sequence.ts';
 import * as snap from './edit/snap.ts';
+import * as stacks from './edit/stacks.ts';
 import * as text from './edit/text.ts';
 import * as timing from './edit/timing.ts';
 import * as tools from './edit/tools.ts';
@@ -74,6 +84,7 @@ const PARTS: readonly (readonly [string, EditPart])[] = [
   ['select', select.run],
   ['snap', snap.run],
   ['resize', resize.run],
+  ['rotate', rotate.run],
   ['keys', keys.run],
   ['timing', timing.run],
   ['connect', connect.run],
@@ -101,6 +112,11 @@ const PARTS: readonly (readonly [string, EditPart])[] = [
   ['mindmap', mindmap.run],
   ['tree-bends', treeBends.run],
   ['frame-body', frameBody.run],
+  ['stacks', stacks.run],
+  ['regions', regions.run],
+  ['sequence', sequence.run],
+  ['by-hand', byHand.run],
+  ['make-room', makeRoom.run],
 ];
 
 /** Whether a file holds frame times, which a busy neighbour would

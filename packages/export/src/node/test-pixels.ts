@@ -7,7 +7,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ShapeDefinition } from '@drawsmith/core';
 import { renderDiagram } from '@drawsmith/core/render';
-import { hostShapes, sceneWords } from '../../../core/src/svg/test-docs';
+import {
+  hostShapes,
+  rotated,
+  sceneWords,
+} from '../../../core/src/svg/test-docs';
 import { TEST_SHAPE_SETS } from '../../../core/src/svg/test-shapes';
 import { type NodePngOptions, renderPng } from './index';
 import { decodePng } from './test-png';
@@ -53,6 +57,15 @@ export const PIXEL_CASES: readonly PixelCase[] = [
     // on a faded node, and a shape with no definition.
     name: 'host shapes, light, 2x',
     source: JSON.stringify(hostShapes().doc),
+    options: { scale: 2 },
+    shapes: TEST_SHAPE_SETS.card,
+  },
+  {
+    // Turned nodes, four of them casting a shadow down the page, a fixed
+    // end, a named port, a label below and a stack that keeps its member
+    // upright.
+    name: 'turned nodes, light, 2x',
+    source: JSON.stringify(rotated().doc),
     options: { scale: 2 },
     shapes: TEST_SHAPE_SETS.card,
   },

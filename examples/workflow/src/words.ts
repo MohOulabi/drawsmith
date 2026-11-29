@@ -1,15 +1,25 @@
 // Every word the page says that the editor does not, in English and in
 // Arabic. The editor's own words come from the registry's dictionaries.
 
-import type { Reasons } from './workflow/connections';
+import {
+  type StepSettings,
+  WORKFLOW_LABELS,
+  type WorkflowLabels,
+} from '@drawsmith/workflow';
+import type { LogLine } from '@/components/workflow/run-log';
+import { WORKFLOW_LABELS_AR } from '@/components/workflow/workflow-labels-ar';
 import type { Kind } from './workflow/kinds';
-import type { ProblemCode } from './workflow/problems';
-import type { LogLine } from './workflow/run-log';
 
 export type Lang = 'en' | 'ar';
 
 /** A step's state as its chip and the log name it. */
-export type Status = 'waiting' | 'running' | 'done' | 'failed' | 'skipped';
+export type Status =
+  | 'waiting'
+  | 'running'
+  | 'held'
+  | 'done'
+  | 'failed'
+  | 'skipped';
 
 export interface Words {
   title: string;
@@ -29,7 +39,7 @@ export interface Words {
   fields: Record<string, string>;
   choices: Record<string, string>;
   /** One line on what a step is set to do. */
-  summary: Record<Kind, (s: Record<string, string | number>) => string>;
+  summary: Record<Kind, (s: StepSettings) => string>;
   stepSettings: string;
   name: string;
   moreSettings: string;
@@ -43,8 +53,12 @@ export interface Words {
   seconds: (ms: number) => string;
   problems: string;
   noProblems: string;
-  problem: Record<ProblemCode, (name: string, branch: string) => string>;
-  reasons: Reasons;
+  /** The words of the step kinds: their names, their ports' names, and in
+   *  Arabic the refusals and the findings. */
+  labels: Partial<WorkflowLabels>;
+  /** Why a line is refused that the page itself refuses, and why the next
+   *  step button has nothing to add. */
+  reasons: { loop: string; outputUsed: string };
   open: string;
   save: string;
   autoLayout: string;
@@ -81,6 +95,7 @@ const EN: Words = {
   status: {
     waiting: 'Waiting',
     running: 'Running',
+    held: 'Held',
     done: 'Done',
     failed: 'Failed',
     skipped: 'Skipped',
@@ -139,7 +154,7 @@ const EN: Words = {
         return 'The run starts.';
       case 'done':
         return `${n} is done.`;
-      case 'failed':
+      case 'action-failed':
         return `${n} failed.`;
       case 'chose':
         return `${n} answered ${l.detail}.`;
@@ -147,48 +162,45 @@ const EN: Words = {
         return `${n} is off, so it is passed over.`;
       case 'waited':
         return `${n} has waited.`;
-      case 'ended':
+      case 'outcome':
         return `${n}: the order ends in ${EN_CHOICE(l.detail)}.`;
       case 'nowhere':
         return `${n} has no line from ${l.detail}, so this way stops.`;
-      case 'threw':
-        return `${n} failed: ${l.detail}`;
-      case 'no-output':
-        return `${n} failed: it has no output named “${l.detail}”.`;
-      case 'no-handler':
-        return `${n} failed: nothing runs a step of its kind.`;
-      case 'finished':
-        return 'The run is over.';
-      case 'halted':
-        return 'The run stops at the failure.';
-      case 'limit':
-        return `The run stopped after ${l.detail} steps, the most one run takes.`;
-      case 'stopped':
-        return 'The run was stopped.';
+      case 'held':
+        return `${n} is held until its other lines arrive.`;
+      case 'failed':
+        return l.detail === 'threw'
+          ? `${n} failed: ${l.text}`
+          : l.detail === 'no-port'
+            ? `${n} failed: it has no out of that name.`
+            : `${n} failed: nothing runs a step of its kind.`;
+      case 'ended':
+        return l.detail === 'completed'
+          ? 'The run is over.'
+          : l.detail === 'failed'
+            ? 'The run stops at the failure.'
+            : l.detail === 'limit'
+              ? `The run stopped after ${l.text} steps, the most one run takes.`
+              : 'The run was stopped.';
       case 'refused':
         return 'The run cannot start until these are put right:';
-      case 'problem':
-        return EN.problem[l.detail as ProblemCode](
-          n,
-          EN.ports[l.branch ?? ''] ?? l.branch ?? ''
-        );
+      default:
+        return l.text ?? '';
     }
   },
   seconds: ms => `${(ms / 1000).toFixed(1)} s`,
   problems: 'Problems',
   noProblems: 'No problems: the workflow can run.',
-  problem: {
-    'no-trigger': () => 'The workflow has no trigger.',
-    unreached: name => `Nothing reaches ${name}.`,
-    'branch-missing': (name, branch) => `${name} has no line for ${branch}.`,
+  labels: {
+    findings: {
+      ...WORKFLOW_LABELS.findings,
+      'no-start': () => 'The workflow has no trigger.',
+      'port-unconnected': a => `${a.step} has no line for ${a.port}.`,
+    },
   },
   reasons: {
-    triggerInput: 'a trigger takes no input',
-    endOutput: 'an end has no output',
-    outputToInput: 'a line goes from an output to an input',
-    outputUsed: 'that output already has a line',
-    itself: 'a step cannot connect to itself',
-    loop: 'that would make a loop with no wait in it',
+    outputUsed: 'Every way out of this step has its line.',
+    loop: 'That line would make a loop with no wait in it.',
   },
   open: 'Open',
   save: 'Save',
@@ -202,7 +214,7 @@ const EN: Words = {
   deleteSteps: 'Delete, keeping the flow joined',
 };
 
-function EN_CHOICE(value: string | number | undefined): string {
+function EN_CHOICE(value: unknown): string {
   return EN.choices[String(value)] ?? String(value ?? '');
 }
 
@@ -216,8 +228,7 @@ const AR_CHOICES: Record<string, string> = {
   success: 'النجاح',
   cancelled: 'الإلغاء',
 };
-const arChoice = (v: string | number | undefined) =>
-  AR_CHOICES[String(v)] ?? String(v ?? '');
+const arChoice = (v: unknown) => AR_CHOICES[String(v)] ?? String(v ?? '');
 // Western digits, named rather than left to the runtime's locale data, so
 // a page and a script in any engine write a number alike.
 const AR_NUMBER = new Intl.NumberFormat('ar-u-nu-latn');
@@ -250,6 +261,7 @@ const AR: Words = {
   status: {
     waiting: 'بالانتظار',
     running: 'قيد التشغيل',
+    held: 'معلّق',
     done: 'تم',
     failed: 'تعذّر',
     skipped: 'تم تخطيه',
@@ -294,7 +306,7 @@ const AR: Words = {
         return 'بدأ التشغيل.';
       case 'done':
         return `${n}: تم.`;
-      case 'failed':
+      case 'action-failed':
         return `${n}: تعذّر.`;
       case 'chose':
         return `${n}: الجواب ${l.detail === 'yes' ? 'نعم' : 'لا'}.`;
@@ -302,46 +314,45 @@ const AR: Words = {
         return `${n}: متوقف، فتم تخطيه.`;
       case 'waited':
         return `${n}: انتهى الانتظار.`;
-      case 'ended':
+      case 'outcome':
         return `${n}: ينتهي الطلب بـ${arChoice(l.detail)}.`;
       case 'nowhere':
         return `${n}: لا خط عند «${AR_PORTS[l.detail ?? ''] ?? l.detail}»، فيتوقف هذا المسار.`;
-      case 'threw':
-        return `${n}: تعذّر: ${l.detail}`;
-      case 'no-output':
-        return `${n}: تعذّر، فلا مخرج باسم «${l.detail}».`;
-      case 'no-handler':
-        return `${n}: تعذّر، فلا شيء يشغّل خطوة من نوعها.`;
-      case 'finished':
-        return 'انتهى التشغيل.';
-      case 'halted':
-        return 'توقف التشغيل عند التعذّر.';
-      case 'limit':
-        return `توقف التشغيل بعد ${AR_NUMBER.format(Number(l.detail))} خطوة، وهو أقصى ما يبلغه تشغيل واحد.`;
-      case 'stopped':
-        return 'أُوقف التشغيل.';
+      case 'held':
+        return `${n}: معلّق حتى تصل خطوطه الأخرى.`;
+      case 'failed':
+        return l.detail === 'threw'
+          ? `${n}: تعذّر: ${l.text}`
+          : l.detail === 'no-port'
+            ? `${n}: تعذّر، فلا مخرج بهذا الاسم.`
+            : `${n}: تعذّر، فلا شيء يشغّل خطوة من نوعها.`;
+      case 'ended':
+        return l.detail === 'completed'
+          ? 'انتهى التشغيل.'
+          : l.detail === 'failed'
+            ? 'توقف التشغيل عند التعذّر.'
+            : l.detail === 'limit'
+              ? `توقف التشغيل بعد ${AR_NUMBER.format(Number(l.text))} خطوة، وهو أقصى ما يبلغه تشغيل واحد.`
+              : 'أُوقف التشغيل.';
       case 'refused':
         return 'لا يبدأ التشغيل حتى تُصلح هذه:';
-      case 'problem':
-        return AR.problem[l.detail as ProblemCode](n, l.branch ?? '');
+      default:
+        return l.text ?? '';
     }
   },
   seconds: ms => `${AR_NUMBER.format(Number((ms / 1000).toFixed(1)))} ث`,
   problems: 'المشكلات',
   noProblems: 'لا مشكلات: يمكن تشغيل سير العمل.',
-  problem: {
-    'no-trigger': () => 'لا بداية لسير العمل.',
-    unreached: name => `لا شيء يصل إلى ${name}.`,
-    'branch-missing': (name, branch) =>
-      `${name}: لا خط عند «${AR_PORTS[branch] ?? branch}».`,
+  labels: {
+    refusals: WORKFLOW_LABELS_AR.refusals,
+    findings: {
+      ...WORKFLOW_LABELS_AR.findings,
+      'no-start': () => 'لا بداية لسير العمل.',
+    },
   },
   reasons: {
-    triggerInput: 'لا يدخل خط إلى البداية',
-    endOutput: 'لا يخرج خط من النهاية',
-    outputToInput: 'يمتد الخط من مخرج إلى مدخل',
-    outputUsed: 'لهذا المخرج خط بالفعل',
-    itself: 'لا تتصل خطوة بنفسها',
-    loop: 'سيصنع هذا حلقة لا انتظار فيها',
+    outputUsed: 'لكل مخرج من هذه الخطوة خطه.',
+    loop: 'سيصنع هذا الخط حلقة لا انتظار فيها.',
   },
   open: 'فتح',
   save: 'حفظ',
@@ -353,5 +364,10 @@ const AR: Words = {
   png: 'صورة PNG',
   deleteSteps: 'حذف مع إبقاء التسلسل متصلًا',
 };
+
+// The kinds' and the ports' words are the labels' too, for the kinds the
+// page makes in each language.
+for (const words of [EN, AR])
+  words.labels = { ...words.labels, kinds: words.kinds, ports: words.ports };
 
 export const WORDS: Record<Lang, Words> = { en: EN, ar: AR };

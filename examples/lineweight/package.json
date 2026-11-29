@@ -10,8 +10,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "type-check": "tsc --noEmit && tsc --noEmit -p scripts",
-    "check": "run-checks check.ts check-editor.ts check-panels.ts check-slots.ts check-export.ts check-input.ts check-host.ts check-find.ts check-floating.ts check-icons.ts",
-    "check:webkit": "run-checks check.ts check-editor.ts check-panels.ts check-slots.ts check-export.ts check-input.ts check-host.ts check-find.ts check-floating.ts check-icons.ts --engine webkit"
+    "check": "run-checks check.ts check-editor.ts check-panels.ts check-slots.ts check-export.ts check-input.ts check-host.ts check-find.ts check-floating.ts check-icons.ts check-locks.ts check-templates.ts",
+    "check:webkit": "run-checks check.ts check-editor.ts check-panels.ts check-slots.ts check-export.ts check-input.ts check-host.ts check-find.ts check-floating.ts check-icons.ts check-locks.ts check-templates.ts --engine webkit"
   },
   "dependencies": {
     "@drawsmith/core": "workspace:*",
@@ -22,6 +22,7 @@
     "@fontsource-variable/fustat": "^5.3.0",
     "@fontsource/cascadia-mono": "^5.3.0",
     "@fontsource/source-serif-4": "5",
+    "harfbuzzjs": "1.6.4",
     "react": "^19.2.7",
     "react-dom": "^19.2.7"
   },

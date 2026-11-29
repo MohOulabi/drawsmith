@@ -51,6 +51,7 @@ const BRACKETS: Partial<Record<BuiltinShape, [string, string]>> = {
 /** Shapes written with Mermaid 11's `@{ shape: ... }`. `note` is Mermaid's
  *  brace, which the import reads as a note. */
 const NAMED: Partial<Record<BuiltinShape, string>> = {
+  initial: 'f-circ',
   final: 'fr-circ',
   document: 'doc',
   multiDoc: 'docs',

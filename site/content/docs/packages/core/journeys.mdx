@@ -79,7 +79,14 @@ It writes the title, then each section with its tasks in order, reading each car
 
 ## Editing
 
-A journey is edited as a tree document. `addChild` adds an empty card under a section, taking the colour of a card already there, and `addSibling` adds a card beside a task ([Mind maps](/docs/packages/core/mind-maps#editing-the-tree) lists the tree commands). The editor treats a journey as it treats any document laid out as a tree: its nodes can be dragged, resized and connected as in a graph document, and the layout draws the lines itself. The keys that add subtopics belong to mind maps, so for a journey the tree commands are run from your own controls. The editor does not recompute a card's colour when its score line is edited. The colour follows the score the next time the text is read.
+A journey is edited as a tree document ([Mind maps](/docs/packages/core/mind-maps#editing-the-tree) lists the tree commands). Its stages are roots standing side by side, so in the editor:
+
+- **Add a stage.** Choose **Add sibling** on a stage from its context menu, or click a connection point on the left or right side of a stage or of its touchpoint card. A new stage goes in on that side, built as the others are: a section with no text over a touchpoint card that keeps the score, the colour and the people of the card beside it, with its name empty for you to type. The stages after it move along by one place, from the right in a journey that reads from the right.
+- **Add a touchpoint.** Choose **Add child** on a stage, or click the connection point below a stage. A card added under a stage that holds one card goes between them.
+- **Reorder stages.** Choose **Move up among siblings** or **Move down among siblings** on a stage. The two stages swap places, each with its cards.
+- **Delete a stage.** Select it with its cards to delete them together. A stage deleted alone leaves its cards where they are, with no stage over them.
+
+Each of these is one undo step. The editor does not recompute a card's colour when its score line is edited. The colour follows the score the next time the text is read.
 
 ## Where to go next
 

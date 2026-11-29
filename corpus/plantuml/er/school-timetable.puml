@@ -1,0 +1,38 @@
+@startuml
+skinparam entityBackgroundColor #FBFBF5
+hide circle
+
+entity "Teacher" as teacher {
+  *teacher_id : int <<PK>>
+  --
+  *full_name : varchar(120)
+  email : varchar(200) <<UK>>
+}
+entity "Class group" as grp {
+  *group_id : int <<PK>>
+  --
+  *grade : smallint
+  homeroom_teacher : int <<FK>>
+}
+entity Subject {
+  *subject_id : int <<PK>>
+  *title : varchar(80)
+}
+entity Lesson #FFF1E6 {
+  *lesson_id : int <<PK>>
+  --
+  *group_id : int <<FK>>
+  *subject_id : int <<FK>>
+  *teacher_id : int <<FK>>
+  starts_at : time
+  room : varchar(10) <<generated>>
+}
+entity Room
+
+teacher |o--o| grp : homeroom of
+grp ||--o{ Lesson
+Subject ||--|{ Lesson
+teacher ||--o{ Lesson : teaches
+Lesson }o..|| Room
+note right of Lesson : one row per period\nin the weekly plan
+@enduml

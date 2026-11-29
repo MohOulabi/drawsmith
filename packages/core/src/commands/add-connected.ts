@@ -24,7 +24,15 @@ import { overlaps, union } from '../geometry/rect';
 import type { Rect } from '../geometry/types';
 import { layerSpacing } from '../layout/spacing';
 import { backdropIds } from '../model/backdrop';
-import type { DiagramDoc, Id, Point, PortName, Side } from '../model/types';
+import { isTreeDoc } from '../model/tree-doc';
+import type {
+  DiagramDoc,
+  DiagramNode,
+  Id,
+  Point,
+  PortName,
+  Side,
+} from '../model/types';
 import type { EdgeContent, NodeContent, Op } from '../ops/types';
 import { boxOf, type DrawnBoxesArgs } from './boxes';
 import { kindEnds } from './elements';
@@ -35,6 +43,7 @@ import {
   lookup,
   placesByPosition,
 } from './model';
+import { treePlan } from './tree';
 import type { Command, CommandContext, CommandResult } from './types';
 
 const NOTHING: CommandResult = { ops: [] };
@@ -58,8 +67,8 @@ export interface AddConnectedNodeArgs extends DrawnBoxesArgs {
   side: Side;
   /** The node to connect from. Absent: the one selected node. */
   id?: Id;
-  /** The node to add. Absent: a copy of the node it connects from, with its
-   *  shape, size and style and no text. */
+  /** The node to add. Absent: a copy of the node it connects from, of the
+   *  same kind and with nothing written in it (`kindCopy`). */
   node?: Omit<NodeContent, 'x' | 'y' | 'group'>;
   /** Where the new node's middle goes, as when a line is dropped on empty
    *  canvas. Absent: beyond `side`, as the top of this file says. */
@@ -81,7 +90,18 @@ export interface ConnectedNodePlan {
   /** The node it connects from. */
   from: Id;
   node: NodeContent & { id: Id; x: number; y: number };
-  edge: Omit<EdgeContent, 'from' | 'to'> & { id: Id };
+  /** The line from `from` to the node. Absent where the node is a new
+   *  root of a tree, which no line reaches. */
+  edge?: Omit<EdgeContent, 'from' | 'to'> & { id: Id };
+  /** Where the line goes in `edges`. Absent: last. */
+  edgeAt?: number;
+  /** Where the node goes in `nodes`. Absent: last. */
+  nodeAt?: number;
+  /** Ops run first: what moves to make room. */
+  before?: Op[];
+  /** Ops run last: the rest of what is built with the node in a tree (a
+   *  new stage's first card), a line that hangs under it now. */
+  after?: Op[];
 }
 
 /** Whether `id` is `group` or inside it. */
@@ -191,6 +211,19 @@ export function connectedNodePlan(
   ctx: CommandContext,
   args: AddConnectedNodeArgs
 ): ConnectedNodePlan | null {
+  const plain = plainPlan(ctx, args);
+  // A tree builds what it adds as its own nodes are built: a host's own
+  // node, or one placed at a point, is added as asked.
+  if (!plain || args.node || args.at) return plain;
+  if (!isTreeDoc(ctx.doc, plain.from, ctx)) return plain;
+  return treePlan(ctx, plain, args.side, args.boxes);
+}
+
+/** The plan for any document: a copy beyond the side, connected to it. */
+function plainPlan(
+  ctx: CommandContext,
+  args: AddConnectedNodeArgs
+): ConnectedNodePlan | null {
   const doc = ctx.doc;
   const id =
     args.id ?? (ctx.selection.length === 1 ? ctx.selection[0] : undefined);
@@ -198,16 +231,10 @@ export function connectedNodePlan(
   const found = lookup(doc, id);
   if (found?.kind !== 'node' || found.el.hidden || isLocked(ctx, id))
     return null;
-  if (!placesByPosition(doc, ctx)) return null;
+  if (!placesByPosition(doc, id, ctx)) return null;
   const source = boxOf(doc, args.boxes, id);
   if (!source) return null;
-  const src = found.el;
-  const content: Omit<NodeContent, 'x' | 'y' | 'group'> = args.node ?? {
-    ...(src.shape === undefined ? {} : { shape: src.shape }),
-    w: source.w,
-    h: source.h,
-    ...(src.style === undefined ? {} : { style: src.style }),
-  };
+  const content = args.node ?? kindCopy(found.el, source);
   const w = content.w ?? args.size?.w ?? source.w;
   const h = content.h ?? args.size?.h ?? source.h;
   const side = args.side;
@@ -253,6 +280,26 @@ export function connectedNodePlan(
     },
     edge,
   };
+}
+
+/** A copy of `src` of the same kind with nothing written in it: its shape,
+ *  style, icon and stereotype (a C4 element's type, a device's icon), and
+ *  for a table or a class its compartments with no rows. A node of rows
+ *  takes its height from its rows, so its copy keeps only the width.
+ *  @internal */
+export function kindCopy(
+  src: DiagramNode,
+  box: { w: number; h: number }
+): Omit<NodeContent, 'x' | 'y' | 'group'> {
+  const out: Omit<NodeContent, 'x' | 'y' | 'group'> = { w: box.w };
+  if (src.shape !== undefined) out.shape = src.shape;
+  if (src.style !== undefined) out.style = src.style;
+  if (src.icon !== undefined) out.icon = src.icon;
+  if (src.stereotype !== undefined) out.stereotype = src.stereotype;
+  if (src.compartments !== undefined)
+    out.compartments = src.compartments.map(() => []);
+  else out.h = box.h;
+  return out;
 }
 
 /** `box` moved along `side` past whatever it comes within `room` of: the
@@ -306,11 +353,18 @@ function clearAlong(
 /**
  * Adds a node on one side of another and a line to it, as one step, and
  * selects the new node. By default the new node is a copy of the one it
- * comes from (its shape, size and style, with no text), placed as the top
+ * comes from, of the same kind and with nothing written in it: its shape,
+ * size, style, icon and stereotype, and a table's or a class's
+ * compartments with no rows. It is placed as the top
  * of this file says, in the frames it lands in; the line leaves by the
  * middle of `side` and arrives at the middle of the facing side, with the
  * ends its diagram draws by default (as `connect` gives them in ER and
- * class diagrams). Nothing happens without one node to come from, when
+ * class diagrams). In a tree (a user journey, a timeline, an org chart)
+ * it builds as the tree's own nodes are built: a new stage or period
+ * beside the node's root along the way the roots follow one another,
+ * with its first card, and from any other side a child like the node's
+ * children on a line like the tree's, next in a timeline's chain.
+ * Nothing happens without one node to come from, when
  * that node is locked or hidden, in sequence diagrams and mind maps, or
  * while the `connect` switch is off or `canConnect` refuses the line (asked
  * with the document holding the new node, under the id it would be given
@@ -319,9 +373,19 @@ function clearAlong(
 export const addConnectedNode: Command<AddConnectedNodeArgs> = (ctx, args) => {
   const plan = connectedNodePlan(ctx, args);
   if (!plan) return NOTHING;
-  const ops: Op[] = [
-    { op: 'add', node: plan.node },
-    { op: 'connect', from: plan.from, to: plan.node.id, edge: plan.edge },
-  ];
+  const add: Op = { op: 'add', node: plan.node };
+  if (plan.nodeAt !== undefined) add.at = plan.nodeAt;
+  const ops: Op[] = [...(plan.before ?? []), add];
+  if (plan.edge) {
+    const connect: Op = {
+      op: 'connect',
+      from: plan.from,
+      to: plan.node.id,
+      edge: plan.edge,
+    };
+    if (plan.edgeAt !== undefined) connect.at = plan.edgeAt;
+    ops.push(connect);
+  }
+  ops.push(...(plan.after ?? []));
   return { ops, select: [plan.node.id] };
 };

@@ -227,6 +227,70 @@ describe('reading order', () => {
   });
 });
 
+/* A free canvas with a shape f and a mind map region holding the same
+   tree as above, with a line from f to one of its topics. */
+const MAP_REGION: DiagramDoc = {
+  version: 1,
+  kind: 'free',
+  groups: [{ id: 'map', frame: false, layout: { name: 'radial' } }],
+  nodes: [
+    { id: 'f', x: 0, y: -200 },
+    { id: 'y', x: 400, y: 0, group: 'map' },
+    { id: 'r', x: 200, y: 100, group: 'map' },
+    { id: 'x', x: 0, y: 200, group: 'map' },
+    { id: 'x1', x: 0, y: 300, group: 'map' },
+  ],
+  edges: [
+    { id: 'fx', from: 'f', to: 'x' },
+    { id: 'rx', from: 'r', to: 'x' },
+    { id: 'ry', from: 'r', to: 'y' },
+    { id: 'xx', from: 'x', to: 'x1' },
+  ],
+};
+
+describe('walking a mind map region', () => {
+  it('reads the region as a tree from its root, as a whole map is read', () => {
+    expect(readingOrder(MAP_REGION, placesOf(MAP_REGION), 'map')).toEqual([
+      'r',
+      'rx',
+      'x',
+      'xx',
+      'x1',
+      'ry',
+      'y',
+    ]);
+  });
+
+  it('reads the canvas round it in rows', () => {
+    expect(readingOrder(MAP_REGION, placesOf(MAP_REGION), null)).toEqual([
+      'f',
+      'fx',
+      'map',
+    ]);
+  });
+
+  it('steps through the tree inside the region', () => {
+    expect(
+      walk(['map'], ['inside', 'next', 'next', 'next', 'next'], MAP_REGION)
+    ).toEqual(['r in map', 'rx in map', 'x in map', 'xx in map', 'x1 in map']);
+  });
+
+  it('moves by the tree with the arrows, not by a line from outside', () => {
+    // x's parent is r, to its right; the line from f is not a branch.
+    expect(walk(['x'], ['right', 'left'], MAP_REGION)).toEqual([
+      'r in map',
+      'x in map',
+    ]);
+  });
+
+  it('steps out from a topic to the region, then to the canvas', () => {
+    expect(walk(['x1'], ['outside', 'outside'], MAP_REGION)).toEqual([
+      'map',
+      '',
+    ]);
+  });
+});
+
 describe('walking the selection', () => {
   it('starts from nothing at the first element, or the last going back', () => {
     expect(walk([], ['next'])).toEqual(['a']);

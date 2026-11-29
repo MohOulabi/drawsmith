@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "nodes": [
+    { "id": "start", "label": "Order in", "shape": "stadium" },
+    { "id": "check", "label": "In stock?", "shape": "diamond" },
+    { "id": "ship", "label": "Ship it" },
+    { "id": "wait", "label": "Back order" },
+    { "id": "plan", "label": "Launch plan", "group": "map" },
+    { "id": "goals", "label": "Goals", "group": "map" },
+    { "id": "people", "label": "People", "group": "map" },
+    { "id": "q1", "label": "This quarter", "group": "map" },
+    { "id": "q2", "label": "Next quarter", "group": "map" },
+    { "id": "shop", "label": "Shop", "shape": "lifeline", "group": "talk" },
+    { "id": "store", "label": "Store", "shape": "lifeline", "group": "talk" }
+  ],
+  "edges": [
+    { "id": "f1", "from": "start", "to": "check" },
+    { "id": "f2", "from": "check", "to": "ship", "label": "yes" },
+    { "id": "f3", "from": "check", "to": "wait", "label": "no" },
+    { "id": "b1", "toHead": "none", "from": "plan", "to": "goals" },
+    { "id": "b2", "toHead": "none", "from": "plan", "to": "people" },
+    { "id": "b3", "toHead": "none", "from": "goals", "to": "q1" },
+    { "id": "b4", "toHead": "none", "from": "goals", "to": "q2" },
+    {
+      "id": "m1",
+      "from": "shop",
+      "to": "store",
+      "variant": "message",
+      "label": "Reserve"
+    },
+    {
+      "id": "m2",
+      "from": "store",
+      "to": "shop",
+      "variant": "message",
+      "messageType": "return",
+      "label": "Held"
+    },
+    { "id": "x1", "from": "ship", "to": "plan" },
+    { "id": "x2", "from": "wait", "to": "store" }
+  ],
+  "groups": [
+    { "id": "map", "frame": false, "layout": { "name": "radial" } },
+    { "id": "talk", "frame": false, "layout": { "name": "sequence" } }
+  ]
+}

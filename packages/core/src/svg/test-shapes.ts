@@ -31,7 +31,20 @@ export const FIXTURE_CARD: ShapeDefinition = {
   label: (w, h) => ({ x: 0, y: BAND, w, h: h - BAND }),
 };
 
+/**
+ * A plain box with one named port, `plug`, in the middle of its right
+ * side, leaving to the right: what a line naming the port meets when the
+ * box is turned.
+ */
+export const FIXTURE_PLUG: ShapeDefinition = {
+  name: 'custom:fixture-plug',
+  size: { w: 120, h: 56 },
+  standIn: 'rect',
+  outline: (w, h) => `M0,0 H${w} V${h} H0 Z`,
+  ports: [{ name: 'plug', x: 1, y: 0.5, dir: 'right' }],
+};
+
 /** The shape lists by name. */
 export const TEST_SHAPE_SETS: Record<string, readonly ShapeDefinition[]> = {
-  card: [FIXTURE_CARD],
+  card: [FIXTURE_CARD, FIXTURE_PLUG],
 };

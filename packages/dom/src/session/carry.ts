@@ -15,7 +15,13 @@ import type {
   ShapeRegistry,
 } from '@drawsmith/core';
 import { fixedEnd, labelCentre, routingOf } from '@drawsmith/core/routing/edit';
-import { round2 } from '@drawsmith/core/svg';
+import {
+  isTurned,
+  type Rotated,
+  round2,
+  toOwn,
+  toPage,
+} from '@drawsmith/core/svg';
 
 function shift(p: Point, dx: number, dy: number): Point {
   return { x: round2(p.x + dx), y: round2(p.y + dy) };
@@ -72,8 +78,22 @@ export function carryPath(
   return out;
 }
 
-/** Where the line from the centre of `box` towards `p` leaves the box. */
-function exitPoint(box: Rect, p: Point): Point {
+/** `at`, a rule over an upright box, for `box` turned as it is drawn: the
+ *  point is read in the box's own frame and given back on the page. */
+function turnedRule(
+  box: Rotated,
+  p: Point,
+  at: (own: Rect, q: Point) => Point
+): Point {
+  const own = { x: box.x, y: box.y, w: box.w, h: box.h };
+  const q = toPage(box, at(own, toOwn(box, p)));
+  return { x: round2(q.x), y: round2(q.y) };
+}
+
+/** Where the line from the centre of `box` towards `p` leaves the box,
+ *  turned as it is drawn. */
+export function exitPoint(box: Rotated, p: Point): Point {
+  if (isTurned(box)) return turnedRule(box, p, exitPoint);
   const cx = box.x + box.w / 2;
   const cy = box.y + box.h / 2;
   const dx = p.x - cx;
@@ -85,9 +105,10 @@ function exitPoint(box: Rect, p: Point): Point {
   return { x: round2(cx + dx * s), y: round2(cy + dy * s) };
 }
 
-/** A straight line between two boxes, from edge to edge, for an edge
- *  that has no path yet in a diagram that is not routed. */
-export function straightPath(id: string, a: Rect, b: Rect): EdgePath {
+/** A straight line between two boxes, from edge to edge (a turned box's
+ *  as drawn), for an edge that has no path yet in a diagram that is not
+ *  routed. */
+export function straightPath(id: string, a: Rotated, b: Rotated): EdgePath {
   const ca = { x: a.x + a.w / 2, y: a.y + a.h / 2 };
   const cb = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
   return { id, points: [exitPoint(a, cb), exitPoint(b, ca)] };
@@ -97,7 +118,10 @@ export function straightPath(id: string, a: Rect, b: Rect): EdgePath {
  *  with `p` on the side that faces it, when that side reaches across to
  *  it; else the middle of the side facing `p`, as the plain line between
  *  two boxes does. */
-export function attachPoint(box: Rect, p: Point, square: boolean): Point {
+export function attachPoint(box: Rotated, p: Point, square: boolean): Point {
+  // A turned box is met square to its own sides.
+  if (isTurned(box))
+    return turnedRule(box, p, (own, q) => attachPoint(own, q, square));
   const right = box.x + box.w;
   const bottom = box.y + box.h;
   if (square) {
@@ -120,8 +144,8 @@ export function attachPoint(box: Rect, p: Point, square: boolean): Point {
  *  they can be. With no waypoints, the straight line. */
 export function throughPath(
   id: string,
-  a: Rect,
-  b: Rect,
+  a: Rotated,
+  b: Rotated,
   waypoints: readonly Point[],
   square: boolean
 ): EdgePath {

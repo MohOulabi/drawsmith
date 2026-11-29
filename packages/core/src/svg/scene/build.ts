@@ -1,7 +1,18 @@
-import { holds } from '../../geometry/rect';
+import {
+  normalAngle,
+  type Rotated,
+  rotatedBounds,
+  rotatedCorners,
+  toPage,
+} from '../../geometry/angle';
+import { boundsOf, holds } from '../../geometry/rect';
 import type { EdgePath, Geometry, Rect } from '../../geometry/types';
 import { backdropIds } from '../../model/backdrop';
+import { isActivationBar } from '../../model/bar';
 import { laidOutAs, layoutOf } from '../../model/layout-of';
+import { type Region, regionsOf, soleRegion } from '../../model/region';
+import { innerDoc, kindOfRule } from '../../model/region-doc';
+import { routingOf } from '../../model/routing-of';
 import { docTree, treeDepths } from '../../model/tree-doc';
 import type {
   ArrowHead,
@@ -17,11 +28,8 @@ import type {
 } from '../../model/types';
 import type { DefaultLayout } from '../../parts/layouts';
 import { headScale, headsOf } from '../../shapes/heads';
-import {
-  flattenPath,
-  insideOutline,
-  type OutlinePolygon,
-} from '../../shapes/outline';
+import { insideOutline, type OutlinePolygon } from '../../shapes/outline';
+import { placedOutline, placedPath } from '../../shapes/placed';
 import type { ShapeRegistry } from '../../shapes/registry';
 import { withCorners } from '../../shapes/with-corners';
 import { alphaOf, isHexColor } from '../../theme/color';
@@ -64,7 +72,7 @@ import {
   midpoint,
 } from './edge-path';
 import { rectPath } from './rect';
-import { sceneShadow, settleShadows, shadowReach } from './shadow';
+import { castShadows, sceneShadow, shadowReach } from './shadow';
 import { taperedPath } from './taper';
 import { applySceneTransform, type SceneTransform } from './transform';
 import type {
@@ -101,6 +109,14 @@ const KIND_TITLES: Record<string, string> = {
   network: 'Network diagram',
   free: 'Diagram',
 };
+
+/** The kind a picture is named by: its document's, or the kind of the
+ *  one region it holds, so a mind map on a canvas of its own is still
+ *  named a mind map. */
+function titleKind(doc: DiagramDoc): string {
+  const sole = soleRegion(doc)?.rule;
+  return sole ? kindOfRule(sole) : (doc.kind ?? 'free');
+}
 
 /** Tabulated key columns (`PK`, `FK`, `UK`, `PK, FK`) are drawn muted. */
 const KEY_CELL = /^([A-Z]{1,3}(\s*,\s*[A-Z]{1,3})*)?$/;
@@ -148,11 +164,24 @@ interface Ctx {
   extent: Extent;
   /** Every node by id, the first holder of an id winning. */
   nodes: ReadonlyMap<Id, DiagramNode>;
-  /** Radial documents: the colour of each node's first-level branch. */
+  /** Radial documents and regions: the colour of each node's first-level
+   *  branch. */
   branch: ReadonlyMap<Id, Color>;
-  /** Radial documents: each node's depth in its tree, and the lines that
-   *  are branches of a tree, which the theme may draw tapered. */
-  mind: { depth: ReadonlyMap<Id, number>; lines: ReadonlySet<Id> } | undefined;
+  /** In a document with regions, the lines drawn in a mind map's colours:
+   *  those of its radial regions, and the canvas's own when it is drawn
+   *  round its root. Undefined in a document with no region, where every
+   *  line of a radial document is. */
+  branchLines: ReadonlySet<Id> | undefined;
+  /** Radial documents and regions: each node's depth in its tree, and the
+   *  lines that are branches of a tree, which the theme may draw tapered;
+   *  in a document with regions, also the nodes of its mind maps. */
+  mind:
+    | {
+        depth: ReadonlyMap<Id, number>;
+        lines: ReadonlySet<Id>;
+        nodes?: ReadonlySet<Id>;
+      }
+    | undefined;
   /** Each node's parent in its tree, when some node is folded. */
   parents: ReadonlyMap<Id, Id> | undefined;
   /** The drawn boxes of the nodes. */
@@ -176,9 +205,77 @@ const BRANCH_COLORS: readonly Color[] = [
  * reads as one, as mind maps are drawn. A branch takes its first-level
  * node's own colour if it has one, else the next of `BRANCH_COLORS`. A
  * node's parent is the start of the first flow edge into it; the root,
- * and nodes no branch reaches, keep the theme's colour.
+ * and nodes no branch reaches, keep the theme's colour. In a document
+ * with regions each mind map is coloured on its own, as if it were the
+ * whole document.
  */
-function branchColors(doc: DiagramDoc): Map<Id, Color> {
+function branchColors(doc: DiagramDoc): {
+  colors: Map<Id, Color>;
+  lines: Set<Id> | undefined;
+} {
+  const plan = regionsOf(doc);
+  if (plan.regions.length === 0)
+    return { colors: branchesIn(doc), lines: undefined };
+  const colors = new Map<Id, Color>();
+  const lines = new Set<Id>();
+  for (const r of mapsOf(doc)) {
+    for (const [id, c] of lookOf(doc, r).colors) colors.set(id, c);
+    for (const e of r.lines) lines.add(e.id);
+  }
+  return { colors, lines };
+}
+
+/** A mind map region's branch colours and tree, as `branchesIn` and
+ *  `mindIn` read them from its own document. */
+interface Look {
+  parts: readonly unknown[];
+  colors: Map<Id, Color>;
+  mind: Ctx['mind'];
+}
+
+/** The last look of each region, by its group, which a document changed
+ *  elsewhere keeps as the same object: a free node moved beside forty
+ *  mind maps reads none of their trees again. */
+const LOOKS = new WeakMap<DiagramGroup, Look>();
+
+/** The look of the region `r` of `doc`, or of the canvas. */
+function lookOf(doc: DiagramDoc, r: Region): Look {
+  const read = (): Look => {
+    const inner = innerDoc(doc, r.group?.id ?? null) as DiagramDoc;
+    return { parts: [], colors: branchesIn(inner), mind: mindIn(inner) };
+  };
+  const g = r.group;
+  if (!g) return read();
+  const parts: unknown[] = [
+    doc.direction,
+    ...r.nodes,
+    ...r.lines,
+    ...r.children.map(c => c.group),
+  ];
+  const had = LOOKS.get(g);
+  if (
+    had &&
+    had.parts.length === parts.length &&
+    had.parts.every((x, i) => x === parts[i])
+  )
+    return had;
+  const made = { ...read(), parts };
+  LOOKS.set(g, made);
+  return made;
+}
+
+/** The regions of `doc` a mind map's look is drawn in: those whose rule
+ *  is `radial`, and the canvas when it is drawn round its root. */
+function mapsOf(doc: DiagramDoc) {
+  const plan = regionsOf(doc);
+  return [plan.root, ...plan.regions].filter(r =>
+    r.group
+      ? r.rule === 'radial'
+      : doc.kind === 'mindmap' || layoutOf(doc) === 'radial'
+  );
+}
+
+function branchesIn(doc: DiagramDoc): Map<Id, Color> {
   const out = new Map<Id, Color>();
   if (doc.kind !== 'mindmap' && layoutOf(doc) !== 'radial') return out;
   const parent = new Map<Id, Id>();
@@ -225,8 +322,32 @@ function branchColors(doc: DiagramDoc): Map<Id, Color> {
 }
 
 /** What the scene reads of a mind map's tree; undefined for any other
- *  document. */
+ *  document. In a document with regions, each radial region's tree, and
+ *  the canvas's when it is laid out round its root. */
 function mindDrawing(doc: DiagramDoc): Ctx['mind'] {
+  const plan = regionsOf(doc);
+  if (plan.regions.length === 0) return mindIn(doc);
+  const depth = new Map<Id, number>();
+  const lines = new Set<Id>();
+  const nodes = new Set<Id>();
+  let any = false;
+  for (const r of [plan.root, ...plan.regions]) {
+    if (r.group && r.rule !== 'radial') continue;
+    const one = lookOf(doc, r).mind;
+    if (!one) continue;
+    any = true;
+    const held = new Set(r.children.map(c => c.group?.id));
+    for (const [id, d] of one.depth)
+      if (!held.has(id)) {
+        depth.set(id, d);
+        nodes.add(id);
+      }
+    for (const id of one.lines) lines.add(id);
+  }
+  return any ? { depth, lines, nodes } : undefined;
+}
+
+function mindIn(doc: DiagramDoc): Ctx['mind'] {
   if (layoutOf(doc) !== 'radial') return undefined;
   const tree = docTree(doc);
   const lines = new Set<Id>();
@@ -407,13 +528,6 @@ function opaque(hex: string): string {
   return `#${h.slice(0, 6)}`;
 }
 
-/** Path data as polygons moved to `box`; none when it cannot be read. */
-function placedOutline(d: string, box: Rect): OutlinePolygon[] {
-  return flattenPath(d).map(poly =>
-    poly.map(pt => ({ x: pt.x + box.x, y: pt.y + box.y }))
-  );
-}
-
 /**
  * What a backdrop node is to what lies on it: its outline with its fill,
  * or, for a shape whose outline is not filled, the filled parts it draws
@@ -423,7 +537,7 @@ function placedOutline(d: string, box: Rect): OutlinePolygon[] {
 function backdropSurfaces(
   ctx: Ctx,
   node: DiagramNode,
-  box: Rect,
+  box: Rotated,
   text: NodeText | undefined
 ): Surface[] {
   const def = ctx.shapes.get(
@@ -432,7 +546,9 @@ function backdropSurfaces(
   const style = node.style ?? {};
   const color: Color =
     style.color ?? ctx.branch.get(node.id) ?? ctx.theme.node.color;
-  const body: Surface = { rect: box };
+  // A turned backdrop covers its turned outline, inside its bounds.
+  const rect = rotatedBounds(box);
+  const body: Surface = { rect };
   const fill = style.fill;
   if (fill !== undefined && isHexColor(fill) && alphaOf(fill) < 1) {
     const a = alphaOf(fill);
@@ -448,7 +564,7 @@ function backdropSurfaces(
   let outline: OutlinePolygon[] = [];
   const parts: string[] = [];
   try {
-    outline = placedOutline(def.outline(box.w, box.h, node), box);
+    outline = placedOutline(def, node, box);
     if (paint !== 'body')
       for (const part of def.parts?.(box.w, box.h, node) ?? [])
         if (part.type === 'path' && part.paint === 'body') parts.push(part.d);
@@ -456,22 +572,14 @@ function backdropSurfaces(
     // A host shape that fails is drawn as a rectangle.
     outline = [];
   }
-  if (outline.length === 0)
-    outline = [
-      [
-        { x: box.x, y: box.y },
-        { x: box.x + box.w, y: box.y },
-        { x: box.x + box.w, y: box.y + box.h },
-        { x: box.x, y: box.y + box.h },
-      ],
-    ];
+  if (outline.length === 0) outline = [rotatedCorners(box)];
   const surfaces: Surface[] =
     paint === 'body'
       ? [{ ...body, outline }]
       : paint === 'ink' || paint === 'solid'
-        ? [{ rect: box, outline, fill: ctx.node.solid(color) }]
+        ? [{ rect, outline, fill: ctx.node.solid(color) }]
         : parts
-            .map(d => ({ ...body, outline: placedOutline(d, box) }))
+            .map(d => ({ ...body, outline: placedPath(d, box) }))
             .filter(sf => sf.outline.length > 0);
   return surfaces.map(sf => fadedSurface(ctx, sf, style.opacity));
 }
@@ -743,19 +851,23 @@ function taperOf(
   )
     return undefined;
   const depth = mind.depth.get(edge.from) ?? 0;
-  return taperedPath(
-    points,
-    branchWidth(ctx, depth),
-    branchWidth(ctx, depth + 1)
-  );
+  const from = branchWidth(ctx, depth);
+  const to = branchWidth(ctx, depth + 1);
+  // A canvas of many maps draws the same branches again after an edit
+  // beside them: each shape is worked out once.
+  let key = `${from} ${to}`;
+  for (const p of points) key += ` ${p.x} ${p.y}`;
+  if (TAPERS.has(key)) return TAPERS.get(key);
+  if (TAPERS.size >= TAPERS_KEPT) TAPERS.clear();
+  const d = taperedPath(points, from, to);
+  TAPERS.set(key, d);
+  return d;
 }
 
-function routingOf(doc: DiagramDoc, edge: DiagramEdge): Routing {
-  if (edge.routing) return edge.routing;
-  return doc.layout === 'radial' || (!doc.layout && doc.kind === 'mindmap')
-    ? 'curved'
-    : 'orthogonal';
-}
+/** The branch shapes worked out lately, by their widths and points. */
+const TAPERS = new Map<string, string | undefined>();
+/** How many are kept before they are forgotten all at once. */
+const TAPERS_KEPT = 8192;
 
 function edgeItems(
   ctx: Ctx,
@@ -774,7 +886,7 @@ function edgeItems(
     style.color ??
     (message
       ? nodeColor(edge.from)
-      : ctx.branch.size > 0
+      : ctx.branch.size > 0 && (ctx.branchLines?.has(edge.id) ?? true)
         ? (ctx.nodes.get(edge.to)?.style?.color ?? ctx.branch.get(edge.to))
         : undefined);
   const color = own !== undefined ? ctx.edge.solid(own) : EDGE;
@@ -980,10 +1092,71 @@ function nodePart(
   };
 }
 
+/** A node's box as layout gives it: the box before turning, and for some
+ *  shapes more. */
+type NodeBoxDrawn = Rect & {
+  angle?: number;
+  stem?: number;
+  sections?: number[];
+};
+
+/**
+ * A node's items. A turned node is drawn as it would be unturned, and its
+ * item carries the turn (`SceneItem.rotation`, about the centre of its
+ * box), which every writer applies to all of it: shape, label, icon and
+ * shadow. The drawing's extent takes in the turned corners of everything
+ * the node reaches.
+ */
 function nodeItem(
   ctx: Ctx,
   node: DiagramNode,
-  box: Rect & { stem?: number; sections?: number[] },
+  box: NodeBoxDrawn,
+  text: NodeText | undefined,
+  messageY: (index: number) => number | undefined,
+  bottom: number
+): NodeDrawing {
+  const angle = box.angle === undefined ? 0 : normalAngle(box.angle);
+  if (angle === 0) return nodeDrawing(ctx, node, box, text, messageY, bottom);
+  const outer = ctx.extent;
+  const own: Extent = {
+    x0: Number.POSITIVE_INFINITY,
+    y0: Number.POSITIVE_INFINITY,
+    x1: Number.NEGATIVE_INFINITY,
+    y1: Number.NEGATIVE_INFINITY,
+  };
+  ctx.extent = own;
+  let drawn: NodeDrawing;
+  try {
+    drawn = nodeDrawing(ctx, node, box, text, messageY, bottom);
+  } finally {
+    ctx.extent = outer;
+  }
+  const rotation = { angle, x: box.x + box.w / 2, y: box.y + box.h / 2 };
+  if (Number.isFinite(own.x0)) {
+    const reach = {
+      x: own.x0,
+      y: own.y0,
+      w: own.x1 - own.x0,
+      h: own.y1 - own.y0,
+    };
+    const turn = { ...box, angle };
+    const corners = [
+      { x: reach.x, y: reach.y },
+      { x: reach.x + reach.w, y: reach.y },
+      { x: reach.x + reach.w, y: reach.y + reach.h },
+      { x: reach.x, y: reach.y + reach.h },
+    ].map(p => toPage(turn, p));
+    grow(outer, boundsOf(corners));
+  }
+  const { elements, ...tags } = drawn.item;
+  return { ...drawn, item: { ...tags, rotation, elements } };
+}
+
+/** A node's items, drawn unturned. */
+function nodeDrawing(
+  ctx: Ctx,
+  node: DiagramNode,
+  box: NodeBoxDrawn,
   text: NodeText | undefined,
   messageY: (index: number) => number | undefined,
   bottom: number
@@ -1319,7 +1492,7 @@ function nodeItem(
 /** The way out of a folded node, away from its parent: where its hidden
  *  children would be drawn. */
 function farSide(ctx: Ctx, id: Id, box: Rect): { x: number; y: number } {
-  const radial = ctx.mind !== undefined;
+  const radial = ctx.mind !== undefined && (ctx.mind.nodes?.has(id) ?? true);
   const up = ctx.parents?.get(id);
   const pb = up === undefined ? undefined : ctx.boxes.get(up);
   const rtl = ctx.doc.direction === 'RL';
@@ -1694,7 +1867,7 @@ export function buildScene(
         partial: false,
       })
     : scene;
-  const items = settleShadows(out.items, theme);
+  const items = castShadows(out.items, theme);
   return items === out.items ? out : { ...out, items };
 }
 
@@ -1719,7 +1892,7 @@ export function buildSceneItems(
   );
   const t = options.transformScene;
   const theme = options.theme ?? DEFAULT_THEME;
-  return settleShadows(
+  return castShadows(
     t
       ? applySceneTransform({ ...scene, items }, t, {
           doc,
@@ -1730,6 +1903,34 @@ export function buildSceneItems(
       : items,
     theme
   );
+}
+
+/** Whether drawing the elements `want` of `doc` needs what the canvas's
+ *  regions and a mind map's look say: on a canvas laid out as a mind map,
+ *  or when one of them is a group, lies in one, or is a line with an end
+ *  that does. */
+function lookWanted(
+  doc: DiagramDoc,
+  want: ReadonlySet<Id>,
+  nodes: ReadonlyMap<Id, DiagramNode>
+): boolean {
+  if (doc.kind === 'mindmap' || layoutOf(doc) === 'radial') return true;
+  if (!doc.groups?.length) return false;
+  const held = (id: Id): boolean => {
+    const n = nodes.get(id);
+    return !n || n.group !== undefined;
+  };
+  const edges = new Map<Id, DiagramEdge>();
+  for (const id of want) {
+    if (nodes.has(id)) {
+      if (held(id)) return true;
+      continue;
+    }
+    if (edges.size === 0) for (const e of doc.edges) edges.set(e.id, e);
+    const e = edges.get(id);
+    if (!e || held(e.from) || held(e.to)) return true;
+  }
+  return false;
 }
 
 function draw(
@@ -1744,6 +1945,13 @@ function draw(
   const vis = visibility(doc);
   const nodesById = new Map<Id, DiagramNode>();
   for (const n of doc.nodes) if (!nodesById.has(n.id)) nodesById.set(n.id, n);
+  // Items wanted that no group holds take nothing from a mind map's look,
+  // on a canvas that is not one, so a free node moved beside many maps
+  // does not read them.
+  const looks = !want || lookWanted(doc, want, nodesById);
+  const branches = looks
+    ? branchColors(doc)
+    : { colors: new Map<Id, Color>(), lines: undefined };
   const ctx: Ctx = {
     doc,
     theme,
@@ -1758,8 +1966,9 @@ function draw(
     mixedInk: new Map(),
     background: BACKGROUND,
     nodes: nodesById,
-    branch: branchColors(doc),
-    mind: mindDrawing(doc),
+    branch: branches.colors,
+    branchLines: branches.lines,
+    mind: looks ? mindDrawing(doc) : undefined,
     parents: doc.nodes.some(n => n.collapsed) ? docTree(doc).parent : undefined,
     boxes: new Map(geometry.nodes.map(b => [b.id, b])),
     extent: {
@@ -1791,6 +2000,16 @@ function draw(
     geometry.bounds.w > 0 || geometry.bounds.h > 0
       ? geometry.bounds.y + geometry.bounds.h
       : 0;
+  /* A stem with no length of its own runs to the bottom of its region's
+     drawing, in a document with regions, or of the whole drawing. */
+  const regionBottom = new Map<Id, number>();
+  if (geometry.regions?.length && looks) {
+    const plan = regionsOf(doc);
+    for (const r of geometry.regions)
+      for (const n of plan.byId.get(r.id)?.nodes ?? [])
+        regionBottom.set(n.id, r.y + r.h);
+  }
+  const bottomOf = (id: Id): number => regionBottom.get(id) ?? bottom;
 
   const items: SceneItem[] = [];
   const titles: SceneItem[] = [];
@@ -1806,7 +2025,7 @@ function draw(
       if (!box || !vis.nodes.has(n.id) || done.has(n.id)) continue;
       done.add(n.id);
       const text = nodeTexts.get(n.id);
-      items.push(nodeItem(ctx, n, box, text, messageY, bottom).item);
+      items.push(nodeItem(ctx, n, box, text, messageY, bottomOf(n.id)).item);
       ctx.surfaces.push(...backdropSurfaces(ctx, n, box, text));
       backdropCount++;
       continue;
@@ -1827,6 +2046,10 @@ function draw(
      knows the band behind it; they are painted after them. */ const bands: SceneItem[] =
     [];
   const stems: SceneItem[] = [];
+  /* Activation bars are painted over the message lines and beneath every
+     word, so a guard, a section label or a note over a bar sits on its
+     backing rather than being cut by it. */
+  const bars: SceneItem[] = [];
   const nodeItems: SceneItem[] = [];
   for (const n of doc.nodes) {
     const box = nodeBoxes.get(n.id);
@@ -1836,8 +2059,20 @@ function draw(
     if (want && !want.has(n.id) && !isFragment(ctx, n, nodeTexts.get(n.id)))
       continue;
     done.add(n.id);
-    const drawn = nodeItem(ctx, n, box, nodeTexts.get(n.id), messageY, bottom);
-    (drawn.item.part === 'band' ? bands : nodeItems).push(drawn.item);
+    const drawn = nodeItem(
+      ctx,
+      n,
+      box,
+      nodeTexts.get(n.id),
+      messageY,
+      bottomOf(n.id)
+    );
+    (drawn.item.part === 'band'
+      ? bands
+      : isActivationBar(n, nodesById)
+        ? bars
+        : nodeItems
+    ).push(drawn.item);
     if (drawn.under) stems.push(drawn.under);
   }
 
@@ -1883,11 +2118,11 @@ function draw(
       },
     ],
   };
-  const nodeCount = nodeItems.length + backdropCount;
+  const nodeCount = nodeItems.length + bars.length + backdropCount;
   const edgeCount = edgeLines.length;
   return {
     viewBox,
-    title: KIND_TITLES[doc.kind ?? 'free'] ?? 'Diagram',
+    title: KIND_TITLES[titleKind(doc)] ?? 'Diagram',
     description: `${nodeCount} ${nodeCount === 1 ? 'node' : 'nodes'} and ${edgeCount} ${edgeCount === 1 ? 'connection' : 'connections'}`,
     items: [
       background,
@@ -1895,6 +2130,7 @@ function draw(
       ...bands,
       ...stems,
       ...edgeLines,
+      ...bars,
       ...titles,
       ...edgeLabels,
       ...nodeItems,

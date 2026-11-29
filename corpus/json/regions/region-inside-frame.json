@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "kind": "free",
+  "groups": [
+    { "id": "workshop", "label": "Planning workshop" },
+    { "id": "region:1", "frame": false, "layout": { "name": "radial" }, "group": "workshop", "x": 520, "y": 160, "w": 542, "h": 140 }
+  ],
+  "nodes": [
+    { "id": "note", "label": "Bring the Q3 numbers", "shape": "note", "x": 40, "y": 40, "w": 180, "h": 80, "group": "workshop" },
+    { "id": "goal", "label": "Q4 goals", "group": "region:1" },
+    { "id": "growth", "label": "Grow trials", "group": "region:1" },
+    { "id": "churn", "label": "Cut churn", "group": "region:1" },
+    { "id": "hire", "label": "Hire two engineers", "group": "region:1" }
+  ],
+  "edges": [
+    { "id": "g1", "from": "goal", "to": "growth", "toHead": "none" },
+    { "id": "g2", "from": "goal", "to": "churn", "toHead": "none" },
+    { "id": "g3", "from": "goal", "to": "hire", "toHead": "none" },
+    { "id": "n1", "from": "note", "to": "hire", "dash": true }
+  ]
+}

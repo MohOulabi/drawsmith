@@ -2,10 +2,12 @@
  * The box round what scene records draw, read from the records alone:
  * paths by their geometry, curves and arcs at their furthest points,
  * groups through their transforms. Strokes are not counted. Shared by the
- * picture of a selection and by the builder, which sizes a shadow's
- * filter from what its item draws.
+ * picture of a selection and by the builder, which takes the shadow off
+ * an item whose outline has no width or no height.
  */
-import type { SceneElement } from './scene/types';
+import { cosSin, normalAngle } from '../geometry/angle';
+import { isShadowCopies } from './scene/copies';
+import type { SceneElement, SceneRotation } from './scene/types';
 
 /** An affine transform, as SVG's matrix(a b c d e f). */
 type Matrix = readonly [number, number, number, number, number, number];
@@ -37,9 +39,7 @@ function readTransform(text: string): Matrix {
     else if (name === 'scale') n = [a, 0, 0, b ?? a, 0, 0];
     else if (name === 'matrix') n = [a, b ?? 0, c ?? 0, d, e, f];
     else if (name === 'rotate') {
-      const r = (a * Math.PI) / 180;
-      const cos = Math.cos(r);
-      const sin = Math.sin(r);
+      const [cos, sin] = cosSin(a);
       n = [cos, sin, -sin, cos, 0, 0];
       if (b !== undefined)
         n = multiply(multiply([1, 0, 0, 1, b, c ?? 0], n), [
@@ -54,6 +54,17 @@ function readTransform(text: string): Matrix {
     m = multiply(m, n);
   }
   return m;
+}
+
+/**
+ * The transform an item's turn draws its elements with (`SceneItem.rotation`,
+ * about its point), or the identity when the item is not turned: where a
+ * reader measures a turned item as drawn, it starts from this.
+ */
+export function rotationMatrix(r: SceneRotation | undefined): Matrix {
+  if (!r || normalAngle(r.angle) === 0) return IDENTITY;
+  const [c, s] = cosSin(r.angle);
+  return [c, s, -s, c, r.x - c * r.x + s * r.y, r.y - s * r.x - c * r.y];
 }
 
 /** A box being grown, empty to begin with. */
@@ -311,7 +322,8 @@ function pathExtent(d: string): Extent {
  * Adds what `el` draws to `e`, through the transform `m`. A line of text
  * is added by `text`, which gives its box in the text's own coordinates;
  * without it text takes no room. A record of a type not known here takes
- * none either.
+ * none either, nor does the group of copies that draws a shadow, which is
+ * not part of its item for measuring.
  */
 export function elementExtent(
   e: Extent,
@@ -320,6 +332,7 @@ export function elementExtent(
   text?: (el: Extract<SceneElement, { type: 'text' }>) => Extent
 ): void {
   if (el.type === 'g') {
+    if (isShadowCopies(el)) return;
     const inner = el.transform ? multiply(m, readTransform(el.transform)) : m;
     for (const c of el.children) elementExtent(e, c, inner, text);
   } else if (el.type === 'path') addExtent(e, pathExtent(el.d), m);

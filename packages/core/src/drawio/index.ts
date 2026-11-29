@@ -10,6 +10,7 @@ import { type DrawioOptions, type DrawioResult, startDrawio } from './start';
 
 export type {
   DrawioEmpty,
+  DrawioFont,
   DrawioImported,
   DrawioOptions,
   DrawioPage,

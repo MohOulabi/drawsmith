@@ -62,7 +62,14 @@ import {
   reconnect,
 } from '@drawsmith/core/edit';
 import { fixedEnd, fixedEndNear } from '@drawsmith/core/routing/edit';
-import { backdropIds } from '@drawsmith/core/svg';
+import {
+  backdropIds,
+  lockedBy,
+  regionLines,
+  rotatedCorners,
+  toOwn,
+  turnedWay,
+} from '@drawsmith/core/svg';
 import { type SnapPort, snapPort } from '../../snap';
 import type { NewNodeRequest } from '../connected';
 import { endFields, endSetting } from '../ends';
@@ -75,7 +82,7 @@ import type {
   RefusedNode,
 } from '../overlay';
 import type { Picture } from '../picture';
-import { SIDE_OUT, sideFacing } from '../sides';
+import { ownFrame, SIDE_OUT, sideFacing } from '../sides';
 import {
   type Drop,
   type DropAction,
@@ -125,15 +132,18 @@ export function isConnectTool(tool: string): boolean {
 }
 
 /** The edge whose end handles are shown: the one selected element, when
- *  it is a drawn edge that is not locked, in an editable picture. */
+ *  it is a drawn edge that is not locked and that no region draws itself
+ *  (a mind map's branch, a message). */
 function endsEdge(
   picture: Picture | null,
   doc: DiagramDoc,
   selection: readonly Id[]
 ): { edge: DiagramEdge; points: readonly Point[] } | null {
-  if (!picture?.editable || selection.length !== 1) return null;
+  if (!picture || selection.length !== 1) return null;
   const found = lookup(doc, selection[0] as Id);
-  if (found?.kind !== 'edge' || found.el.locked) return null;
+  if (found?.kind !== 'edge' || lockedBy(doc, found.el.id) !== undefined)
+    return null;
+  if (regionLines(doc).has(found.el.id)) return null;
   const path = picture.edge(found.el.id);
   if (!path || path.points.length < 2) return null;
   return { edge: found.el, points: path.points };
@@ -220,7 +230,8 @@ export function slidesOn(
   host?: HostLayouts
 ): Id | undefined {
   const id = end === 'from' ? edge.from : edge.to;
-  if (edge.from === edge.to || !editingOf(doc, host).bends) return undefined;
+  if (edge.from === edge.to || !editingOf(doc, edge.id, host).bends)
+    return undefined;
   return connectable(picture, doc, id) ? id : undefined;
 }
 
@@ -229,6 +240,12 @@ export const createConnect: GestureFactory = ctx => {
    *  the node is connectable. */
   const can = (picture: Picture | null, d: DiagramDoc, id: Id): boolean =>
     ctx.allows('connect') && connectable(picture, d, id);
+  /** Whether a line drawn with the pointer may start at node `id`: one it
+   *  can take, and not seated by a region's rule (a mind map's topic, a
+   *  lifeline), whose lines that rule draws. A free node's line may end
+   *  on one. */
+  const gives = (picture: Picture | null, d: DiagramDoc, id: Id): boolean =>
+    can(picture, d, id) && editingOf(d, id, ctx.store.getState()).byPosition;
   /** The edge whose end handles are shown, while the switch is on. */
   const endsNow: typeof endsEdge = (picture, d, selection) =>
     ctx.allows('connect') ? endsEdge(picture, d, selection) : null;
@@ -290,9 +307,9 @@ export const createConnect: GestureFactory = ctx => {
     const d = doc();
     const out: Id[] = [];
     const sel = ctx.store.getState().selection;
-    if (sel.length === 1 && can(picture, d, sel[0] as Id))
+    if (sel.length === 1 && gives(picture, d, sel[0] as Id))
       out.push(sel[0] as Id);
-    if (hovered && !out.includes(hovered) && can(picture, d, hovered))
+    if (hovered && !out.includes(hovered) && gives(picture, d, hovered))
       out.push(hovered);
     return out;
   }
@@ -312,9 +329,10 @@ export const createConnect: GestureFactory = ctx => {
     return out;
   }
 
-  /** Whether `at` is near enough to node `id` to reach its points. */
+  /** Whether `at` is near enough to node `id` to reach its points: near
+   *  the box it is drawn in. */
   function near(id: Id, at: Point): boolean {
-    const b = ctx.picture()?.node(id);
+    const b = ctx.picture()?.bounds(id);
     if (!b) return false;
     const r = (PORT_OFFSET + PORT_HIT) / ctx.view.zoom();
     return (
@@ -378,7 +396,9 @@ export const createConnect: GestureFactory = ctx => {
     const d = doc();
     const zoom = ctx.view.zoom();
     const ok = (id: Id): boolean =>
-      can(picture, d, id) && (r.kind === 'move' || id !== r.fixed || r.left);
+      can(picture, d, id) &&
+      (gives(picture, d, id) || gives(picture, d, r.fixed)) &&
+      (r.kind === 'move' || id !== r.fixed || r.left);
     const reach = (PORT_OFFSET + PORT_HIT) / zoom;
     const shown: Id[] = [];
     for (const el of index.inRect({
@@ -460,7 +480,8 @@ export const createConnect: GestureFactory = ctx => {
         refused: null,
         slide,
       };
-    const box = picture.node(body.id);
+    // A refused node is marked round the box it is drawn in.
+    const box = picture.bounds(body.id);
     let reason = said;
     for (const p of own) {
       const a = answer(r, { id: p.id, port: p.port });
@@ -502,9 +523,11 @@ export const createConnect: GestureFactory = ctx => {
     const reach = SLIDE_REACH / zoom;
     const near = fixedEndNear(ctx.shapes, node, box, p, reach);
     if (!near) return null;
-    // Deep inside a small node, the pointer means its body.
+    // Deep inside a small node, the pointer means its body. A turned
+    // node's sides and places are its own, read on its box before turning.
+    const q = toOwn(box, p);
     const inBox =
-      p.x > box.x && p.x < box.x + box.w && p.y > box.y && p.y < box.y + box.h;
+      q.x > box.x && q.x < box.x + box.w && q.y > box.y && q.y < box.y + box.h;
     const inner = Math.min(reach, box.w / 4, box.h / 4);
     if (inBox && Math.hypot(near.x - p.x, near.y - p.y) > inner) return null;
     const side = near.side;
@@ -526,7 +549,8 @@ export const createConnect: GestureFactory = ctx => {
     // The marks: the middle, and where the line runs straight to the next
     // point of its route when that lies beyond this side.
     const marks: number[] = [0.5];
-    const beyond = straightPoint(r);
+    const ahead = straightPoint(r);
+    const beyond = ahead && toOwn(box, ahead);
     if (beyond) {
       const c = flat ? beyond.x : beyond.y;
       const outward =
@@ -686,7 +710,11 @@ export const createConnect: GestureFactory = ctx => {
     // Where the moving end goes, and the way into the node there.
     const endAt = (from: Point): { at: Point; into: Point | null } => {
       if (r.slide) {
-        const out = SIDE_OUT[r.slide.side] as Point;
+        // The side slid along is the node's own, turned with it.
+        const own = r.own !== undefined ? picture.node(r.own) : undefined;
+        const out = own
+          ? turnedWay(own, SIDE_OUT[r.slide.side])
+          : SIDE_OUT[r.slide.side];
         return { at: r.slide.point, into: { x: -out.x, y: -out.y } };
       }
       if (targetPlace)
@@ -755,7 +783,7 @@ export const createConnect: GestureFactory = ctx => {
         };
       settling = null;
     }
-    if (!picture?.editable) return null;
+    if (!picture) return null;
     if (asking)
       return {
         ports: [],
@@ -856,8 +884,11 @@ export const createConnect: GestureFactory = ctx => {
     let side: Side | null = null;
     if (port !== undefined && isSide(port)) side = port;
     else if (port !== undefined && found?.kind === 'node' && box)
-      // A named port: the side it leaves by.
-      side = fixedEnd(ctx.shapes, found.el, box, port, undefined)?.side ?? null;
+      // A named port: the side it leaves by, the node's own on a turned
+      // node, as the end's mark reads it.
+      side =
+        fixedEnd(ctx.shapes, found.el, ownFrame(box), port, undefined)?.side ??
+        null;
     // The way the outline runs where the end is, for its mark.
     const along =
       side && found?.kind === 'node' && box
@@ -879,6 +910,16 @@ export const createConnect: GestureFactory = ctx => {
     const end =
       r.kind === 'move' && r.end === 'from' ? preview[0] : preview.at(-1);
     if (!box || !end) return null;
+    if (box.angle) {
+      // A turned node's sides are the edges of its turned box.
+      const c = rotatedCorners(box);
+      for (let i = 0; i < 4; i++) {
+        const a = c[i] as Point;
+        const b = c[(i + 1) % 4] as Point;
+        if (offSegment(end, a, b) <= 1) return { a, b };
+      }
+      return null;
+    }
     const near = (v: number, w: number) => Math.abs(v - w) <= 1;
     const x2 = box.x + box.w;
     const y2 = box.y + box.h;
@@ -1026,7 +1067,7 @@ export const createConnect: GestureFactory = ctx => {
   return {
     hit(at) {
       const picture = ctx.picture();
-      if (!picture?.editable || run) return null;
+      if (!picture || run) return null;
       const st = ctx.store.getState();
       const e = endsNow(picture, st.doc, st.selection);
       if (e) {
@@ -1081,7 +1122,7 @@ export const createConnect: GestureFactory = ctx => {
         return true;
       }
       if (t.kind === 'port') {
-        if (!can(picture, d, t.id)) return false;
+        if (!gives(picture, d, t.id)) return false;
 
         startRun(
           { kind: 'new', fixed: t.id, fixedPort: t.port, at: input.at },
@@ -1093,7 +1134,7 @@ export const createConnect: GestureFactory = ctx => {
         isConnectTool(tool) &&
         t.kind === 'element' &&
         t.hit.kind === 'node' &&
-        can(picture, d, t.hit.id)
+        gives(picture, d, t.hit.id)
       ) {
         startRun({ kind: 'new', fixed: t.hit.id, at: input.at }, input.mod);
         return true;
@@ -1197,10 +1238,10 @@ export const createConnect: GestureFactory = ctx => {
         else if (
           target.kind === 'element' &&
           target.hit.kind === 'node' &&
-          can(picture, d, target.hit.id)
+          gives(picture, d, target.hit.id)
         )
           next = target.hit.id;
-        else if (hovered && can(picture, d, hovered) && near(hovered, at))
+        else if (hovered && gives(picture, d, hovered) && near(hovered, at))
           next = hovered;
       }
       if (next === hovered) return;
@@ -1233,10 +1274,22 @@ export const createConnect: GestureFactory = ctx => {
         t?.kind === 'element' &&
         t.hit.kind === 'node' &&
         isConnectTool(ctx.tool()) &&
-        can(ctx.picture(), doc(), t.hit.id)
+        gives(ctx.picture(), doc(), t.hit.id)
       )
         return 'crosshair';
       return null;
     },
   };
 };
+
+/** How far `p` is from the segment from `a` to `b`. */
+function offSegment(p: Point, a: Point, b: Point): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = dx * dx + dy * dy;
+  const t =
+    len === 0
+      ? 0
+      : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len));
+  return Math.hypot(a.x + t * dx - p.x, a.y + t * dy - p.y);
+}

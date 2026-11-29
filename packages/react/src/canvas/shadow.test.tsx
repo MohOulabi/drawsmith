@@ -1,48 +1,75 @@
-import type { Scene, SceneItem, SceneShadow } from '@drawsmith/core/svg';
-import { renderSvg } from '@drawsmith/core/svg';
+import type {
+  Scene,
+  SceneGroup,
+  SceneItem,
+  SceneShadow,
+} from '@drawsmith/core/svg';
+import {
+  castShadows,
+  DEFAULT_THEME,
+  isShadowCopies,
+  renderSvg,
+} from '@drawsmith/core/svg';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { stripItem } from '../diagram/content';
 import { createFarBuilder, FAR_STYLE } from '../diagram/far';
 import { FarItems } from '../diagram/far-layer';
-import { MarkedGroup } from '../diagram/marks-view';
-import { SceneItems, SceneSvg } from '../diagram/scene';
+import { SceneSvg } from '../diagram/scene';
 import { CanvasItems } from './items';
 
-/* Safari's engine draws nothing at all for an item whose `filter` names a
-   filter that is not in the page. So every writer of items is held here
-   to one rule: each reference it writes resolves to a filter it wrote,
-   inside the same `<svg>`, whatever was swapped, shifted or moved. */
+/* A shadow is a group of copies of the item's outline inside the item,
+   which the builder makes. Every writer of items draws it as it draws any
+   other element, with nothing of its own: these hold that each draws the
+   same group, that no writer draws a filter, and that what a view strips
+   from an item or merges far away keeps or drops it whole. */
 
-const LOW: SceneShadow = {
-  name: 'low',
-  x: 0,
-  y: 1,
-  blur: 4,
-  color: 'var(--drawsmith-shadow-low,#19151438)',
-  room: [-3, -2],
-};
-const HIGH: SceneShadow = {
-  name: 'high',
-  x: 0,
-  y: 6,
-  blur: 16,
-  color: 'var(--drawsmith-shadow-high,#1915142e)',
-  room: [0, 2],
+/** The default theme's shadows, as the builder puts them on an item. */
+const SHADOWS: Record<string, SceneShadow> = {
+  low: {
+    name: 'low',
+    x: 0,
+    y: 1,
+    blur: 4,
+    color: 'var(--drawsmith-shadow-low,#19151438)',
+  },
+  high: {
+    name: 'high',
+    x: 0,
+    y: 6,
+    blur: 16,
+    color: 'var(--drawsmith-shadow-high,#1915142e)',
+  },
 };
 
-function node(id: string, shadow: SceneShadow | null, w = 120): SceneItem {
+function node(id: string, shadow: string | null, w = 120): SceneItem {
+  const cast = shadow ? SHADOWS[shadow] : undefined;
   return {
     kind: 'node',
     id,
     part: 'node',
-    ...(shadow && { shadow }),
+    ...(cast && { shadow: cast }),
     elements: [
-      { type: 'path', d: `M0 0H${w}V40H0Z`, fill: '#eee', stroke: '#000' },
+      {
+        type: 'g',
+        className: 'drawsmith-shape',
+        'data-drawsmith-shape': 'rect',
+        transform: 'translate(10 10)',
+        children: [
+          {
+            type: 'path',
+            d: `M0 0H${w}V40H0Z`,
+            fill: '#eee',
+            stroke: '#000',
+            strokeWidth: 1.4,
+            'data-drawsmith-piece': 'outline',
+          },
+        ],
+      },
       {
         type: 'text',
-        x: 10,
-        y: 20,
+        x: 20,
+        y: 30,
         fill: '#000',
         fontSize: 12,
         textAnchor: 'start',
@@ -52,326 +79,117 @@ function node(id: string, shadow: SceneShadow | null, w = 120): SceneItem {
   };
 }
 
-const FRAME: SceneItem = {
-  kind: 'group',
-  id: 'f',
-  part: 'frame',
-  shadow: { ...HIGH, room: [-4, -3] },
-  elements: [
-    { type: 'path', d: 'M0 0H400V300H0Z', fill: '#fafafa', stroke: '#999' },
-  ],
-};
-
-const { room: _, ...NO_ROOM } = LOW;
-
 const SCENE: Scene = {
   viewBox: { x: -20, y: -20, w: 440, h: 340 },
   title: 'T',
   description: 'D',
-  items: [
-    FRAME,
-    node('a', LOW),
-    node('b', LOW),
-    node('c', HIGH, 40),
-    node('plain', null),
-    // What the builder leaves on an item with nothing to cast from, had
-    // a scene been made by hand: a record with no room.
-    node('unmeasured', NO_ROOM),
-  ],
+  items: castShadows(
+    [node('a', 'low'), node('b', 'high', 40), node('plain', null)],
+    DEFAULT_THEME
+  ),
 };
 
-/** Each `<svg>` of some markup with the filters it defines and the ones
- *  its items name. */
-function svgs(markup: string): { defined: string[]; used: string[] }[] {
-  return [...markup.matchAll(/<svg[\s\S]*?<\/svg>/g)].map(m => ({
-    defined: [...m[0].matchAll(/<filter id="([^"]+)"/g)].map(
-      f => f[1] as string
-    ),
-    used: [...m[0].matchAll(/ filter="url\(#([^)"]+)\)"/g)].map(
-      f => f[1] as string
-    ),
-  }));
+/** What each group of copies in `markup` paints: the path data, stroke
+ *  width and opacities of its paths, in order. */
+function groups(markup: string): string[][] {
+  return markup
+    .split('data-drawsmith-shadow-copies="')
+    .slice(1)
+    .map(part =>
+      (
+        part.split('class="drawsmith-shape"')[0]?.match(/<path [^>]*>/g) ?? []
+      ).map(path =>
+        ['d', 'stroke-width', 'fill-opacity', 'stroke-opacity']
+          .map(name => new RegExp(` ${name}="([^"]*)"`).exec(path)?.[1] ?? '')
+          .join(' ')
+      )
+    );
 }
 
-function resolved(markup: string, references: number): string[] {
-  const all = svgs(markup);
-  expect(all).toHaveLength(1);
-  const { defined, used } = all[0] as (typeof all)[number];
-  expect(used).toHaveLength(references);
-  for (const id of used) expect(defined).toContain(id);
-  expect(new Set(defined).size).toBe(defined.length);
-  // No filter is written that nothing names.
-  expect(new Set(defined)).toEqual(new Set(used));
-  expect(markup).not.toMatch(/filter="(?!url\(#)/);
-  return defined;
-}
-
-const inSvg = (children: React.ReactNode): string =>
-  renderToStaticMarkup(
-    <svg>
-      <title>t</title>
-      {children}
-    </svg>
-  );
-
-/** An item as the session leaves one it moved by a transform. */
-function shifted(item: SceneItem): SceneItem {
-  return {
-    ...item,
-    elements: [
-      { type: 'g', transform: 'translate(7 9)', children: item.elements },
-    ],
-  };
-}
-
-describe('every filter reference resolves inside its own svg', () => {
-  it('in the viewer', () => {
-    const markup = renderToStaticMarkup(<SceneSvg scene={SCENE} />);
-    const defined = resolved(markup, 4);
-    // Two nodes share one filter; the frame, the small node and they
-    // have three between them.
-    expect(defined).toHaveLength(3);
-    expect(markup).toMatch(
-      /<desc>D<\/desc><defs><filter id="[^"]+" x="-0\.0625" y="-0\.125" width="1\.125" height="1\.25"><feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="var\(--drawsmith-shadow-high,#1915142e\)" color-interpolation-filters="sRGB"><\/feDropShadow><\/filter>/
-    );
-    expect(markup).toContain(
-      'data-drawsmith-id="unmeasured" data-drawsmith-shadow="low"><path'
-    );
-    expect(markup).toContain('data-drawsmith-id="plain"><path');
+describe('shadows drawn as copies', () => {
+  it('are built into the items that cast one, first among their elements', () => {
+    const [a, b, plain] = SCENE.items as SceneItem[];
+    expect(isShadowCopies(a?.elements[0])).toBe(true);
+    expect(isShadowCopies(b?.elements[0])).toBe(true);
+    expect(plain?.elements.some(isShadowCopies)).toBe(false);
   });
 
-  it('in the viewer, with items swapped for others', () => {
-    const swaps = new Map<SceneItem, SceneItem>();
-    const swap = (item: SceneItem): SceneItem => {
-      let out = swaps.get(item);
-      if (!out) {
-        out =
-          item.id === 'a'
-            ? // A swap may change the record itself.
-              { ...item, shadow: { ...HIGH, room: [1, 1] } }
-            : item.id === 'b'
-              ? stripItem(item, 'shape')
-              : item.id === 'c'
-                ? stripItem(item, 'nothing')
-                : item;
-        swaps.set(item, out);
-      }
-      return out;
-    };
-    const markup = renderToStaticMarkup(<SceneSvg scene={SCENE} swap={swap} />);
-    const defined = resolved(markup, 3);
-    expect(defined.some(id => /-shadow-high-7-7-/.test(id))).toBe(true);
-    // An outline that shows nothing casts nothing.
-    expect(markup).toMatch(
-      /data-drawsmith-id="c"><path[^>]*fill="transparent"/
+  it('are drawn the same by the string, the viewer and the canvas, with no filter', () => {
+    const svg = renderSvg(SCENE);
+    const viewer = renderToStaticMarkup(<SceneSvg scene={SCENE} />);
+    const canvas = renderToStaticMarkup(
+      <svg>
+        <title>t</title>
+        <CanvasItems scene={SCENE} shift={() => undefined} />
+      </svg>
     );
-    // Without its words the node's filter has at least the room it had.
-    expect(
-      stripItem(SCENE.items[2] as SceneItem, 'shape').shadow?.room
-    ).toEqual([-3, -2]);
-  });
-
-  it('in the canvas, small scene, with items the session shifted', () => {
-    const moved: Scene = {
-      ...SCENE,
-      items: SCENE.items.map(i => (i.part === 'node' ? shifted(i) : i)),
-    };
-    const markup = inSvg(
-      <SceneItems scene={moved} group={MarkedGroup} withLinks={false} />
-    );
-    resolved(markup, 4);
-    expect(markup).toContain('<g transform="translate(7 9)">');
-  });
-
-  it('in the canvas, large scene, still, moved, swapped and culled', () => {
-    const still = inSvg(<CanvasItems scene={SCENE} shift={() => undefined} />);
-    expect(resolved(still, 4)).toHaveLength(3);
-    const moved = inSvg(
-      <CanvasItems
-        scene={{
-          ...SCENE,
-          items: SCENE.items.map(i => (i.part === 'node' ? shifted(i) : i)),
-        }}
-        shift={item =>
-          item.part === 'node'
-            ? {
-                base: SCENE.items.find(b => b.id === item.id) as SceneItem,
-                x: 7,
-                y: 9,
-              }
-            : undefined
-        }
-      />
-    );
-    resolved(moved, 4);
-    expect(moved).toMatch(
-      /data-drawsmith-id="a" data-drawsmith-shadow="low" filter="url\(#[^)]+\)" transform="translate\(7 9\)"/
-    );
-    const swapped = inSvg(
-      <CanvasItems
-        scene={SCENE}
-        shift={() => undefined}
-        swap={item =>
-          item.id === 'a'
-            ? { ...item, shadow: { ...HIGH, room: [2, 2] } }
-            : item
-        }
-      />
-    );
-    expect(resolved(swapped, 4).some(id => /-shadow-high-8-8-/.test(id))).toBe(
-      true
-    );
-    // Only what is in sight is drawn, and only its filters are written.
-    const culled = inSvg(
-      <CanvasItems
-        scene={SCENE}
-        shift={() => undefined}
-        only={new Set(['c'])}
-      />
-    );
-    expect(resolved(culled, 1)).toHaveLength(1);
-  });
-
-  it('in each of two drawings on one page, with ids of their own', () => {
-    const markup = renderToStaticMarkup(
-      <div>
-        <SceneSvg scene={SCENE} />
-        <SceneSvg scene={SCENE} />
-        <svg>
-          <title>t</title>
-          <SceneItems scene={SCENE} idPrefix='given: one' />
-        </svg>
-      </div>
-    );
-    const all = svgs(markup);
-    expect(all).toHaveLength(3);
-    const ids = all.flatMap(s => s.defined);
-    expect(new Set(ids).size).toBe(ids.length);
-    for (const s of all)
-      for (const id of s.used) expect(s.defined).toContain(id);
-    expect(all[2]?.defined.every(id => id.startsWith('givenone-shadow-'))).toBe(
-      true
-    );
-  });
-
-  it('nowhere when no item has a shadow', () => {
-    const plain: Scene = {
-      ...SCENE,
-      items: [node('plain', null), node('unmeasured', NO_ROOM)],
-    };
-    for (const markup of [
-      renderToStaticMarkup(<SceneSvg scene={plain} />),
-      inSvg(<CanvasItems scene={plain} shift={() => undefined} />),
-    ]) {
-      expect(markup).not.toContain('<defs');
+    for (const markup of [svg, viewer, canvas]) {
       expect(markup).not.toContain('filter');
+      expect(markup).not.toContain('<defs');
+      expect(markup.match(/data-drawsmith-shadow="/g)).toHaveLength(2);
+      expect(markup.match(/data-drawsmith-shadow-copies="/g)).toHaveLength(2);
+      expect(markup).toContain('pointer-events="none"');
     }
-  });
-});
-
-describe('an item a view draws with fewer elements', () => {
-  const words: SceneItem = {
-    kind: 'node',
-    id: 'w',
-    part: 'node',
-    shadow: { ...LOW, room: [2, 1] },
-    elements: [
-      {
-        type: 'text',
-        x: 0,
-        y: 10,
-        fill: '#000',
-        fontSize: 15,
-        textAnchor: 'middle',
-        text: 'Words',
-      },
-    ],
-  };
-  const below: SceneItem = {
-    kind: 'node',
-    id: 'i',
-    part: 'node',
-    // Built from a glyph 24 tall with its label under it, 50 in all.
-    shadow: { ...HIGH, room: [1, 0] },
-    elements: [
-      { type: 'path', d: 'M0 0H24V24H0Z', fill: '#000', stroke: 'none' },
-      {
-        type: 'text',
-        x: 12,
-        y: 50,
-        fill: '#000',
-        fontSize: 12,
-        textAnchor: 'middle',
-        text: 'Label',
-      },
-    ],
-  };
-
-  it('loses its shadow when nothing is left to cast one', () => {
-    for (const under of ['shape', 'nothing'] as const) {
-      const left = stripItem(words, under);
-      expect(left.elements).toEqual([]);
-      expect('shadow' in left).toBe(false);
-    }
-    const markup = renderToStaticMarkup(
-      <SceneSvg
-        scene={{ ...SCENE, items: [words] }}
-        swap={item => stripItem(item, 'shape')}
-      />
-    );
-    expect(markup).not.toContain('filter');
+    const fromString = groups(svg);
+    expect(fromString.map(g => g.length)).toEqual([3, 8]);
+    expect(groups(viewer)).toEqual(fromString);
+    expect(groups(canvas)).toEqual(fromString);
   });
 
-  it('gets more room when what is left is smaller', () => {
-    // 31.7 down needs two of the glyph's 24, where one of 50 did.
-    expect(stripItem(below, 'shape').shadow?.room).toEqual([1, 1]);
-    expect('shadow' in stripItem(below, 'nothing')).toBe(false);
+  it('keep the copies under host content that replaces the words, and drop them under content that replaces the whole node', () => {
+    const a = SCENE.items[0] as SceneItem;
+    const shape = stripItem(a, 'shape');
+    expect(shape.shadow).toBe(a.shadow);
+    expect(shape.elements[0]).toBe(a.elements[0]);
+    const nothing = stripItem(a, 'nothing');
+    expect(nothing.shadow).toBeUndefined();
+    expect(nothing.elements.some(isShadowCopies)).toBe(false);
   });
 });
 
 describe('a shadow from far away', () => {
-  it("is switched off by the view's stylesheet from the first level", () => {
+  it("is hidden by the view's stylesheet from the first level", () => {
     expect(FAR_STYLE).toContain(
-      '.drawsmith-diagram[data-drawsmith-far] [data-drawsmith-shadow]{filter:none}'
+      '.drawsmith-diagram[data-drawsmith-far] .drawsmith-shadow-copies{display:none}'
     );
+    expect(FAR_STYLE).not.toContain('filter');
   });
 
   it('is not in the merged drawing, nor on an item drawn alone in it', () => {
-    const builder = createFarBuilder();
-    const first = renderToStaticMarkup(
+    const frame: SceneItem = castShadows(
+      [
+        {
+          kind: 'group',
+          id: 'f',
+          part: 'frame',
+          shadow: SHADOWS.high,
+          elements: [
+            {
+              type: 'path',
+              d: 'M0 0H400V300H0Z',
+              fill: '#fafafa',
+              stroke: '#999',
+            },
+          ],
+        },
+      ],
+      DEFAULT_THEME
+    )[0] as SceneItem;
+    expect(isShadowCopies(frame.elements[0])).toBe(true);
+    const scene: Scene = { ...SCENE, items: [frame, ...SCENE.items] };
+    const drawing = createFarBuilder().build(scene);
+    const markup = renderToStaticMarkup(
       <svg>
         <title>t</title>
-        <FarItems drawing={builder.build(SCENE)} />
+        <FarItems drawing={drawing} />
       </svg>
     );
-    const moved = renderToStaticMarkup(
-      <svg>
-        <title>t</title>
-        <FarItems
-          drawing={builder.build({
-            ...SCENE,
-            items: SCENE.items.map(i => (i.id === 'a' ? shifted(i) : i)),
-          })}
-        />
-      </svg>
+    expect(markup).not.toContain('drawsmith-shadow-copies');
+    expect(markup).not.toContain('--drawsmith-shadow');
+    // The frame drawn alone keeps its own path.
+    expect(markup).toContain('M0 0H400V300H0Z');
+    expect((frame.elements[0] as SceneGroup).children.length).toBeGreaterThan(
+      0
     );
-    for (const markup of [first, moved]) {
-      expect(markup).toContain('drawsmith-frame');
-      expect(markup).not.toContain('filter');
-      expect(markup).not.toContain('<defs');
-      expect(markup).not.toContain('data-drawsmith-shadow');
-    }
-  });
-});
-
-describe('the same scene as a string', () => {
-  it('names the filters the React writers do, under its own id', () => {
-    const svg = renderSvg(SCENE, { idPrefix: 'p' });
-    const names = (ids: string[]): string[] =>
-      ids.map(id => id.replace(/^.*?-shadow-/, '')).sort();
-    const viewer = svgs(renderToStaticMarkup(<SceneSvg scene={SCENE} />))[0];
-    const string = svgs(svg)[0];
-    expect(names(string?.defined ?? [])).toEqual(names(viewer?.defined ?? []));
-    expect(names(string?.used ?? [])).toEqual(names(viewer?.used ?? []));
   });
 });

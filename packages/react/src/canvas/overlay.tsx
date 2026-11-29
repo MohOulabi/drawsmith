@@ -6,16 +6,21 @@
 // Colours come from the theme's variables only.
 
 import type { Rect } from '@drawsmith/core';
-import type {
-  BendHandle,
-  ConnectOverlay,
-  EndHandle,
-  LabelPlaceMark,
-  Outline,
-  Overlay,
-  PointerHint,
-  ResizeHandle,
-  SnapGuide,
+import { fmt, rotatedCorners } from '@drawsmith/core/svg';
+import {
+  type BendHandle,
+  type ConnectOverlay,
+  type EndHandle,
+  type Ghost,
+  type LabelPlaceMark,
+  type Outline,
+  type Overlay,
+  type PointerHint,
+  REGION_CHIP,
+  type RegionMark,
+  type ResizeHandle,
+  type RotateHandle,
+  type SnapGuide,
 } from '@drawsmith/dom/edit';
 import { memo, type ReactElement, useLayoutEffect, useRef } from 'react';
 import { meets } from './items';
@@ -63,8 +68,17 @@ function sameShape(a: OutlineProps, b: OutlineProps): boolean {
     p.box.x === q.box.x &&
     p.box.y === q.box.y &&
     p.box.w === q.box.w &&
-    p.box.h === q.box.h
+    p.box.h === q.box.h &&
+    (p.angle ?? 0) === (q.angle ?? 0)
   );
+}
+
+/** The `transform` that turns an outline with its node about the centre
+ *  of its box; undefined when the node is not turned. */
+function turnOf(o: Outline): string | undefined {
+  if (o.kind === 'edge' || !o.angle) return undefined;
+  const { box } = o;
+  return `rotate(${fmt(o.angle)} ${fmt(box.x + box.w / 2)} ${fmt(box.y + box.h / 2)})`;
 }
 
 /** Whether an outline lies at least partly inside `area`. */
@@ -116,6 +130,7 @@ const OutlineShape = memo(function OutlineShape(
       y={box.y - gap}
       width={box.w + 2 * gap}
       height={box.h + 2 * gap}
+      transform={turnOf(outline)}
       rx={RADIUS / zoom}
       fill='none'
       stroke='var(--drawsmith-selection)'
@@ -198,6 +213,7 @@ function FocusRing(props: { outline: Outline; zoom: number }): ReactElement {
       y={box.y - gap}
       width={box.w + 2 * gap}
       height={box.h + 2 * gap}
+      transform={turnOf(outline)}
       rx={(RADIUS + RING_GAP) / zoom}
     />
   );
@@ -229,6 +245,18 @@ function ManyOutlines(props: {
     const y0 = o.box.y - gap;
     const x1 = o.box.x + o.box.w + gap;
     const y1 = o.box.y + o.box.h + gap;
+    if (o.angle) {
+      // A turned box is its four corners, turned with it.
+      const c = rotatedCorners({
+        x: x0,
+        y: y0,
+        w: x1 - x0,
+        h: y1 - y0,
+        angle: o.angle,
+      });
+      boxes += `${c.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x} ${p.y}`).join('')}Z`;
+      continue;
+    }
     const r = Math.min(RADIUS / zoom, (x1 - x0) / 2, (y1 - y0) / 2);
     const a = `A${r} ${r} 0 0 1`;
     boxes +=
@@ -324,13 +352,19 @@ function Guides(props: {
 }
 
 /** A resize handle: a small square, the same size on screen at every
- *  zoom, white with the selection colour round it. */
+ *  zoom, white with the selection colour round it, turned with a turned
+ *  node. */
 function Handle(props: { handle: ResizeHandle; zoom: number }): ReactElement {
   const { handle, zoom } = props;
   const side = HANDLE / zoom;
   return (
     <rect
       data-drawsmith-handle={handle.handle}
+      transform={
+        handle.angle
+          ? `rotate(${handle.angle} ${handle.x} ${handle.y})`
+          : undefined
+      }
       x={handle.x - side / 2}
       y={handle.y - side / 2}
       width={side}
@@ -341,6 +375,59 @@ function Handle(props: { handle: ResizeHandle; zoom: number }): ReactElement {
       strokeWidth={1.5}
       vectorEffect='non-scaling-stroke'
     />
+  );
+}
+
+/** Where the ghost of a node being placed is drawn: at its box, turned
+ *  about its middle as the node will be. */
+function ghostTransform(g: Ghost): string {
+  const at = `translate(${g.box.x} ${g.box.y})`;
+  return g.angle
+    ? `${at} rotate(${g.angle} ${g.box.w / 2} ${g.box.h / 2})`
+    : at;
+}
+
+/** Diameter of the rotate handle, in screen pixels. */
+const ROTATE = 10;
+
+/** The handle that turns the one selected node: a round handle, white
+ *  with the selection colour round it as the resize handles are, and a
+ *  thin line from it to the corner it stands off. */
+function RotateMark(props: {
+  handle: RotateHandle;
+  zoom: number;
+}): ReactElement {
+  const { handle: m, zoom } = props;
+  const r = ROTATE / 2 / zoom;
+  const dx = m.x - m.corner.x;
+  const dy = m.y - m.corner.y;
+  const len = Math.hypot(dx, dy) || 1;
+  // From the selection outline's corner to the edge of the handle.
+  const from = Math.min(len, GAP / zoom);
+  return (
+    <g className='drawsmith-rotate'>
+      {len > from + r ? (
+        <line
+          x1={m.corner.x + (dx / len) * from}
+          y1={m.corner.y + (dy / len) * from}
+          x2={m.x - (dx / len) * r}
+          y2={m.y - (dy / len) * r}
+          stroke='var(--drawsmith-selection)'
+          strokeWidth={1}
+          vectorEffect='non-scaling-stroke'
+        />
+      ) : null}
+      <circle
+        data-drawsmith-rotate={m.id}
+        cx={m.x}
+        cy={m.y}
+        r={r}
+        fill='var(--drawsmith-surface)'
+        stroke='var(--drawsmith-selection)'
+        strokeWidth={1.5}
+        vectorEffect='non-scaling-stroke'
+      />
+    </g>
   );
 }
 
@@ -390,6 +477,9 @@ export function OverlayLayer(props: {
       {overlay.entered ? (
         <EnteredGroup outline={overlay.entered} zoom={zoom} />
       ) : null}
+      {overlay.regions.length > 0 ? (
+        <RegionLayer marks={overlay.regions} zoom={zoom} />
+      ) : null}
       {overlay.hover ? (
         <OutlineShape outline={overlay.hover} zoom={zoom} hover />
       ) : null}
@@ -435,10 +525,13 @@ export function OverlayLayer(props: {
           <Handle key={m.handle} handle={m} zoom={handleZoom} />
         ))}
       </g>
+      {overlay.rotate ? (
+        <RotateMark handle={overlay.rotate} zoom={handleZoom} />
+      ) : null}
       {overlay.ghost ? (
         <path
           className='drawsmith-ghost'
-          transform={`translate(${overlay.ghost.box.x} ${overlay.ghost.box.y})`}
+          transform={ghostTransform(overlay.ghost)}
           d={overlay.ghost.d}
           fill='var(--drawsmith-selection)'
           fillOpacity={0.12}
@@ -814,16 +907,56 @@ function EndMark(props: { handle: EndHandle; zoom: number }): ReactElement {
 const HINT_GAP = 14;
 const HINT_SIZE = 12;
 
+/** How far a hint that keeps clear of a point stands from the pointer,
+ *  in screen pixels. */
+const HINT_AWAY = 24;
+
+/** Where a hint's words are drawn: above and after the pointer, or, for
+ *  one that keeps clear of a point, beyond the pointer on the side away
+ *  from it, anchored so the words run outward. */
+function hintPlace(
+  hint: PointerHint,
+  zoom: number
+): {
+  x: number;
+  y: number;
+  anchor: 'start' | 'middle' | 'end' | undefined;
+  baseline: 'middle' | undefined;
+} {
+  const a = hint.away;
+  const dx = a ? hint.x - a.x : 0;
+  const dy = a ? hint.y - a.y : 0;
+  const len = Math.hypot(dx, dy);
+  if (!a || len === 0)
+    return {
+      x: hint.x + HINT_GAP / zoom,
+      y: hint.y - HINT_GAP / zoom,
+      anchor: undefined,
+      baseline: undefined,
+    };
+  const ux = dx / len;
+  const uy = dy / len;
+  return {
+    x: hint.x + (ux * HINT_AWAY) / zoom,
+    y: hint.y + (uy * HINT_AWAY) / zoom,
+    anchor: ux > 0.4 ? 'start' : ux < -0.4 ? 'end' : 'middle',
+    baseline: 'middle',
+  };
+}
+
 /** The words near the pointer over a handle: what it is, and its way
  *  back in the muted ink, on one still line with a halo of the surface
  *  colour so it reads over the drawing. */
 function Hint(props: { hint: PointerHint; zoom: number }): ReactElement {
   const { hint, zoom } = props;
+  const place = hintPlace(hint, zoom);
   return (
     <text
       className='drawsmith-hint'
-      x={hint.x + HINT_GAP / zoom}
-      y={hint.y - HINT_GAP / zoom}
+      x={place.x}
+      y={place.y}
+      textAnchor={place.anchor}
+      dominantBaseline={place.baseline}
       fontSize={HINT_SIZE / zoom}
       fontFamily='var(--drawsmith-font)'
       fill='var(--drawsmith-ink)'
@@ -838,6 +971,116 @@ function Hint(props: { hint: PointerHint; zoom: number }): ReactElement {
       ) : null}
     </text>
   );
+}
+
+/** A region shown in the overlay: a dashed hairline round its box (the
+ *  selection's outline instead once it is selected) and its chip above
+ *  the top leading corner, the region's name or kind in small words
+ *  on the surface colour, or far out a grip of six dots. */
+function RegionLayer(props: {
+  marks: readonly RegionMark[];
+  zoom: number;
+}): ReactElement {
+  const { marks, zoom } = props;
+  return (
+    <g className='drawsmith-regions'>
+      {marks.map(m => {
+        const c = m.chip;
+        const r = 4 / zoom;
+        return (
+          <g key={m.id} className='drawsmith-region'>
+            {/* A selected region has the selection's outline already. */}
+            {m.selected ? null : (
+              <rect
+                x={m.box.x}
+                y={m.box.y}
+                width={m.box.w}
+                height={m.box.h}
+                fill='none'
+                stroke='var(--drawsmith-selection)'
+                strokeOpacity={0.55}
+                strokeWidth={1}
+                strokeDasharray='4 3'
+                vectorEffect='non-scaling-stroke'
+              />
+            )}
+            <g className='drawsmith-region-chip'>
+              <rect
+                x={c.x}
+                y={c.y}
+                width={c.w}
+                height={c.h}
+                rx={r}
+                fill={
+                  m.selected
+                    ? 'var(--drawsmith-selection)'
+                    : 'var(--drawsmith-surface)'
+                }
+                stroke='var(--drawsmith-selection)'
+                strokeWidth={1}
+                vectorEffect='non-scaling-stroke'
+              />
+              {m.words === null ? (
+                <Grip chip={c} zoom={zoom} selected={m.selected} />
+              ) : (
+                <text
+                  x={
+                    m.rtl
+                      ? c.x + c.w - REGION_CHIP.pad / zoom
+                      : c.x + REGION_CHIP.pad / zoom
+                  }
+                  y={c.y + c.h / 2}
+                  dominantBaseline='central'
+                  // Start is the right end of text set right to left, so
+                  // the words begin at the padding on either side.
+                  textAnchor='start'
+                  direction={m.rtl ? 'rtl' : 'ltr'}
+                  fontSize={REGION_CHIP.font / zoom}
+                  fontWeight={600}
+                  fontFamily='var(--drawsmith-font)'
+                  fill={
+                    m.selected
+                      ? 'var(--drawsmith-surface)'
+                      : 'var(--drawsmith-selection)'
+                  }
+                >
+                  {m.words}
+                </text>
+              )}
+            </g>
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+/** Six dots in two rows: a region's chip when the view is too far out
+ *  for its words. */
+function Grip(props: {
+  chip: Rect;
+  zoom: number;
+  selected: boolean;
+}): ReactElement {
+  const { chip: c, zoom, selected } = props;
+  const step = 4 / zoom;
+  const cx = c.x + c.w / 2;
+  const cy = c.y + c.h / 2;
+  const dots: ReactElement[] = [];
+  for (const dy of [-0.5, 0.5])
+    for (const dx of [-1, 0, 1])
+      dots.push(
+        <circle
+          key={`${dx},${dy}`}
+          cx={cx + dx * step}
+          cy={cy + dy * step}
+          r={1 / zoom}
+          fill={
+            selected ? 'var(--drawsmith-surface)' : 'var(--drawsmith-selection)'
+          }
+        />
+      );
+  return <g>{dots}</g>;
 }
 
 /** The frame a drag would drop into: its outline drawn heavier, with a

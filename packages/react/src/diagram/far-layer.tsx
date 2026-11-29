@@ -6,6 +6,7 @@ import type { Id } from '@drawsmith/core';
 import {
   type ItemTags,
   itemAttributes,
+  itemRotation,
   type Scene,
   type SceneElement,
   type SceneItem,
@@ -72,11 +73,21 @@ function aloneProps(item: ItemTags): Record<string, string> {
   );
 }
 
+/** An item's elements, inside the group that turns them when the item is
+ *  turned (`itemRotation`), as every writer of items draws them. */
+function Turned(props: {
+  turn: string | undefined;
+  elements: readonly SceneElement[];
+}): ReactElement {
+  const inner = <Elements elements={props.elements} />;
+  return props.turn ? <g transform={props.turn}>{inner}</g> : inner;
+}
+
 const Single = memo(function Single(props: { item: SceneItem }): ReactElement {
   const { item } = props;
   return (
     <g {...aloneProps(item)}>
-      <Elements elements={item.elements} />
+      <Turned turn={itemRotation(item)} elements={item.elements} />
     </g>
   );
 });
@@ -85,12 +96,14 @@ const Moved = memo(function Moved(props: {
   kind: SceneItem['kind'];
   part: SceneItem['part'];
   opacity: number | undefined;
+  /** The item's turn, as `itemRotation` writes it. */
+  turn: string | undefined;
   elements: SceneElement[];
 }): ReactElement {
-  const { kind, part, opacity, elements } = props;
+  const { kind, part, opacity, turn, elements } = props;
   return (
     <g {...aloneProps({ kind, part, opacity })}>
-      <Elements elements={elements} />
+      <Turned turn={turn} elements={elements} />
     </g>
   );
 });
@@ -125,6 +138,7 @@ export function FarItems(props: FarItemsProps): ReactElement {
                 kind={m.kind}
                 part={m.part}
                 opacity={m.opacity}
+                turn={itemRotation(m)}
                 elements={m.elements}
               />
             ))}

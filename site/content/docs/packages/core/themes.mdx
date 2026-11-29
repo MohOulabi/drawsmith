@@ -25,7 +25,7 @@ A mark is a word a program puts on a drawn element, such as `running` or `failed
 
 <Source file='site/examples/walk-the-drawing.tsx' from='const theme = createTheme({' to='});' />
 
-The canvas, the viewer and every picture draw a mark the same way, and changing marks lays nothing out again. [Show a run live](/docs/use-cases/workflows/live-run) uses them for a workflow.
+The canvas, the viewer and every picture draw a mark the same way, and changing marks lays nothing out again. [Show a run live](/docs/use-cases/workflows/live-run) uses them for a workflow, and `@drawsmith/workflow` has a run's marks ready, styled with line weight and dash alone ([Marks](/docs/packages/workflow/marks)).
 
 ## Shadows
 
@@ -55,12 +55,14 @@ Set the variable to `transparent` to switch a shadow off on a page.
 
 What to expect from a shadow:
 
-- The whole element casts it. A label under an icon and a text element are part of the element, so their words cast a soft shadow too.
+- Only the outline casts it. Words, icons and the lines inside a shape do not, so a text element or an icon node casts none.
+- It is drawn as a few faint copies of the outline under the element, from three for a small blur to eight for a large one, and one for a blur of 0. No filter is used, so many shadowed nodes pan and zoom as smoothly as plain ones.
 - It fades with the element. A node at half opacity has a shadow at half strength.
 - A group's shadow falls on the canvas and on groups beneath it, never on its own members.
 - The picture grows to hold it, in the viewer, in an SVG string and in a PNG.
 - On a dark ground a shadow can only darken a little. The default theme casts both of its shadows in full black there, and `low` stays faint.
-- The view from far away draws none. From that far a shadow is a smudge a few pixels wide.
+- The copies' opacities are worked out for the fainter of a shadow's two colours, so that mode matches a blur of that colour. In the stronger mode the copies come out a little fainter than a blur would.
+- The view from far away hides it. From that far a shadow is a smudge a few pixels wide.
 - A name the theme does not define draws nothing, and the drawing's warnings say so with `shadow-not-drawn` ([Warnings](/docs/packages/core/warnings)).
 
 ## Fonts

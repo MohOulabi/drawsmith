@@ -176,12 +176,13 @@ const PART_ENTRIES: Record<string, string> = {
   './sequence': '@drawsmith/core/internal/layout/sequence',
   './radial': '@drawsmith/core/internal/layout/radial',
   './tree': '@drawsmith/core/internal/layout/tree',
+  './regions': '@drawsmith/core/internal/layout/regions',
 };
 const partsOnDemand: BunPlugin = {
   name: 'layout-parts-on-demand',
   setup(build) {
     build.onResolve(
-      { filter: /^\.\/(layered|sequence|radial|tree)$/ },
+      { filter: /^\.\/(layered|sequence|radial|tree|regions)$/ },
       args => {
         const published = PART_ENTRIES[args.path];
         return published && args.importer.endsWith('/layout/layout-doc.ts')
@@ -206,6 +207,24 @@ const mermaidReadersOnDemand: BunPlugin = {
       args.importer.endsWith('/mermaid/load.ts')
         ? {
             path: `@drawsmith/core/internal/mermaid/${args.path.slice(2)}`,
+            external: true,
+          }
+        : undefined
+    );
+  },
+};
+
+/* Reading PlantUML one type at a time (`./plantuml/load`) loads a type's
+   reader by a dynamic `import('./read/<name>')`. Built, that import names
+   the published entry, `@drawsmith/core/internal/plantuml/read/<name>`, as
+   the Mermaid readers' do. */
+const plantumlReadersOnDemand: BunPlugin = {
+  name: 'plantuml-readers-on-demand',
+  setup(build) {
+    build.onResolve({ filter: /^\.\/read\/[a-z0-9]+$/ }, args =>
+      args.importer.endsWith('/plantuml/load.ts')
+        ? {
+            path: `@drawsmith/core/internal/plantuml/${args.path.slice(2)}`,
             external: true,
           }
         : undefined
@@ -270,6 +289,43 @@ const drawioByName: BunPlugin = {
   },
 };
 
+/* What moves down when an edit makes a node taller (`./make-room`) reads
+   the document through the drawing and editing entries, by name: built,
+   its imports of `../svg` and `../edit` name those entries, so it adds
+   only its own code, and an editor that does not make room never loads
+   it. */
+const makeRoomByName: BunPlugin = {
+  name: 'make-room-by-name',
+  setup(build) {
+    build.onResolve({ filter: /^\.\.\/(svg|edit)$/ }, args =>
+      args.importer.includes('/src/make-room/')
+        ? { path: `@drawsmith/core/${args.path.slice(3)}`, external: true }
+        : undefined
+    );
+  },
+};
+
+/* Writing draw.io files (`./drawio/write`) lays a document out and draws
+   nothing, through the render and drawing entries, by name: built, its
+   imports of `../../render` and `../../svg` name `@drawsmith/core/render`
+   and `@drawsmith/core/svg`, so it adds only its own code and the reader's
+   tables. */
+const DRAWIO_WRITE_IMPORTS: Record<string, string> = {
+  '../../render': '@drawsmith/core/render',
+  '../../svg': '@drawsmith/core/svg',
+};
+const drawioWriteByName: BunPlugin = {
+  name: 'drawio-write-by-name',
+  setup(build) {
+    build.onResolve({ filter: /^\.\.\/\.\.\/[a-z]+$/ }, args => {
+      const published = DRAWIO_WRITE_IMPORTS[args.path];
+      return published && args.importer.includes('/src/drawio/write/')
+        ? { path: published, external: true }
+        : undefined;
+    });
+  },
+};
+
 /* Each build writes its entries to dist/, keeping their path under src/
    whatever the set of entry points is, for browsers as well as Node. */
 const shared = {
@@ -297,7 +353,8 @@ export default defineConfig([
      (`./internal/layout/arranged`), and so are the layered, sequence, radial
      and tree layouts (`./internal/layout/layered`,
      `./internal/layout/sequence`, `./internal/layout/radial`,
-     `./internal/layout/tree`). Hit testing and culling over a spatial index are
+     `./internal/layout/tree`), and the layout of a document with regions
+     whose rule seats their members (`./internal/layout/regions`). Hit testing and culling over a spatial index are
      their own entry (`./diagram-index`), so a page that shows a small diagram
      loads them only when it needs them. A document read as a graph, for a
      program that runs what is drawn, is another (`./graph`). Drawing a source to an SVG string
@@ -316,6 +373,7 @@ export default defineConfig([
       'src/layout/sequence/index.ts',
       'src/layout/radial/index.ts',
       'src/layout/tree/index.ts',
+      'src/layout/regions.ts',
       'src/mermaid/index.ts',
       'src/mermaid/write/index.ts',
       'src/routing/index.ts',
@@ -388,6 +446,36 @@ export default defineConfig([
     plugins: [stripInternal, fontsByName],
   },
   {
+    /* Reading PlantUML with every type's reader (`./plantuml`): a build of
+       its own, so it never changes how the core entries are split. It
+       holds the Mermaid adapters it hands its trees to. */
+    name: 'plantuml',
+    entry: ['src/plantuml/index.ts'],
+    ...shared,
+    clean: false,
+    plugins: [stripInternal],
+  },
+  {
+    /* Reading PlantUML one type at a time: the front end
+       (`./plantuml/load`) and each reader
+       (`./internal/plantuml/read/*`), which it loads on demand. A build of
+       its own for the reason the Mermaid readers have one. */
+    name: 'plantuml-load',
+    entry: [
+      'src/plantuml/load.ts',
+      'src/plantuml/read/activity.ts',
+      'src/plantuml/read/boxes.ts',
+      'src/plantuml/read/class.ts',
+      'src/plantuml/read/er.ts',
+      'src/plantuml/read/sequence.ts',
+      'src/plantuml/read/state.ts',
+      'src/plantuml/read/tree.ts',
+    ],
+    ...shared,
+    clean: false,
+    plugins: [stripInternal, plantumlReadersOnDemand],
+  },
+  {
     /* Reading draw.io files: a build of its own, so it never changes how
        the core entries are split, and shares no file with them. */
     name: 'drawio',
@@ -395,5 +483,24 @@ export default defineConfig([
     ...shared,
     clean: false,
     plugins: [stripInternal, drawioByName],
+  },
+  {
+    /* Making room below a node that grew: a build of its own, so it never
+       changes how the core entries are split. */
+    name: 'make-room',
+    entry: ['src/make-room/index.ts'],
+    ...shared,
+    clean: false,
+    plugins: [stripInternal, makeRoomByName],
+  },
+  {
+    /* Writing draw.io files: a build of its own, so a page that only reads
+       them never loads the writer, and the reader's build is not split
+       along the tables the two share. */
+    name: 'drawio-write',
+    entry: ['src/drawio/write/index.ts'],
+    ...shared,
+    clean: false,
+    plugins: [stripInternal, drawioWriteByName],
   },
 ]);

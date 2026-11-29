@@ -190,6 +190,26 @@ function beyond(want: Rect, all: Rect[], gap: number): Rect {
   return { ...want, x };
 }
 
+/** The grid cells a box touches, as inclusive ranges of cell numbers. */
+interface Span {
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+}
+
+/** A box touching more grid cells than this is kept beside the grid. */
+const WIDE = 4096;
+
+function area(s: Span): number {
+  return (s.x1 - s.x0 + 1) * (s.y1 - s.y0 + 1);
+}
+
+/** Whether two spans share a cell. */
+function meet(a: Span, b: Span): boolean {
+  return a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1;
+}
+
 /**
  * Keeps boxes where they are and places the new ones: see the top of this
  * file for how. Never moves a pinned box and never changes its input.
@@ -291,33 +311,64 @@ export function arrange(
   for (const b of boxes) sum += Math.max(b.w, b.h);
   const cell = Math.max(64, (2 * sum) / Math.max(1, boxes.length));
   const grid = new Map<string, Node[]>();
-  const cellsOf = (r: Rect, g: number, f: (k: string) => void) => {
-    const x1 = Math.floor((r.x + r.w + g) / cell);
-    const y1 = Math.floor((r.y + r.h + g) / cell);
-    for (let x = Math.floor((r.x - g) / cell); x <= x1; x++)
-      for (let y = Math.floor((r.y - g) / cell); y <= y1; y++) f(`${x} ${y}`);
+  // A box too wide to file cell by cell is kept in a list beside the grid,
+  // and a search wider than everything filed reads that list instead of
+  // its cells, so the work grows with how many boxes there are and never
+  // with how far apart they lie.
+  const spans: { n: Node; s: Span }[] = [];
+  const wide: { n: Node; s: Span }[] = [];
+  const spanOf = (r: Rect, g: number): Span => ({
+    x0: Math.floor((r.x - g) / cell),
+    x1: Math.floor((r.x + r.w + g) / cell),
+    y0: Math.floor((r.y - g) / cell),
+    y1: Math.floor((r.y + r.h + g) / cell),
+  });
+  const cellsOf = (s: Span, f: (k: string) => void) => {
+    for (let x = s.x0; x <= s.x1; x++)
+      for (let y = s.y0; y <= s.y1; y++) f(`${x} ${y}`);
   };
   const index = (n: Node) => {
-    if (n.r)
-      cellsOf(n.r, 0, k => {
-        if (n.cells.has(k)) return;
-        n.cells.add(k);
-        const list = grid.get(k);
-        if (list) list.push(n);
-        else grid.set(k, [n]);
-      });
+    if (!n.r) return;
+    const s = spanOf(n.r, 0);
+    spans.push({ n, s });
+    if (!(area(s) <= WIDE)) {
+      wide.push({ n, s });
+      return;
+    }
+    cellsOf(s, k => {
+      if (n.cells.has(k)) return;
+      n.cells.add(k);
+      const list = grid.get(k);
+      if (list) list.push(n);
+      else grid.set(k, [n]);
+    });
+  };
+  /** Calls `f` once for each box filed in a cell `r` grown by the gap
+   *  touches. */
+  const filed = (r: Rect, f: (n: Node) => void) => {
+    const q = spanOf(r, gap);
+    if (!(q.x0 <= q.x1 && q.y0 <= q.y1)) return;
+    const visit = (n: Node) => {
+      if (n.seen === stamp) return;
+      n.seen = stamp;
+      f(n);
+    };
+    if (!(area(q) <= Math.max(WIDE, spans.length))) {
+      for (const e of spans) if (meet(e.s, q)) visit(e.n);
+      return;
+    }
+    cellsOf(q, k => {
+      for (const n of grid.get(k) ?? []) visit(n);
+    });
+    for (const e of wide) if (meet(e.s, q)) visit(e.n);
   };
   let stamp = 0;
   /** Everything within the gap of `r`, leaving out what `skip` says. */
   const hits = (r: Rect, skip: (n: Node) => boolean): Node[] => {
     stamp++;
     const out: Node[] = [];
-    cellsOf(r, gap, k => {
-      for (const n of grid.get(k) ?? []) {
-        if (n.seen === stamp) continue;
-        n.seen = stamp;
-        if (!skip(n) && meets(n.r as Rect, r, gap)) out.push(n);
-      }
+    filed(r, n => {
+      if (!skip(n) && meets(n.r as Rect, r, gap)) out.push(n);
     });
     return out;
   };
@@ -326,17 +377,13 @@ export function arrange(
   const hit = (r: Rect, skip: (n: Node) => boolean): Node | undefined => {
     stamp++;
     let best: Node | undefined;
-    cellsOf(r, gap, k => {
-      for (const n of grid.get(k) ?? []) {
-        if (n.seen === stamp) continue;
-        n.seen = stamp;
-        if (
-          !skip(n) &&
-          meets(n.r as Rect, r, gap) &&
-          (!best || n.order < best.order)
-        )
-          best = n;
-      }
+    filed(r, n => {
+      if (
+        !skip(n) &&
+        meets(n.r as Rect, r, gap) &&
+        (!best || n.order < best.order)
+      )
+        best = n;
     });
     return best;
   };

@@ -9,12 +9,12 @@ import {
   type Id,
   nodeAnchors,
   type Point,
-  type Rect,
   type ShapeRegistry,
 } from '@drawsmith/core';
 import { lookup } from '@drawsmith/core/edit';
+import { lockedBy, type Rotated, toPage, turnedWay } from '@drawsmith/core/svg';
 import type { Picture } from '../picture';
-import { SIDE_OUT } from '../sides';
+import { ownFrame, SIDE_OUT } from '../sides';
 
 /** Side of a connection point as drawn, in screen pixels. */
 export const PORT_SIZE = 8;
@@ -25,20 +25,19 @@ export const PORT_HIT = 16;
  *  pixels: beyond the reach of the resize handles, which end 12 pixels
  *  out. */
 export const PORT_OFFSET = 20;
-/** Whether node `id` can give or take an edge drawn with the pointer: a
- *  drawn node, not locked, in a picture whose positions are the
- *  document's (not a sequence diagram or a mind map). The policy's switch
- *  is the gesture's business. */
+/** Whether node `id` can take an edge drawn with the pointer: a drawn
+ *  node, not locked and not hidden. Whether one may start there, and the
+ *  policy's switch, are the gesture's business. */
 export function connectable(
   picture: Picture | null,
   doc: DiagramDoc,
   id: Id
 ): boolean {
-  if (!picture?.editable) return false;
+  if (!picture) return false;
   const found = lookup(doc, id);
   return (
     found?.kind === 'node' &&
-    !found.el.locked &&
+    lockedBy(doc, id) === undefined &&
     !found.el.hidden &&
     picture.node(id) !== undefined
   );
@@ -59,13 +58,28 @@ export interface PortPlace {
 }
 
 /** The connection points of node `node` drawn in `box`: the middle of
- *  each side, then the ports its shape names. */
+ *  each side, then the ports its shape names. On a turned box, each is
+ *  found on the box before turning and turned with it, its way out turned
+ *  too, so it stands off the turned side. */
 export function portPlaces(
   shapes: ShapeRegistry,
   node: DiagramNode,
-  box: Rect,
+  box: Rotated,
   offset: number
 ): PortPlace[] {
+  if (box.angle) {
+    return portPlaces(shapes, node, ownFrame(box), 0).map(p => {
+      const at = toPage(box, p.at);
+      const out = turnedWay(box, p.out);
+      return {
+        ...p,
+        at,
+        x: at.x + out.x * offset,
+        y: at.y + out.y * offset,
+        out,
+      };
+    });
+  }
   const placed = { ...node, x: box.x, y: box.y, w: box.w, h: box.h };
   const cx = box.x + box.w / 2;
   const cy = box.y + box.h / 2;

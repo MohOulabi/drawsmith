@@ -4,6 +4,7 @@
 // whose plurals have more forms than English writes each one: Arabic has
 // six, which `Intl.PluralRules('ar')` tells apart.
 
+import type { DiagramGroup } from '@drawsmith/core';
 import type { StepName } from '@drawsmith/core/edit';
 
 /** How many of each kind of element, for strings that count them. A
@@ -28,6 +29,7 @@ export interface ClipboardSummary extends ElementCounts {
 export type BuiltinCommandName =
   | 'addChild'
   | 'addConnectedNode'
+  | 'addMessage'
   | 'addNode'
   | 'addRow'
   | 'addSibling'
@@ -50,6 +52,9 @@ export type BuiltinCommandName =
   | 'matchSize'
   | 'moveBy'
   | 'moveGroup'
+  | 'moveLane'
+  | 'moveLifeline'
+  | 'moveMessage'
   | 'reorderByOne'
   | 'moveSibling'
   | 'moveUnder'
@@ -65,6 +70,7 @@ export type BuiltinCommandName =
   | 'reorderElement'
   | 'resize'
   | 'resizeBy'
+  | 'rotate'
   | 'resizeSelection'
   | 'reverseEdge'
   | 'sendBackward'
@@ -84,6 +90,7 @@ export type BuiltinCommandName =
   | 'setLocked'
   | 'setMessageY'
   | 'setRow'
+  | 'setStack'
   | 'setWaypoints'
   | 'styleSelection'
   | 'tidy'
@@ -173,6 +180,22 @@ export interface Labels {
   /** The selection in words when it is one group that is not drawn,
    *  given how many elements it holds, so it is said as one thing. */
   groupSelected(members: number): string;
+  /** The selection in words when it is one region (a mind map or a
+   *  sequence diagram on a free canvas), given what it is called: its
+   *  name, or the word for its kind below. */
+  regionSelected(name: string): string;
+  /** The selection in words when everything selected lies in one
+   *  region, given what is selected (one element's name, or the words
+   *  `selection` gives for several) and what the region is called (its
+   *  name, or the word for its kind below): "Topic one, in Mind map". */
+  inRegion(selection: string, region: string): string;
+  /** The word for a mind map region, on its chip in the overlay and in
+   *  the selection's words. */
+  readonly mindMapRegion: string;
+  /** The word for a sequence diagram region. */
+  readonly sequenceRegion: string;
+  /** The word for a region a host's layout places. */
+  readonly layoutRegion: string;
   /** Said when a group that is not drawn is entered, given how many
    *  elements it holds and what is selected inside it. */
   groupEntered(members: number, selection: string): string;
@@ -250,6 +273,17 @@ export interface Labels {
   /** Said when a connection is dropped where `canConnect`
    *  refuses it, with the host's reason when it gave one. */
   connectionRefused(reason: string | undefined): string;
+  /** Said when a message or a lifeline is dragged where something locked
+   *  keeps the sequence diagram as it is. */
+  readonly sequenceLocked: string;
+  /** Said when a key moved one end of a message to another lifeline:
+   *  the message's words, the lifeline's, and which end, `to` for the end
+   *  with the arrowhead and `from` for the end it starts from. */
+  messageEndMoved(
+    message: string,
+    lifeline: string,
+    end: 'from' | 'to'
+  ): string;
   /** The words shown near the pointer over a line's end and bend
    *  handles, naming how each is held and how to give it back. */
   readonly hints: HintWords;
@@ -281,6 +315,9 @@ export interface HintWords {
   bends(count: number): string;
   /** How bends go back to the router. */
   readonly bendsBack: string;
+  /** The angle a node is turned to while its rotate handle is dragged,
+   *  in whole degrees from 0 to 359: "45°". */
+  angle(degrees: number): string;
 }
 
 /** A part of a dictionary, as `EditorRoot` and `Canvas` take it. */
@@ -368,6 +405,11 @@ export const DEFAULT_LABELS: Labels = {
     return text ? `${text} selected` : 'Nothing selected';
   },
   groupSelected: n => `Group of ${many(n, 'element', 'elements')} selected`,
+  regionSelected: name => `${name} selected`,
+  inRegion: (selection, region) => `${selection}, in ${region}`,
+  mindMapRegion: 'Mind map',
+  sequenceRegion: 'Sequence',
+  layoutRegion: 'Layout',
   groupEntered: (n, selection) =>
     `Inside a group of ${many(n, 'element', 'elements')}: ${selection}`,
   editLabel: name => `Edit label of ${name}`,
@@ -403,6 +445,7 @@ export const DEFAULT_LABELS: Labels = {
   commands: {
     addChild: 'Add child',
     addConnectedNode: 'Add connected node',
+    addMessage: 'Add message',
     addNode: 'Add node',
     addRow: 'Add row',
     addSibling: 'Add sibling',
@@ -425,6 +468,9 @@ export const DEFAULT_LABELS: Labels = {
     matchSize: 'Match size',
     moveBy: 'Move',
     moveGroup: 'Move to group',
+    moveLane: 'Move lane',
+    moveLifeline: 'Move lifeline',
+    moveMessage: 'Move message in time',
     reorderByOne: 'Reorder by one place',
     moveSibling: 'Move among siblings',
     moveUnder: 'Move under another node',
@@ -440,6 +486,7 @@ export const DEFAULT_LABELS: Labels = {
     reorderElement: 'Reorder element',
     resize: 'Resize',
     resizeBy: 'Grow or shrink',
+    rotate: 'Rotate',
     resizeSelection: 'Resize together',
     reverseEdge: 'Reverse line',
     sendBackward: 'Send backward one step',
@@ -459,6 +506,7 @@ export const DEFAULT_LABELS: Labels = {
     setLocked: 'Lock or unlock',
     setMessageY: 'Move message',
     setRow: 'Edit row',
+    setStack: 'Stack or stop stacking',
     setWaypoints: 'Set bends',
     styleSelection: 'Style',
     tidy: 'Tidy up',
@@ -516,6 +564,8 @@ export const DEFAULT_LABELS: Labels = {
       `Moved ${or(w.name, 'a node')} under ${or(w.other, 'a node')}`,
     outdent: w => `Moved ${els(w)} up a level`,
     addConnectedNode: w => `Added a node connected to ${or(w.name, 'a node')}`,
+    addMessage: w =>
+      `Added a message from ${or(w.name, 'a lifeline')} to ${or(w.other, 'a lifeline')}`,
     addNode: w => `Added ${or(w.name, 'a node')}`,
     addRow: w => `Added a row to ${or(w.name, 'a box')}`,
     addWaypoint: () => 'Added a bend',
@@ -544,6 +594,11 @@ export const DEFAULT_LABELS: Labels = {
     matchSize: w => `Matched the size of ${els(w)}`,
     moveBy: w => `Moved ${els(w)}`,
     moveGroup: w => `Moved ${els(w)} in the list`,
+    moveLane: w =>
+      `Moved ${or(w.name, 'a lane')} to another place among the lanes`,
+    moveLifeline: w => `Moved ${or(w.name, 'a lifeline')} to another place`,
+    moveMessage: w =>
+      `Moved ${or(w.name, 'a message')} to another place in time`,
     reorderByOne: w => `Moved ${els(w)} ${w.value === 'up' ? 'up' : 'down'}`,
     moveWaypoint: () => 'Moved a bend',
     paste: w => `Pasted ${els(w)}`,
@@ -560,6 +615,7 @@ export const DEFAULT_LABELS: Labels = {
     reorderElement: w => `Reordered ${els(w)}`,
     resize: w => `Resized ${els(w)}`,
     resizeBy: w => `Resized ${els(w)}`,
+    rotate: w => `Rotated ${els(w)}`,
     resizeSelection: w => `Resized ${els(w)}`,
     reverseEdge: w => `Reversed ${els(w)}`,
     sendBackward: w =>
@@ -585,7 +641,10 @@ export const DEFAULT_LABELS: Labels = {
         : `Made ${els(w)} a group that is not drawn`,
     setGrid: w => (w.value === 'none' ? 'Hid the grid' : 'Showed the grid'),
     setGridSize: w => `Set the grid to ${w.value}`,
-    setGroup: w => `Changed the frame of ${els(w)}`,
+    setGroup: w =>
+      w.value === 'reordered'
+        ? `Reordered ${els(w)}`
+        : `Changed the frame of ${els(w)}`,
     setHidden: w => `${w.value ? 'Hid' : 'Showed'} ${els(w)}`,
     setLabelAt: w =>
       w.value === null
@@ -595,6 +654,14 @@ export const DEFAULT_LABELS: Labels = {
     setLocked: w => `${w.value ? 'Locked' : 'Unlocked'} ${els(w)}`,
     setMessageY: () => 'Moved a message',
     setRow: w => `Edited a row of ${or(w.name, 'a box')}`,
+    setStack: w =>
+      w.value === null
+        ? `Stopped ${els(w)} stacking`
+        : w.value === 'across'
+          ? `Stacked ${els(w)} across`
+          : w.value === 'down'
+            ? `Stacked ${els(w)} down`
+            : `Changed the gap in ${els(w)}`,
     setWaypoints: w => `Bent ${or(w.name, 'a line')}`,
     styleSelection: w => `Restyled ${els(w)}`,
     tidy: () => 'Tidied up the diagram',
@@ -603,6 +670,9 @@ export const DEFAULT_LABELS: Labels = {
     ungroup: w => `Ungrouped ${els(w)}, keeping what it held`,
   },
   stepUnnamed: 'Edited',
+  sequenceLocked: 'Locked, so the sequence diagram did not change.',
+  messageEndMoved: (message, lifeline, end) =>
+    `${message || 'The message'} now ${end === 'to' ? 'goes to' : 'comes from'} ${lifeline || 'another lifeline'}`,
   connectionRefused: reason =>
     reason ? `Not connected: ${reason}` : 'Not connected.',
   hints: {
@@ -615,6 +685,7 @@ export const DEFAULT_LABELS: Labels = {
     fixedBack: 'drag to the middle mark to give the place back',
     bends: n => `${many(n, 'bend', 'bends')} set by hand`,
     bendsBack: 'Clear bends gives them back',
+    angle: degrees => `${degrees}°`,
   },
   mindMapKeys:
     'Mind map. Tab adds a child, Enter a sibling, Space folds a branch. To leave the map, press Escape, then Tab.',
@@ -674,4 +745,22 @@ export function countKinds(
     if (k) c[`${k}s`]++;
   }
   return c;
+}
+
+/** What a region (a group with a `layout`) is called in lists, headings
+ *  and the selection's words: its `name` or its title, else the word for
+ *  what its rule draws, `labels.mindMapRegion`, `sequenceRegion` or
+ *  `layoutRegion` ("Mind map", "Sequence diagram", "Layout"). */
+export function regionWords(
+  group: Pick<DiagramGroup, 'name' | 'label' | 'layout'>,
+  labels: Labels = DEFAULT_LABELS
+): string {
+  const own = group.name ?? group.label;
+  if (own) return own;
+  const rule = group.layout?.name;
+  return rule === 'radial'
+    ? labels.mindMapRegion
+    : rule === 'sequence'
+      ? labels.sequenceRegion
+      : labels.layoutRegion;
 }

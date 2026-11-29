@@ -1930,13 +1930,19 @@ try {
       'mindmap',
       'architecture',
     ];
-    const readers: Record<string, string> = {};
-    for (const file of new Bun.Glob('*.js').scanSync(join(DIST, 'assets')))
+    // Another reader names its own files by type too, so the Mermaid
+    // loader is the one file that names a reader for every Mermaid type.
+    let readers: Record<string, string> = {};
+    for (const file of new Bun.Glob('*.js').scanSync(join(DIST, 'assets'))) {
+      const named: Record<string, string> = {};
       for (const m of readFileSync(join(DIST, 'assets', file), 'utf8').matchAll(
         /(\w+):\(\)=>\w+\(\(\)=>import\([`"']\.\/([^`"']+)[`"']\)/g
       ))
         if (TYPES.includes(m[1] as string))
-          readers[m[1] as string] = m[2] as string;
+          named[m[1] as string] = m[2] as string;
+      if (TYPES.every(t => named[t]))
+        readers = Object.fromEntries(TYPES.map(t => [t, named[t] as string]));
+    }
     check(
       'the built front end names a reader for each type',
       TYPES.every(t => readers[t]),
@@ -2139,10 +2145,10 @@ try {
     `opacity from ${fade.least.toFixed(3)} to ${fade.most.toFixed(3)}, ending at ${fade.end.toFixed(3)}, over ${fade.frames} frames`
   );
 
-  // A shadow, on the page as each engine draws it. Safari's engine draws
-  // nothing at all for an item whose filter is not in the page, so the
-  // node's own body is read as well as the ground under it, each against
-  // the same picture with the filter switched off.
+  // A shadow, on the page as each engine draws it: a group of copies of
+  // the node's outline, first in its group. The ground under the node is
+  // read with the copies and without them, and the node's own body too,
+  // which the copies lie under.
   console.log('\na shadow on a node');
   await browser.emulateMedia({ colorScheme: 'light' });
   await browser.goto(`${ORIGIN}/?sample=checkout&cast=tax`);
@@ -2152,38 +2158,47 @@ try {
   await evaluate('document.fonts.ready.then(() => true)');
   await settle();
   const CAST = `document.querySelector('${PLAY} [data-drawsmith-id="tax"][data-drawsmith-kind="node"]')`;
+  const COPIES = `${CAST}.querySelector('.drawsmith-shadow-copies')`;
   const castNode = await evaluate<{
     shadow: string | null;
-    resolves: boolean;
-    primitive: string | null;
+    first: boolean;
+    copies: number;
+    passes: boolean;
+    filters: number;
     color: string;
     box: { x: number; y: number; width: number; height: number };
     zoom: number;
   }>(`(() => {
     const g = ${CAST};
-    const id = /^url\\(#(.+)\\)$/.exec(g.getAttribute('filter') ?? '')?.[1];
-    const f = id ? document.getElementById(id) : null;
+    const copies = ${COPIES};
+    const inner = g.firstElementChild?.localName === 'a' ? g.firstElementChild : g;
     const r = g.querySelector('.drawsmith-shape path').getBoundingClientRect();
+    const path = copies?.querySelector('path');
+    if (copies) copies.__drawn = true;
     return {
       shadow: g.getAttribute('data-drawsmith-shadow'),
-      resolves: !!f && f.localName === 'filter' && f.closest('svg') === g.closest('svg'),
-      primitive: f?.firstElementChild?.localName ?? null,
-      color: f?.firstElementChild ? getComputedStyle(f.firstElementChild).floodColor : '',
+      first: !!copies && inner.firstElementChild === copies,
+      copies: copies ? copies.querySelectorAll('path').length : 0,
+      passes: !!copies && getComputedStyle(copies).pointerEvents === 'none',
+      filters: g.closest('svg').querySelectorAll('filter, [filter]').length,
+      color: path ? getComputedStyle(path).fill : '',
       box: { x: r.left, y: r.top, width: r.width, height: r.height },
       zoom: g.closest('svg').getScreenCTM().a,
     };
   })()`);
   check(
-    "a shadowed node names its shadow and a filter of its own svg, whose colour is the theme's variable",
+    "a shadowed node names its shadow and draws it first as copies of its outline, in the theme's variable, with no filter",
     castNode.shadow === 'high' &&
-      castNode.resolves &&
-      castNode.primitive === 'feDropShadow' &&
+      castNode.first &&
+      castNode.copies >= 3 &&
+      castNode.passes &&
+      castNode.filters === 0 &&
       /25, 21, 20/.test(castNode.color),
-    `${castNode.shadow}, resolves ${castNode.resolves}, ${castNode.primitive}, ${castNode.color}`
+    `${castNode.shadow}, first ${castNode.first}, ${castNode.copies} copies, passes ${castNode.passes}, ${castNode.filters} filters, ${castNode.color}`
   );
-  // The node and the ground round it, with the shadow and with it
-  // switched off: under the node the first is darker, and the node's own
-  // body is the same in both.
+  // The node and the ground round it, with the copies and without them:
+  // under the node the first is darker, and the node's own body is the
+  // same in both.
   const reach = Math.ceil(36 * castNode.zoom);
   const castClip = {
     x: Math.floor(castNode.box.x) - reach,
@@ -2194,14 +2209,14 @@ try {
   const castShot = await browser.screenshot(castClip, 1);
   await Bun.write(join(shots, '20-shadow.png'), castShot);
   await pngIntoPage(evaluate, 'castPixels', castShot);
-  await evaluate(`${CAST}.style.filter = 'none'`);
+  await evaluate(`${COPIES}.style.display = 'none'`);
   await settle();
   await pngIntoPage(
     evaluate,
     'barePixels',
     await browser.screenshot(castClip, 1)
   );
-  await evaluate(`${CAST}.style.filter = ''`);
+  await evaluate(`${COPIES}.style.display = ''`);
   const castRead = await evaluate<{
     under: [number, number];
     body: [number, number];
@@ -2225,54 +2240,46 @@ try {
     `${castRead.under[0]} with the shadow, ${castRead.under[1]} without`
   );
   check(
-    'the shadowed node itself is drawn: its body is as without the filter, and is not the ground',
+    'the shadowed node itself is drawn: its body is as without the copies, and is not the ground',
     Math.abs(castRead.body[0] - castRead.body[1]) <= 2 &&
       Math.abs(castRead.body[0] - castRead.ground[0]) >= 4,
     `body ${castRead.body[0]} with the shadow and ${castRead.body[1]} without, ground ${castRead.ground[0]}`
   );
   // The colour is the mode's: a change of mode changes the variable and
-  // nothing in the drawing, and the same filter casts in the new colour.
-  const filterBefore = await evaluate<string | null>(
-    `${CAST}.getAttribute('filter')`
-  );
+  // nothing in the drawing, and the same copies cast in the new colour.
   await browser.emulateMedia({ colorScheme: 'dark' });
   await settle();
-  const inDark = await evaluate<{
-    filter: string | null;
-    color: string;
-  }>(`(() => {
-    const g = ${CAST};
-    const id = /^url\\(#(.+)\\)$/.exec(g.getAttribute('filter') ?? '')?.[1];
-    const f = id ? document.getElementById(id) : null;
-    return { filter: g.getAttribute('filter'), color: f?.firstElementChild ? getComputedStyle(f.firstElementChild).floodColor : '' };
+  const inDark = await evaluate<{ same: boolean; color: string }>(`(() => {
+    const copies = ${COPIES};
+    const path = copies?.querySelector('path');
+    return { same: copies?.__drawn === true, color: path ? getComputedStyle(path).fill : '' };
   })()`);
   await browser.emulateMedia({ colorScheme: 'light' });
   await settle();
   check(
-    "in the dark mode the same filter casts in that mode's colour",
-    inDark.filter === filterBefore && /^rgba?\(0, 0, 0/.test(inDark.color),
-    `${inDark.color}; ${filterBefore} then ${inDark.filter}`
+    "in the dark mode the same copies cast in that mode's colour",
+    inDark.same && /^rgba?\(0, 0, 0/.test(inDark.color),
+    `${inDark.color}; the same element ${inDark.same}`
   );
-  // From far away the shadow is switched off by the view's stylesheet.
+  // From far away the copies are hidden by the view's stylesheet.
   const farCast = await evaluate<{
-    far: string | null;
     near: string;
-    filter: string;
-  }>(`(async () => {
+    far: string;
+  }>(`(() => {
     const svg = document.querySelector('${PLAY} svg');
-    const g = ${CAST};
-    const near = getComputedStyle(g).filter;
+    const copies = ${COPIES};
+    const near = getComputedStyle(copies).display;
     const had = svg.getAttribute('data-drawsmith-far');
     svg.setAttribute('data-drawsmith-far', '1');
-    const filter = getComputedStyle(g).filter;
+    const far = getComputedStyle(copies).display;
     if (had === null) svg.removeAttribute('data-drawsmith-far');
     else svg.setAttribute('data-drawsmith-far', had);
-    return { far: had, near, filter };
+    return { near, far };
   })()`);
   check(
-    'near, the shadow is drawn; at the first far level it is switched off',
-    farCast.near !== 'none' && farCast.filter === 'none',
-    `near ${farCast.near}, far ${farCast.filter}`
+    'near, the shadow is drawn; at the first far level it is hidden',
+    farCast.near !== 'none' && farCast.far === 'none',
+    `near ${farCast.near}, far ${farCast.far}`
   );
   await browser.emulateMedia({ colorScheme: null });
 

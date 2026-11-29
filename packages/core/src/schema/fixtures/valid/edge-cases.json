@@ -7,7 +7,14 @@
     { "id": "a b/c", "label": "id with spaces and a slash" },
     { "id": "__proto__x", "label": "" },
     { "id": "constructor", "label": "constructor is just an id" },
-    { "id": "x", "x": -250.5, "y": 1e6, "w": 0.5, "h": 1000000 }
+    {
+      "id": "x",
+      "x": -250.5,
+      "y": 1e6,
+      "w": 0.5,
+      "h": 1000000,
+      "angle": 359.99
+    }
   ],
   "edges": [
     { "id": "1", "from": "طلب", "to": "مراجعة", "label": "" },

@@ -296,21 +296,24 @@ describe('a host’s default layout', () => {
     expect(layoutOf(flow)).toBe('layered');
     expect(layoutOf(flow, host)).toBe('custom:row');
     expect(layoutOf({ ...flow, layout: 'radial' }, host)).toBe('radial');
-    expect(editingOf(flow, host)).toEqual({
+    expect(editingOf(flow, null, host)).toEqual({
       byPosition: false,
       model: 'custom:row',
       bends: false,
+      ends: true,
     });
     // One that says nothing is edited as a plain diagram is.
-    expect(editingOf(flow, { ...host, layouts: [row()] })).toEqual({
+    expect(editingOf(flow, null, { ...host, layouts: [row()] })).toEqual({
       byPosition: true,
       model: 'custom:row',
       bends: true,
+      ends: true,
     });
-    expect(editingOf(flow)).toEqual({
+    expect(editingOf(flow, null)).toEqual({
       byPosition: true,
       model: null,
       bends: true,
+      ends: true,
     });
   });
 });

@@ -170,27 +170,10 @@
   background: var(--lw-ground-sunk);
 }
 
-/* The workflow builder: data moving along a line while a run passes it,
-   held still under reduced motion, where the theme's dash is the still
-   form. Each step's shape draws the kind's icon and name for pictures,
-   and on screen the card draws them, so the shape's own are hidden. */
-.workflow-builder
-  .drawsmith-edge[data-drawsmith-mark~='flowing']
-  [data-drawsmith-piece~='line'] {
-  animation: workflow-flowing 1.6s linear infinite;
-}
-@keyframes workflow-flowing {
-  to {
-    stroke-dashoffset: -8;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .workflow-builder
-    .drawsmith-edge[data-drawsmith-mark~='flowing']
-    [data-drawsmith-piece~='line'] {
-    animation: none;
-  }
-}
+/* The workflow builder: each step's shape draws the kind's icon and name
+   for pictures, and on screen the card draws them, so the shape's own are
+   hidden. A line a run is passing along moves by the workflow package's
+   run.css. */
 .workflow-builder
   .drawsmith-node
   [data-drawsmith-shape^='custom:']

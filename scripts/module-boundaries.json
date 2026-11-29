@@ -53,6 +53,21 @@
         "lucide-react"
       ],
       "reason": "the engine, the session, the hooks and the commands stay free of Tailwind, Radix and the registry's other interface libraries; those belong to the components a host copies from registry/"
+    },
+    {
+      "folder": "packages/workflow/src",
+      "imports": ["react", "react-dom", "@drawsmith/dom", "@drawsmith/react"],
+      "reason": "step kinds, the runner and the delete know no DOM and no framework, so a server or a script runs a flow with the engine alone, and a page with any framework uses the same kinds"
+    },
+    {
+      "folder": "packages/workflow/src/run",
+      "imports": ["@drawsmith/workflow/edit", "@drawsmith/core/edit"],
+      "reason": "the runner reads a document and changes nothing, so a server that runs a flow never loads editing code"
+    },
+    {
+      "folder": "packages/workflow/src/edit",
+      "imports": ["@drawsmith/workflow"],
+      "reason": "the delete that keeps the flow joined asks the store's canConnect and reads the graph, so an editor that turns it on loads neither the kinds a second time nor the runner"
     }
   ],
   "entries": [
@@ -304,8 +319,48 @@
     },
     {
       "entry": "packages/core/src/index.ts",
+      "mustNotReach": ["packages/core/src/plantuml"],
+      "reason": "reading PlantUML is @drawsmith/core/plantuml, an entry a page loads only when PlantUML arrives, so the main entry never carries it"
+    },
+    {
+      "entry": "packages/core/src/plantuml/index.ts",
+      "mustNotReach": [
+        "packages/core/src/layout",
+        "packages/core/src/routing",
+        "packages/core/src/svg",
+        "packages/core/src/mermaid/from-mermaid.ts",
+        "packages/core/src/mermaid/write",
+        "packages/core/src/schema/validate.ts",
+        "elkjs",
+        "zod"
+      ],
+      "reason": "PlantUML is read into a position-free document by its own reader and the Mermaid adapters it hands its trees to: no layout, drawing, Mermaid parsing or writing, or strict validation, so the entry stays small"
+    },
+    {
+      "entry": "packages/core/src/index.ts",
       "mustNotReach": ["packages/core/src/drawio"],
       "reason": "reading draw.io files is @drawsmith/core/drawio, an entry a page loads only when it opens one, so the main entry never carries it"
+    },
+    {
+      "entry": "packages/core/src/edit.ts",
+      "mustNotReach": ["packages/core/src/make-room"],
+      "reason": "what moves down when an edit makes a node taller is @drawsmith/core/make-room, which only an editor given the extension loads, so the editing entry never carries it"
+    },
+    {
+      "entry": "packages/dom/src/edit.ts",
+      "mustNotReach": [
+        "packages/dom/src/make-room.ts",
+        "packages/core/src/make-room"
+      ],
+      "reason": "making room below a node that grew is @drawsmith/dom/make-room, an extension a host passes when it wants it, so the editing session never carries it"
+    },
+    {
+      "entry": "packages/workflow/src/index.ts",
+      "mustNotReach": [
+        "packages/workflow/src/run",
+        "packages/workflow/src/edit"
+      ],
+      "reason": "the runner is @drawsmith/workflow/run and the delete @drawsmith/workflow/edit, so a page that only draws and checks steps loads neither"
     },
     {
       "entry": "packages/core/src/drawio/index.ts",
@@ -322,6 +377,21 @@
         "zod"
       ],
       "reason": "a draw.io file is read into a document with positions, repaired by the main entry and nothing else: no layout, drawing, Mermaid or strict validation, so the entry stays small"
+    },
+    {
+      "entry": "packages/core/src/drawio/index.ts",
+      "mustNotReach": ["packages/core/src/drawio/write"],
+      "reason": "writing draw.io files is @drawsmith/core/drawio/write, so a page that only opens such a file never carries the writer"
+    },
+    {
+      "entry": "packages/core/src/drawio/write/index.ts",
+      "mustNotReach": [
+        "packages/core/src/drawio/read.ts",
+        "packages/core/src/drawio/xml.ts",
+        "packages/core/src/drawio/start.ts",
+        "zod"
+      ],
+      "reason": "the writer shares only the tables with the reader and lays out through the render entry, so it carries no reader"
     }
   ],
   "published": [

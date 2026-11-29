@@ -2,13 +2,16 @@
 
 import { overlaps } from '../geometry/rect';
 import { isSequenceDoc } from '../model/backdrop';
+import { isStack, stackOf } from '../model/stack';
 import type { DiagramDoc, Id } from '../model/types';
 import type { GroupContent, Op } from '../ops/types';
-import { boxOf, type DrawnBoxes } from './boxes';
+import { boxOf, type DrawnBoxes, type DrawnBoxesArgs } from './boxes';
 import type { TargetArgs } from './elements';
 import type { ArrangeArgs } from './geometry';
+import { addLane, lanesOf } from './lanes';
 import {
   childrenOf,
+  inLockedGroup,
   isLocked,
   lookup,
   parentOf,
@@ -30,7 +33,7 @@ import type { Command, CommandContext, CommandResult } from './types';
 const NOTHING: CommandResult = { ops: [] };
 
 /** Arguments of `group`. */
-export interface GroupArgs extends TargetArgs {
+export interface GroupArgs extends TargetArgs, DrawnBoxesArgs {
   /** The new group's fields (label, style, frame). Its id, when absent,
    *  comes from the context. */
   group?: GroupContent;
@@ -71,6 +74,8 @@ function wrap(
   units: Id[],
   content: GroupContent
 ): CommandResult {
+  // A new group inside a locked one would change what that one holds.
+  if (units.some(id => inLockedGroup(ctx, id))) return NOTHING;
   content.id ??= ctx.newId('group');
   return {
     ops: [{ op: 'group', ids: units, group: content }],
@@ -86,10 +91,41 @@ export const FRAME_TITLE = 'Frame';
  * the title `Frame` for the user to change, and selects it. Units are taken
  * as `group` takes them, but one node is enough: a frame round a single
  * thing is a container for what comes next.
+ *
+ * With one stacking frame selected that is a member of a stack running
+ * `across` (a column of a board), it adds an empty frame after it in that
+ * stack instead, stacking by the same rule and with an empty title, and
+ * selects that. With one swimlane selected (`lanesOf`), it adds an empty
+ * lane after it in the same way, the lanes after it moving along to make
+ * room.
  */
 export const frameSelection: Command<GroupArgs> = (ctx, args) => {
   const units = unitsOf(ctx, args.ids);
   if (units.length === 0) return NOTHING;
+  const one = units.length === 1 ? lookup(ctx.doc, units[0] as Id) : undefined;
+  const lanes = one?.kind === 'group' ? lanesOf(ctx.doc, one.el.id) : undefined;
+  if (one && lanes) return addLane(ctx, one.el.id, lanes, args.boxes);
+  const row = one ? stackOf(ctx.doc, one.el.id) : undefined;
+  if (
+    one?.kind === 'group' &&
+    isStack(one.el) &&
+    row?.layout?.axis === 'across'
+  ) {
+    if (isLocked(ctx, row.id)) return NOTHING;
+    const id = args.group?.id ?? ctx.newId('group');
+    const groups = ctx.doc.groups ?? [];
+    const at = groups.findIndex(g => g.id === one.el.id) + 1;
+    const group: GroupContent = {
+      label: '',
+      ...args.group,
+      id,
+      group: row.id,
+      layout: { ...one.el.layout, name: 'stack' },
+    };
+    const op: Op = { op: 'add', group };
+    if (at < groups.length) op.at = at;
+    return { ops: [op], select: [id] };
+  }
   return wrap(ctx, units, { label: FRAME_TITLE, ...args.group });
 };
 
@@ -162,11 +198,16 @@ export interface RenameGroupArgs {
   label: string;
 }
 
-/** Sets a group's title (its `label`, drawn on the frame). */
+/** Sets a group's title (its `label`, drawn on the frame), unless the
+ *  group is locked (`lockedBy`). */
 export const renameGroup: Command<RenameGroupArgs> = (ctx, args) => {
   const found = lookup(ctx.doc, args.id);
   const label = args.label.trim();
-  if (found?.kind !== 'group' || (found.el.label ?? '') === label)
+  if (
+    found?.kind !== 'group' ||
+    (found.el.label ?? '') === label ||
+    isLocked(ctx, args.id)
+  )
     return NOTHING;
   return {
     ops: [
@@ -188,7 +229,10 @@ function listOf(doc: DiagramDoc, id: Id): { id: Id }[] {
 
 /** Reorder ops that turn the order of `list` into `wanted`, a permutation
  *  of its ids. */
-function reorders(list: readonly { id: Id }[], wanted: readonly Id[]): Op[] {
+export function reorders(
+  list: readonly { id: Id }[],
+  wanted: readonly Id[]
+): Op[] {
   const now = list.map(el => el.id);
   const ops: Op[] = [];
   for (let i = 0; i < wanted.length; i++) {
@@ -256,13 +300,23 @@ function meetsBy(doc: DiagramDoc, boxes: DrawnBoxes | undefined): Meets {
  * and never cross. A sequence diagram's nodes step one place, as their
  * places are layout's.
  */
+/** `ids`, or the selection, without what sits in a locked group, whose
+ *  members keep their order. */
+function reorderable(ctx: CommandContext, ids?: readonly Id[]): Id[] {
+  return targets(ctx, ids).filter(id => !inLockedGroup(ctx, id));
+}
+
 function arrange(
   doc: DiagramDoc,
   ids: readonly Id[],
   how: Arrange,
   boxes?: DrawnBoxes
 ): Op[] {
-  const chosen = movedBy(doc, ids);
+  // A stack member's turn in its list is its place in the stack.
+  const chosen = movedBy(
+    doc,
+    ids.filter(id => !stackOf(doc, id))
+  );
   const meets = meetsBy(doc, boxes);
   const shown = (el: { id: Id; hidden?: boolean }) => el.hidden !== true;
   const move = (list: readonly { id: Id; hidden?: boolean }[]): Id[] => {
@@ -301,7 +355,7 @@ function arrange(
 export const bringToFront: Command<ArrangeArgs> = (ctx, args) => ({
   ops: arrange(
     ctx.doc,
-    targets(ctx, args.ids),
+    reorderable(ctx, args.ids),
     { front: true, all: true },
     args.boxes
   ),
@@ -313,7 +367,7 @@ export const bringToFront: Command<ArrangeArgs> = (ctx, args) => ({
 export const sendToBack: Command<ArrangeArgs> = (ctx, args) => ({
   ops: arrange(
     ctx.doc,
-    targets(ctx, args.ids),
+    reorderable(ctx, args.ids),
     { front: false, all: true },
     args.boxes
   ),
@@ -329,11 +383,23 @@ export interface ReorderByOneArgs {
 
 /** Puts one element one place later or earlier in its own list, and so
  *  in paint order, as the element list does with a key. For a message,
- *  that is one place in time. */
+ *  that is one place in time. For a member of a stack, it passes the
+ *  next member of the same stack that way, so it takes the next turn
+ *  (`up`) or the one before (`down`); the first or last member stays. */
 export const reorderByOne: Command<ReorderByOneArgs> = (ctx, { id, dir }) => {
+  if (inLockedGroup(ctx, id)) return NOTHING;
   const list = listOf(ctx.doc, id);
   const at = list.findIndex(el => el.id === id);
-  const to = at + (dir === 'up' ? 1 : -1);
+  const step = dir === 'up' ? 1 : -1;
+  let to = at + step;
+  const stack = at < 0 ? undefined : stackOf(ctx.doc, id);
+  if (stack)
+    while (
+      to >= 0 &&
+      to < list.length &&
+      stackOf(ctx.doc, (list[to] as { id: Id }).id) !== stack
+    )
+      to += step;
   if (at < 0 || to < 0 || to >= list.length) return NOTHING;
   return { ops: [{ op: 'reorder', id, to }] };
 };
@@ -352,6 +418,7 @@ export const reorderElement: Command<ReorderElementArgs> = (
   ctx,
   { id, over }
 ) => {
+  if (inLockedGroup(ctx, id)) return NOTHING;
   const list = listOf(ctx.doc, id);
   const from = list.findIndex(el => el.id === id);
   const to = list.findIndex(el => el.id === over);
@@ -363,6 +430,7 @@ export const reorderElement: Command<ReorderElementArgs> = (
  *  before the nodes of another group (or before a node), as dragging a group
  *  row in the element list does. */
 export const moveGroup: Command<ReorderElementArgs> = (ctx, { id, over }) => {
+  if (inLockedGroup(ctx, id)) return NOTHING;
   const nodes = ctx.doc.nodes;
   const block = nodes.filter(n => n.group === id).map(n => n.id);
   if (block.length === 0) return NOTHING;
@@ -380,7 +448,7 @@ export const moveGroup: Command<ReorderElementArgs> = (ctx, { id, over }) => {
 export const bringForward: Command<ArrangeArgs> = (ctx, args) => ({
   ops: arrange(
     ctx.doc,
-    targets(ctx, args.ids),
+    reorderable(ctx, args.ids),
     { front: true, all: false },
     args.boxes
   ),
@@ -392,7 +460,7 @@ export const bringForward: Command<ArrangeArgs> = (ctx, args) => ({
 export const sendBackward: Command<ArrangeArgs> = (ctx, args) => ({
   ops: arrange(
     ctx.doc,
-    targets(ctx, args.ids),
+    reorderable(ctx, args.ids),
     { front: false, all: false },
     args.boxes
   ),

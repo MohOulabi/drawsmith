@@ -2,7 +2,7 @@
   "name": "@drawsmith/core",
   "version": "0.0.0",
   "private": true,
-  "description": "The whole Drawsmith engine, with no React and no DOM: the document and everything that lays it out, routes it, renders it to an SVG string, and reads and writes Mermaid.",
+  "description": "The whole Drawsmith engine, with no React and no DOM: the document and everything that lays it out, routes it, renders it to an SVG string, reads and writes Mermaid and draw.io files, and reads PlantUML.",
   "license": "MIT",
   "author": "Mohammed AlOulabi",
   "repository": {
@@ -77,6 +77,16 @@
         "default": "./dist/graph/index.cjs"
       }
     },
+    "./make-room": {
+      "import": {
+        "types": "./dist/make-room/index.d.ts",
+        "default": "./dist/make-room/index.js"
+      },
+      "require": {
+        "types": "./dist/make-room/index.d.cts",
+        "default": "./dist/make-room/index.cjs"
+      }
+    },
     "./layout": {
       "import": {
         "types": "./dist/layout/index.d.ts",
@@ -147,6 +157,16 @@
         "default": "./dist/layout/tree/index.cjs"
       }
     },
+    "./internal/layout/regions": {
+      "import": {
+        "types": "./dist/layout/regions.d.ts",
+        "default": "./dist/layout/regions.js"
+      },
+      "require": {
+        "types": "./dist/layout/regions.d.cts",
+        "default": "./dist/layout/regions.cjs"
+      }
+    },
     "./drawio": {
       "import": {
         "types": "./dist/drawio/index.d.ts",
@@ -155,6 +175,16 @@
       "require": {
         "types": "./dist/drawio/index.d.cts",
         "default": "./dist/drawio/index.cjs"
+      }
+    },
+    "./drawio/write": {
+      "import": {
+        "types": "./dist/drawio/write/index.d.ts",
+        "default": "./dist/drawio/write/index.js"
+      },
+      "require": {
+        "types": "./dist/drawio/write/index.d.cts",
+        "default": "./dist/drawio/write/index.cjs"
       }
     },
     "./mermaid": {
@@ -195,6 +225,36 @@
       "require": {
         "types": "./dist/mermaid/write/index.d.cts",
         "default": "./dist/mermaid/write/index.cjs"
+      }
+    },
+    "./plantuml": {
+      "import": {
+        "types": "./dist/plantuml/index.d.ts",
+        "default": "./dist/plantuml/index.js"
+      },
+      "require": {
+        "types": "./dist/plantuml/index.d.cts",
+        "default": "./dist/plantuml/index.cjs"
+      }
+    },
+    "./plantuml/load": {
+      "import": {
+        "types": "./dist/plantuml/load.d.ts",
+        "default": "./dist/plantuml/load.js"
+      },
+      "require": {
+        "types": "./dist/plantuml/load.d.cts",
+        "default": "./dist/plantuml/load.cjs"
+      }
+    },
+    "./internal/plantuml/read/*": {
+      "import": {
+        "types": "./dist/plantuml/read/*.d.ts",
+        "default": "./dist/plantuml/read/*.js"
+      },
+      "require": {
+        "types": "./dist/plantuml/read/*.d.cts",
+        "default": "./dist/plantuml/read/*.cjs"
       }
     },
     "./routing": {

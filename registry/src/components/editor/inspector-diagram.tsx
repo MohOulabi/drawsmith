@@ -3,7 +3,9 @@
 // The inspector's sections with nothing selected: the diagram's
 // direction, background and grid.
 
+import type { Id } from '@drawsmith/core';
 import {
+  directionsOf,
   editorGrid,
   GRID_SIZE_MAX,
   GRID_SIZE_MIN,
@@ -30,12 +32,52 @@ import {
 } from '@/components/editor/labels';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
-const DIRECTIONS: readonly DirectionName[] = ['TB', 'BT', 'LR', 'RL'];
-
 const GRIDS: readonly GridStyle[] = ['none', 'dots', 'lines'];
 
-/** With nothing selected: the diagram's direction, background and grid,
- *  with the grid's size while it is shown. */
+/** The flow direction of the region `id` (a group with a layout of its
+ *  own), or of the diagram where it is null: only those its layout draws
+ *  (`directionsOf`), with the one it is drawn in chosen. `setDirection`
+ *  sets it for the region selected, else for the diagram. */
+export function DirectionField({ id }: { id: Id | null }): React.JSX.Element {
+  const words = useEditorLabels();
+  const run = useRun();
+  // Each read is a value kept from one call to the next: the list is one
+  // of two lists, the direction a string.
+  const offered = useRead(s => directionsOf(s.doc, id, s).offered);
+  const direction = useRead(s => directionsOf(s.doc, id, s).current);
+  const directionId = React.useId();
+  return (
+    <div className='grid gap-1' data-field='direction'>
+      <span id={directionId} className='text-meta leading-snug text-ink-soft'>
+        {words.direction}
+      </span>
+      <ToggleGroup
+        type='single'
+        aria-labelledby={directionId}
+        value={direction}
+        onValueChange={next => {
+          if (next) run(setDirection, { direction: next as DirectionName });
+        }}
+        className='w-full'
+      >
+        {offered.map(d => (
+          <ToggleGroupItem
+            key={d}
+            value={d}
+            data-value={d}
+            className='h-[30px] px-1 text-meta'
+          >
+            {words.directions[d]}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </div>
+  );
+}
+
+/** With nothing selected: the diagram's direction (only those its layout
+ *  draws, `directionsOf`, with the one it is drawn in chosen), background
+ *  and grid, with the grid's size while it is shown. */
 export function DiagramSections({
   colorPicker,
 }: {
@@ -43,43 +85,14 @@ export function DiagramSections({
 }): React.JSX.Element {
   const words = useEditorLabels();
   const run = useRun();
-  const direction = useRead(s => s.doc.direction ?? 'TB');
   const background = useRead(s => s.doc.background ?? null);
   const grid = useRead(s => editorGrid(s.doc).style);
   const gridSize = useRead(s => editorGrid(s.doc).size);
-  const directionId = React.useId();
   const gridId = React.useId();
   return (
     <>
       <InspectorSection data-section='diagram'>
-        <div className='grid gap-1' data-field='direction'>
-          <span
-            id={directionId}
-            className='text-meta leading-snug text-ink-soft'
-          >
-            {words.direction}
-          </span>
-          <ToggleGroup
-            type='single'
-            aria-labelledby={directionId}
-            value={direction}
-            onValueChange={next => {
-              if (next) run(setDirection, { direction: next as DirectionName });
-            }}
-            className='w-full'
-          >
-            {DIRECTIONS.map(d => (
-              <ToggleGroupItem
-                key={d}
-                value={d}
-                data-value={d}
-                className='h-[30px] px-1 text-meta'
-              >
-                {words.directions[d]}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </div>
+        <DirectionField id={null} />
       </InspectorSection>
       <InspectorSection data-section='background'>
         <ColourField

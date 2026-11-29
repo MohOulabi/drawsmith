@@ -2,34 +2,49 @@
    routing and the editor all ask here, so a node is drawn, hit, laid out
    and routed round by one answer. */
 
+import { membersOf } from './region';
 import type { DiagramDoc, Id } from './types';
 
 const NONE: ReadonlySet<Id> = new Set();
 
 const KNOWN = new WeakMap<DiagramDoc, ReadonlySet<Id>>();
 
-/** Whether a document is a sequence diagram: its kind says so, or it has
- *  a message or a lifeline.
+/** Whether a document is a sequence diagram: its kind says so, or the
+ *  canvas holds a message or a lifeline of its own. A lifeline or message
+ *  inside a region is the region's, whose rule says how it is drawn.
  *  @internal */
 export function isSequenceDoc(doc: DiagramDoc): boolean {
+  if (doc.kind === 'sequence') return true;
+  // Which elements the canvas holds is read from its members alone, and
+  // each node's shape from the document itself.
+  const at = membersOf(doc).at;
   return (
-    doc.kind === 'sequence' ||
-    doc.edges.some(e => e.variant === 'message') ||
-    doc.nodes.some(n => n.shape === 'lifeline')
+    doc.nodes.some(n => n.shape === 'lifeline' && !at.has(n.id)) ||
+    doc.edges.some(
+      e =>
+        e.variant === 'message' &&
+        !at.has(e.id) &&
+        !at.has(e.from) &&
+        !at.has(e.to)
+    )
   );
 }
 
 /**
  * The ids of the nodes of `doc` drawn as backdrops: those that say
  * `backdrop: true`, in a document that is not a sequence diagram (which
- * ignores the field). Empty for most documents. Read once per document
+ * ignores the field), and not in a region whose rule is `sequence`, which
+ * ignores it too. Empty for most documents. Read once per document
  * object, which is never changed in place.
  */
 export function backdropIds(doc: DiagramDoc): ReadonlySet<Id> {
   const known = KNOWN.get(doc);
   if (known) return known;
   const out = new Set<Id>();
-  for (const n of doc.nodes) if (n.backdrop === true) out.add(n.id);
+  const plan = membersOf(doc);
+  for (const n of doc.nodes)
+    if (n.backdrop === true && plan.at.get(n.id)?.rule !== 'sequence')
+      out.add(n.id);
   const ids = out.size > 0 && !isSequenceDoc(doc) ? out : NONE;
   KNOWN.set(doc, ids);
   return ids;

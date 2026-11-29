@@ -17,8 +17,14 @@ import {
   moveUnder,
   policyRefusal,
 } from '@drawsmith/core/edit';
+import { lockedBy } from '@drawsmith/core/svg';
 import type { Ghost, Outline } from '../overlay';
-import { type Press, pressClick, pressDown } from '../selection';
+import {
+  type Press,
+  pressClick,
+  pressDown,
+  selectedBoardRound,
+} from '../selection';
 import type { GestureFactory } from './types';
 
 /** The tree of what is drawn: each node's parent, and its children in
@@ -143,11 +149,15 @@ export const createReparent: GestureFactory = ctx => {
       if (t.kind !== 'element' || t.hit.kind !== 'node') return false;
       const st = ctx.store.getState();
       const p = ctx.picture();
-      if (!p || p.editable || editingOf(st.doc, st).model !== 'mindmap')
-        return false;
       const id = t.hit.id;
+      // A topic of a mind map, as the document or as a region of it.
+      if (!p || editingOf(st.doc, id, st).model !== 'mindmap') return false;
+      // A selected map is moved whole by a drag on any topic of it.
+      if (selectedBoardRound(st.doc, st.selection, id) !== undefined)
+        return false;
       const found = lookup(st.doc, id);
-      if (found?.kind !== 'node' || found.el.locked) return false;
+      if (found?.kind !== 'node' || lockedBy(st.doc, id) !== undefined)
+        return false;
       if (!ctx.allows('connect')) return false;
       const box = boxOf(id);
       if (!box) return false;

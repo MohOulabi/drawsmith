@@ -101,3 +101,20 @@ describe('useEdgeEnds', () => {
     expect(result.current.enabled).toBe(false);
   });
 });
+
+describe('the ends of a mind map line', () => {
+  it('are null, since a mind map sets no side for them', () => {
+    const { store, wrapper } = withStore(
+      doc({
+        kind: 'mindmap',
+        nodes: [{ id: 'r' }, { id: 'c' }],
+        edges: [{ id: 'rc', from: 'r', to: 'c' }],
+      })
+    );
+    const { result } = renderHook(() => useEdgeEnds(), { wrapper });
+    act(() => store.select(['rc']));
+    expect(result.current.id).toBe('rc');
+    expect(result.current.from).toBeNull();
+    expect(result.current.to).toBeNull();
+  });
+});

@@ -16,6 +16,7 @@ import {
   EDGE_VARIANTS,
   FONT_KEYS,
   FONT_WEIGHTS,
+  GROUP_LAYOUTS,
   ICON_PLACES,
   isSide,
   LAYOUTS,
@@ -25,6 +26,7 @@ import {
   NOTE_SIDES,
   PALETTE_KEYS,
   ROUTINGS,
+  STACK_AXES,
   VALIGNS,
 } from '../model/constants';
 import {
@@ -559,6 +561,26 @@ function compartments(value: unknown, f: Field): unknown {
   return rows(value, f);
 }
 
+/** An angle in degrees, brought into 0 up to but not 360: `-90` is read
+ *  as `270` and `450` as `90`, to 0.01. One that comes to a whole number
+ *  of turns is left out, since absence means not turned. An angle already
+ *  in range is kept as written. */
+function angle(value: unknown, f: Field): unknown {
+  const x = num(-36_000, 36_000)(value, f);
+  if (typeof x !== 'number' || (x >= 0 && x < 360)) return x;
+  /* `normalAngle` in `geometry/angle.ts`, written out: the main entry may
+     share no module with the diagram index, which loads that one. A test
+     holds the two equal. */
+  const turns = Math.round((((x % 360) + 360) % 360) * 100) / 100;
+  const a = turns >= 360 ? 0 : turns + 0;
+  if (a === 0) {
+    tell(f, 'converted', `Read ${x} degrees as no turn. Left out.`);
+    return undefined;
+  }
+  tell(f, 'converted', `Read ${x} degrees as ${a}.`);
+  return a;
+}
+
 /** Labels written as `text` or `title`, the commonest slips. */
 const LABEL_ALIASES: Record<string, string> = { text: 'label', title: 'label' };
 
@@ -571,6 +593,7 @@ export const NODE: Spec = {
   y: coordinate,
   w: size,
   h: size,
+  angle,
   group: ref,
   style: object(NODE_STYLE),
   icon: pattern(ICON_RE, Number.POSITIVE_INFINITY),
@@ -596,7 +619,13 @@ export const NODE: Spec = {
   branches: list(branch),
   meta,
 };
-export const NODE_ALIASES: Record<string, string> = LABEL_ALIASES;
+/** A node's own slips: its label's, and its angle written as `rotation`
+ *  or `rotate`. */
+export const NODE_ALIASES: Record<string, string> = {
+  ...LABEL_ALIASES,
+  rotation: 'angle',
+  rotate: 'angle',
+};
 
 /** The fields of `DiagramEdge`. */
 export const EDGE: Spec = {
@@ -633,6 +662,36 @@ export const EDGE_ALIASES: Record<string, string> = {
   target: 'to',
 };
 
+/** The fields of `GroupLayout`. */
+export const GROUP_LAYOUT: Spec = {
+  name: named(GROUP_LAYOUTS),
+  direction: oneOf(DIRECTIONS, { TD: 'TB' }),
+  oneSided: bool,
+  axis: oneOf(STACK_AXES),
+  gap: inset,
+};
+const groupLayoutObject = object(GROUP_LAYOUT, undefined, needs('name'));
+
+/** A group's rule. One whose name this release does not know is kept
+ *  whole under `meta`, so the group is read as a plain group and its other
+ *  fields wait with the name for a release that knows it. */
+function groupLayout(value: unknown, f: Field): unknown {
+  const name = isRec(value) ? own(value, 'name') : undefined;
+  if (
+    typeof name !== 'string' ||
+    (GROUP_LAYOUTS as readonly string[]).includes(name) ||
+    CUSTOM_NAME_RE.test(name)
+  )
+    return groupLayoutObject(value, f);
+  f.keep(f.rel, value, f.path);
+  tell(
+    f,
+    'kept-unknown-value',
+    `The rule ${describe(name)} is not one this release knows; the layout is kept under meta, and the group is a plain group.`
+  );
+  return undefined;
+}
+
 /** The fields of `DiagramGroup`. */
 export const GROUP: Spec = {
   id,
@@ -647,6 +706,7 @@ export const GROUP: Spec = {
   w: size,
   h: size,
   style: object(GROUP_STYLE),
+  layout: groupLayout,
   name: text,
   meta,
 };

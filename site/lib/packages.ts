@@ -35,6 +35,8 @@ const HOLDS: Record<string, string> = {
   '@drawsmith/core/diagram-index':
     'What is under a point, inside a rectangle or in view',
   '@drawsmith/core/graph': 'readGraph: a document read as a graph, to run it',
+  '@drawsmith/core/make-room':
+    'makeRoomPlan: what moves down when an edit makes a node taller',
   '@drawsmith/core/layout':
     'layoutDoc, which loads ELK and the other layouts on demand',
   '@drawsmith/core/layout/elk-worker': 'The worker ELK runs in, in a browser',
@@ -42,6 +44,13 @@ const HOLDS: Record<string, string> = {
   '@drawsmith/core/mermaid/load':
     'loadMermaid: the same as a promise, loading one reader per type',
   '@drawsmith/core/mermaid/write': 'toMermaid: a document back to Mermaid',
+  '@drawsmith/core/drawio':
+    'fromDrawio: a draw.io file read into a document, every node placed',
+  '@drawsmith/core/drawio/write':
+    'toDrawio: a document to a draw.io file, laid out as a picture is',
+  '@drawsmith/core/plantuml': 'fromPlantUML, every PlantUML type read at once',
+  '@drawsmith/core/plantuml/load':
+    'loadPlantUML: the same as a promise, loading one reader per type',
   '@drawsmith/core/routing': 'routeDoc, the edge router over placed boxes',
   '@drawsmith/core/routing/edit': 'The router an editing session keeps',
   '@drawsmith/core/render':
@@ -65,12 +74,16 @@ const HOLDS: Record<string, string> = {
     'The mark store and the viewport’s types, with no framework',
   '@drawsmith/dom/edit':
     'createEditor, the editing session on one svg, with its keys, clipboard, labels, element tree and snapping',
+  '@drawsmith/dom/make-room':
+    'makeRoom: shapes below a node that grew move down to keep their gap',
   '@drawsmith/react/server': 'ServerDiagram, prepareDiagram and StaticDiagram',
   '@drawsmith/markdown': 'remarkDrawsmith and rehypeDrawsmith',
   '@drawsmith/export': 'flattenSvg: an SVG any renderer draws',
   '@drawsmith/export/node': 'PNG on a server, through resvg',
   '@drawsmith/export/wasm': 'PNG at the edge, through resvg in WebAssembly',
   '@drawsmith/export/browser': 'PNG in a page, and the editor’s PNG export',
+  '@drawsmith/export/pdf':
+    'PDF with real text in pages, workers and servers, and the editor’s PDF export',
   '@drawsmith/cli': 'The drawsmith command, and run() from code',
   '@drawsmith/cli/font': 'buildFontModule, as drawsmith font add',
   '@drawsmith/icons': 'Sixty icons, one module each',
@@ -78,12 +91,19 @@ const HOLDS: Record<string, string> = {
   '@drawsmith/icons/svg': 'Icon sets from your own SVG files',
   '@drawsmith/icons/iconify': 'Icon sets from Iconify JSON',
   '@drawsmith/icons/cloud': 'AWS, Azure and Google Cloud icon files',
+  '@drawsmith/workflow':
+    'defineStepKinds, the connection rule, the rules and their words',
+  '@drawsmith/workflow/run':
+    'runWorkflow, whenAll, eventMarks and RUN_MARKS: a drawn flow run and shown',
+  '@drawsmith/workflow/edit':
+    'deleteAndJoin: a delete that keeps the flow joined',
+  '@drawsmith/workflow/run.css': 'The motion of a line a run is passing along',
 };
 
 /** What each package is for, in a line, in the docs' words. */
 export const PACKAGE_LINES: Record<string, string> = {
   '@drawsmith/core':
-    'The engine: the document, Mermaid in and out, layout, routing and the SVG string. No React and no DOM, so it runs in Node, Bun, workers and browsers.',
+    'The engine: the document, Mermaid and draw.io in and out, PlantUML in, layout, routing and the SVG string. No React and no DOM, so it runs in Node, Bun, workers and browsers.',
   '@drawsmith/react':
     'The viewer, the editing surface and its hooks, and drawing on a React server.',
   '@drawsmith/dom':
@@ -91,15 +111,26 @@ export const PACKAGE_LINES: Record<string, string> = {
   '@drawsmith/markdown':
     'Draws fenced Mermaid and Drawsmith blocks in Markdown as inline SVG when a site is built.',
   '@drawsmith/export':
-    'PNG on a server, at the edge and in a page, through an SVG any renderer draws.',
+    'PNG on a server, at the edge and in a page, through an SVG any renderer draws, and PDF with real text everywhere.',
   '@drawsmith/cli':
     'The drawsmith command: render, convert, check and lay out files, for build steps and CI.',
   '@drawsmith/icons':
     'Icons as plain data: sixty built in, sets from Iconify JSON, and the cloud providers\u2019 icon files.',
+  '@drawsmith/workflow':
+    'Steps for a workflow people draw: step kinds as data, which lines connect them, the rules a flow meets, and a small runner that calls a handler for each step.',
 };
 
 /** The packages the page lists, in order: the engine, then outward. */
-const ORDER = ['core', 'react', 'dom', 'markdown', 'export', 'cli', 'icons'];
+const ORDER = [
+  'core',
+  'react',
+  'dom',
+  'workflow',
+  'markdown',
+  'export',
+  'cli',
+  'icons',
+];
 
 interface Budget {
   entry: string;

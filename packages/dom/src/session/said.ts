@@ -37,6 +37,17 @@ const CROSSING_COMMANDS: ReadonlySet<string> = new Set([
   'sendToBack',
 ]);
 
+/** The steps that edit a diagram by its order, which are said in full,
+ *  since the picture changes in a way that is not seen as one move: a
+ *  message added or moved in time, a lifeline moved, a swimlane moved
+ *  among its lanes. */
+const ORDER_COMMANDS: ReadonlySet<string> = new Set([
+  'addMessage',
+  'moveMessage',
+  'moveLifeline',
+  'moveLane',
+]);
+
 /** Whether a step moved or resized nodes and the session says the bends
  *  it took off lines. Auto layout's history step says its own. */
 function pruning(command: string | undefined): boolean {
@@ -54,14 +65,17 @@ export function createSaid(deps: SaidDeps): Said {
   /** What the session says of a step just taken, whoever ran it (a key,
    *  a gesture, the inspector, a menu), or null for nothing: that a group
    *  became a frame or a frame a group that is not drawn, so a person
-   *  whose container stops being drawn hears why; and how many bends a
-   *  move or a resize took off lines. */
+   *  whose container stops being drawn hears why; how many bends a
+   *  move or a resize took off lines; and what a step in a sequence
+   *  diagram's order did. */
   function stepSaid(step: StepName | undefined): string | null {
     const labels = deps.labels();
     if (step?.command === 'setFrame' && typeof step.value === 'boolean')
       return labels.frameChanged(step.value);
     if (step?.bends && pruning(step.command))
       return labels.bendsRemoved(step.bends, step.lines ?? 1);
+    if (step && ORDER_COMMANDS.has(step.command ?? ''))
+      return stepLabel(step, labels);
     return null;
   }
 

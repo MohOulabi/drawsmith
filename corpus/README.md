@@ -1,6 +1,6 @@
 # Test corpus
 
-The shared test input for Drawsmith: 114 diagrams written the way people and models actually write them, as Mermaid and as Drawsmith JSON. Schema validation, the Mermaid import and its every-prefix test, writing Mermaid back out, the text measurement checks, the drawing gallery and the determinism checks all read it.
+The shared test input for Drawsmith: diagrams written the way people and models actually write them, as Mermaid, as PlantUML and as Drawsmith JSON. Schema validation, the Mermaid import and its every-prefix test, writing Mermaid back out, the text measurement checks, the drawing gallery and the determinism checks all read it.
 
 Realism and variety matter more than count. The diagrams use real service names, real schemas and real protocols, and they cover the syntax that breaks importers: nested subgraphs, edges between subgraphs, fragments, every relation type, Arabic and mixed-direction text, very long labels, and the messy output models produce.
 
@@ -12,8 +12,10 @@ corpus/
   mermaid/<kind>/*.mmd   hand-written Mermaid (flowchart, sequence, class, er, state, mindmap, timeline, architecture, requirement, c4, journey, kanban)
   mermaid/messy/*.mmd    deliberately messy model-style input
   mermaid/unsupported/*.mmd  Mermaid of types that are recognised but not read yet
+  plantuml/<kind>/*.puml hand-written PlantUML, one folder per type read
   json/<kind>/*.json     hand-written Drawsmith JSON documents (format version 1)
   json/tree/*.json       hand-written documents laid out as trees (work breakdown, fault, decision and ancestor trees)
+  json/regions/*.json    hand-written documents with regions: a mind map, a sequence diagram or a stack inside a larger canvas
   json/templates/*.json  an opening diagram and starter templates
   stress/*               generated large files (do not edit by hand)
   scripts/generate-stress.ts   deterministic generator for stress/
@@ -32,8 +34,8 @@ Every JSON file is a valid version 1 document as it stands: `validateDoc` accept
 | --- | --- |
 | `id` | a stable name for the file |
 | `path` | where the file is, relative to `corpus/` |
-| `format` | `mermaid` or `json` |
-| `kind` | the diagram type: the Mermaid type for a Mermaid file (`flowchart`, `sequence`, `class`, `er`, `state`, `mindmap`, `timeline`, `architecture`, `requirement`, `c4`, `journey`, `kanban`, and `gantt`, `pie` and `venn` for the unsupported ones), the document's `kind` for a JSON file |
+| `format` | `mermaid`, `plantuml` or `json` |
+| `kind` | the diagram type: the PlantUML type for a PlantUML file (`sequence`, `class`, `activity`, `state`, `component`, `deployment`, `usecase`, `er`, `mindmap`, `wbs`), the Mermaid type for a Mermaid file (`flowchart`, `sequence`, `class`, `er`, `state`, `mindmap`, `timeline`, `architecture`, `requirement`, `c4`, `journey`, `kanban`, and `gantt`, `pie` and `venn` for the unsupported ones), the document's `kind` for a JSON file |
 | `nodes`, `edges`, `groups` | what the file holds, counted as the rules below say; `groups` absent means none |
 | `detail` | finer checks where counts alone would miss a wrong import (see below) |
 | `tags` | what the file exercises, for finding files |
@@ -45,10 +47,11 @@ Every JSON file is a valid version 1 document as it stands: `validateDoc` accept
 `expect` says what the tests hold the file to:
 
 - `import`: `fromMermaid` reads the Mermaid file into a valid document of the entry's `kind` (an `architecture` file into a `network` document, a `timeline` or `requirement` file into a `free` one, a `c4` file into one with no kind, a `journey` file into a `free` one, a `kanban` file into a `free` one), with the entry's counts and `detail`.
+- `import`, for a PlantUML file: `fromPlantUML` reads it into a valid document whose `notation` names the entry's `kind`, with the entry's counts and `detail`.
 - `unsupported`: the Mermaid type is recognised but not read yet; `fromMermaid` reports it as unsupported. The files in `mermaid/unsupported` are in this state.
 - `valid`: the JSON file is a valid document as it stands.
 
-`packages/core/src/mermaid/corpus.test.ts` holds every entry to its `expect` and its counts ("every manifest entry"), and checks each type's `detail` and that the clean files read with no warning about their syntax. `src/mermaid/write/round-trip.test.ts` writes every file that imports back out as Mermaid and reads it again; the C4 files are written back as C4 by `src/mermaid/write/c4.test.ts`.
+`packages/core/src/plantuml/corpus.test.ts` holds every PlantUML entry to its `expect`, its counts and its `detail`, and checks that the clean files (all but a model's reply) read with no line skipped. `packages/core/src/mermaid/corpus.test.ts` holds every other entry to its `expect` and its counts ("every manifest entry"), and checks each type's `detail` and that the clean files read with no warning about their syntax. `src/mermaid/write/round-trip.test.ts` writes every file that imports back out as Mermaid and reads it again; the C4 files are written back as C4 by `src/mermaid/write/c4.test.ts`.
 
 `detail` holds:
 
@@ -66,7 +69,7 @@ Counts describe the diagram as its author meant it, and are what the document ho
 | sequence | participants and actors | messages | participant boxes |
 | every other kind | every node, notes included | every edge, an invisible `~~~` link and the dashed edge tying a note to what it is about included | every group, whether drawn as a frame or not |
 
-For a state diagram the nodes are the states, the pseudo-states (choice, fork, join), the notes, and one `[*]` start and one end per scope, where a scope is the diagram, a composite state, or a concurrent region after `--`. A composite state is a group, not a node. For a mind map the nodes include the root, and the edges are the parent to child links. For a class diagram a namespace is a group.
+For a PlantUML activity diagram the nodes are every step: start, stop, actions, decisions, fork and join bars, connectors and notes; the edges are every line of the flow and the dashed lines tying notes; the groups are the swimlanes and partitions. For a state diagram the nodes are the states, the pseudo-states (choice, fork, join), the notes, and one `[*]` start and one end per scope, where a scope is the diagram, a composite state, or a concurrent region after `--`. A composite state is a group, not a node. For a PlantUML work breakdown the nodes are every item and the edges the lines from each item to its parent. For a mind map the nodes include the root, and the edges are the parent to child links. For a class diagram a namespace is a group.
 
 ## Regenerating the stress files
 
@@ -142,6 +145,23 @@ Every diagram was written for this corpus by the project's author and is MIT lic
 | mermaid/mindmap/product-launch.mmd | mindmap | three levels, an icon line | own | MIT | import |
 | mermaid/mindmap/platform-engineering-shapes.mmd | mindmap | every mind map node shape | own | MIT | import |
 | mermaid/mindmap/rtl-ramadan-campaign.mmd | mindmap | Arabic throughout | own | MIT | import |
+| plantuml/sequence/grocery-checkout.puml | sequence | every participant kind, aliases, a colour, `++` and `--` on messages, `return`, alt/else, loop, opt, a divider, a delay, autonumber | own | MIT | import |
+| plantuml/sequence/sign-in-mfa.puml | sequence | boxes with colours, `group` with a guard, critical, par/else, break, `**` and `!!`, a multi-line note over two, `ref over` | own | MIT | import |
+| plantuml/sequence/model-reply.puml | sequence | a model's reply with prose round a fence: `!include`, `!theme`, skinparam lines and a block, an incoming `[->`, a coloured arrow, a prose line inside | own | MIT | import |
+| plantuml/class/library-catalogue.puml | class | packages with an alias, a quoted class with generics, abstract, enum, `extends`, `{static}` and `{abstract}`, a separator, cardinalities with a reading mark, a member line, a note on a class and a named note, skinparam colours | own | MIT | import |
+| plantuml/class/payment-gateway.puml | class | every class kind word (interface, abstract, annotation, struct, enum, exception) and every relation end, a coloured line | own | MIT | import |
+| plantuml/activity/refund-request.puml | activity | if, elseif and else with a stop in a branch, a coloured action, while with a labelled arrow, a fork of three, a multi-line note, repeat with `backward` | own | MIT | import |
+| plantuml/activity/warehouse-lanes.puml | activity | swimlanes with a colour, switch with a detached case, a partition, a dashed coloured arrow with words, split, a connector, `kill` | own | MIT | import |
+| plantuml/state/parcel-locker.puml | state | start and end, a composite with a long name holding a choice, descriptions, a colour, a one-line and a multi-line note | own | MIT | import |
+| plantuml/state/video-call.puml | state | three concurrent regions split by `--` and `\|\|`, nested composites, `[H]`, fork and join, `<<start>>` and `<<end>>` states, a direction on a line | own | MIT | import |
+| plantuml/component/ride-hailing.puml | component | components written in every way, an interface, a package and a node holding others, a database, a queue, a cloud, a socket line `-(`, a stereotype, colours, a note | own | MIT | import |
+| plantuml/deployment/web-shop-hosting.puml | deployment | nested nodes, artifacts, a database, storage, a queue, a file, a folder, a frame and a card, left to right, a coloured line | own | MIT | import |
+| plantuml/usecase/clinic-booking.puml | usecase | actors written three ways, a business actor, a system boundary, use cases written four ways, `<<include>>` and `<<extend>>`, inline use cases and actors, a generalisation, a named note | own | MIT | import |
+| plantuml/er/school-timetable.puml | er | `entity` blocks with aliases, `<<PK>>`, `<<FK>>` and `<<UK>>`, separators, mandatory fields, an entity with no block, every crow's foot, a dotted line, a colour, a note | own | MIT | import |
+| plantuml/er/model-reply.puml | er | a model's reply with prose round the diagram, a `!define`, a plain arrow among crow's feet, a prose line inside | own | MIT | import |
+| plantuml/mindmap/eid-campaign.puml | mindmap | three levels, a coloured branch, `_` words with no box, words over two lines, `left side` and minus marks | own | MIT | import |
+| plantuml/mindmap/markdown-style.puml | mindmap | single marks indented the Markdown way | own | MIT | import |
+| plantuml/wbs/office-move.puml | wbs | four levels, a coloured branch, `<` and `>` sides, words with no box, a skinparam fill | own | MIT | import |
 | mermaid/unsupported/gantt.mmd | gantt | a Gantt chart: sections, `after` dependencies, a milestone | own | MIT | unsupported |
 | mermaid/unsupported/pie.mmd | pie | a pie chart with `showData` and a title | own | MIT | unsupported |
 | mermaid/unsupported/venn.mmd | venn | a `venn-beta` diagram: three sets, two unions | own | MIT | unsupported |
@@ -198,6 +218,11 @@ Every diagram was written for this corpus by the project's author and is MIT lic
 | json/templates/c4.json | free | C4 container starter: a person and four containers, each with a stereotype, its technology and a description | own | MIT | valid |
 | json/templates/swimlane.json | flowchart | swimlane starter: three lanes as groups with bounds, members placed inside them | own | MIT | valid |
 | json/templates/journey.json | flowchart | customer journey starter: four stages, the touchpoint at each and how the customer feels, placed by hand | own | MIT | valid |
+| json/regions/mind-map-beside-flowchart.json | free | a mind map region beside placed flowchart steps, its origin stored, a line from a step to the map's root | own | MIT | valid |
+| json/regions/sequence-beside-flowchart.json | free | a sequence region beside placed flowchart steps, a line from a decision into a lifeline | own | MIT | valid |
+| json/regions/stack-inside-tree.json | free | a stack inside a tree, laid out as one box of the tree, no positions | own | MIT | valid |
+| json/regions/regions-joined.json | free | a mind map region and a sequence region joined by a line between their members | own | MIT | valid |
+| json/regions/region-inside-frame.json | free | a mind map region inside a drawn frame beside a placed note | own | MIT | valid |
 | stress/erd-300.mmd | er | 300 tables, hubs, modules, self-references | generated | MIT | import |
 | stress/erd-300.json | er | the same 300 tables as JSON | generated | MIT | valid |
 | stress/services-2000.mmd | flowchart | 2,000 nodes in 42 subgraphs, hubs, long tail, cycles | generated | MIT | import |

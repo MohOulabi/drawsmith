@@ -1,0 +1,172 @@
+---
+title: Open PlantUML
+description: PlantUML sequence, class, activity, state, component, deployment, use case, entity, mind map and work breakdown diagrams read into Drawsmith documents, with a warning for each line that could not be carried.
+packages: ['@drawsmith/core']
+runs: Browsers, Node, Bun and workers
+---
+
+PlantUML text opens as a Drawsmith document. Each diagram type is read into the nearest kind of diagram Drawsmith already draws, laid out afresh, and every line the reader could not carry is listed as a warning with its line and column. Nothing is fetched: the preprocessor is not run, and an `!include` is reported, not followed.
+
+There are two ways in, both in `@drawsmith/core`. `fromPlantUML` in `@drawsmith/core/plantuml` holds every type's reader and answers at once, for servers, build steps and the command line. `loadPlantUML` in `@drawsmith/core/plantuml/load` gives the same result as a promise and loads the reader for one type only when a diagram of that type arrives, for pages. The editor uses `loadPlantUML`, so a page that never opens PlantUML never downloads a reader.
+
+## The types read
+
+| PlantUML | Read as | Kind of document |
+| --- | --- | --- |
+| A sequence diagram | Lifelines, messages, groups as fragments, activation bars, notes and boxes | `sequence` |
+| A class diagram | Classes with their members in compartments, relations with their ends, packages as frames, notes | `class` |
+| An activity diagram, in the current syntax | Steps joined in the order the flow runs, decisions as diamonds, forks as bars, swimlanes and partitions as frames | `flowchart` |
+| A state diagram | States, composite states as frames, the start and end of each scope, choices, forks and joins, notes | `state` |
+| A component diagram | Components, interfaces and the other elements in their nearest shapes, containers as frames, lines with their ends | none, laid out in layers |
+| A deployment diagram | Nodes as cubes, databases as cylinders, artifacts, clouds, queues and the rest, containers as frames | none, laid out in layers |
+| A use case diagram | Actors, use cases as ellipses, system boundaries as frames, include and extend lines | none, laid out in layers |
+| An entity relationship diagram (`entity` blocks and crow's feet) | Each entity a box of rows with its keys, each line a crow's foot at either end | `er` |
+| `@startmindmap` | A mind map drawn round its root | `mindmap` |
+| `@startwbs` | A work breakdown laid out as a tree | `free`, with the `tree` layout |
+
+Most PlantUML types share one header, `@startuml`. The reader tells them apart as PlantUML does, by the words and arrows the lines use: `start` and `:action;` make an activity diagram, `[*]` and `state` a state diagram, crow's feet an entity diagram, `class` and `<|--` a class diagram, `(use case)` and `:actor:` a use case diagram, `[component]` a component diagram, and plain messages a sequence diagram.
+
+Other types are recognised and not read: Gantt charts, JSON and YAML data, timing diagrams, wireframes (`salt`), object diagrams, network diagrams, ArchiMate, `ditaa`, and activity diagrams in the older syntax with `(*)`. Each gives `unsupported` with the type's name and one warning that names it.
+
+The diagram is found inside a chat reply too. Text before the `@start` line and after the `@end` line is skipped with a note, and a diagram with no `@end` line is read to the end of the text.
+
+## What is read and what gives a warning
+
+Every line the reader does not understand gives an `invalid-line` warning with its line number and is skipped, so the rest of the diagram still opens. A block that is never closed is closed at the end with a note.
+
+### Sequence diagrams
+
+| Read | Gives a warning |
+| --- | --- |
+| `participant`, `actor`, `boundary`, `control`, `entity`, `database`, `collections` and `queue`, with `as` and a colour | Every kind but `participant` and `actor` is drawn as a participant box |
+| Messages with every arrow: `->`, `-->`, `->>`, `->x`, `<-`, `<->`, and `-[#red]>` | Half arrowheads and a circle at the end are drawn as whole arrowheads. A line's own colour is not kept |
+| `activate`, `deactivate`, `return`, and `++` and `--` on a message | An activation's colour |
+| `create`, `destroy`, and `**` and `!!` on a message | Messages from or to the edge of the diagram (`[->`, `->]`, `?->`) are left out |
+| `alt`, `else`, `opt`, `loop`, `par`, `break`, `critical` and `group` with its words and its bracket | A `ref over` frame is drawn as a note over its participants |
+| `note left of`, `note right of`, `note over` one or two participants, notes over several lines, and a note after a message | A note after a message is placed beside the participant at that end |
+| `box "Title" #colour` around participants | A box inside a group or inside another box |
+| | `autonumber`, dividers (`== ... ==`), delays (`...`) and extra space (`\|\|\|`) are not drawn, each said once |
+
+### Class diagrams
+
+| Read | Gives a warning |
+| --- | --- |
+| `class`, `abstract class`, `interface`, `enum`, `annotation`, `struct`, `exception` and the other kind words, as the class's stereotype | A second stereotype on one class is left out |
+| Members in a body or on a line of their own (`Order : +total()`), fields first and methods after | Separator lines in a body, and the `{static}` and `{abstract}` marks, which a row cannot show |
+| Names in quotes with `as`, and generics such as `Repository<T>` | |
+| `extends` and `implements` | |
+| Relations with every end mark: `<\|--`, `*--`, `o--`, `-->`, `..>`, `x--`, `--`, `..`, with cardinalities in quotes and a label | `+`, `#`, `0` and other end marks are drawn as the nearest head. A direction on a line (`-up->`) and a reading mark on a label (`>`) are not kept |
+| `package` and `namespace` blocks, nested, with a name and a colour | A package stereotype |
+| `note left of`, `note right of`, `note top of`, `note bottom of`, and a named note tied by a line | A note is placed by layout, not on the side written |
+
+### Activity diagrams
+
+| Read | Gives a warning |
+| --- | --- |
+| `start`, `stop`, `end`, `kill` and `detach` | `end` is drawn as the final node |
+| Actions `:words;`, over several lines, with a colour first | Actions ending in `\|`, `<`, `>`, `/`, `]` or `}` are drawn in the nearest shape |
+| `if`, `elseif`, `else` and `endif`, with the words on each branch | |
+| `switch` and `case` | |
+| `while` and `endwhile`, `repeat` and `repeat while`, and `backward` | |
+| `fork`, `fork again`, `end fork`, `end merge`, `split` and `split again` | |
+| Arrows with words, a colour or dashes (`-[#blue,dashed]-> words;`) | |
+| Swimlanes, with a colour, and `partition` and `group` blocks | Swimlanes are frames placed by layout, not lanes side by side |
+| Connectors such as `(A)` and notes | `goto` and `label` are not followed |
+
+### State diagrams
+
+| Read | Gives a warning |
+| --- | --- |
+| States with a long name, descriptions under the name, and a colour | |
+| `[*]` as the start and end of each scope, and states named `<<start>>` and `<<end>>` | |
+| Composite states, nested, and regions divided by `--` or `\|\|` | Regions are drawn together in one frame |
+| `<<choice>>`, `<<fork>>` and `<<join>>` | `[H]`, `[H*]`, entry and exit points are drawn as small circles |
+| Transitions with their events | A transition's colour or dashes |
+| `note left of` and `note right of` a state | A note on a line or standing alone |
+
+### Component, deployment and use case diagrams
+
+| Read | Gives a warning |
+| --- | --- |
+| Elements written with their word, or inline as `[Component]`, `() Interface`, `(Use case)` and `:Actor:`, with `as`, a stereotype and a colour | |
+| `component`, `interface`, `node`, `database`, `cloud`, `queue`, `card`, `rectangle`, `hexagon`, `package`, `usecase`, `actor`, `boundary`, `control` and `entity` in a shape of their own | `artifact`, `file`, `folder`, `frame`, `storage`, `stack`, `collections`, `port`, business actors and use cases are drawn in the nearest shape |
+| Any element written with braces holds others and is drawn as a frame | A container other than a rectangle, package, frame, folder or node loses its own shape |
+| Lines with their end marks, dots, a colour, cardinalities and a label, `<<include>>` shown as «include» | End marks the document has no head for |
+| Notes on an element, and named notes tied by a line | |
+
+### Entity relationship diagrams
+
+| Read | Gives a warning |
+| --- | --- |
+| `entity` blocks with an alias, rows as `name : type`, the `*` of a mandatory field, and a colour | Separator lines in an entity |
+| `<<PK>>`, `<<FK>>` and `<<UK>>` as keys, and other marks as a comment on the row | An entity stereotype |
+| Every crow's foot (`\|\|`, `\|o`, `}o`, `}\|` and their mirrors), `--` and dotted `..` lines, labels | A plain end among crow's feet |
+| Notes on an entity | A package round entities is not kept |
+
+### Mind maps and work breakdowns
+
+| Read | Gives a warning |
+| --- | --- |
+| Levels of `*`, `+` or `-` marks, or single marks indented the Markdown way | A line more than one level deeper than the one it belongs to, and a second root |
+| A colour on a line (`**[#Gold]`), words with no box (`**_`), and words over several lines (`:...;`) | |
+| A mind map grows to the right unless a line says left | With branches on the left, layout shares the branches between both sides |
+| A work breakdown's `<` and `>` | Which side an item was written on |
+
+### Styling and the preprocessor
+
+Colours written on an element (`#LightBlue`, `#a0c4ff`, `#back:pink;line:red;text:navy`) become its fill, outline and text colour. The `skinparam` settings for an element's background, border and font colour (`classBackgroundColor`, `participantBorderColor`, `noteFontColor`, and a `skinparam class { ... }` block) are read too, and so is `skinparam backgroundColor`. Every other `skinparam` setting is named in one warning, and a `<style>` block, a gradient, a line style or a stereotype's own settings give one warning for each kind, not one for each line.
+
+The preprocessor is not run. `!include`, `!define`, `!procedure`, `!function`, `!theme`, `!if` and variables each give a `preprocessor` warning, and nothing is fetched or read from another file. What they would have made is not drawn, and the lines inside an `!if` are read as they stand.
+
+Titles, headers, footers, legends and captions are not drawn, with a note. `left to right direction` turns the diagram on its side. `hide` and `show` lines are not applied.
+
+## In the editor
+
+The design system's editor reads PlantUML from its import dialog: paste the text, drop a `.puml`, `.plantuml` or `.pu` file on the field, or choose one. The dialog says what it found and lists the warnings with their lines, then replaces the diagram or adds the new one beside it, as one undo step.
+
+Pasting on the canvas works too. When the clipboard holds text with an `@start` line, alone or inside a chat reply, the editor's clipboard reads it with `loadPlantUML` and adds the diagram beside the one there, as one undo step. `onClipboard` is told `format: 'plantuml'` with the warnings, or `unsupported` with the type's name for a type that is not read.
+
+## On the command line
+
+`drawsmith convert` reads `.puml`, `.plantuml` and `.pu` files, and standard input or a file of any other name whose text has an `@start` line:
+
+```sh
+drawsmith convert checkout.puml --to json
+drawsmith convert 'diagrams/*.puml' --to mermaid --out mermaid
+drawsmith convert reply.txt --from plantuml --to json
+```
+
+`--to json` writes the diagram as a document and `--to mermaid` writes it as Mermaid through the document, with the Mermaid writer's own warnings after the reader's. Each warning is printed with the file, the line and the column. `--from plantuml` reads every input as PlantUML whatever its name says, and `--from` takes `mermaid`, `json` and `drawio` too. A type that is not read is skipped with a warning, or failed with `--strict`. `render`, `check` and `layout` do not read PlantUML: convert it first.
+
+## From code
+
+```ts
+import { fromPlantUML } from '@drawsmith/core/plantuml';
+
+const result = fromPlantUML(text);
+if (result.status === 'ok') {
+  for (const w of result.warnings)
+    console.warn(`${w.line}:${w.column}`, w.code, w.message);
+  save(result.doc);
+}
+```
+
+```ts
+import { loadPlantUML } from '@drawsmith/core/plantuml/load';
+
+const result = await loadPlantUML(text);
+```
+
+`fromPlantUML(text)` and `loadPlantUML(text)` give the same result for the same text. Neither throws, and `loadPlantUML` never rejects.
+
+- `ok`, with `type` (the PlantUML type read, one of `PLANTUML_TYPES`), `doc` (a valid document with no positions, which `coerceDoc` returns unchanged and layout places) and `warnings`.
+- `unsupported`, with `type` (such as `gantt`, `timing` or `object`) and `keyword`, the `@start` line's word as written.
+- `empty`, with `reason`: `empty` for no text, `not-plantuml` for text with no `@start` line.
+
+Each warning has a stable `code` (the list is `PLANTUML_WARNING_CODES`, shown on [Warnings](/docs/packages/core/warnings)), a `severity` of `warning` when something is lost or guessed or `info` when nothing drawn changes, a `message`, and the `line`, `column`, `start` and `end` of the text it is about. When `loadPlantUML` cannot load a reader (a dropped connection), it gives `empty` with a `reader-not-loaded` warning and tries again the next time.
+
+The document says where it came from: its `notation` is `{ name: 'plantuml', type }`, with the type read. Nothing writes PlantUML back. The notation is there so code of your own can tell a document that began as PlantUML.
+
+## Ids
+
+Names written in the text are kept as ids: a participant, a class, a state, an entity or an element keeps its name, or the name after `as` when there is one. What PlantUML gives no name gets an id with a colon, which no PlantUML name holds, so the two never meet. Messages, fragments, activation bars, notes and boxes of a sequence diagram are `message:<n>`, `fragment:<n>`, `activation:<n>`, `note:<n>` and `box:<n>`, as for Mermaid. Lines elsewhere are `link:<n>`, notes `note:<n>` and the lines tying them `note-link:<n>`. Activity steps are `node:<n>`, swimlanes `lane:<n>`, partitions `group:<n>` and connectors `connector:<name>`. Mind map and work breakdown items are `node:<n>`. The start and end of a state diagram's scope are `start:<scope>` and `end:<scope>`. Every `<n>` counts from 0 in the order the text is written, so the same text always gives the same ids.

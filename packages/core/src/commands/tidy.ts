@@ -4,18 +4,22 @@
    diagram out again from scratch is Auto layout (auto-layout.ts).
 
    Nothing joins or leaves a frame. Locked nodes, and the members of
-   locked frames, keep their places. Sequence diagrams and mind maps are
+   locked frames, keep their places, as does whatever a stack holds,
+   whose place is the stack's. Sequence diagrams and mind maps are
    placed by their own layouts, so there is nothing to tidy in them. */
 
+import { rotatedBounds } from '../geometry/angle';
 import { keptBends, type MovedBox } from '../geometry/bends';
 import type { Rect, Size } from '../geometry/types';
+import { angleOf } from '../model/angle';
 import { backdropIds } from '../model/backdrop';
-import { editingOf } from '../model/editing';
+import { editingOf, placesByHand } from '../model/editing';
+import { isSeated, isStack } from '../model/stack';
 import type { DiagramGroup, Id, Point } from '../model/types';
 import type { Op } from '../ops/types';
 import { frameInsets, frameMinWidth } from '../routing/frames';
 import { bendOp } from './bends';
-import { boxOf, type DrawnBoxesArgs, wholeBox } from './boxes';
+import { boxOf, type DrawnBoxes, type DrawnBoxesArgs, wholeBox } from './boxes';
 import { editorGrid } from './document';
 import type { TargetArgs } from './elements';
 import { ancestors, isLocked, lookup, targets, withDescendants } from './model';
@@ -24,6 +28,11 @@ import { straighten, type TidyBox } from './straighten';
 import type { Command, CommandContext, CommandResult } from './types';
 
 const NOTHING: CommandResult = { ops: [] };
+
+/* `n` to 0.01, as the places of turned nodes are kept. */
+function round2(n: number): number {
+  return Math.round(n * 100) / 100 + 0;
+}
 
 /** Arguments of `tidy`. */
 export interface TidyArgs extends DrawnBoxesArgs {
@@ -76,7 +85,9 @@ function sceneOf(
     return out;
   };
   const locked = (id: Id) =>
-    isLocked(ctx, id) || ancestors(doc, id).some(a => isLocked(ctx, a));
+    isLocked(ctx, id) ||
+    isSeated(doc, id) ||
+    ancestors(doc, id).some(a => isStack(groups.get(a)));
   const parents: (Id | null)[] = [];
   for (const g of doc.groups ?? []) {
     const r = box(g.id);
@@ -107,7 +118,10 @@ function sceneOf(
   // Backdrops are left where they are and nothing is kept clear of them.
   const backdrops = backdropIds(doc);
   for (const n of doc.nodes) {
-    const r = box(n.id);
+    // A turned node is straightened by the box it is drawn in.
+    const own = box(n.id);
+    const angle = own ? angleOf(doc, n, ctx) : 0;
+    const r = own && angle !== 0 ? rotatedBounds({ ...own, angle }) : own;
     const up = home(n.id);
     if (n.hidden || !r || up === undefined || backdrops.has(n.id)) continue;
     at.set(n.id, boxes.length);
@@ -144,7 +158,12 @@ type Shift = Point | 'changed' | null;
 /** The ops that put each box where `after` says, carry the bends of the
  *  edges whose ends moved together and drop those a line with one end
  *  moved would now turn back at. */
-function write(ctx: CommandContext, boxes: TidyBox[], after: Rect[]): Op[] {
+function write(
+  ctx: CommandContext,
+  boxes: TidyBox[],
+  after: Rect[],
+  given: DrawnBoxes | undefined
+): Op[] {
   const { doc } = ctx;
   const ops: Op[] = [];
   const shift = new Map<Id, Shift>();
@@ -156,12 +175,15 @@ function write(ctx: CommandContext, boxes: TidyBox[], after: Rect[]): Op[] {
     if (dx === 0 && dy === 0 && !resized) return;
     const found = lookup(doc, b.id);
     if (found?.kind === 'node') {
+      // A turned node, straightened by its bounds, moves by as much as
+      // they did, off whole units as its place may be.
+      const own = angleOf(doc, found.el, ctx) !== 0 && boxOf(doc, given, b.id);
+      const set = own
+        ? { x: round2(own.x + dx), y: round2(own.y + dy) }
+        : { x: Math.round(r.x), y: Math.round(r.y) };
+      if (own && set.x === found.el.x && set.y === found.el.y) return;
       shift.set(b.id, { x: dx, y: dy });
-      ops.push({
-        op: 'update',
-        id: b.id,
-        set: { x: Math.round(r.x), y: Math.round(r.y) },
-      });
+      ops.push({ op: 'update', id: b.id, set });
     } else if (found?.kind === 'group') {
       shift.set(b.id, resized ? 'changed' : { x: dx, y: dy });
       const g = found.el;
@@ -246,12 +268,12 @@ function write(ctx: CommandContext, boxes: TidyBox[], after: Rect[]): Op[] {
 }
 
 function run(ctx: CommandContext, args: TidyArgs, reach: Set<Id> | null) {
-  if (!editingOf(ctx.doc, ctx).byPosition) return NOTHING;
+  if (!editingOf(ctx.doc, null, ctx).byPosition) return NOTHING;
   const scene = sceneOf(ctx, args, reach);
   if (scene.free < (reach ? 2 : 1)) return NOTHING;
   const grid = editorGrid(ctx.doc);
   const after = straighten(scene.boxes, grid.style === 'none' ? 0 : grid.size);
-  return { ops: write(ctx, scene.boxes, after) };
+  return { ops: write(ctx, scene.boxes, after, args.boxes) };
 }
 
 /** The ids a tidy of the selection (or `ids`) may move: what is selected
@@ -282,24 +304,26 @@ export const tidySelection: Command<TidySelectionArgs> = (ctx, args) =>
 /** Whether a tidy of the whole diagram (`whole`) or of the selection (or
  *  `ids`) has anything it may move, without working out where: for a
  *  control to say whether it is enabled. False while the policy keeps
- *  things from moving. */
+ *  things from moving, and where no node is placed by hand
+ *  (`placesByHand`: every place is the layout's or a stack's). */
 export function canTidy(
   ctx: CommandContext,
   whole: boolean,
   ids?: readonly Id[]
 ): boolean {
-  if (!editingOf(ctx.doc, ctx).byPosition || !allows(ctx, 'move')) return false;
+  if (!placesByHand(ctx.doc, ctx) || !allows(ctx, 'move')) return false;
   const reach = whole ? null : reachOf(ctx, ids);
   let free = 0;
   const backdrops = backdropIds(ctx.doc);
   for (const n of ctx.doc.nodes) {
-    if (n.hidden || backdrops.has(n.id) || (reach && !reach.has(n.id)))
-      continue;
     if (
-      isLocked(ctx, n.id) ||
-      ancestors(ctx.doc, n.id).some(a => isLocked(ctx, a))
+      n.hidden ||
+      backdrops.has(n.id) ||
+      isSeated(ctx.doc, n.id) ||
+      (reach && !reach.has(n.id))
     )
       continue;
+    if (isLocked(ctx, n.id)) continue;
     if (++free >= (whole ? 1 : 2)) return true;
   }
   return false;

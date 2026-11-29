@@ -219,6 +219,11 @@ export interface NumberFieldProps {
   onCommit(value: number | null, continued: boolean): void;
   min?: number;
   max?: number;
+  /** Where the numbers go round, as an angle does at 360: a number past the
+   *  top, typed or stepped by an arrow key, starts again at 0 and one below
+   *  0 comes in from the top, so the field holds 0 up to but not this.
+   *  Absent: `min` and `max` hold. */
+  wrap?: number;
   /** What an arrow key adds; Shift adds ten times as much. Default 1. */
   step?: number;
   /** Whether an empty field sets `null`. Default false: it puts the old
@@ -247,6 +252,7 @@ export function NumberField({
   onCommit,
   min,
   max,
+  wrap,
   step = 1,
   clearable = false,
   placeholder,
@@ -263,8 +269,13 @@ export function NumberField({
       max ?? Number.POSITIVE_INFINITY,
       Math.max(min ?? Number.NEGATIVE_INFINITY, n)
     );
+  // Brought into range, to the hundredths the field shows.
+  const round = (n: number) =>
+    wrap === undefined
+      ? clamp(n)
+      : (Math.round((((n % wrap) + wrap) % wrap) * 100) / 100) % wrap;
   const set = (n: number | null, continued: boolean) =>
-    onCommit(n === null ? null : clamp(n), continued);
+    onCommit(n === null ? null : round(n), continued);
   const draft = useDraft(
     typeof value === 'number' ? shownNumber(value) : '',
     text => {

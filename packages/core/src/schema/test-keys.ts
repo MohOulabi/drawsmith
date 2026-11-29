@@ -9,6 +9,7 @@ import type {
   DocIcon,
   EdgeStyle,
   FragmentBranch,
+  GroupLayout,
   GroupStyle,
   IconPath,
   MessageRange,
@@ -23,6 +24,7 @@ import {
   EdgeSchema,
   EdgeStyleSchema,
   FragmentBranchSchema,
+  GroupLayoutSchema,
   GroupSchema,
   GroupStyleSchema,
   IconPathSchema,
@@ -61,6 +63,7 @@ const NODE: Record<keyof DiagramNode, true> = {
   y: true,
   w: true,
   h: true,
+  angle: true,
   group: true,
   style: true,
   icon: true,
@@ -124,8 +127,16 @@ const GROUP: Record<keyof DiagramGroup, true> = {
   w: true,
   h: true,
   style: true,
+  layout: true,
   name: true,
   meta: true,
+};
+const GROUP_LAYOUT: Record<keyof GroupLayout, true> = {
+  name: true,
+  direction: true,
+  oneSided: true,
+  axis: true,
+  gap: true,
 };
 const NODE_STYLE: Record<keyof NodeStyle, true> = {
   color: true,
@@ -204,6 +215,7 @@ export const OBJECT_TYPES: readonly [string, readonly string[], unknown][] = [
   ['NodeStyle', Object.keys(NODE_STYLE), NodeStyleSchema],
   ['EdgeStyle', Object.keys(EDGE_STYLE), EdgeStyleSchema],
   ['GroupStyle', Object.keys(GROUP_STYLE), GroupStyleSchema],
+  ['GroupLayout', Object.keys(GROUP_LAYOUT), GroupLayoutSchema],
   ['Padding', Object.keys(PADDING), PaddingSchema],
   ['Point', Object.keys(POINT), PointSchema],
   ['MessageRange', Object.keys(RANGE), MessageRangeSchema],

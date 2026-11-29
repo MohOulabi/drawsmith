@@ -10,4 +10,6 @@ const { runDeterminism } = await import(pathToFileURL(bundle).href);
 const inputs = JSON.parse(readFileSync(inputsFile, 'utf8'));
 const engine =
   typeof Bun === 'undefined' ? `Node ${process.version}` : `Bun ${Bun.version}`;
-process.stdout.write(JSON.stringify({ engine, ...runDeterminism(inputs) }));
+process.stdout.write(
+  JSON.stringify({ engine, ...(await runDeterminism(inputs)) })
+);

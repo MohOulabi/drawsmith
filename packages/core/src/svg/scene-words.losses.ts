@@ -1,7 +1,8 @@
 /**
  * What each output does not keep of the words a scene item carries (its
- * link, its opacity and its shadow), for the document `sceneWords` in `test-docs.ts`,
- * and what each makes of a host's shape, for `hostShapes` beside it.
+ * link, its opacity, its shadow and its turn), for the document `sceneWords` in `test-docs.ts`,
+ * what each makes of a host's shape, for `hostShapes` beside it, and of
+ * turned nodes, for `rotated`.
  * It is the one list: the tests that hold each output to that document
  * read their expectations from here, so an output that starts to keep
  * less fails, and one that keeps more has its row changed in the same
@@ -9,7 +10,7 @@
  */
 
 /** A word of the scene beyond an item's elements. */
-export type SceneWord = 'href' | 'opacity' | 'shadow';
+export type SceneWord = 'href' | 'opacity' | 'shadow' | 'rotation';
 
 /** What one output leaves out, and why. */
 export interface OutputLosses {
@@ -25,11 +26,12 @@ export interface OutputLosses {
  * `SceneSvg`, `<Diagram>` and the server entry; `canvas` is an editing
  * session drawn by `<Canvas>`, small or large; `far` is the merged
  * drawing of a view far away; `flat` is `flattenSvg`; `png` is every PNG
+ * entry, the command line's and the export dialog's; `pdf` is the PDF
  * entry, the command line's and the export dialog's; `markdown` is the
  * inline SVG the Markdown plugins write.
  */
 export const SCENE_WORD_LOSSES: Record<
-  'svg' | 'viewer' | 'canvas' | 'far' | 'flat' | 'png' | 'markdown',
+  'svg' | 'viewer' | 'canvas' | 'far' | 'flat' | 'png' | 'pdf' | 'markdown',
   OutputLosses
 > = {
   svg: { loses: [] },
@@ -47,6 +49,7 @@ export const SCENE_WORD_LOSSES: Record<
     loses: ['href'],
     why: 'A picture made of pixels cannot hold a link. Nothing is reported.',
   },
+  pdf: { loses: [] },
   markdown: { loses: [] },
 };
 
@@ -80,6 +83,26 @@ export const HOST_SHAPE_WORDS: {
   mermaid: { standIns: 2, given: 'round', bare: 'rect' },
 };
 
+/**
+ * What the outputs make of the document `rotated` in `test-docs.ts`. Every
+ * output listed in `SCENE_WORD_LOSSES` that keeps `rotation` writes these
+ * turns, and every one that keeps `shadow` these offsets of the copies,
+ * each in the order written: the tests of each read them.
+ */
+export const ROTATED_WORDS: {
+  /** The angle of each turned node, in degrees: the four turned nodes of
+   *  the first row, the diamond, the box with the port, the hourglass and
+   *  the report. The member of the stack says 40 and is not turned. */
+  turns: readonly string[];
+  /** How far each node's copies are moved among its turned elements, so
+   *  that the shadow falls 6 units down the page under every one: upright,
+   *  then at 45, 90, 180 and 30 degrees. */
+  offsets: readonly string[];
+} = {
+  turns: ['45', '90', '180', '30', '20', '90', '35', '15'],
+  offsets: ['0 6', '4.24 4.24', '6 0', '0 -6', '3 5.2'],
+};
+
 /** What a Mermaid writer makes of the document. */
 export interface MermaidLosses {
   /** Whether the node's link is written, as a `click` line or the type's
@@ -89,19 +112,20 @@ export interface MermaidLosses {
   /** How many warnings of each code the writer gives. Opacity and a
    *  shadow are never written: each is among the `dropped` ones, by its
    *  own name where the type writes style properties and with the whole
-   *  style where it writes none. */
+   *  style where it writes none. The turned node's angle is one more
+   *  `dropped` wherever the node is written. */
   warnings: Readonly<Record<string, number>>;
 }
 
 /** Every Mermaid type `toMermaid` writes, asked for by name. */
 export const MERMAID_LOSSES: Record<string, MermaidLosses> = {
-  flowchart: { link: true, warnings: { dropped: 5 } },
+  flowchart: { link: true, warnings: { dropped: 6 } },
   sequence: { link: false, warnings: { 'written-as': 1, skipped: 16 } },
   class: {
     link: true,
     warnings: {
       'written-as': 1,
-      dropped: 10,
+      dropped: 11,
       'not-reimported': 1,
       approximate: 2,
     },
@@ -110,7 +134,7 @@ export const MERMAID_LOSSES: Record<string, MermaidLosses> = {
     link: false,
     warnings: {
       'written-as': 1,
-      dropped: 9,
+      dropped: 10,
       'not-reimported': 2,
       approximate: 2,
     },
@@ -119,7 +143,7 @@ export const MERMAID_LOSSES: Record<string, MermaidLosses> = {
     link: false,
     warnings: {
       'written-as': 1,
-      dropped: 9,
+      dropped: 10,
       'not-reimported': 1,
       approximate: 1,
     },
@@ -128,7 +152,7 @@ export const MERMAID_LOSSES: Record<string, MermaidLosses> = {
     link: false,
     warnings: {
       'written-as': 1,
-      dropped: 9,
+      dropped: 10,
       'not-reimported': 14,
       approximate: 16,
     },
@@ -137,7 +161,7 @@ export const MERMAID_LOSSES: Record<string, MermaidLosses> = {
     link: true,
     warnings: {
       'written-as': 1,
-      dropped: 6,
+      dropped: 7,
       'not-reimported': 2,
       approximate: 3,
     },
@@ -146,7 +170,7 @@ export const MERMAID_LOSSES: Record<string, MermaidLosses> = {
     link: false,
     warnings: {
       'written-as': 1,
-      dropped: 8,
+      dropped: 9,
       'not-reimported': 3,
       approximate: 1,
     },
@@ -155,7 +179,7 @@ export const MERMAID_LOSSES: Record<string, MermaidLosses> = {
     link: false,
     warnings: {
       'written-as': 1,
-      dropped: 8,
+      dropped: 9,
       'not-reimported': 2,
       approximate: 1,
     },
@@ -164,7 +188,7 @@ export const MERMAID_LOSSES: Record<string, MermaidLosses> = {
     link: false,
     warnings: {
       'written-as': 1,
-      dropped: 8,
+      dropped: 9,
       'not-reimported': 1,
       approximate: 2,
     },
@@ -173,13 +197,12 @@ export const MERMAID_LOSSES: Record<string, MermaidLosses> = {
     link: false,
     warnings: {
       'written-as': 1,
-      dropped: 8,
-      'not-reimported': 1,
+      dropped: 10,
       approximate: 1,
     },
   },
   architecture: {
     link: false,
-    warnings: { 'written-as': 1, dropped: 5, 'not-reimported': 2 },
+    warnings: { 'written-as': 1, dropped: 6, 'not-reimported': 2 },
   },
 };

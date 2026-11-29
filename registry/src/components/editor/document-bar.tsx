@@ -9,7 +9,7 @@ import {
   useDoc,
 } from '@drawsmith/react/edit';
 import type * as React from 'react';
-import { BAR_CALLS } from '@/components/editor/arrange';
+import { BAR_CALLS, useArrangeRefusal } from '@/components/editor/arrange';
 import { BarButton } from '@/components/editor/bar-button';
 import { useEditorLabels } from '@/components/editor/labels';
 import { CodeIcon } from '@/components/icons/code';
@@ -18,6 +18,7 @@ import { GridIcon } from '@/components/icons/grid';
 import { ImportIcon } from '@/components/icons/import';
 import { RedoIcon } from '@/components/icons/redo';
 import { SearchIcon } from '@/components/icons/search';
+import { TemplateIcon } from '@/components/icons/template';
 import { TidyIcon } from '@/components/icons/tidy';
 import { UndoIcon } from '@/components/icons/undo';
 import { Kbd } from '@/components/ui/kbd';
@@ -60,6 +61,7 @@ function ArrangeButtons(): React.JSX.Element {
   const whole = useCommand('tidy');
   const part = useCommand('tidySelection');
   const tidy = part.enabled ? part : whole;
+  const why = useArrangeRefusal();
   return (
     <>
       {BAR_CALLS.map((call, i) => {
@@ -84,6 +86,7 @@ function ArrangeButtons(): React.JSX.Element {
         icon={<TidyIcon />}
         shortcut={tidy.shortcut}
         enabled={tidy.enabled}
+        why={why}
         onClick={() => tidy.run()}
       />
     </>
@@ -127,6 +130,8 @@ export interface EditorToolbarProps
   onCommands?: () => void;
   /** The keys that open the command palette, for its button. */
   commandsShortcut?: { label: string; aria: string } | undefined;
+  /** Opens the template dialog; absent, its button is not shown. */
+  onTemplates?: () => void;
   /** Opens the import; absent, its button is not shown. */
   onImport?: () => void;
   /** The import control in place of the default button. */
@@ -144,7 +149,8 @@ export interface EditorToolbarProps
 /**
  * The document bar: the document's name and state, undo and redo, align,
  * distribute, tidy up and the grid, the switch to the diagram's text, and
- * at the far end the command palette's button, import, export and the
+ * at the far end the command palette's button, a new diagram from a
+ * template, import, export and the
  * host's main action. It is one toolbar: one tab stop, the arrow keys moving between
  * its buttons (mirrored in a right-to-left page), Home and End to its
  * ends.
@@ -157,6 +163,7 @@ export function EditorToolbar({
   textView,
   onCommands,
   commandsShortcut,
+  onTemplates,
   onImport,
   importButton,
   onExport,
@@ -262,6 +269,20 @@ export function EditorToolbar({
                 {commandsShortcut.label}
               </Kbd>
             ) : null}
+          </BarButton>
+        ) : null}
+        {onTemplates ? (
+          <BarButton
+            data-action='templates'
+            label={words.templates}
+            icon={<TemplateIcon />}
+            aria-haspopup='dialog'
+            enabled={!readOnly}
+            onClick={onTemplates}
+          >
+            <span className='@max-[720px]/editor:sr-only'>
+              {words.templates}
+            </span>
           </BarButton>
         ) : null}
         {importButton ??

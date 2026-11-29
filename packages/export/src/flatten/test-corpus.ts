@@ -7,7 +7,12 @@
  * without Node's types, so files are read through a dynamic import typed
  * with just the calls made.
  */
-import { coerceDoc, type DiagramDoc, shapeRegistry } from '@drawsmith/core';
+import {
+  coerceDoc,
+  type DiagramDoc,
+  type ShapeDefinition,
+  shapeRegistry,
+} from '@drawsmith/core';
 import { layoutDoc } from '@drawsmith/core/layout';
 import { fromMermaid } from '@drawsmith/core/mermaid';
 import {
@@ -52,7 +57,7 @@ export const CORPUS_DIR: string = path.resolve(HERE, '../../../../corpus');
 interface ManifestEntry {
   id: string;
   path: string;
-  format: 'mermaid' | 'json';
+  format: 'mermaid' | 'json' | 'plantuml';
   generated?: boolean;
 }
 
@@ -69,9 +74,10 @@ const measurer = createTableMeasurer(DEFAULT_FACES);
  *  `icons`, or undefined when layout declined it. */
 export async function sceneOf(
   doc: DiagramDoc,
-  icons?: IconSet
+  icons?: IconSet,
+  own?: readonly ShapeDefinition[]
 ): Promise<Scene | undefined> {
-  const shapes = shapeRegistry();
+  const shapes = shapeRegistry(own);
   const measured = measure(doc, { shapes, measurer, icons });
   const out = await layoutDoc(doc, measured.sizes, { shapes, worker: false });
   if (!out.ok) return undefined;
@@ -85,7 +91,7 @@ export async function corpusScenes(): Promise<CorpusScene[]> {
   ) as { files: ManifestEntry[] };
   const out: CorpusScene[] = [];
   for (const entry of manifest.files) {
-    if (entry.generated) continue;
+    if (entry.generated || entry.format === 'plantuml') continue;
     const text = fs.readFileSync(path.resolve(CORPUS_DIR, entry.path), 'utf8');
     let doc: DiagramDoc;
     if (entry.format === 'json') doc = coerceDoc(JSON.parse(text)).doc;

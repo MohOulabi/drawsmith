@@ -7,6 +7,6 @@
     "lib": ["ES2023"],
     "types": ["node"]
   },
-  "include": [".", "../png", "../flatten"],
+  "include": [".", "../png", "../flatten", "../fonts"],
   "references": [{ "path": "../../../core" }]
 }

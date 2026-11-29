@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { fontFamilies, withFamiliesOf } from '../png/font-names';
+import { fontFamilies, withFamiliesOf } from '../fonts/names';
 import { bundledFontDir } from './index';
 import { renameFont } from './test-fonts';
 

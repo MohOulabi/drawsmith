@@ -19,7 +19,11 @@ import { join, resolve } from 'node:path';
 import { DEFAULT_WEIGHTS } from '../src/flatten/fonts.ts';
 import { svgOf } from '../src/flatten/test-corpus.ts';
 import { bundledFontFiles, renderPng } from '../src/node/index.ts';
-import { probed, shadowProbes } from '../src/node/test-shadows.ts';
+import {
+  probed,
+  rotatedProbes,
+  shadowProbes,
+} from '../src/node/test-shadows.ts';
 import { renderPng as renderWasm } from '../src/wasm/index.ts';
 import { findChrome, openChrome } from './lib/chrome.ts';
 import { compareImages, type Difference, TOLERANCE } from './lib/diff.ts';
@@ -174,9 +178,20 @@ try {
         const { native: resvg, wasm } = await pngImage(svg, mode, scale);
         if (!samePixels(resvg, wasm))
           wasmDiffers.push(`${name} (${mode}, ${scale}x)`);
-        if (name === 'golden/scene-words' && mode === 'light' && scale === 2) {
-          const probes = shadowProbes(scene);
+        const probing =
+          mode === 'light' && scale === 2
+            ? name === 'golden/scene-words'
+              ? shadowProbes
+              : name === 'golden/rotated'
+                ? rotatedProbes
+                : undefined
+            : undefined;
+        if (probing) {
+          const probes = probing(scene);
           const ground = probes[0] as (typeof probes)[number];
+          const depth = (at: (typeof probes)[number]): number =>
+            probed(chromeImage, ground, scene.viewBox, scale)[0] -
+            probed(chromeImage, at, scene.viewBox, scale)[0];
           for (const p of probes) {
             const inChrome = probed(chromeImage, p, scene.viewBox, scale);
             const inResvg = probed(resvg, p, scene.viewBox, scale);
@@ -186,15 +201,24 @@ try {
             );
             if (apart > SHADOW_LEVELS)
               shadowProblems.push(
-                `${p.name}: Chrome ${inChrome} and resvg ${inResvg} are ${apart} levels apart`
+                `${name} ${p.name}: Chrome ${inChrome} and resvg ${inResvg} are ${apart} levels apart`
               );
             const darker =
               probed(chromeImage, ground, scene.viewBox, scale)[0] -
               inChrome[0];
             if (p.expect.kind === 'shadow' && darker < p.expect.least)
               shadowProblems.push(
-                `${p.name}: Chrome draws it ${darker} levels darker than the ground, under ${p.expect.least}`
+                `${name} ${p.name}: Chrome draws it ${darker} levels darker than the ground, under ${p.expect.least}`
               );
+            const expect = p.expect;
+            if (expect.kind === 'deeper') {
+              const than = probes.find(q => q.name === expect.than);
+              const apartBy = than ? darker - depth(than) : 0;
+              if (apartBy < expect.by)
+                shadowProblems.push(
+                  `${name} ${p.name}: Chrome draws it ${apartBy} levels deeper than ${expect.than}, under ${expect.by}`
+                );
+            }
           }
         }
         const diff = compareImages(chromeImage, resvg);
@@ -280,8 +304,8 @@ console.log(`\ncomparison page: ${join(OUT, 'index.html')}`);
 if (shadowsRead > 0)
   console.log(
     shadowProblems.length === 0
-      ? `the shadows of the scene words document agree within ${SHADOW_LEVELS} levels at all ${shadowsRead} points read`
-      : `the shadows of the scene words document differ at ${shadowProblems.length} of ${shadowsRead} points:\n  ${shadowProblems.join('\n  ')}`
+      ? `the shadows of the scene words and turned nodes documents agree within ${SHADOW_LEVELS} levels at all ${shadowsRead} points read`
+      : `the shadows of the scene words and turned nodes documents differ at ${shadowProblems.length} of ${shadowsRead} points:\n  ${shadowProblems.join('\n  ')}`
   );
 console.log(
   wasmDiffers.length === 0

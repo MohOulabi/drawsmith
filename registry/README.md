@@ -41,8 +41,9 @@ An item brings the items it needs (`registryDependencies`) and names the package
 | `history-list` | `HistoryList`, every step by name. |
 | `minimap` | `Minimap`. |
 | `export-dialog`, `import-dialog` | `ExportDialog`, with its picture choices (whole diagram or selection, background, colours, size, live states), a preview of the file itself and its size; `ImportDialog`. |
+| `template-dialog`, `default-templates` | `TemplateDialog`, a grid of starting points, each with its name, a line of what it is for and a still picture drawn from its own document, used on an empty canvas or put in place of the diagram or beside it, and `EmptyCanvas`, the card an empty canvas shows; `DEFAULT_TEMPLATES` and `DEFAULT_TEMPLATES_AR`, thirteen small templates in English and Arabic. |
 | `editor` | `EditorShell`: the editor's frame, with a slot for each region. |
-| `whole-editor` | `Editor`: the shell with every part in place, drawing with the built-in icons of `@drawsmith/icons` unless given `icons` of the host's own, or `null` for none. |
+| `whole-editor` | `Editor`: the shell with every part in place, drawing with the built-in icons of `@drawsmith/icons` unless given `icons` of the host's own, or `null` for none, and offering the default templates unless given `templates` of the host's own, or `null` for none. |
 
 ## Parts that float over the canvas
 
@@ -50,12 +51,12 @@ An item brings the items it needs (`registryDependencies`) and names the package
 
 ## Exporters
 
-The export dialog offers the editor's exporters (Drawsmith JSON, Mermaid and SVG) and any a host gives through `exporters`, as a list or a function of the defaults; `pngExporter` from `@drawsmith/export/browser` is one. An `Exporter` has an `id`, a `label`, an `extension`, a media `type`, the picture `options` it takes, `inputs` of its own, and `create(context)`, which returns the text or the file, or both with `warnings`. Its context holds the document (or the selection's part of it), the picture the dialog drew, the choices made, the host's `shapes` and the values of its own `inputs`. An input is a record with a `type` (`choice` today: an `id`, a `label`, the `choices` and where it starts), drawn as a row after the picture's, side by side for up to four choices and as a list for more, and what a person chooses is kept per exporter for the editor's life. Mermaid declares one, `type`, the diagram type to write, which starts at the type the writer would choose. `inputsFor(exporter, context, chosen)` gives the values as `create` gets them.
+The export dialog offers the editor's exporters (Drawsmith JSON, Mermaid, draw.io and SVG) and any a host gives through `exporters`, as a list or a function of the defaults; `pngExporter` from `@drawsmith/export/browser` is one. An `Exporter` has an `id`, a `label`, an `extension`, a media `type`, the picture `options` it takes, `inputs` of its own, and `create(context)`, which returns the text or the file, or both with `warnings`. Its context holds the document (or the selection's part of it), the picture the dialog drew, the choices made, the host's `shapes` and the values of its own `inputs`. An input is a record with a `type` (`choice` today: an `id`, a `label`, the `choices` and where it starts), drawn as a row after the picture's, side by side for up to four choices and as a list for more, and what a person chooses is kept per exporter for the editor's life. Mermaid declares one, `type`, the diagram type to write, which starts at the type the writer would choose. `inputsFor(exporter, context, chosen)` gives the values as `create` gets them.
 
 An exporter says how much of a diagram it keeps with `grade`:
 
 - `whole` (the default): everything is kept, as Drawsmith JSON keeps the document and a picture all that is drawn.
-- `nearest`: the format has a fixed vocabulary and writes the nearest thing it has, as Mermaid does. The dialog lists its `warnings` under what the format will not keep, before the download. The editor's Mermaid writes a host's shape as the stand-in its definition names and lists, in the dialog's words, at most one line for each kind of loss over all the host's shapes together (`mermaidLosses`): how many nodes are drawn as plain shapes, naming which shapes become which built-in while there are no more than three built-ins and six shapes ("6 nodes are drawn as plain shapes: Trigger and End as Stadium, Condition as Diamond, Action and Wait as Rectangle."), then how many lose their settings, their connection points, and, in a type with no classes, their shape's name. A line appears only when something is lost; the writer's other warnings follow.
+- `nearest`: the format has a fixed vocabulary and writes the nearest thing it has, as Mermaid and draw.io do. The dialog lists its `warnings` under what the format will not keep, before the download. The editor's Mermaid writes a host's shape as the stand-in its definition names and lists, in the dialog's words, at most one line for each kind of loss over all the host's shapes together (`mermaidLosses`): how many nodes are drawn as plain shapes, naming which shapes become which built-in while there are no more than three built-ins and six shapes ("6 nodes are drawn as plain shapes: Trigger and End as Stadium, Condition as Diamond, Action and Wait as Rectangle."), then how many lose their settings, their connection points, and, in a type with no classes, their shape's name. A line appears only when something is lost; the writer's other warnings follow.
 - `own`: a format of the host's own, such as that of the engine that runs a workflow. Its warnings are listed as a `nearest` exporter's are.
 
 ## Restyling a part without copying it again
@@ -170,7 +171,7 @@ The parts as the complete editor draws them. Slots marked as the primitive's are
 | `ElementList` | `element-name` | | |
 | `ElementList`, what a find matched | `element-match` | | |
 | `ElementList`, the words that matched after a name they are not in | `element-match-text` | | |
-| `ElementList` | `element-toggle` | `data-state=on\|off` | `data-toggle`: `hidden`, `locked` |
+| `ElementList` | `element-toggle` | `data-state=on\|off`, `data-through` (the lock toggle of an element held still by a locked group round it, whose `title` names that group) | `data-toggle`: `hidden`, `locked` |
 | `ElementList` | `rename` | | |
 | `ElementList` | `element-section` | | |
 | `ElementList` | `drop-line` | | |
@@ -205,7 +206,14 @@ The parts as the complete editor draws them. Slots marked as the primitive's are
 | `ImportDialog` | `import-file` | | |
 | `ImportDialog` | `import-said` | `data-refused` | |
 | `ImportDialog` | `import-summary` | | |
+| `ImportDialog` | `import-fonts` | | |
 | `ImportDialog` | `import-warnings` | | |
+| `TemplateDialog` | `template-grid` | | |
+| `TemplateDialog` | `template` | `data-state=checked\|unchecked` (Radix) | `data-id`: the template's id |
+| `TemplateDialog` | `template-picture` | `data-state=loading\|ready`, `data-warnings` (how many warnings drawing it gave, a template that could not be drawn counting one) | |
+| `TemplateDialog` | `template-name` | | |
+| `TemplateDialog` | `template-about` | | |
+| `EmptyCanvas` | `empty-canvas` | | |
 
 The colour picker's eye dropper (`colour-dropper`) is drawn only in a browser that has one (`EyeDropper`), so it is left out of the table the page checks hold.
 

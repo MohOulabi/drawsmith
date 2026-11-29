@@ -25,6 +25,7 @@ import { laidOutAs } from '../model/layout-of';
 import type { DiagramDoc, DiagramEdge, Id, Point } from '../model/types';
 import {
   createRouter,
+  type EdgeEnd,
   type EdgeRequest,
   type Frame,
   type LabelSlot,
@@ -39,15 +40,21 @@ import {
   type RoutingOptions,
   type RoutingSizes,
   routingOf,
+  sameDrawn,
 } from './input';
 
-/** A node or group's new box. Width and height default to the old ones. */
+/** A node or group's new box, before turning. Width, height and angle
+ *  default to the old ones. */
 export interface BoxChange {
   id: Id;
   x: number;
   y: number;
   w?: number;
   h?: number;
+  /** A node's new angle, in degrees clockwise about the centre of its box;
+   *  0 for none. A node turned and nothing else is routed again as one
+   *  that was resized. */
+  angle?: number;
 }
 
 /** What a step of rerouting gives back. */
@@ -113,8 +120,14 @@ function same(a: EdgePath | undefined, b: EdgePath): boolean {
   return true;
 }
 
-function sameRect(a: Rect | undefined, b: Rect | undefined): boolean {
-  return !!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+/** Whether two readings of a line's end hold it the same way: fixed or
+ *  not, at a side's middle or not, and leaving by the same sides. */
+function sameHold(a: EdgeEnd, b: EdgeEnd): boolean {
+  return (
+    !a.port === !b.port &&
+    a.middle === b.middle &&
+    (a.sides ?? []).join() === (b.sides ?? []).join()
+  );
 }
 
 function sameSize(a: Size | undefined, b: Size | undefined): boolean {
@@ -187,7 +200,8 @@ function keptOf(
   const kept = new Map<Id, EdgePath>();
   const relabel = new Set<Id>();
   const replaced = new Set<Id>();
-  const was = new Map<Id, Rect>();
+  // Boxes before turning, with their angles, on both sides.
+  const was = new Map<Id, Rect & { angle?: number }>();
   for (const b of drawn.boxes.nodes) was.set(b.id, b);
   for (const b of drawn.boxes.groups) was.set(b.id, b);
   const fold = foldsOf(drawn.doc);
@@ -200,7 +214,7 @@ function keptOf(
   const fresh = r.nodes.filter(n => {
     const node = nodeNow.get(n.id);
     return (
-      !sameRect(was.get(n.id), n) ||
+      !sameDrawn(was.get(n.id), r.ownBox(n.id) ?? n) ||
       fold.has(n.id) ||
       (node ? node.shape !== nodeWas.get(n.id)?.shape : !collapsedWas.has(n.id))
     );
@@ -216,6 +230,7 @@ function keptOf(
     }
   const paths = new Map(drawn.paths.map(p => [p.id, p]));
   const edges = new Map(drawn.doc.edges.map(e => [e.id, e]));
+  const nowOf = (id: Id) => r.ownBox(id) ?? r.boxes.get(id);
   // A line whose bus gained or lost a member is drawn again with it.
   const busesWas = busesOf(drawn.doc, r.shapes, fold);
   const members: [Map<string, string>, Map<string, string>] = [
@@ -243,8 +258,8 @@ function keptOf(
       routingOf(drawn.doc, o) !== routingOf(r.doc, e) ||
       !sameBuses(busesWas, r.buses, members, e.id) ||
       !samePoints(o.waypoints, e.waypoints) ||
-      !sameRect(was.get(e.from), r.boxes.get(e.from)) ||
-      !sameRect(was.get(e.to), r.boxes.get(e.to)) ||
+      !sameDrawn(was.get(e.from), nowOf(e.from)) ||
+      !sameDrawn(was.get(e.to), nowOf(e.to)) ||
       fresh.some(
         b => b.id !== e.from && b.id !== e.to && near(path.points, b, margin)
       ) ||
@@ -485,19 +500,18 @@ export function createEditRouter(
       const ids = new Set<Id>();
       /** How far each box moved, for labels carried with their lines. */
       const shift = new Map<Id, Point>();
+      const barsWere = r.bars();
       for (const c of changes) {
-        const box = r.boxes.get(c.id);
-        if (!box) continue;
-        shift.set(c.id, { x: c.x - box.x, y: c.y - box.y });
-        box.x = c.x;
-        box.y = c.y;
-        if (c.w !== undefined) box.w = c.w;
-        if (c.h !== undefined) box.h = c.h;
+        const was = r.ownBox(c.id) ?? r.boxes.get(c.id);
+        if (!was) continue;
+        shift.set(c.id, { x: c.x - was.x, y: c.y - was.y });
+        const box = r.place(c) as Rect;
         ids.add(c.id);
         if (frames.has(c.id))
           moved.push({ id: c.id, x: box.x, y: box.y, w: box.w, h: box.h });
         else if (nodes.has(c.id)) moved.push(r.obstacle(c.id, box));
       }
+      r.boxesChanged();
       for (const e of r.edges) {
         if (!ids.has(e.from) && !ids.has(e.to)) continue;
         const was = carried.get(e.id) ?? centre(current.get(e.id)?.label);
@@ -518,12 +532,36 @@ export function createEditRouter(
         }
         /* A fixed end is a point on the canvas; the router keeps it
            where it was given, so the point of a moved or resized node is
-           worked out again here, in the request the router holds. */
+           worked out again here, in the request the router holds. A node
+           that turned can change how an end is held (a side's middle
+           becomes a fixed point that turns with it) and the side it
+           leaves by: such an end is taken whole. */
         const now = r.request(e);
-        if (now.from.port) req.from.port = now.from.port;
-        if (now.to.port) req.to.port = now.to.port;
+        for (const k of ['from', 'to'] as const) {
+          if (!sameHold(req[k], now[k])) req[k] = now[k];
+          else if (now[k].port) req[k].port = now[k].port;
+        }
+      }
+      /* The ends on a bar are spread in the order of their other ends, so
+         a box that moved can move the ends of lines it is not on. */
+      const respread: Id[] = [];
+      for (const id of r.barMoves(barsWere)) {
+        const e = r.edges.find(x => x.id === id);
+        const req = requests.get(id);
+        if (!e || !req) {
+          plainDirty.add(id);
+          continue;
+        }
+        const now = r.request(e);
+        req.from = now.from;
+        req.to = now.to;
+        if (!ids.has(e.from) && !ids.has(e.to)) {
+          delete req.route;
+          respread.push(id);
+        }
       }
       router.move(moved);
+      if (respread.length > 0) router.reroute(respread);
     },
     step(timeUp) {
       const done = router.step(timeUp);

@@ -7,7 +7,7 @@ Usage:
 
 Commands:
   render    Draw Mermaid files and Drawsmith documents as SVG files.
-  convert   Turn Mermaid or draw.io into a document, or a document into Mermaid.
+  convert   Turn Mermaid, draw.io, PlantUML and documents into one another.
   check     Check files for problems without writing anything.
   layout    Work out where every node goes and save it in the document.
   font add  Build a font file into a module a font set imports.
@@ -67,16 +67,21 @@ Options:
       --direction <dir>   Flow direction instead of the diagram's own: TB, BT,
                           LR or RL.
       --title <text>      The accessible name of each picture.
-      --to <format>       svg (the default) or png.
+      --to <format>       svg (the default), png or pdf. A PDF needs
+                          harfbuzzjs installed beside the command line.
       --scale <number>    For png: pixels per unit. Default: 1.
+      --paper <size>      For pdf: fit (a page the diagram's own size, the
+                          default), a4, letter or a3, with the diagram
+                          centred and scaled down to fit inside a margin.
       --fallback-font <file>
-                          For png: a TrueType, OpenType or WOFF font to draw
-                          with after the bundled ones, for Chinese, Japanese
-                          or Korean text or a font of your own. Repeatable.
+                          For png and pdf: a TrueType, OpenType or WOFF font
+                          to draw with after the bundled ones, for Chinese,
+                          Japanese or Korean text or a font of your own.
+                          Repeatable.
       --font-set <module> A module whose default export (or fontSet export)
                           is a font set made with createFontSet: labels are
-                          measured and drawn with its faces, and a PNG
-                          draws with their files.
+                          measured and drawn with its faces, and a PNG or
+                          PDF draws with their files.
       --pack <module>     A module whose default export (or pack export) is
                           a pack: your own shapes, layouts and icons are
                           drawn with. Repeatable. The module is run as your
@@ -96,10 +101,10 @@ Examples:
   cat flow.mmd | drawsmith render - --colors light > flow.svg
 `;
 
-export const CONVERT_HELP: string = `drawsmith convert: Mermaid or draw.io to a document, a document to Mermaid.
+export const CONVERT_HELP: string = `drawsmith convert: Mermaid, draw.io, PlantUML and documents into one another.
 
 Usage:
-  drawsmith convert --to <mermaid|json> [options] <files...>
+  drawsmith convert --to <mermaid|json|drawio> [options] <files...>
 
 With --to json, Mermaid files and draw.io files become Drawsmith documents
 (flow.mmd gives flow.drawsmith.json, flow.drawio the same). With --to
@@ -108,14 +113,22 @@ and draw.io files too, through the document. Neither Mermaid nor the
 document can hold everything draw.io can, and Mermaid cannot hold
 everything a document can, so whatever is left out is listed as a warning.
 A draw.io file's first page is read; the others are named in a warning.
+PlantUML (.puml, .plantuml, .pu, or text with an @startuml line) is read
+the same way: its first diagram becomes a document, and with --to mermaid
+it is written as Mermaid through the document.
+With --to drawio, Mermaid files, PlantUML and documents become draw.io files
+(flow.mmd gives flow.drawio), laid out as render lays them out, with what
+draw.io cannot hold listed as a warning.
 
 Options:
-      --to <format>     mermaid or json. Required.
+      --to <format>     mermaid, json or drawio. Required.
       --pack <module>   A module whose default export (or pack export) is
-                        a pack: with --to mermaid, each of its shapes is
-                        written as its stand-in. Repeatable. The module is
-                        run as your own code is, so name only a file you
-                        trust.
+                        a pack: with --to mermaid or drawio, each of its
+                        shapes is written as its stand-in. Repeatable.
+                        The module is run as your own code is, so name
+                        only a file you trust.
+      --from <kind>     What every input holds, whatever its name says:
+                        mermaid, json, drawio or plantuml.
       --type <type>     With --to mermaid, the Mermaid type to write:
                         flowchart, sequence, class, er, state, mindmap,
                         architecture, requirement, timeline, c4, journey or
@@ -127,7 +140,7 @@ Options:
                         failure instead of skipping it with a warning.
 
 Examples:
-  drawsmith convert flow.mmd --to json > flow.drawsmith.json
+  drawsmith convert flow.mmd --to drawio > flow.drawio
   drawsmith convert 'diagrams/*.drawio' --to mermaid --out mermaid
 `;
 

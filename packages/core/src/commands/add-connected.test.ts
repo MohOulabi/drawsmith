@@ -187,6 +187,41 @@ describe('addConnectedNode', () => {
     expect(cls.doc.edges[0]?.fromHead).toBeUndefined();
   });
 
+  it('copies the kind of the node: a table, a class, a C4 element, a device', () => {
+    const kinds: DiagramNode[] = [
+      {
+        id: 'a',
+        label: 'Order',
+        compartments: [['PK  id  int', '    name  text']],
+        style: { color: 'amber' },
+      },
+      {
+        id: 'a',
+        label: 'Base',
+        compartments: [['- field: type'], ['+ method(): void']],
+      },
+      { id: 'a', label: 'Shop', stereotype: 'container_db', shape: 'cylinder' },
+      { id: 'a', label: 'Person', stereotype: 'person', icon: 'user' },
+      { id: 'a', label: 'Router', shape: 'rect', icon: 'router' },
+    ];
+    const want = [
+      { compartments: [[]], style: { color: 'amber' }, w: 120 },
+      { compartments: [[], []], w: 120 },
+      { stereotype: 'container_db', shape: 'cylinder', ...BOX },
+      { stereotype: 'person', icon: 'user', ...BOX },
+      { shape: 'rect', icon: 'router', ...BOX },
+    ];
+    kinds.forEach((k, i) => {
+      const start = doc({ nodes: [{ ...k, x: 0, y: 0, ...BOX }] });
+      const r = pure(start, addConnectedNode, { side: 'right', id: 'a' });
+      const made = node(r.doc, 'n1');
+      const { id: _id, x: _x, y: _y, ...rest } = made;
+      expect(rest, k.label).toEqual(want[i]);
+      expect(made.label).toBeUndefined();
+      undoable(start, addConnectedNode, { side: 'right', id: 'a' }, []);
+    });
+  });
+
   it('takes the node to add, and a place for its middle', () => {
     const r = pure(ONE, addConnectedNode, {
       side: 'bottom',

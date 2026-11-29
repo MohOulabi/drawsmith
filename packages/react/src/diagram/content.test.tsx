@@ -4,6 +4,8 @@ import {
   type DiagramNode,
   describeDoc,
   type Geometry,
+  type ShapeDefinition,
+  type ShapeName,
   shapeRegistry,
 } from '@drawsmith/core';
 import { buildScene, measure, type SceneItem } from '@drawsmith/core/svg';
@@ -13,8 +15,10 @@ import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { createRef, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  type ContentInner,
   type ContentInput,
   type ContentMemory,
+  type ContentState,
   type RenderNode,
   resolveContent,
   stripItem,
@@ -230,11 +234,45 @@ describe('resolveContent', () => {
       {
         width: 120,
         height: 60,
+        inner: { x: 0, y: 0, width: 120, height: 60 },
+        angle: 0,
         selected: true,
         hovered: false,
         colorMode: 'dark',
       },
     ]);
+  });
+
+  it("turns a turned node's content with it, laid out in its own frame, and asks again when only the angle changes", () => {
+    const turned = (angle: number): ContentInput =>
+      input({
+        geometry: {
+          ...geometry,
+          nodes: geometry.nodes.map(b => (b.id === 'n0' ? { ...b, angle } : b)),
+        },
+      });
+    const seen: ContentState[] = [];
+    const renderNode: RenderNode = (n, state) => {
+      if (n.id === 'n0') seen.push(state);
+      return isCard(n) ? `card ${n.id}` : undefined;
+    };
+    const memory: ContentMemory = { current: null };
+    const first = resolveContent(memory, { ...turned(30), renderNode });
+    expect(seen.map(s => [s.width, s.height, s.angle, s.inner])).toEqual([
+      [120, 60, 30, { x: 0, y: 0, width: 120, height: 60 }],
+    ]);
+    expect(first.placed.map(p => [p.id, p.x, p.y, p.w, p.h, p.angle])).toEqual([
+      ['n0', 0, 0, 120, 60, 30],
+      ['n2', 400, 0, 120, 60, undefined],
+    ]);
+    // The same angle asks nothing; another asks again and places anew.
+    const same = resolveContent(memory, { ...turned(30), renderNode });
+    expect(seen).toHaveLength(1);
+    expect(same.placed).toBe(first.placed);
+    const again = resolveContent(memory, { ...turned(90), renderNode });
+    expect(seen.map(s => s.angle)).toEqual([30, 90]);
+    expect(again.placed[0]?.angle).toBe(90);
+    expect(again.placed[1]).toBe(first.placed[1]);
   });
 
   it('asks nothing for nodes out of sight', () => {
@@ -294,6 +332,186 @@ describe('resolveContent', () => {
     expect(renderNode).not.toHaveBeenCalled();
     expect(out.labelShown('n2')).toBe(false);
     expect(out.labelShown('n3')).toBe(true);
+  });
+});
+
+describe('the area inside the shape', () => {
+  /** One node of each shape, at the size given, placed in a row. */
+  function shaped(
+    list: readonly [ShapeName, number, number][],
+    shapes?: readonly ShapeDefinition[]
+  ) {
+    const doc: DiagramDoc = {
+      version: 1,
+      kind: 'flowchart',
+      nodes: list.map(([shape], i) => ({ id: `n${i}`, label: 'A', shape })),
+      edges: [],
+    };
+    const geometry: Geometry = {
+      nodes: list.map(([, w, h], i) => ({
+        id: `n${i}`,
+        x: i * 200,
+        y: 0,
+        w,
+        h,
+      })),
+      groups: [],
+      edges: [],
+      bounds: { x: 0, y: 0, w: list.length * 200, h: 100 },
+    };
+    const registry = shapeRegistry(shapes);
+    const measured = measure(doc, { shapes: registry, measurer: MEASURER });
+    const scene = buildScene(doc, measured, geometry, { shapes: registry });
+    const seen = new Map<string, ContentState>();
+    resolveContent(
+      { current: null },
+      {
+        doc,
+        geometry,
+        scene,
+        shapes,
+        renderNode: (n, state) => {
+          seen.set(n.id, state);
+          return 'card';
+        },
+      }
+    );
+    return list.map((_, i) => seen.get(`n${i}`)?.inner);
+  }
+
+  it('is the whole box for a rectangle', () => {
+    expect(shaped([['rect', 120, 60]])).toEqual([
+      { x: 0, y: 0, width: 120, height: 60 },
+    ]);
+  });
+
+  it('is the largest centred box whose corners stay on or inside a curved or slanted outline', () => {
+    const [diamond, ellipse, circle, stadium] = shaped([
+      ['diamond', 128, 84],
+      ['ellipse', 132, 74],
+      ['circle', 100, 60],
+      ['stadium', 138, 56],
+    ]);
+    expect(diamond).toEqual({ x: 32, y: 21, width: 64, height: 42 });
+    expect(ellipse).toEqual({
+      x: 19.33,
+      y: 10.84,
+      width: 93.34,
+      height: 52.33,
+    });
+    // A circle stands in the middle of its box, as wide as the box is tall.
+    expect(circle).toEqual({ x: 28.79, y: 8.79, width: 42.43, height: 42.43 });
+    expect(stadium).toEqual({
+      x: 15.96,
+      y: 2.72,
+      width: 106.09,
+      height: 50.55,
+    });
+    const inside = (
+      b: ContentInner | undefined,
+      at: (x: number, y: number) => number
+    ): void => {
+      if (!b) throw new Error('no area');
+      for (const [x, y] of [
+        [b.x, b.y],
+        [b.x + b.width, b.y],
+        [b.x, b.y + b.height],
+        [b.x + b.width, b.y + b.height],
+      ] as const)
+        expect(at(x, y)).toBeLessThanOrEqual(1.001);
+    };
+    inside(diamond, (x, y) => Math.abs(x - 64) / 64 + Math.abs(y - 42) / 42);
+    inside(ellipse, (x, y) => ((x - 66) / 66) ** 2 + ((y - 37) / 37) ** 2);
+    inside(circle, (x, y) => ((x - 50) / 30) ** 2 + ((y - 30) / 30) ** 2);
+  });
+
+  it('is the label box of a shape with flat sides that cut in', () => {
+    expect(
+      shaped([
+        ['hexagon', 148, 62],
+        ['parallelogram', 144, 58],
+        ['cylinder', 122, 78],
+      ])
+    ).toEqual([
+      // Inside the points at either end.
+      { x: 22, y: 0, width: 104, height: 62 },
+      // Inside the slant at either end.
+      { x: 24, y: 0, width: 96, height: 58 },
+      // Below the top cap, above the bottom curve.
+      { x: 0, y: 24.96, width: 122, height: 40.56 },
+    ]);
+  });
+
+  it('follows the node’s own size', () => {
+    expect(shaped([['diamond', 200, 100]])).toEqual([
+      { x: 50, y: 25, width: 100, height: 50 },
+    ]);
+  });
+
+  it('is the label box of a host’s shape, and the whole box when it has none', () => {
+    const shapes: ShapeDefinition[] = [
+      {
+        name: 'custom:tag',
+        size: { w: 120, h: 60 },
+        outline: (w, h) => `M0 0H${w}V${h}H0Z`,
+        label: (w, h) => ({ x: 20, y: 10, w: w - 30, h: h - 20 }),
+      },
+      {
+        name: 'custom:plain',
+        size: { w: 120, h: 60 },
+        outline: (w, h) => `M0 0H${w}V${h}H0Z`,
+      },
+    ];
+    expect(
+      shaped(
+        [
+          ['custom:tag', 120, 60],
+          ['custom:plain', 90, 40],
+        ],
+        shapes
+      )
+    ).toEqual([
+      { x: 20, y: 10, width: 90, height: 40 },
+      { x: 0, y: 0, width: 90, height: 40 },
+    ]);
+  });
+
+  it('asks again when only the shape changes', () => {
+    const { doc, geometry, scene } = row(1);
+    const memory: ContentMemory = { current: null };
+    const seen: ContentInner[] = [];
+    const renderNode: RenderNode = (_, state) => {
+      seen.push(state.inner);
+      return 'card';
+    };
+    resolveContent(memory, { doc, geometry, scene, renderNode });
+    const diamond = {
+      ...doc,
+      nodes: doc.nodes.map(n => ({ ...n, shape: 'diamond' as const })),
+    };
+    resolveContent(memory, { doc: diamond, geometry, scene, renderNode });
+    expect(seen).toEqual([
+      { x: 0, y: 0, width: 120, height: 60 },
+      { x: 30, y: 15, width: 60, height: 30 },
+    ]);
+  });
+
+  it('is the whole box of an edge label', () => {
+    const { doc, geometry, scene } = row(2);
+    const seen: ContentInner[] = [];
+    resolveContent(
+      { current: null },
+      {
+        doc,
+        geometry,
+        scene,
+        renderEdgeLabel: (_, state) => {
+          seen.push(state.inner);
+          return 'tag';
+        },
+      }
+    );
+    expect(seen).toEqual([{ x: 0, y: 0, width: 30, height: 20 }]);
   });
 });
 

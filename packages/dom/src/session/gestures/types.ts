@@ -31,6 +31,7 @@ import type { FieldEvent, FieldReply } from '../field';
 import type { GestureOverlay, Ghost } from '../overlay';
 import type { MeasureNode, Picture } from '../picture';
 import type { SelectionChange } from '../selection';
+import type { PointerKind } from '../touch';
 
 /** What is under a point, in the order the session asks: something a
  *  gesture draws over the diagram (a resize handle, a port), then the
@@ -40,6 +41,8 @@ export type Target =
   | { kind: 'element'; hit: Hit }
   /** A resize handle round element `id`. */
   | { kind: 'handle'; id: Id; handle: SnapHandle }
+  /** The handle that turns node `id`. */
+  | { kind: 'rotate'; id: Id }
   /** A point on element `id` that edges attach to. */
   | { kind: 'port'; id: Id; port: string }
   /** Nothing drawn: empty canvas, or with `frame` the body of that
@@ -168,8 +171,12 @@ export interface GestureText {
   openField(id: Id): boolean;
   /** Adds a node with its top-left at `at` and opens its text field once
    *  it is drawn, the add and what is typed one undo step (see the text
-   *  gesture). The new node's id, or null when nothing was added. */
-  addWithField(node: NodeContent, at: Point): Id | null;
+   *  gesture); into a group with `stack`, at turn `index` there and with
+   *  no place. The new node's id, or null when nothing was added. */
+  addWithField(node: NodeContent, at: Point, index?: number): Id | null;
+  /** Opens the text field of `id`, just added and selected, once a
+   *  picture draws it, as Tab's new topic is named. */
+  nameAdded(id: Id): void;
 }
 
 /** What the session offers a gesture: the store, the picture and the
@@ -210,6 +217,9 @@ export interface GestureContext {
   changed(): void;
   /** The tool in force. */
   tool(): string;
+  /** What the last press was made with: handles stand further out for a
+   *  finger. */
+  pointerType(): PointerKind;
   /** Chooses the tool, as the host's `setTool` does. */
   setTool(tool: string): void;
   /** Draws what a live edit changed now, rather than in the next frame. */

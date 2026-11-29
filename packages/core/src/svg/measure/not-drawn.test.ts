@@ -41,6 +41,19 @@ describe('not-drawn', () => {
     expect(result.warnings).toEqual([]);
   });
 
+  it("is no longer said of a node's angle, which is drawn", async () => {
+    const turned: DiagramDoc = {
+      ...DOC,
+      nodes: [
+        { id: 'a', label: 'A', angle: 30 },
+        { id: 'b', label: 'B', angle: 0 },
+      ],
+    };
+    expect(notDrawnNotes(turned, NOT_DRAWN)).toEqual([]);
+    const result = await renderDiagram(turned);
+    expect(result.warnings).toEqual([]);
+  });
+
   it('names the element and the field', () => {
     expect(notDrawn('link', 'a')).toEqual({
       code: 'not-drawn',

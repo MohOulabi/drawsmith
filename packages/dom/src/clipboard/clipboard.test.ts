@@ -539,6 +539,47 @@ describe('paste of draw.io', () => {
   });
 });
 
+describe('paste of PlantUML', () => {
+  it('adds the diagram beside the current one, with its warnings', async () => {
+    const s = setup();
+    const before = json(s.store.getState().doc);
+    const done = s.next();
+    const text =
+      'Here is the flow:\n@startuml\nAlice -> Bob : hello\nnot a statement\n@enduml\n';
+    expect(fire(s.el, 'paste', plain(text)).defaultPrevented).toBe(true);
+    const result = await done;
+    expect(result).toMatchObject({
+      operation: 'paste',
+      status: 'ok',
+      format: 'plantuml',
+      edges: 1,
+      warnings: expect.arrayContaining([
+        expect.objectContaining({ code: 'invalid-line' }),
+      ]),
+    });
+    const ids = s.store.getState().doc.nodes.map(n => n.id);
+    expect(ids).toEqual(expect.arrayContaining(['Alice', 'Bob']));
+    expect(s.store.undo()).toBe(true);
+    expect(json(s.store.getState().doc)).toBe(before);
+  });
+
+  it('says which PlantUML type cannot be pasted, and changes nothing', async () => {
+    const s = setup();
+    const before = json(s.store.getState().doc);
+    const done = s.next();
+    expect(
+      fire(s.el, 'paste', plain('@startgantt\n[Build] lasts 2 days\n@endgantt'))
+        .defaultPrevented
+    ).toBe(true);
+    expect(await done).toMatchObject({
+      status: 'unsupported',
+      format: 'plantuml',
+      detail: 'gantt',
+    });
+    expect(json(s.store.getState().doc)).toBe(before);
+  });
+});
+
 describe('attachClipboard', () => {
   it('removes every listener it added when detached', () => {
     const el = document.createElement('div');

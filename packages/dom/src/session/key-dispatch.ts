@@ -5,7 +5,12 @@
 // then Tab leaves it as Tab leaves any other canvas, and Tab in a topic's
 // field commits it and adds a child.
 
-import { addChild, type DiagramStore, editingOf } from '@drawsmith/core/edit';
+import {
+  addChild,
+  type DiagramStore,
+  type EditingModel,
+  modelOf,
+} from '@drawsmith/core/edit';
 import { isEditableTarget, typesCharacter } from '../keys/chord';
 import type { Labels } from '../labels';
 import type { ConnectedNodes } from './connected';
@@ -69,7 +74,7 @@ export function createKeyDispatch(deps: KeyDispatchDeps): KeyDispatch {
    *  the event itself. */
   function keyIn(e: KeyboardEvent): KeyboardEvent | KeyInput {
     const st = store.getState();
-    const model = editingOf(st.doc, st).model;
+    const model = modelOf(st.doc, st.selection, st);
     if (model === null) return e;
     // A plain record: a keyboard event's fields cannot be set over.
     return {
@@ -85,20 +90,32 @@ export function createKeyDispatch(deps: KeyDispatchDeps): KeyDispatch {
     } as KeyInput;
   }
 
-  /** Whether the last key down was Escape: in a mind map, whose Tab adds
-   *  a child, Tab then leaves the canvas as it does elsewhere. */
-  let escaped = false;
+  /** The model of editing whose keys apply to the selection: the one of
+   *  the region it all lies in, or the canvas's with nothing selected. */
+  function selectionModel(): EditingModel | null {
+    const st = store.getState();
+    return modelOf(st.doc, st.selection, st);
+  }
+
+  /** Whether a mind map's keys apply here: to the selection, or with
+   *  nothing selected, to a mind map the document holds. */
+  function holdsMindMap(): boolean {
+    const st = store.getState();
+    if (st.selection.length > 0) return selectionModel() === 'mindmap';
+    if (selectionModel() === 'mindmap') return true;
+    return (st.doc.groups ?? []).some(g => g.layout?.name === 'radial');
+  }
+
+  /** The selection the last key down left, when that key was Escape: in a
+   *  mind map, whose Tab adds a child, Tab then leaves the canvas as it
+   *  does elsewhere, while nothing has been selected since. */
+  let escaped: readonly unknown[] | null = null;
   /** Whether a mind map has said how its keys go since the session
    *  began. */
   let saidMindMap = false;
 
   function onFocus(): void {
-    if (
-      deps.destroyed() ||
-      saidMindMap ||
-      editingOf(store.getState().doc, store.getState()).model !== 'mindmap'
-    )
-      return;
+    if (deps.destroyed() || saidMindMap || !holdsMindMap()) return;
     saidMindMap = true;
     deps.say(deps.labels().mindMapKeys);
   }
@@ -119,15 +136,22 @@ export function createKeyDispatch(deps: KeyDispatchDeps): KeyDispatch {
 
   function onKeyDown(e: KeyboardEvent): void {
     if (e.defaultPrevented || deps.destroyed()) return;
-    const wasEscaped = escaped;
-    escaped = e.key === 'Escape';
+    keyDown(e);
+    if (e.key === 'Escape') escaped = store.getState().selection;
+  }
+
+  function keyDown(e: KeyboardEvent): void {
+    if (e.defaultPrevented || deps.destroyed()) return;
+    const wasEscaped =
+      escaped !== null && escaped === store.getState().selection;
+    escaped = null;
     if (
       e.key === 'Tab' &&
       wasEscaped &&
       !e.altKey &&
       !e.ctrlKey &&
       !e.metaKey &&
-      editingOf(store.getState().doc, store.getState()).model === 'mindmap'
+      selectionModel() === 'mindmap'
     )
       return;
     if (startEmptyMap(e)) {
@@ -188,7 +212,7 @@ export function createKeyDispatch(deps: KeyDispatchDeps): KeyDispatch {
         !event.alt &&
         !event.mod &&
         !event.composing &&
-        editingOf(store.getState().doc, store.getState()).model === 'mindmap'
+        selectionModel() === 'mindmap'
       ) {
         const action = deps.keymap({
           key: 'Tab',

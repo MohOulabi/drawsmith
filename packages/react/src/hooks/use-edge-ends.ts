@@ -15,11 +15,13 @@ import {
 } from '@drawsmith/core';
 import {
   abilitiesOf,
+  editingOf,
   isSide,
   lookup,
   type RunOptions,
   reconnect,
 } from '@drawsmith/core/edit';
+import { lockedBy } from '@drawsmith/core/svg';
 import { type EndSetting, endFields, endSetting } from '@drawsmith/dom/edit';
 import { useMemo } from 'react';
 import { useRootContext, useStoreSelector } from './context';
@@ -46,6 +48,9 @@ export interface EdgeEndValue {
 export interface EdgeEndsValue {
   /** The one selected line, else null (and the rest says nothing). */
   readonly id: Id | null;
+  /** Each end of the line, or null where the diagram sets no end
+   *  (`editingOf(doc, id).ends` false: a mind map draws its branches its own
+   *  way), so a panel shows nothing for them. */
   readonly from: EdgeEndValue | null;
   readonly to: EdgeEndValue | null;
   /** How many bends a person set on the line; the `clearWaypoints`
@@ -74,6 +79,8 @@ interface Slice {
   doc: DiagramDoc;
   locked: boolean;
   connect: boolean;
+  /** Whether the diagram draws a line's ends as the document says. */
+  ends: boolean;
 }
 
 function endOf(
@@ -121,8 +128,9 @@ export function useEdgeEnds(): EdgeEndsValue {
       return {
         edge,
         doc: s.doc,
-        locked: edge?.locked === true,
+        locked: edge !== null && lockedBy(s.doc, edge.id) !== undefined,
         connect: abilitiesOf(s.policy).connect,
+        ends: edge !== null && editingOf(s.doc, edge.id, s).ends,
       };
     },
     [],
@@ -130,6 +138,7 @@ export function useEdgeEnds(): EdgeEndsValue {
       a.edge === b.edge &&
       a.locked === b.locked &&
       a.connect === b.connect &&
+      a.ends === b.ends &&
       (a.edge === null ||
         (lookup(a.doc, a.edge.from)?.el === lookup(b.doc, a.edge.from)?.el &&
           lookup(a.doc, a.edge.to)?.el === lookup(b.doc, a.edge.to)?.el))
@@ -159,8 +168,8 @@ export function useEdgeEnds(): EdgeEndsValue {
       edge ? endFields(edge, end) : { port: undefined, at: undefined };
     return {
       id: edge?.id ?? null,
-      from: edge ? endOf(doc, edge, 'from', shapes) : null,
-      to: edge ? endOf(doc, edge, 'to', shapes) : null,
+      from: edge && slice.ends ? endOf(doc, edge, 'from', shapes) : null,
+      to: edge && slice.ends ? endOf(doc, edge, 'to', shapes) : null,
       bends: edge?.waypoints?.length ?? 0,
       enabled: edge !== null && !slice.locked && slice.connect,
       setPort(end, port, options) {

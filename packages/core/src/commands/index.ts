@@ -49,6 +49,7 @@ export {
 export type {
   AddNodeArgs,
   ConnectArgs,
+  DeleteArgs,
   PatchArgs,
   ReconnectArgs,
   RelabelArgs,
@@ -72,8 +73,15 @@ export type {
   SetCollapsedArgs,
   SetGroupArgs,
   SetLockedArgs,
+  SetStackArgs,
 } from './frames';
-export { setCollapsed, setGroup, setLocked } from './frames';
+export {
+  setCollapsed,
+  setGroup,
+  setLocked,
+  setStack,
+  stackStep,
+} from './frames';
 export type {
   AlignArgs,
   AlignEdge,
@@ -85,6 +93,7 @@ export type {
   MoveArgs,
   ResizeArgs,
   ResizeByArgs,
+  RotateArgs,
   WaypointArgs,
   WaypointsArgs,
 } from './geometry';
@@ -99,6 +108,7 @@ export {
   removeWaypoint,
   resize,
   resizeBy,
+  rotate,
   setLabelAt,
   setMessageY,
   setWaypoints,
@@ -117,6 +127,8 @@ export {
   insertTemplate,
   paste,
 } from './insert';
+export type { LaneSet, MoveLaneArgs } from './lanes';
+export { lanesOf, moveLane } from './lanes';
 export type { Indexed } from './model';
 /* contextFor, SEQUENTIAL_IDS and unitOf, like autoLayoutRequest, are what
    the editing session reaches through this entry; they are not for hosts,
@@ -154,6 +166,18 @@ export {
 } from './policy';
 export type { ResizeParts, ResizeSelectionArgs } from './resize-selection';
 export { resizeParts, resizeSelection } from './resize-selection';
+export type {
+  AddMessageArgs,
+  MoveLifelineArgs,
+  MoveMessageArgs,
+  SequenceParts,
+} from './sequence';
+export {
+  addMessage,
+  moveLifeline,
+  moveMessage,
+  sequenceOf,
+} from './sequence';
 export type {
   GroupArgs,
   RenameGroupArgs,

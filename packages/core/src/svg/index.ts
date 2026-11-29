@@ -8,12 +8,44 @@
  *   const svg = renderSvg(scene);
  *
  * fmt, round2, drawsIcon, ReadGlyph, TitleCut, TextBlock, TextRole,
- * LABEL_BELOW, visibility and elementToSvg are the drawing's own working
- * parts, which the editing entry reaches through this one; they are not for
- * hosts, so each is tagged @internal and left out of the declaration files.
+ * LABEL_BELOW, innerBox, visibility, elementToSvg, and the turning
+ * arithmetic with `angleOf`, `anglesOf` and `mayTurn`, are the drawing's own working
+ * parts, which the editing entry and the content layer reach
+ * through this one; they are not for hosts, so each is tagged @internal
+ * and left out of the declaration files.
  */
 
+export {
+  cosSin,
+  facingSide,
+  isTurned,
+  normalAngle,
+  type Rotated,
+  resizedAbout,
+  rotatedBounds,
+  rotatedCorners,
+  sameBox,
+  toOwn,
+  toPage,
+  turnedWay,
+} from '../geometry/angle';
+export {
+  angleOf,
+  anglesOf,
+  mayTurn,
+  type TurnRefusal,
+  turnRefusal,
+} from '../model/angle';
 export { backdropIds, isBackdrop } from '../model/backdrop';
+export { lockedBy } from '../model/locked';
+export {
+  hasSeatingRegions,
+  regionLines,
+  regionOf,
+  seatsMembers,
+} from '../model/region';
+export { kindWithin } from '../model/region-doc';
+export { isSeated, stackOf } from '../model/stack';
 export {
   type ColorMode,
   type Colors,
@@ -59,6 +91,7 @@ export {
   type IconSet,
   type ReadGlyph,
 } from './icons';
+export { innerBox } from './measure/fit';
 export {
   type CompartmentText,
   type EdgeText,
@@ -75,26 +108,27 @@ export {
 export type { MeasureNote } from './measure/not-drawn';
 export type { TextBlock, TextFont } from './measure/text-block';
 export { combinePacks, type Pack } from './packs';
-export { type ItemTags, itemAttributes, itemLink } from './render/item';
+export {
+  type ItemTags,
+  itemAttributes,
+  itemLink,
+  itemRotation,
+} from './render/item';
 export {
   elementToSvg,
   type RenderSvgOptions,
   renderSvg,
-  shadowFilterSvg,
 } from './render/render-svg';
-export {
-  collectShadows,
-  type ShadowFilter,
-  type ShadowFilters,
-  shadowNames,
-} from './render/shadow';
+export { rotatedPath } from './render/rotated-path';
+export { shadowNames } from './render/shadow';
 export {
   type BuildSceneOptions,
   buildScene,
   buildSceneItems,
 } from './scene/build';
+export { isShadowCopies, ownElements } from './scene/copies';
 export { markScene, marksOf } from './scene/marks';
-export { settleShadows } from './scene/shadow';
+export { castShadows } from './scene/shadow';
 export {
   applySceneTransform,
   type SceneTransform,
@@ -109,6 +143,7 @@ export type {
   SceneLine,
   ScenePart,
   ScenePath,
+  SceneRotation,
   SceneShadow,
   SceneText,
 } from './scene/types';

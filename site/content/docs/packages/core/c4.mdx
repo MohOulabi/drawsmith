@@ -76,6 +76,10 @@ if (read.status === 'ok') {
 
 A document that was not read from C4, with no `type` given, is written as a flowchart, which keeps the boxes, frames and lines but not the element types. So is one read from C4 and then edited until it holds something C4 cannot say that a flowchart can. A `written-as` warning says so.
 
+## Editing
+
+In the editor a C4 diagram is placed by hand, as a flowchart is. A click on a connection point of an element adds the same type of element beside it, connected to it: a container beside a container, a database beside a database, a person with the person's icon. It takes the element's look and holds no words, and it stays that type when the diagram is written back as C4.
+
 ## Where to go next
 
 - [Mermaid in and out](/docs/packages/core/mermaid) lists every type that is read.

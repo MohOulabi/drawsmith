@@ -48,7 +48,8 @@ export function fitMapping(
 
 /** The colours the picture is drawn in, read from the tokens in force on
  *  its element, so it follows the theme. */
-interface Colors {
+/** The colours the picture is drawn in. */
+export interface Colors {
   node: string;
   nodeFill: string;
   frame: string;
@@ -90,9 +91,9 @@ function watchTheme(element: Element, onChange: () => void): () => void {
 
 /** Draws `g` into a 2D context: backdrops as filled boxes beneath
  *  everything, frames as hairlines, edges as faint lines, nodes as small
- *  filled boxes, each kind as one path, so lines show over backdrops as
- *  they do on the canvas. */
-function drawGeometry(
+ *  filled boxes (a turned node turned), each kind as one path, so lines
+ *  show over backdrops as they do on the canvas. */
+export function drawGeometry(
   ctx: CanvasRenderingContext2D,
   g: Geometry,
   backdrops: ReadonlySet<string>,
@@ -115,8 +116,27 @@ function drawGeometry(
   const hair = 1 / m.scale;
   const boxes = (behind: boolean): void => {
     ctx.beginPath();
-    for (const b of g.nodes)
-      if (backdrops.has(b.id) === behind) ctx.rect(b.x, b.y, b.w, b.h);
+    for (const b of g.nodes) {
+      if (backdrops.has(b.id) !== behind) continue;
+      if (!b.angle) {
+        ctx.rect(b.x, b.y, b.w, b.h);
+        continue;
+      }
+      // A turned node by its four turned corners: its box added to the
+      // path under its turn about its middle, then the picture's mapping
+      // again for what follows.
+      ctx.translate(b.x + b.w / 2, b.y + b.h / 2);
+      ctx.rotate((b.angle * Math.PI) / 180);
+      ctx.rect(-b.w / 2, -b.h / 2, b.w, b.h);
+      ctx.setTransform(
+        m.scale * ratio,
+        0,
+        0,
+        m.scale * ratio,
+        m.x * ratio,
+        m.y * ratio
+      );
+    }
     ctx.fillStyle = colors.nodeFill;
     ctx.fill();
     ctx.lineWidth = hair;

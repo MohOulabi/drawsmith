@@ -24,7 +24,7 @@ drawsmith convert links.drawio --to json
 drawsmith convert 'diagrams/*.drawio' --to mermaid --out mermaid
 ```
 
-`--to json` writes the first page as a document, and `--to mermaid` writes it as Mermaid through the document, with the Mermaid writer's own warnings after the reader's. Each warning is printed with the file and the id of the cell it is about. `render`, `check` and `layout` do not read draw.io files: convert one first.
+`--to json` writes the first page as a document, and `--to mermaid` writes it as Mermaid through the document, with the Mermaid writer's own warnings after the reader's. Each warning is printed with the file and the id of the cell it is about. `render`, `check` and `layout` do not read draw.io files: convert one first. `--to drawio` goes the other way and writes draw.io files ([Write draw.io files](/docs/packages/core/drawio-write)).
 
 ## From code
 
@@ -46,13 +46,36 @@ if (result.status === 'ok') {
 
 What it gives:
 
-- `ok`, with `doc` (a valid document with every node placed, which `coerceDoc` returns unchanged), `warnings`, `page` (the `index` and `name` of the page read) and `pages` (every page of the file).
+- `ok`, with `doc` (a valid document with every node placed, which `coerceDoc` returns unchanged), `warnings`, `page` (the `index` and `name` of the page read), `pages` (every page of the file) and `fonts` (the fonts the page asks for, below).
 - `unsupported`, with `root`: XML that is not a draw.io diagram, named by its first element, such as `mxlibrary` for a shape library.
 - `empty`, with `reason`: `empty` for no text, `not-drawio` for text that is not XML.
 
+### The fonts a file asks for
+
+A draw.io file can name a font family and say where to get it, as `fontFamily=Recursive` with `fontSource=https://fonts.googleapis.com/css?family=Recursive`. The document keeps the family as the style's `font`. The result's `fonts` lists every family the page's shapes, groups and lines name, each once in the order met, with `family`, `source` when the file gives one, and `count`, how many of them use it. draw.io's default, Helvetica, is not listed. A source is kept only when it is an `http` or `https` address that passes the same check links pass. Any other source is left out with an `unsafe-link` note.
+
+Nothing is ever fetched. The reader only reads the text, and the drawing uses the font only when the page already has it. A host that wants the font loads it itself, and only from a source it chooses to trust. The ready-made editor's import dialog says in one line when a file uses a font the page has not loaded, and offers no way to fetch it.
+
+```ts
+const TRUSTED = ['https://fonts.googleapis.com/'];
+
+const result = await fromDrawio(text);
+if (result.status === 'ok')
+  for (const font of result.fonts) {
+    const source = font.source;
+    if (!source || !TRUSTED.some(start => source.startsWith(start))) continue;
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = source;
+    document.head.append(link);
+  }
+```
+
+The Mermaid and PlantUML readers give no such list. Mermaid can name a family in a style (`font-family`), which the document keeps as the style's `font`, but neither text says where a font comes from.
+
 Ids are the cells' own. A cell with no id, or with an id another cell already has, is given another, with a warning.
 
-The document says where it came from: its `notation` is `{ name: 'drawio' }`. Nothing reads that today. It is there so a later writer, or code of your own, can tell a document that began as a draw.io page.
+The document says where it came from: its `notation` is `{ name: 'drawio' }`. Nothing in the engine reads it, the draw.io writer included. It is there so code of your own can tell a document that began as a draw.io page.
 
 ## What is carried
 
@@ -156,9 +179,11 @@ The document says where it came from: its `notation` is `{ name: 'drawio' }`. No
 | `mxgraph.basic.star` | `star` | exact |
 | any other | `rect`, with an `unknown-shape` warning naming it | none |
 
+**Rotation.** A vertex's `rotation` becomes its node's `angle`, brought into the range from 0 up to 360. Both turn the box clockwise about its middle, and both keep the box's place and size as they were before turning, so the node is drawn where draw.io drew it. Its lines stay attached and end on its turned outline ([Turning nodes](/docs/packages/core/turning-nodes)). A frame cannot turn, so a container's rotation is left out with a `style-dropped` warning.
+
 **Class and entity boxes.** A swimlane laid out as a stack (`childLayout=stackLayout`), every child a plain row, is one node with compartments: its title is the swimlane's label, each row a row, and a `line` among them starts the next compartment. A `table` is one node whose rows are its rows, each row's cells joined. A line that ends on a row or a cell ends on the box, with an `end-moved` warning.
 
-**Style.** Fill (`fillColor`, where `none` is a transparent fill), outline colour (`strokeColor`, where `none` is no outline), outline width, font size, bold (`fontStyle` 1), font colour, font family (except draw.io's default, Helvetica), horizontal and vertical alignment, and corner radius. Colours are written as hex. Opacity (`opacity`, `fillOpacity`, `strokeOpacity`, `textOpacity`) goes into the alpha of a colour the style gives. On a colour left to the theme it is dropped with a warning. A swimlane's body (`swimlaneFillColor`) is its frame's fill, and its outline (or its title band's colour, when it has no outline) the frame's colour. Italic, underline, strikethrough, shadow, gradients, glass, the sketched look, rotation, flips, `direction`, a dashed outline on a box and a label placed outside its shape are left out, each named in one `style-dropped` warning per cell.
+**Style.** Fill (`fillColor`, where `none` is a transparent fill), outline colour (`strokeColor`, where `none` is no outline), outline width, font size, bold (`fontStyle` 1), font colour, font family (except draw.io's default, Helvetica), horizontal and vertical alignment, and corner radius. Colours are written as hex. The whole shape's `opacity` is the opacity of the node, the frame or the line. A colour's own opacity (`fillOpacity`, `strokeOpacity`, `textOpacity`) goes into the alpha of a colour the style gives. On a colour left to the theme it is dropped with a warning. A shadow (`shadow=1`) on a shape or a container is the theme's `low` shadow, the first the default theme has. draw.io has one shadow, so its colour, offset, blur and opacity keys are not read and not named. A line has no shadow, so a shadow on one is named in a warning. The label's inset (`spacing`, with `spacingTop`, `spacingRight`, `spacingBottom` and `spacingLeft` added to it as draw.io adds them) is the node's padding. Without any of these keys the node keeps the document's own inset. A font family is kept by its name, and a `fontSource` is never fetched, so the page draws the font only when it has it. The result's `fonts` lists both ([The fonts a file asks for](#the-fonts-a-file-asks-for)). A swimlane's body (`swimlaneFillColor`) is its frame's fill, and its outline (or its title band's colour, when it has no outline) the frame's colour. Italic, underline, strikethrough, gradients, glass, the sketched look, a frame's rotation, flips, `direction`, a dashed outline on a box, a label placed outside its shape and a shadow on a line are left out, each named in one `style-dropped` warning per cell. A line label's backing colour (`labelBackgroundColor`) is not read: the theme gives every label its backing.
 
 **Labels.** A cell's value, or the `label` of the `object` or `UserObject` around it. An HTML label (`html=1`) is reduced to its text: `<br>` and block elements (`div`, `p`, `li` and the like) become line breaks, every other tag is taken out, entities are decoded, and runs of white space become one space. When formatting such as bold, a colour or a list's bullets is taken out, one `formatting-reduced` warning says so for the whole document. A label longer than the document allows is cut, with a warning.
 
@@ -205,7 +230,7 @@ The document says where it came from: its `notation` is `{ name: 'drawio' }`. No
 | `loopEdgeStyle` | `orthogonal` | nearest |
 | any of them with `curved=1` | `curved` | exact |
 
-**Groups.** A vertex that holds other vertices, or a container, is a frame with its members, their places made absolute. A swimlane is a titled frame. A draw.io group (the `group` style) is a group that is not drawn. A collapsed container is a collapsed frame. A container whose shape is not a box is drawn as a frame, with an `approximate-container` warning.
+**Groups.** A vertex that holds other vertices, or a container, is a frame with its members, their places made absolute. A swimlane is a titled frame. A draw.io group (the `group` style) is a group that is not drawn. So is a group round the whole page, as some tools write one, with its `UserObject` data left aside. In the editor a press on one of its shapes takes the group first, as draw.io's first click does, and inside the group each shape is its own. A collapsed container is a collapsed frame. A container whose shape is not a box is drawn as a frame, with an `approximate-container` warning.
 
 **Layers.** Every layer is read, in order, as one. A hidden layer's cells are hidden and a locked layer's locked, and more than one layer gives one `layers-flattened` note. A hidden cell (`visible="0"`) is hidden, and one inside a hidden container too.
 
@@ -249,13 +274,14 @@ Each warning has a stable `code`, a `severity` (`warning` when something drawn i
 
 ## What it does not do
 
-- It does not write draw.io files yet. That is planned ([Roadmap](/docs/roadmap)).
+- It does not write draw.io files. [Write draw.io files](/docs/packages/core/drawio-write) does.
 - It does not read Visio or Lucidchart files, draw.io's shape libraries, or diagrams embedded in a PNG or SVG export.
 - It reads one page at a time.
-- It does not draw pictures, rotation, gradients, shadows or rich text inside labels.
+- It does not draw pictures, a turned frame, gradients, draw.io's own shadow look or rich text inside labels.
 
 ## Where to go next
 
-- [Mermaid in and out](/docs/packages/core/mermaid) reads and writes the other text format.
+- [Write draw.io files](/docs/packages/core/drawio-write) is the other way.
+- [Mermaid in and out](/docs/packages/core/mermaid) reads and writes Mermaid, and [Open PlantUML](/docs/packages/core/plantuml) reads PlantUML.
 - [Customise the ready-made editor](/docs/packages/editor) shows the import dialog that opens these files.
 - [Warnings](/docs/packages/core/warnings#codes-drawio) lists the same codes beside every other reader's.

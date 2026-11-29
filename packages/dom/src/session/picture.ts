@@ -17,22 +17,30 @@ import type {
   NodeBox,
   Point,
   Rect,
+  RegionBox,
   Size,
 } from '@drawsmith/core';
 import type { BoxChange } from '@drawsmith/core/routing/edit';
 import {
+  anglesOf,
   type BuildSceneOptions,
   backdropIds,
   buildScene,
   buildSceneItems,
   fmt,
+  isSeated,
+  isTurned,
   type Measured,
   type NodeText,
+  type Rotated,
+  rotatedBounds,
   round2,
   type Scene,
   type SceneItem,
+  seatsMembers,
+  stackOf,
 } from '@drawsmith/core/svg';
-import { carryPath, fixedEndShift, withSetLabel } from './carry';
+import { carryPath, exitPoint, fixedEndShift, withSetLabel } from './carry';
 import {
   boundedFrames,
   type FrameTree,
@@ -84,10 +92,14 @@ export function itemShift(item: SceneItem): ItemShift | undefined {
   return SHIFTS.get(item);
 }
 
-/** `base` moved by (x, y), as a record any renderer draws. */
+/** `base` moved by (x, y), as a record any renderer draws. A turned item's
+ *  centre of turning moves with it, since the turn is applied outside the
+ *  shift. */
 function shifted(base: SceneItem, x: number, y: number): SceneItem {
+  const r = base.rotation;
   const item: SceneItem = {
     ...base,
+    ...(r ? { rotation: { ...r, x: r.x + x, y: r.y + y } } : {}),
     elements: [
       {
         type: 'g',
@@ -115,6 +127,21 @@ function itemKey(item: SceneItem): string {
 function moveOnly(shifts: Map<Id, Point>, id: Id, was: Rect, box: Rect): void {
   if (was.w === box.w && was.h === box.h)
     shifts.set(id, { x: box.x - was.x, y: box.y - was.y });
+}
+
+/** How far the `end` of `path` goes to sit where the line from its next
+ *  point meets `box`, the turned box of a node turned where it stands. */
+function turnedInPlace(
+  path: EdgePath,
+  end: 'from' | 'to',
+  box: Rotated
+): Point {
+  const pts = path.points;
+  const p = end === 'from' ? pts[0] : pts.at(-1);
+  const q = end === 'from' ? pts[1] : pts.at(-2);
+  if (!p || !q) return { x: 0, y: 0 };
+  const at = exitPoint(box, q);
+  return { x: at.x - p.x, y: at.y - p.y };
 }
 
 function sameRect(a: Rect, b: Rect): boolean {
@@ -153,7 +180,10 @@ export function geometryBounds(g: Omit<Geometry, 'bounds'>): Rect {
     x1 = Math.max(x1, x + w);
     y1 = Math.max(y1, y + h);
   };
-  for (const r of g.nodes) take(r.x, r.y, r.w, r.h + (r.stem ?? 0));
+  for (const n of g.nodes) {
+    const r = rotatedBounds(n);
+    take(r.x, r.y, r.w, r.h + (n.stem ?? 0));
+  }
   for (const r of g.groups) take(r.x, r.y, r.w, r.h);
   for (const e of g.edges) {
     for (const p of e.points) take(p.x, p.y);
@@ -172,10 +202,6 @@ export class Picture {
   measured: Measured;
   geometry: Geometry;
   scene: Scene;
-  /** Whether layout keeps the document's positions, so moving a node
-   *  means changing its position: graph documents, not sequence diagrams
-   *  or mind maps. */
-  readonly editable: boolean;
   /** Bumped whenever the geometry changes, for caches built from it. */
   version = 0;
   private readonly options: BuildSceneOptions;
@@ -197,6 +223,9 @@ export class Picture {
   /** Boxes of every node and every group that holds something, drawn or
    *  not, for fitting frames. */
   private readonly boxes = new Map<Id, Rect>();
+  /** Where each region whose rule places its members is in
+   *  `geometry.regions`, by its group's id. */
+  private readonly regionAt = new Map<Id, number>();
   private itemAt = new Map<string, number>();
   /** Positions of each element's items in the scene. */
   private partsAt = new Map<Id, number[]>();
@@ -208,18 +237,17 @@ export class Picture {
     measured: Measured,
     geometry: Geometry,
     options: BuildSceneOptions,
-    editable: boolean,
     scene?: Scene
   ) {
     this.doc = doc;
     this.measured = measured;
     this.options = options;
-    this.editable = editable;
     this.geometry = {
       nodes: geometry.nodes.slice(),
       groups: geometry.groups.slice(),
       edges: geometry.edges.slice(),
       bounds: geometry.bounds,
+      ...(geometry.regions ? { regions: geometry.regions.slice() } : {}),
     };
     this.tree = frameTree(doc, measured.sizes.groupTitles);
     this.base = this.tree;
@@ -233,6 +261,12 @@ export class Picture {
     });
     this.geometry.edges.forEach((p, i) => {
       this.edgeAt.set(p.id, i);
+    });
+    // A region's box is what its rule drew, never fitted round its members.
+    this.geometry.regions?.forEach((r, i) => {
+      this.regionAt.set(r.id, i);
+      const { id: _, origin: _o, ...box } = r;
+      if (!this.boxes.has(r.id)) this.boxes.set(r.id, box);
     });
     // Groups that are not drawn still have a box for the frames round
     // them: fit those once, innermost first.
@@ -262,6 +296,10 @@ export class Picture {
   /** A frame as layout gives it: the author's bounds, or fitted round
    *  the members' boxes as they are now. */
   private frameOf(id: Id): Rect | undefined {
+    const region = this.regionAt.get(id);
+    const r =
+      region === undefined ? undefined : this.geometry.regions?.[region];
+    if (r) return { x: r.x, y: r.y, w: r.w, h: r.h };
     if (this.tree.bounded.has(id)) {
       const g = this.doc.groups?.find(gr => gr.id === id);
       if (
@@ -293,6 +331,13 @@ export class Picture {
     return this.boxes.get(id);
   }
 
+  /** The box `id` is drawn in on the page: for a turned node the bounds
+   *  of its turned box, for anything else its box. */
+  bounds(id: Id): Rect | undefined {
+    const b = this.boxes.get(id);
+    return b && rotatedBounds(b);
+  }
+
   /** The boxes of those of `ids` that are drawn, by id. */
   boxesOf(ids: Iterable<Id>): Record<Id, Rect> {
     const out: Record<Id, Rect> = {};
@@ -318,6 +363,33 @@ export class Picture {
     return i === undefined ? undefined : this.geometry.edges[i];
   }
 
+  /** The box of the region whose group is `id`, whose rule places its
+   *  members: all it draws. */
+  region(id: Id): RegionBox | undefined {
+    const i = this.regionAt.get(id);
+    return i === undefined ? undefined : this.geometry.regions?.[i];
+  }
+
+  /** The innermost region whose rule places its members that holds
+   *  `point` in its box, by its group's id. */
+  regionUnder(point: Point): Id | undefined {
+    let best: RegionBox | undefined;
+    const regions = this.geometry.regions;
+    if (!regions) return undefined;
+    for (const r of regions)
+      if (
+        point.x >= r.x &&
+        point.x <= r.x + r.w &&
+        point.y >= r.y &&
+        point.y <= r.y + r.h &&
+        (!best || r.w * r.h < best.w * best.h) &&
+        // A hidden region holds nothing drawn: a press there is outside it.
+        !hiddenGroup(this.doc, r.id)
+      )
+        best = r;
+    return best?.id;
+  }
+
   /** A copy that later changes to this picture do not reach, for putting
    *  things back as they were. */
   snapshot(): Picture {
@@ -326,7 +398,6 @@ export class Picture {
       this.measured,
       this.geometry,
       this.options,
-      this.editable,
       this.scene
     );
   }
@@ -355,10 +426,29 @@ export class Picture {
     const backdrops = backdropIds(doc);
     /** Where backdrops that changed were, and are now. */
     const areas: Rect[] = [];
+    // How far each node is drawn turned: never where a rule sets its
+    // place.
+    const angles = anglesOf(doc, doc.nodes, {
+      defaultLayout: this.options.defaultLayout,
+    });
     for (const [k, n] of doc.nodes.entries()) {
       const i = this.nodeAt.get(n.id);
-      if (i === undefined || n.x === undefined || n.y === undefined) continue;
+      if (i === undefined) continue;
+      // A stack member's place is the stack's, and a region member's its
+      // region's, whatever the node says, and it is drawn unturned.
+      if (isSeated(doc, n.id)) {
+        const box = g.nodes[i] as NodeBox;
+        if (box.angle === undefined) continue;
+        const { angle: _, ...next } = box;
+        this.placeNode(i, next, ids, touched);
+        changes.push({ id: n.id, x: next.x, y: next.y, angle: 0 });
+        deltas.set(n.id, { x: 0, y: 0 });
+        continue;
+      }
+      if (n.x === undefined || n.y === undefined) continue;
       const box = g.nodes[i] as NodeBox;
+      const angle = angles.get(n.id) ?? 0;
+      const turned = angle !== (box.angle ?? 0);
       const sized =
         n.w !== undefined &&
         n.h !== undefined &&
@@ -367,10 +457,19 @@ export class Picture {
         remeasure !== undefined &&
         was[k]?.id === n.id &&
         was[k]?.label !== n.label;
-      if (box.x === n.x && box.y === n.y && !sized && !relabeled) continue;
-      let next: NodeBox = { ...box, x: n.x, y: n.y };
+      if (box.x === n.x && box.y === n.y && !sized && !relabeled && !turned)
+        continue;
+      const { angle: _, ...plain } = box;
+      let next: NodeBox = {
+        ...plain,
+        x: n.x,
+        y: n.y,
+        ...(angle !== 0 ? { angle } : {}),
+      };
       const size =
         sized || relabeled ? this.remeasured(n, remeasure) : undefined;
+      // The router reads the box before turning and its angle.
+      const turn = angle !== 0 || turned ? { angle } : {};
       if (size) {
         next = { ...next, w: n.w ?? size.w, h: n.h ?? size.h };
         // Edges carried rather than routed follow the middle of the box.
@@ -378,18 +477,25 @@ export class Picture {
           x: next.x + next.w / 2 - (box.x + box.w / 2),
           y: next.y + next.h / 2 - (box.y + box.h / 2),
         });
-        changes.push({ id: n.id, x: next.x, y: next.y, w: next.w, h: next.h });
+        changes.push({
+          id: n.id,
+          x: next.x,
+          y: next.y,
+          w: next.w,
+          h: next.h,
+          ...turn,
+        });
       } else {
         const d = { x: n.x - box.x, y: n.y - box.y };
         deltas.set(n.id, d);
-        shifts.set(n.id, d);
-        changes.push({ id: n.id, x: n.x, y: n.y });
+        // A node that turned is built again; one that only moved is drawn
+        // where it was, moved.
+        if (!turned) shifts.set(n.id, d);
+        changes.push({ id: n.id, x: n.x, y: n.y, ...turn });
       }
-      g.nodes[i] = next;
-      this.boxes.set(n.id, next);
-      ids.add(n.id);
-      touched.push(n.id);
-      if (backdrops.has(n.id)) areas.push(box, next);
+      this.placeNode(i, next, ids, touched);
+      if (backdrops.has(n.id))
+        areas.push(rotatedBounds(box), rotatedBounds(next));
     }
     for (const id of this.tree.bounded) {
       const box = this.frameOf(id);
@@ -404,6 +510,8 @@ export class Picture {
       changes.push({ id, ...box });
       if (was) moveOnly(shifts, id, was, box);
     }
+    this.moveStacks(doc, ids, changes, deltas, shifts, touched);
+    this.moveRegions(doc, ids, changes, deltas, shifts, touched);
     if (ids.size === 0 && !unbound) {
       // Positions only move: a batch that moved nothing drawn (a locked
       // selection, a node without a box) leaves the frames alone.
@@ -433,6 +541,169 @@ export class Picture {
     // Edges carried with what moved are found where they are going.
     const over = new Set(edgesOver(g, areas));
     return { ids, changes, deltas, shifts, over };
+  }
+
+  /** Puts `next` in the geometry as node box `i`, noting it moved. */
+  private placeNode(i: number, next: NodeBox, ids: Set<Id>, touched: Id[]) {
+    this.geometry.nodes[i] = next;
+    this.boxes.set(next.id, next);
+    ids.add(next.id);
+    touched.push(next.id);
+  }
+
+  /** Carries each stack that no stack holds to the corner `doc` gives
+   *  it, with everything it seats: its members have no place of their
+   *  own to follow, so the stack's corner moves them. */
+  private moveStacks(
+    doc: DiagramDoc,
+    ids: Set<Id>,
+    changes: BoxChange[],
+    deltas: Map<Id, Point>,
+    shifts: Map<Id, Point>,
+    touched: Id[]
+  ): void {
+    const g = this.geometry;
+    // Read only once a stack has moved: a nudge beside stacks that stay
+    // reads none of what they hold.
+    let parent: Map<Id, Id> | undefined;
+    const within = (id: Id, top: Id): boolean => {
+      if (!parent) {
+        parent = new Map<Id, Id>();
+        for (const el of [...doc.nodes, ...(doc.groups ?? [])])
+          if (el.group !== undefined) parent.set(el.id, el.group);
+      }
+      let at = parent.get(id);
+      for (let i = 0; at !== undefined && i < 64; i++) {
+        if (at === top) return true;
+        at = parent.get(at);
+      }
+      return false;
+    };
+    const backdrops = backdropIds(doc);
+    for (const s of doc.groups ?? []) {
+      if (s.layout?.name !== 'stack' || s.x === undefined || s.y === undefined)
+        continue;
+      if (stackOf(doc, s.id)) continue;
+      const box = this.boxes.get(s.id);
+      if (!box || (box.x === s.x && box.y === s.y)) continue;
+      const d = { x: s.x - box.x, y: s.y - box.y };
+      for (const n of doc.nodes) {
+        const i = this.nodeAt.get(n.id);
+        if (i === undefined || backdrops.has(n.id) || !within(n.id, s.id))
+          continue;
+        const was = g.nodes[i] as NodeBox;
+        const next: NodeBox = { ...was, x: was.x + d.x, y: was.y + d.y };
+        g.nodes[i] = next;
+        this.boxes.set(n.id, next);
+        deltas.set(n.id, d);
+        shifts.set(n.id, d);
+        changes.push({ id: n.id, x: next.x, y: next.y });
+        ids.add(n.id);
+        touched.push(n.id);
+      }
+      for (const c of doc.groups ?? []) {
+        if (c.id !== s.id && !within(c.id, s.id)) continue;
+        const was = this.boxes.get(c.id);
+        if (!was) continue;
+        const next = { ...was, x: was.x + d.x, y: was.y + d.y };
+        this.boxes.set(c.id, next);
+        const i = this.groupAt.get(c.id);
+        if (i === undefined) continue;
+        g.groups[i] = { id: c.id, ...next };
+        ids.add(c.id);
+        changes.push({ id: c.id, ...next });
+        shifts.set(c.id, d);
+      }
+    }
+  }
+
+  /** Carries each region whose rule places its members, and that no such
+   *  region holds, to the origin `doc` now stores for it, with everything
+   *  inside it: its members have no place of their own to follow, so the
+   *  region's origin moves them, its box and any region inside it. The
+   *  lines the region draws itself move with their ends, which `carry`
+   *  does, as for any line whose two ends moved together. */
+  private moveRegions(
+    doc: DiagramDoc,
+    ids: Set<Id>,
+    changes: BoxChange[],
+    deltas: Map<Id, Point>,
+    shifts: Map<Id, Point>,
+    touched: Id[]
+  ): void {
+    const regions = this.geometry.regions;
+    if (!regions || regions.length === 0) return;
+    const g = this.geometry;
+    // Read only once a region has moved: a nudge beside regions that stay
+    // reads none of what they hold.
+    let parent: Map<Id, Id> | undefined;
+    const within = (id: Id, top: Id): boolean => {
+      if (!parent) {
+        parent = new Map<Id, Id>();
+        for (const el of [...doc.nodes, ...(doc.groups ?? [])])
+          if (el.group !== undefined) parent.set(el.id, el.group);
+      }
+      let at = parent.get(id);
+      for (let i = 0; at !== undefined && i < 64; i++) {
+        if (at === top) return true;
+        at = parent.get(at);
+      }
+      return false;
+    };
+    const groups = new Map((doc.groups ?? []).map(gr => [gr.id, gr]));
+    for (const r of regions.slice()) {
+      const s = groups.get(r.id);
+      if (!s || !seatsMembers(s.layout?.name)) continue;
+      if (s.x === undefined || s.y === undefined) continue;
+      const d = { x: s.x - r.origin.x, y: s.y - r.origin.y };
+      if (d.x === 0 && d.y === 0) continue;
+      if (isSeated(doc, s.id)) continue;
+      for (const n of doc.nodes) {
+        const i = this.nodeAt.get(n.id);
+        if (i === undefined || !within(n.id, s.id)) continue;
+        const was = g.nodes[i] as NodeBox;
+        const next: NodeBox = { ...was, x: was.x + d.x, y: was.y + d.y };
+        if (was.sections) next.sections = was.sections.map(y => y + d.y);
+        g.nodes[i] = next;
+        this.boxes.set(n.id, next);
+        deltas.set(n.id, d);
+        shifts.set(n.id, d);
+        changes.push({ id: n.id, x: next.x, y: next.y });
+        ids.add(n.id);
+        touched.push(n.id);
+      }
+      for (const [k, b] of regions.entries()) {
+        if (b.id !== s.id && !within(b.id, s.id)) continue;
+        const next = {
+          ...b,
+          x: b.x + d.x,
+          y: b.y + d.y,
+          origin: { x: b.origin.x + d.x, y: b.origin.y + d.y },
+        };
+        regions[k] = next;
+        const box = { x: next.x, y: next.y, w: next.w, h: next.h };
+        this.boxes.set(b.id, box);
+        const i = this.groupAt.get(b.id);
+        if (i === undefined) continue;
+        g.groups[i] = { id: b.id, ...box };
+        ids.add(b.id);
+        changes.push({ id: b.id, ...box });
+        shifts.set(b.id, d);
+      }
+      for (const c of doc.groups ?? []) {
+        if (!within(c.id, s.id) || this.regionAt.has(c.id)) continue;
+        const was = this.boxes.get(c.id);
+        if (!was) continue;
+        const next = { ...was, x: was.x + d.x, y: was.y + d.y };
+        this.boxes.set(c.id, next);
+        const i = this.groupAt.get(c.id);
+        if (i === undefined) continue;
+        g.groups[i] = { id: c.id, ...next };
+        ids.add(c.id);
+        changes.push({ id: c.id, ...next });
+        shifts.set(c.id, d);
+      }
+    }
   }
 
   /** Reads again which frames of `doc` have bounds of their own: a frame
@@ -569,11 +840,13 @@ export class Picture {
     return out;
   }
 
-  /** Carries the edges at moved nodes along with them, unrouted. */
-  carry(deltas: ReadonlyMap<Id, Point>): Id[] {
+  /** Carries the edges at moved nodes along with them, unrouted; with
+   *  `only`, just the edges it names. */
+  carry(deltas: ReadonlyMap<Id, Point>, only?: ReadonlySet<Id>): Id[] {
     const paths: EdgePath[] = [];
     const ends = this.fixedEnds();
     for (const e of this.doc.edges) {
+      if (only && !only.has(e.id)) continue;
       const from = deltas.get(e.from) ?? null;
       const to = deltas.get(e.to) ?? null;
       if (!from && !to) continue;
@@ -597,7 +870,9 @@ export class Picture {
 
   /** How far each end of a carried edge goes when its node moved by `d`:
    *  as far, or for a fixed end (`fixedEnd`, the rule every drawer uses)
-   *  onto its point at the node's box now, which a resize moves too. */
+   *  onto its point at the node's box now, which a resize moves too. A
+   *  free end at a node turned where it stands goes to where the line
+   *  meets its turned box. */
   private fixedEnds(): (
     e: DiagramEdge,
     path: EdgePath,
@@ -606,10 +881,13 @@ export class Picture {
   ) => Point | null {
     let nodes: Map<Id, DiagramNode> | undefined;
     return (e, path, end, d) => {
-      if (!d || (end === 'from' ? e.fromPort : e.toPort) === undefined)
-        return d;
+      if (!d) return d;
       const id = end === 'from' ? e.from : e.to;
       const box = this.boxes.get(id);
+      if ((end === 'from' ? e.fromPort : e.toPort) === undefined)
+        return box && d.x === 0 && d.y === 0 && isTurned(box)
+          ? turnedInPlace(path, end, box)
+          : d;
       nodes ??= new Map(this.doc.nodes.map(n => [n.id, n]));
       return (
         (box &&
@@ -791,4 +1069,9 @@ export class Picture {
     );
     this.index();
   }
+}
+
+/** Whether the group `id` of `doc` is hidden. */
+function hiddenGroup(doc: DiagramDoc, id: Id): boolean {
+  return doc.groups?.find(g => g.id === id)?.hidden === true;
 }

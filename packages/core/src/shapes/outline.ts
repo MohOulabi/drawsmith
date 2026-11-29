@@ -227,9 +227,11 @@ function quadratic(p: number[], out: OutlinePoint[]): void {
 
 /**
  * The closed polygons path data `d` draws, one per subpath. An unclosed
- * subpath is closed. Invalid data gives no polygons.
+ * subpath is closed. Invalid data gives no polygons. With `closed`, it is
+ * given whether each polygon's subpath was closed in `d` itself, in the
+ * same order, for a reader that writes the polygons back as a path.
  */
-export function flattenPath(d: string): OutlinePolygon[] {
+export function flattenPath(d: string, closed?: boolean[]): OutlinePolygon[] {
   const list = tokens(d);
   if (!list) return [];
   const polygons: OutlinePolygon[] = [];
@@ -241,8 +243,11 @@ export function flattenPath(d: string): OutlinePolygon[] {
   // The last control point, for S and T.
   let lastCubic: OutlinePoint | undefined;
   let lastQuad: OutlinePoint | undefined;
-  const finish = () => {
-    if (poly.length > 1) polygons.push(poly);
+  const finish = (z = false) => {
+    if (poly.length > 1) {
+      polygons.push(poly);
+      closed?.push(z);
+    }
     poly = [];
   };
   for (const { cmd, args } of list) {
@@ -250,7 +255,7 @@ export function flattenPath(d: string): OutlinePolygon[] {
     const rel = cmd !== upper;
     const n = ARGS[upper] ?? 0;
     if (upper === 'Z') {
-      finish();
+      finish(true);
       x = startX;
       y = startY;
       lastCubic = undefined;

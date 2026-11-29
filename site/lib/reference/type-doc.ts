@@ -17,6 +17,9 @@ export const ENTRIES: Readonly<Record<string, string>> = {
   '@drawsmith/core/render': 'packages/core/dist/render/index.d.ts',
   '@drawsmith/dom': 'packages/dom/dist/index.d.ts',
   '@drawsmith/dom/edit': 'packages/dom/dist/edit.d.ts',
+  '@drawsmith/workflow': 'packages/workflow/dist/index.d.ts',
+  '@drawsmith/workflow/run': 'packages/workflow/dist/run/index.d.ts',
+  '@drawsmith/workflow/edit': 'packages/workflow/dist/edit/index.d.ts',
 };
 
 /** One member of a union, with what it means. */

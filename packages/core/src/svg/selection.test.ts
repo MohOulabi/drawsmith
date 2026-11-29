@@ -46,7 +46,43 @@ function ids(scene: Scene | null): string[] {
   ].sort();
 }
 
+/** A drawing of `doc` as given, with every node placed. */
+async function placed(
+  doc: DiagramDoc
+): Promise<{ scene: Scene; geometry: Geometry }> {
+  const shapes = shapeRegistry();
+  const measured = measure(doc, { shapes, measurer });
+  const out = await layoutDoc(doc, measured.sizes, { shapes, worker: false });
+  if (!out.ok) throw new Error('no layout');
+  return {
+    geometry: out.geometry,
+    scene: buildScene(doc, measured, out.geometry, { shapes }),
+  };
+}
+
 describe('selectionScene', () => {
+  it('frames a turned node by the box it is drawn in, with or without the geometry', async () => {
+    // 200 by 40 turned a quarter about (200, 120): drawn from x 180 to
+    // 220 and y 20 to 220.
+    const doc: DiagramDoc = {
+      version: 1,
+      nodes: [
+        { id: 'a', label: 'A', x: 100, y: 100, w: 200, h: 40, angle: 90 },
+      ],
+      edges: [],
+    };
+    const { scene, geometry } = await placed(doc);
+    for (const options of [{ geometry }, {}])
+      expect(
+        selectionScene(scene, doc, ['a'], { ...options, margin: 0 })?.viewBox
+      ).toEqual({
+        x: 180,
+        y: 20,
+        w: 40,
+        h: 200,
+      });
+  });
+
   it('keeps the selected nodes and the edges between them', async () => {
     const { doc, scene, geometry } = await drawn(FLOW);
     const part = selectionScene(scene, doc, ['A', 'B'], { geometry });

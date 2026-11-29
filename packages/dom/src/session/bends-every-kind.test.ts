@@ -123,7 +123,7 @@ describe('a bend is offered exactly where it is kept', () => {
   for (const [name, doc] of Object.entries(KEPT)) {
     describe(name, () => {
       it('offers bends, and keeps them', () => {
-        expect(editingOf(doc).bends).toBe(true);
+        expect(editingOf(doc, null).bends).toBe(true);
       });
 
       it('keeps a bend through moving the parent and the child', async () => {
@@ -180,7 +180,7 @@ describe('a bend is offered exactly where it is kept', () => {
   for (const [name, doc] of Object.entries(NOT_OFFERED)) {
     describe(name, () => {
       it('offers no bend, and sets none by command', async () => {
-        expect(editingOf(doc).bends).toBe(false);
+        expect(editingOf(doc, null).bends).toBe(false);
         const { store, editor } = await s.open(doc);
         store.select(['ab']);
         expect(editor.getOverlay().bends).toEqual([]);

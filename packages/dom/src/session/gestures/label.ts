@@ -24,7 +24,7 @@ import {
   labelPlaceAt,
   routingOf,
 } from '@drawsmith/core/routing/edit';
-import { round2 } from '@drawsmith/core/svg';
+import { lockedBy, round2 } from '@drawsmith/core/svg';
 import type { LabelPlaceMark } from '../overlay';
 import { type Press, pressClick, pressDown } from '../selection';
 import type { GestureContext, GestureFactory, PointerInput } from './types';
@@ -48,15 +48,15 @@ interface Draggable {
  *  dragged there. */
 function draggableAt(ctx: GestureContext, id: Id, at: Point): Draggable | null {
   const p = ctx.picture();
-  if (!p?.editable || !ctx.allows('move')) return null;
+  if (!p || !ctx.allows('move')) return null;
   const doc = p.doc;
   const found = lookup(doc, id);
   if (found?.kind !== 'edge') return null;
   const e = found.el;
   if (
-    e.locked ||
+    lockedBy(doc, id) !== undefined ||
     e.variant === 'message' ||
-    !editingOf(doc, ctx.store.getState()).bends
+    !editingOf(doc, id, ctx.store.getState()).bends
   )
     return null;
   const path = p.edge(id);

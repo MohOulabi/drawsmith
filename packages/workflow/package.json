@@ -1,0 +1,76 @@
+{
+  "name": "@drawsmith/workflow",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Steps for a drawn workflow: step kinds with typed ports, which lines may connect them, rules a flow must meet, a small runner that calls a handler for each step, the marks that show a run, and a delete that keeps the flow joined.",
+  "license": "MIT",
+  "author": "Mohammed AlOulabi",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MohOulabi/drawsmith.git",
+    "directory": "packages/workflow"
+  },
+  "homepage": "https://github.com/MohOulabi/drawsmith#readme",
+  "bugs": "https://github.com/MohOulabi/drawsmith/issues",
+  "type": "module",
+  "sideEffects": [
+    "./dist/*.css"
+  ],
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./run": {
+      "import": {
+        "types": "./dist/run/index.d.ts",
+        "default": "./dist/run/index.js"
+      },
+      "require": {
+        "types": "./dist/run/index.d.cts",
+        "default": "./dist/run/index.cjs"
+      }
+    },
+    "./edit": {
+      "import": {
+        "types": "./dist/edit/index.d.ts",
+        "default": "./dist/edit/index.js"
+      },
+      "require": {
+        "types": "./dist/edit/index.d.cts",
+        "default": "./dist/edit/index.cjs"
+      }
+    },
+    "./run.css": "./dist/run.css",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "bunup",
+    "dev": "bunup --watch",
+    "test": "vitest run --passWithNoTests",
+    "type-check": "tsc --build",
+    "check:package": "publint && attw --pack . --profile node16 --exclude-entrypoints ./run.css"
+  },
+  "dependencies": {
+    "@drawsmith/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.5",
+    "bunup": "^0.16.32",
+    "publint": "^0.3.25",
+    "vitest": "^4.1.10"
+  }
+}

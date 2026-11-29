@@ -14,9 +14,9 @@ export const DRAWIO_WARNING_CODES = [
   'image-not-carried',
   /** A container whose shape is not a box, drawn as a frame. */
   'approximate-container',
-  /** Style the document has no place for (italic, underline, shadow,
-   *  gradient, rotation, a dashed outline, opacity on a colour the theme
-   *  gives), left out. */
+  /** Style the document has no place for (italic, underline, a
+   *  gradient, a frame's rotation, a dashed outline, a shadow on a line,
+   *  opacity on a colour the theme gives), left out. */
   'style-dropped',
   /** A colour, number or other value that could not be read. */
   'invalid-value',
@@ -89,7 +89,33 @@ export interface DrawioWarning {
   message: string;
   /** The id of the draw.io cell it is about, when it is about one. */
   id?: string;
+  /** What the file wrote, as it wrote it, when the warning is about one
+   *  value: the shape for `approximate-shape`, `unknown-shape` and
+   *  `approximate-container`, the arrowhead for `approximate-head`, the
+   *  line style for `approximate-routing`, the key and value for
+   *  `invalid-value`, and for `style-dropped` the style keys left out,
+   *  each once, joined by commas (`fontStyle, gradientColor`). For a host that says the warning in its own
+   *  words. */
+  given?: string;
+  /** What Drawsmith draws instead, for `approximate-shape`,
+   *  `approximate-head` and `approximate-routing`: the built-in shape,
+   *  arrowhead or routing. Absent when it draws its default. */
+  drawnAs?: string;
+  /** How many: pages for `other-pages`, layers for `layers-flattened`,
+   *  labels for `labels-joined`, and warnings not listed for
+   *  `too-many-warnings`. */
+  count?: number;
+  /** The page it is about, by name, for `other-pages` (the page read),
+   *  `page-not-found` (the page asked for), `page-unreadable` and
+   *  `malformed-xml`. */
+  page?: string;
 }
+
+/** The values a warning carries besides its code and sentence. */
+export type DrawioWarningFields = Pick<
+  DrawioWarning,
+  'given' | 'drawnAs' | 'count' | 'page'
+>;
 
 /** Warnings kept before the rest are only counted. */
 const MAX = 500;
@@ -104,17 +130,20 @@ export class WarningList {
     code: DrawioWarningCode,
     message: string,
     id?: string,
-    severity: DrawioWarning['severity'] = 'warning'
+    severity: DrawioWarning['severity'] = 'warning',
+    fields: DrawioWarningFields = {}
   ): void {
     if (this.list.length >= MAX) {
       this.dropped++;
       return;
     }
-    this.list.push(
-      id === undefined
-        ? { code, severity, message }
-        : { code, severity, message, id }
-    );
+    this.list.push({
+      code,
+      severity,
+      message,
+      ...(id === undefined ? {} : { id }),
+      ...fields,
+    });
   }
 
   /** Adds a warning only the first time its code is given. */
@@ -135,6 +164,7 @@ export class WarningList {
         code: 'too-many-warnings',
         severity: 'info',
         message: `${this.dropped} more warning${this.dropped === 1 ? '' : 's'} not shown.`,
+        count: this.dropped,
       });
     return this.list;
   }

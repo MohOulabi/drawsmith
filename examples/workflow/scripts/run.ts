@@ -12,10 +12,11 @@
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { coerceDoc } from '@drawsmith/core';
+import { DEFAULT_THEME } from '@drawsmith/core/svg';
+import type { LogLine } from '@/components/workflow/run-log';
 import { type Lang, WORDS } from '../src/words.ts';
-import { runWorkflow } from '../src/workflow/run.ts';
-import { logLines, START_LINE } from '../src/workflow/run-log.ts';
-import { createSimClock, simulatedHandlers } from '../src/workflow/simulate.ts';
+import { orderKinds } from '../src/workflow/kinds.ts';
+import { playLog } from '../src/workflow/play.ts';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -49,16 +50,14 @@ try {
 // The page opens a file the same way.
 const doc = coerceDoc(json).doc;
 const words = WORDS[lang];
-const say = (l: typeof START_LINE) =>
+const kinds = orderKinds(
+  lang === 'ar',
+  words.labels,
+  DEFAULT_THEME.node.padding
+);
+const say = (l: LogLine) =>
   console.log(`${words.seconds(l.at)}  ${words.line(l)}`);
 
-const clock = createSimClock(0);
-say(START_LINE);
-const done = await runWorkflow(doc, simulatedHandlers(seed, clock), {
-  now: clock.now,
-  onEvent: event => {
-    for (const line of logLines(doc, event)) say(line);
-  },
-}).done;
-clock.stop();
-process.exit(done.end === 'finished' ? 0 : 1);
+const { lines, outcome } = await playLog(kinds, doc, seed);
+for (const line of lines) say(line);
+process.exit(outcome === 'completed' ? 0 : 1);

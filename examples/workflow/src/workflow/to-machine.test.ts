@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { orderKinds } from './kinds';
 import { largeWorkflow, sampleWorkflow } from './sample';
-import { toMachine } from './to-machine';
+import { toMachine as machineOf } from './to-machine';
+
+const KINDS = orderKinds(false, {}, 6);
+const toMachine = (doc: Parameters<typeof machineOf>[1], id?: string) =>
+  machineOf(KINDS, doc, id);
 
 describe('toMachine', () => {
   it('translates the sample into states with a transition per output', () => {
@@ -71,6 +76,29 @@ describe('toMachine', () => {
     expect(machine.states.stock?.on?.no).toBe('restock');
     expect(machine.states.restock?.on?.next).toBe('stock');
     expect(JSON.parse(JSON.stringify(machine))).toEqual(machine);
+  });
+
+  it('reads a line by the side its end is on, as the kinds do', () => {
+    const doc = sampleWorkflow('en');
+    // From the payment's right side: its first out with room, which the
+    // named lines leave none of, so its first out. From its left side,
+    // where its in sits: no line at all.
+    doc.edges = doc.edges.map(e =>
+      e.id === 'payment-shipped' ? { ...e, fromPort: 'right' } : e
+    );
+    doc.edges.push({
+      id: 'back',
+      from: 'stock',
+      fromPort: 'left',
+      to: 'shipped',
+      toPort: 'in',
+    });
+    const states = toMachine(doc).states;
+    expect(states.payment?.on).toEqual({
+      failed: 'cancelled',
+      done: 'shipped',
+    });
+    expect(states.stock?.on).toEqual({ yes: 'payment', no: 'restock' });
   });
 
   it('passes over a step that is off, and names every trigger', () => {

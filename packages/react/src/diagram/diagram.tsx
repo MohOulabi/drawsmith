@@ -444,6 +444,7 @@ export function Diagram(props: DiagramProps): ReactElement {
     colorMode,
     marks,
     backdrops,
+    shapes: props.shapes,
   });
 
   /** The level for a zoom, set on the svg at once and told to React when

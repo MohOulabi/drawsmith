@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import type { DiagramDoc, Point } from '@drawsmith/core';
 import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
+import { fromMermaid } from '@drawsmith/core/mermaid';
+import { toMermaid } from '@drawsmith/core/mermaid/write';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEditor, type EditorSession } from '../session';
 import { PLACE_TOOL } from './place';
@@ -310,5 +312,108 @@ describe('without a pointer', () => {
       Math.abs((box?.x ?? 0) + (box?.w ?? 0) / 2 - (view.x + view.w / 2))
     ).toBeLessThan(1);
     expect(document.activeElement).toBe(svg);
+  });
+});
+
+describe('in a region whose rule places every member', () => {
+  const MAP: DiagramDoc = {
+    version: 1,
+    kind: 'mindmap',
+    nodes: [
+      { id: 'r', label: 'Root' },
+      { id: 'a', label: 'Alpha' },
+      { id: 'b', label: 'Beta' },
+    ],
+    edges: [
+      { id: 'ra', from: 'r', to: 'a', toHead: 'none' },
+      { id: 'rb', from: 'r', to: 'b', toHead: 'none' },
+    ],
+  };
+
+  it('makes a shape placed in a mind map a child of the topic it is nearest, as Tab would, which Mermaid reads back', async () => {
+    const { store, editor } = await open(MAP);
+    const loaded = store.getState().doc;
+    const a = editor.getGeometry()?.nodes.find(n => n.id === 'a');
+    if (!a) throw new Error('a is not drawn');
+    editor.place.arm(SPEC);
+    // On Alpha's outer end, inside the map.
+    const out = a.x > 0 ? a.x + a.w - 2 : a.x + 2;
+    click(editor, { x: out, y: a.y + a.h / 2 });
+    const doc = store.getState().doc;
+    const made = doc.nodes.find(n => !MAP.nodes.some(m => m.id === n.id));
+    expect(made).toMatchObject({ label: 'Choose' });
+    expect(made?.x).toBeUndefined();
+    const line = doc.edges.find(e => e.to === made?.id);
+    expect(line?.from).toBe('a');
+    // One root still: every topic but the root has a line into it.
+    const roots = doc.nodes.filter(n => !doc.edges.some(e => e.to === n.id));
+    expect(roots.map(n => n.id)).toEqual(['r']);
+    const text = toMermaid(doc).text;
+    const back = fromMermaid(text);
+    expect(back.status).toBe('ok');
+    if (back.status === 'ok') expect(back.doc.nodes).toHaveLength(4);
+    store.undo();
+    expect(store.getState().doc).toEqual(loaded);
+  });
+
+  it('makes a shape placed beside a mind map a free node where it is put', async () => {
+    const { store, editor } = await open(MAP);
+    const g = editor.getGeometry();
+    const map = g?.regions?.[0];
+    if (!map) throw new Error('no region drawn');
+    editor.place.arm(SPEC);
+    const at = { x: map.x + map.w + 200, y: map.y };
+    click(editor, at);
+    const doc = store.getState().doc;
+    const made = doc.nodes.find(n => !MAP.nodes.some(m => m.id === n.id));
+    expect(made?.group).toBeUndefined();
+    expect(made?.x).toBeDefined();
+    expect(doc.edges.some(e => e.to === made?.id)).toBe(false);
+  });
+
+  it('makes a shape placed in a sequence diagram a lifeline between the two it falls between', async () => {
+    const read = fromMermaid(
+      'sequenceDiagram\n  participant p as Client\n  participant q as Store\n  p->>q: save'
+    );
+    if (read.status !== 'ok') throw new Error('not read');
+    const { store, editor } = await open(read.doc);
+    const g = editor.getGeometry();
+    const p = g?.nodes.find(n => n.id === 'p');
+    const q = g?.nodes.find(n => n.id === 'q');
+    if (!p || !q) throw new Error('not drawn');
+    const box = g?.regions?.[0];
+    if (!box) throw new Error('no region drawn');
+    editor.place.arm(SPEC);
+    click(editor, {
+      x: (p.x + p.w / 2 + q.x + q.w / 2) / 2,
+      y: p.y + p.h + 20,
+    });
+    const doc = store.getState().doc;
+    const lifelines = doc.nodes.filter(n => n.shape === 'lifeline');
+    expect(lifelines.map(n => n.id)).toEqual(['p', lifelines[1]?.id, 'q']);
+    expect(lifelines[1]).toMatchObject({ shape: 'lifeline', label: 'Choose' });
+    expect(lifelines[1]?.x).toBeUndefined();
+    expect(doc.nodes.filter(n => n.shape !== 'lifeline')).toEqual([]);
+    const back = fromMermaid(toMermaid(doc).text);
+    expect(back.status === 'ok' && back.doc.nodes.map(n => n.id)).toEqual(
+      doc.nodes.map(n => n.id)
+    );
+    // Past the middle of the last lifeline, inside the diagram, it goes
+    // last.
+    editor.place.arm(SPEC);
+    const shown = editor.getGeometry()?.nodes.find(n => n.id === 'q');
+    if (!shown) throw new Error('not drawn');
+    click(editor, { x: shown.x + shown.w - 2, y: shown.y + shown.h / 2 });
+    const after = store
+      .getState()
+      .doc.nodes.filter(n => n.shape === 'lifeline');
+    expect(after).toHaveLength(4);
+    expect(after[2]?.id).toBe('q');
+    // Beside the diagram it is a free node.
+    editor.place.arm(SPEC);
+    click(editor, { x: box.x + box.w + 300, y: box.y });
+    const free = store.getState().doc.nodes.at(-1);
+    expect(free?.shape).not.toBe('lifeline');
+    expect(free?.group).toBeUndefined();
   });
 });

@@ -1,0 +1,22 @@
+{
+  "name": "@drawsmith/example-pipeline",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A data pipeline drawn as steps of @drawsmith/workflow, with typed lines, a join that waits for both sides, a rule of its own, and a run in Node with no page.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "type-check": "tsc --noEmit",
+    "test": "vitest run",
+    "run": "node scripts/run.ts"
+  },
+  "dependencies": {
+    "@drawsmith/core": "workspace:*",
+    "@drawsmith/workflow": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.10"
+  }
+}

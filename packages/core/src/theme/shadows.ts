@@ -33,8 +33,7 @@ export interface ShadowLook extends Shadow {
 const NAME = /^[A-Za-z0-9-]{1,32}$/;
 
 /** The furthest a shadow may fall and the most it may be blurred, in
- *  canvas units. A filter's region is sized from these, so a shadow past
- *  them could be cut on a small shape. */
+ *  canvas units: past them a shadow is no longer one of an element. */
 const MOST = 64;
 
 const LOOKS = new WeakMap<Theme, readonly (readonly [string, ShadowLook])[]>();

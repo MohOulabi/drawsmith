@@ -83,10 +83,11 @@ describe("a host's layout in the editing session", () => {
       defaultLayout: 'custom:row',
     });
     const st = store.getState();
-    expect(editingOf(st.doc, st)).toEqual({
+    expect(editingOf(st.doc, null, st)).toEqual({
       byPosition: false,
       model: 'custom:row',
       bends: false,
+      ends: true,
     });
     // The layout places every node each time, so none is written.
     expect(st.doc.nodes.every(n => n.x === undefined)).toBe(true);
@@ -129,7 +130,7 @@ describe("a host's layout in the editing session", () => {
     const st = store.getState();
     expect(st.defaultLayout).toBeUndefined();
     expect(layoutOf(st.doc, st)).toBe('layered');
-    expect(editingOf(st.doc, st).bends).toBe(true);
+    expect(editingOf(st.doc, null, st).bends).toBe(true);
     expect(st.history).toBe(before);
   });
 });

@@ -102,7 +102,8 @@ function connections(
         }),
         args as AddConnectedNodeArgs
       );
-      if (!plan) return [];
+      // A new root of a tree is reached by no line.
+      if (!plan?.edge) return [];
       return [
         {
           question: {
@@ -150,10 +151,11 @@ function connections(
       return [];
     }
     case 'connect':
+    case 'addMessage':
     case 'connectSelected': {
       const [s0, s1] = ctx.selection;
-      const from = name === 'connect' ? str(a.from) : s0;
-      const to = name === 'connect' ? str(a.to) : s1;
+      const from = name === 'connectSelected' ? s0 : str(a.from);
+      const to = name === 'connectSelected' ? s1 : str(a.to);
       if (!isNode(from) || !isNode(to)) return [];
       const edge = record(a.edge);
       return [

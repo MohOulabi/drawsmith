@@ -50,13 +50,26 @@ const PICTURE = doc({
   groups: [{ id: 'g', label: 'G', x: 380, y: -20, w: 160, h: 100 }],
 });
 
+/** Two swimlanes, one under the other. */
+const LANES = doc({
+  nodes: [{ id: 's', label: 'S', x: 20, y: 20, w: 80, h: 40, group: 'l1' }],
+  edges: [],
+  groups: [
+    { id: 'l1', label: 'One', x: 0, y: 0, w: 300, h: 100 },
+    { id: 'l2', label: 'Two', x: 0, y: 100, w: 300, h: 100 },
+  ],
+});
+
 const SEQUENCE = doc({
   kind: 'sequence',
   nodes: [
     { id: 'p', shape: 'lifeline', label: 'P' },
     { id: 'q', shape: 'lifeline', label: 'Q' },
   ],
-  edges: [{ id: 'm', from: 'p', to: 'q', variant: 'message', y: 50 }],
+  edges: [
+    { id: 'm', from: 'p', to: 'q', variant: 'message', y: 50 },
+    { id: 'n', from: 'q', to: 'p', variant: 'message', y: 90 },
+  ],
 });
 
 const CROOKED = doc({
@@ -98,6 +111,7 @@ const SAMPLES: Record<string, Sample> = {
   moveSibling: { doc: MAP, args: { id: 'q', dir: 'before' } },
   moveUnder: { doc: MAP, args: { id: 'q1', under: 'p' } },
   addConnectedNode: { selection: ['a'], args: { side: 'bottom' } },
+  addMessage: { doc: SEQUENCE, args: { from: 'q', to: 'p', index: 0 } },
   addNode: { args: { node: { label: 'New' } } },
   addRow: { args: { id: 'k', section: 0, row: 0, text: 'more' } },
   addWaypoint: { args: { id: 'e', index: 0, at: { x: 160, y: 100 } } },
@@ -125,6 +139,9 @@ const SAMPLES: Record<string, Sample> = {
   matchSize: { args: { ids: ['a', 'k'] } },
   moveBy: { args: { ids: ['a'], by: { x: 5, y: 0 } } },
   moveGroup: { args: { id: 'g', over: 'a' } },
+  moveLane: { doc: LANES, args: { id: 'l2', index: 0 } },
+  moveLifeline: { doc: SEQUENCE, args: { id: 'q', index: 0 } },
+  moveMessage: { doc: SEQUENCE, args: { id: 'n', index: 0 } },
   reorderByOne: { args: { id: 'a', dir: 'up' } },
   moveWaypoint: { args: { id: 'e', index: 0, at: { x: 150, y: 120 } } },
   paste: {
@@ -141,6 +158,7 @@ const SAMPLES: Record<string, Sample> = {
   reorderElement: { args: { id: 'a', over: 'b' } },
   resize: { args: { id: 'a', box: { x: 0, y: 0, w: 120, h: 50 } } },
   resizeBy: { args: { ids: ['a'], by: { x: 5, y: 0 } } },
+  rotate: { args: { ids: ['a'], angle: 30 } },
   resizeSelection: {
     args: { ids: ['a', 'b'], to: { x: 0, y: 0, w: 600, h: 80 } },
   },
@@ -151,6 +169,7 @@ const SAMPLES: Record<string, Sample> = {
   setBackground: { args: { color: '#ff0000' } },
   setCollapsed: { args: { ids: ['g'], collapsed: true } },
   setFrame: { args: { ids: ['g'], frame: false } },
+  setStack: { args: { ids: ['g'], axis: 'down' } },
   setDirection: { args: { direction: 'LR' } },
   setDocIcon: {
     args: {
@@ -267,6 +286,8 @@ describe('the policy over every built-in command', () => {
       ).ops.length > 0;
     expect(run({ x: 3 }, off('move'))).toBe(false);
     expect(run({ w: 3 }, off('resize'))).toBe(false);
+    expect(run({ angle: 30 }, off('rotate'))).toBe(false);
+    expect(run({ x: 3 }, off('rotate'))).toBe(true);
     expect(run({ label: 'Q' }, off('editText'))).toBe(false);
     expect(run({ name: 'Q' }, off('editText'))).toBe(true);
     expect(run({ x: 3 }, off('editText'))).toBe(true);

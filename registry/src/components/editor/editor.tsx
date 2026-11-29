@@ -4,6 +4,7 @@ import type { IconSet } from '@drawsmith/core/svg';
 import { builtinIconSet } from '@drawsmith/icons/all';
 import type * as React from 'react';
 import type { ColorPickerProps } from '@/components/editor/colour-field';
+import { DEFAULT_TEMPLATES } from '@/components/editor/default-templates';
 import {
   EditorShell,
   type EditorShellProps,
@@ -13,16 +14,26 @@ import { ElementList } from '@/components/editor/element-list';
 import { HistoryList } from '@/components/editor/history-list';
 import { Inspector } from '@/components/editor/inspector';
 import { Minimap } from '@/components/editor/minimap';
+import type { EditorTemplate } from '@/components/editor/template-dialog';
 
 /** What `Editor` takes: everything `EditorShell` takes, with its columns
  *  and minimap filled unless given, and the parts inside them. */
 export interface EditorProps
-  extends Omit<EditorShellProps, 'lists' | 'panels' | 'minimap' | 'icons'> {
+  extends Omit<
+    EditorShellProps,
+    'lists' | 'panels' | 'minimap' | 'icons' | 'templates'
+  > {
   /** The icons nodes are drawn with and the icon picker offers: absent for
    *  the built-in icons of `@drawsmith/icons`, a set (or several made one
    *  by `combineIcons`) for the host's own, or null for none. Icons a
    *  document carries itself are drawn either way. */
   icons?: IconSet | null;
+  /** The starting points the template dialog offers: absent for the
+   *  default templates (`DEFAULT_TEMPLATES`, in English), a list for the
+   *  host's own (`DEFAULT_TEMPLATES_AR` for the Arabic ones), or null or
+   *  an empty list for none, which leaves out the dialog and every way to
+   *  it. */
+  templates?: readonly EditorTemplate[] | null;
   /** The lists column: absent for the element list over the history
    *  list, false for none, or an element in its place. */
   lists?: SlotContent;
@@ -54,7 +65,8 @@ function slotOf(given: SlotContent | undefined, made: () => React.ReactNode) {
  * The document bar with import and export, the tool rail, the canvas with
  * its zoom control and minimap, the element list over the history list
  * beside the rail, and the inspector on the far side, with the built-in
- * icons to draw and to pick from. Every region is
+ * icons to draw and to pick from and the default templates to start
+ * from. Every region is
  * still the host's to replace (an element) or leave out (false), and
  * everything `EditorShell` takes passes through. This is what a host
  * copies to have the complete editor in one step.
@@ -67,6 +79,7 @@ export function Editor({
   minimap,
   colorPicker,
   icons,
+  templates,
   ...props
 }: EditorProps): React.JSX.Element {
   const elements = slotOf(elementList, () => (
@@ -87,6 +100,9 @@ export function Editor({
     <EditorShell
       {...props}
       {...(icons === null ? {} : { icons: icons ?? builtinIconSet })}
+      {...(templates === null
+        ? {}
+        : { templates: templates ?? DEFAULT_TEMPLATES })}
       lists={column}
       panels={slotOf(panels, () => (
         <Inspector {...(colorPicker ? { colorPicker } : {})} />

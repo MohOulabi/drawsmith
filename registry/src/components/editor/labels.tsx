@@ -2,6 +2,7 @@
 
 import type { PaletteKey } from '@drawsmith/core';
 import type { MermaidWriteType } from '@drawsmith/core/mermaid/write';
+import type { TurnRefusal } from '@drawsmith/core/svg';
 import * as React from 'react';
 import {
   COLOUR_PICKER_LABELS,
@@ -31,9 +32,10 @@ export type CommandGroupName =
   | 'more';
 
 /** The kinds of element the inspector names: a node, an edge, a frame
- *  (a group drawn as a frame) or a group that is not drawn. The engine's
- *  `ElementKind` has one `group` for the last two. */
-export type ElementKindName = 'node' | 'edge' | 'frame' | 'group';
+ *  (a group drawn as a frame), a group that is not drawn, or a region (a
+ *  group with a rule of its own, as a mind map on the canvas). The
+ *  engine's `ElementKind` has one `group` for the last three. */
+export type ElementKindName = 'node' | 'edge' | 'frame' | 'group' | 'region';
 
 /** The engine's font keys. */
 export type FontKeyName = 'sans' | 'serif' | 'mono' | 'rounded';
@@ -67,11 +69,72 @@ export type HeadName =
 
 /** What the import dialog found, for its sentence. */
 export interface ImportFound {
-  readonly format: 'mermaid' | 'json' | 'drawio';
+  readonly format: 'mermaid' | 'json' | 'drawio' | 'plantuml';
   /** The diagram's type, already in the interface's words. */
   readonly kind: string;
   readonly nodes: number;
   readonly edges: number;
+}
+
+/** What one of the import's warnings is about: a shape by its label, a
+ *  draw.io cell with no label by its id, or a line of the text. */
+export type ImportSubject =
+  | { readonly name: string }
+  | { readonly cell: string }
+  | { readonly line: number };
+
+/** A reader's warning as the import dialog's dictionary reads it: its
+ *  code and the values the reader gives beside its sentence. */
+export interface ImportNote {
+  /** What the text was read as. */
+  readonly format: 'drawio' | 'mermaid' | 'plantuml' | 'json';
+  /** The reader's code (`DrawioWarningCode`, `MermaidWarningCode`,
+   *  `PlantUMLWarningCode`, or a repair's code for JSON). */
+  readonly code: string;
+  /** What the file wrote, as it wrote it (draw.io only). */
+  readonly given?: string;
+  /** What is drawn instead, in the editor's words for a shape (draw.io
+   *  only). */
+  readonly drawnAs?: string;
+  /** How many (pages, layers, labels, or warnings not listed). */
+  readonly count?: number;
+  /** The page it is about, by name (draw.io only). */
+  readonly page?: string;
+  /** Where in the document a JSON repair was made, as its path. */
+  readonly path?: string;
+}
+
+/** A writer's warning as the export dialog's dictionary reads it. */
+export interface ExportNote {
+  /** The format being written. */
+  readonly format: 'drawio' | 'mermaid';
+  /** The writer's code (`DrawioWriteWarningCode` or
+   *  `WriteWarningCode`). */
+  readonly code: string;
+  /** The element it is about, or the first of its kind. */
+  readonly id?: string;
+  /** For draw.io's `stand-in`: the host's shape, in the editor's words. */
+  readonly given?: string;
+  /** For draw.io's `stand-in`: the built-in written instead, in the
+   *  editor's words. */
+  readonly drawnAs?: string;
+}
+
+/** Warnings of one kind about several things, for the import dialog's
+ *  one line for them. */
+export interface ImportRepeated {
+  /** What they are about: shapes, lines of the diagram, elements of
+   *  both kinds, or lines of the text. */
+  readonly of: 'shape' | 'line' | 'element' | 'text';
+  /** How many warnings there are. */
+  readonly count: number;
+  /** What they say, without what each is about and with no full stop,
+   *  in the importer's own words. */
+  readonly kind: string;
+  /** The first few they are about, in order. */
+  readonly subjects: readonly ImportSubject[];
+  /** How many more they are about. */
+  readonly more: number;
 }
 
 /**
@@ -134,6 +197,12 @@ export interface EditorLabels {
    *  siblings: up or down, as they are drawn. */
   readonly moveEarlier: string;
   readonly moveLater: string;
+  /** A swimlane added after the one selected, or after the last from the
+   *  canvas; and the selected lane moved one place earlier or later among
+   *  its lanes, in reading order. */
+  readonly addLane: string;
+  readonly laneEarlier: string;
+  readonly laneLater: string;
   readonly connectBelow: string;
   readonly searchShapes: string;
   readonly noShapes: string;
@@ -211,6 +280,20 @@ export interface EditorLabels {
   readonly shape: string;
   readonly otherShapes: string;
   readonly placeAndSize: string;
+  /** The line the inspector shows in place of a node's angle where the
+   *  node may not be turned, one per reason (`turnRefusal`). */
+  readonly cannotTurn: Readonly<Record<TurnRefusal, string>>;
+  /** The line under the Angle field when some of several selected nodes
+   *  may not be turned: how many, the field turning the others. */
+  cannotTurnSome(count: number): string;
+  /** The Angle field (in degrees, with `degree` drawn inside it), the
+   *  name of its reset button, and the two quarter turn buttons beside
+   *  it. */
+  readonly angle: string;
+  readonly degree: string;
+  readonly resetAngle: string;
+  readonly turnLeft: string;
+  readonly turnRight: string;
   /** The four place fields: their names, and the letters drawn inside
    *  them. */
   readonly placeX: string;
@@ -257,6 +340,9 @@ export interface EditorLabels {
   readonly lineWeight: string;
   readonly routing: string;
   readonly routings: Readonly<Record<RoutingName, string>>;
+  /** A selected sequence message's kind, as the format names them. */
+  readonly messageKind: string;
+  readonly messageKinds: Readonly<Record<'sync' | 'async' | 'return', string>>;
   readonly dashed: string;
   readonly startHead: string;
   readonly endHead: string;
@@ -344,12 +430,24 @@ export interface EditorLabels {
   readonly frameNote: string;
   readonly turnIntoFrame: string;
   readonly turnIntoGroup: string;
+  /** How a group or frame stacks its members: the name of the choice,
+   *  its three ways, and the field for the space between members. */
+  readonly stack: string;
+  readonly stackAxes: Readonly<Record<'none' | 'down' | 'across', string>>;
+  readonly stackGap: string;
+  /** The action that takes a resized frame's own bounds off, so it fits
+   *  what it holds again, as a button and a menu row. */
+  readonly fitToContents: string;
   readonly link: string;
   /** What a link field says when its text cannot be a link. */
   readonly linkUnusable: string;
   readonly hide: string;
   readonly show: string;
   readonly lock: string;
+  /** The line under Lock when the one selected element is held still by
+   *  a group round it that is locked (`lockedBy`), naming that group as
+   *  the inspector's heading names it. */
+  lockedWith(name: string): string;
   readonly unlock: string;
   readonly direction: string;
   readonly directions: Readonly<Record<DirectionName, string>>;
@@ -408,6 +506,8 @@ export interface EditorLabels {
    *  written as, and each type's name. */
   readonly mermaidType: string;
   readonly mermaidTypes: Readonly<Record<MermaidWriteType, string>>;
+  /** The draw.io exporter's name. */
+  readonly formatDrawio: string;
   readonly formatSvg: string;
   readonly exportScope: string;
   readonly scopeDiagram: string;
@@ -418,6 +518,12 @@ export interface EditorLabels {
   readonly exportBusy: string;
   exportFailed(reason: string): string;
   readonly exportWarnings: string;
+  /** A writer's warning in this language, one entry for each code. A code
+   *  with no entry is shown in the writer's own English sentence, so the
+   *  English dictionary has none: the writer's sentence says more. */
+  readonly exportWarningCodes: Readonly<
+    Partial<Record<string, (note: ExportNote) => string>>
+  >;
   /** The heading of what an exporter that keeps everything says. */
   readonly exportNotes: string;
   /** How many nodes of the host's own shapes a format that writes the
@@ -487,6 +593,9 @@ export interface EditorLabels {
    *  document's `kind`). */
   diagramKind(kind: string): string;
   importUnsupported(keyword: string): string;
+  /** A PlantUML type that is not read; `type` as the reader names it
+   *  (`gantt`, `timing`). */
+  importUnsupportedPlantUML(type: string): string;
   /** XML that is not a draw.io diagram; `root` is its first element's
    *  name. */
   importOtherXml(root: string): string;
@@ -494,10 +603,53 @@ export interface EditorLabels {
   readonly importTooLarge: string;
   readonly importNothing: string;
   readonly importWarnings: string;
+  /** One line for warnings of one kind about several things: their count,
+   *  what they say and the first few names ("6 shapes: the gradient is
+   *  not carried: Christmas, Go shopping, Let me think and 3 more"). */
+  importRepeated(repeated: ImportRepeated): string;
+  /** A reader's warning in this language, one entry for each code, with
+   *  no subject and no full stop. A code with no entry is shown in the
+   *  reader's own English sentence, so the English dictionary has none:
+   *  the reader's sentence says more. */
+  readonly importWarningCodes: Readonly<
+    Partial<Record<string, (note: ImportNote) => string>>
+  >;
+  /** The fonts a file asks for that this page has not loaded, named by
+   *  family, so a person knows why its words look otherwise. */
+  importFontsMissing(families: readonly string[]): string;
+  /** One warning about one thing, `text` from `importWarningCodes`. */
+  importWarningAbout(subject: ImportSubject, text: string): string;
   readonly importReplace: string;
   readonly importBeside: string;
   readonly importBusy: string;
   importFailed(reason: string): string;
+  /** The template dialog, its button and its palette row, and what an
+   *  empty canvas offers. */
+  readonly templates: string;
+  readonly templatesTitle: string;
+  readonly templatesDescription: string;
+  /** The grid of templates, by name. */
+  readonly templatesList: string;
+  /** Using a template on an empty canvas. */
+  readonly templateUse: string;
+  readonly templateReplace: string;
+  readonly templateBeside: string;
+  readonly templateBusy: string;
+  templateFailed(reason: string): string;
+  /** The history's name for the step that put the template named in
+   *  place of the diagram, empty or not. */
+  templateStartedStep(name: string): string;
+  /** The history's name for the step that added the template named
+   *  beside the diagram. */
+  templateAddedStep(name: string): string;
+  /** The templates after the shapes under "More shapes": the search
+   *  field's name while they are there, how many a search found, and the
+   *  row that opens the template dialog. */
+  readonly searchShapesAndTemplates: string;
+  templatesFound(count: number): string;
+  readonly allTemplates: string;
+  readonly emptyTitle: string;
+  readonly emptyHint: string;
   /** Finding elements by their words, in the element list's head: the
    *  field's name and what it shows while empty. */
   readonly find: string;
@@ -516,6 +668,9 @@ export interface EditorLabels {
   /** The card that floats by an element under the pointer, named for the
    *  element. */
   elementCard(name: string): string;
+  /** Why Tidy up and Auto layout are off: no node is placed by hand,
+   *  the layout or the stacks placing every one. */
+  readonly nothingToArrange: string;
 }
 
 /** Some shapes of the host's own, named in the editor's words, and the
@@ -570,6 +725,9 @@ export const EDITOR_LABELS: EditorLabels = {
   connectAbove: 'Add connected node above',
   moveEarlier: 'Move up among siblings',
   moveLater: 'Move down among siblings',
+  addLane: 'Add lane',
+  laneEarlier: 'Move lane earlier',
+  laneLater: 'Move lane later',
   connectBelow: 'Add connected node below',
   searchShapes: 'Search shapes',
   noShapes: 'No shape has that name.',
@@ -637,7 +795,15 @@ export const EDITOR_LABELS: EditorLabels = {
   byDefault: 'Default',
   inspector: 'Inspector',
   kindLine: (kind, shape) =>
-    `${{ node: 'Node', edge: 'Line', frame: 'Frame', group: 'Group' }[kind]}${shape ? ` · ${shape}` : ''}`,
+    `${
+      {
+        node: 'Node',
+        edge: 'Line',
+        frame: 'Frame',
+        group: 'Group',
+        region: 'Region',
+      }[kind]
+    }${shape ? ` · ${shape}` : ''}`,
   selectedCount: n => (n === 1 ? '1 selected' : `${n} selected`),
   severalKinds: 'Selection',
   diagram: 'Diagram',
@@ -646,6 +812,26 @@ export const EDITOR_LABELS: EditorLabels = {
   shape: 'Shape',
   otherShapes: 'Other shapes',
   placeAndSize: 'Position and size',
+  cannotTurn: {
+    off: 'Turning nodes is switched off in this editor.',
+    sequence:
+      'Nodes in a sequence diagram are placed by the diagram and cannot be turned.',
+    mindmap: 'Nodes in a mind map are placed by the map and cannot be turned.',
+    'host-layout':
+      'Nodes in this diagram are placed by its layout and cannot be turned.',
+    bar: 'A fork or join bar cannot be turned.',
+    stack: 'A node in a stack is placed by the stack and cannot be turned.',
+    locked: 'A locked node cannot be turned.',
+  },
+  cannotTurnSome: n =>
+    n === 1
+      ? '1 node in the selection cannot be turned.'
+      : `${n} nodes in the selection cannot be turned.`,
+  angle: 'Angle',
+  degree: '°',
+  resetAngle: 'Reset angle',
+  turnLeft: 'Turn left a quarter',
+  turnRight: 'Turn right a quarter',
   placeX: 'X position',
   placeY: 'Y position',
   width: 'Width',
@@ -685,6 +871,8 @@ export const EDITOR_LABELS: EditorLabels = {
   lineWeight: 'Weight',
   routing: 'Routing',
   routings: { straight: 'Straight', orthogonal: 'Square', curved: 'Curved' },
+  messageKind: 'Message',
+  messageKinds: { sync: 'Call', async: 'Async', return: 'Reply' },
   dashed: 'Dashed',
   startHead: 'Start',
   endHead: 'End',
@@ -776,12 +964,17 @@ export const EDITOR_LABELS: EditorLabels = {
   frameNote: 'Drawn, with a border, a fill and a title.',
   turnIntoFrame: 'Turn into frame',
   turnIntoGroup: 'Turn into group without frame',
+  stack: 'Stack',
+  stackAxes: { none: 'None', down: 'Down', across: 'Across' },
+  stackGap: 'Gap',
+  fitToContents: 'Fit to contents',
   link: 'Link',
   linkUnusable:
     'This cannot be a link. Start it with https://, mailto: or / for a page in this app, with no spaces.',
   hide: 'Hide',
   show: 'Show',
   lock: 'Lock',
+  lockedWith: name => `Locked with ${name}, which holds it.`,
   unlock: 'Unlock',
   direction: 'Direction',
   directions: { TB: 'Down', BT: 'Up', LR: 'Right', RL: 'Left' },
@@ -838,6 +1031,7 @@ export const EDITOR_LABELS: EditorLabels = {
     journey: 'User journey',
     kanban: 'Kanban board',
   },
+  formatDrawio: 'draw.io',
   formatSvg: 'SVG picture',
   exportScope: 'What to export',
   scopeDiagram: 'Whole diagram',
@@ -850,6 +1044,7 @@ export const EDITOR_LABELS: EditorLabels = {
   exportBusy: 'Making the file…',
   exportFailed: reason => `It could not be made: ${reason}`,
   exportWarnings: 'What this format cannot keep',
+  exportWarningCodes: {},
   exportNotes: 'Notes',
   exportLostShape: t =>
     t.groups
@@ -890,12 +1085,12 @@ export const EDITOR_LABELS: EditorLabels = {
   import: 'Import',
   importTitle: 'Import a diagram',
   importDescription:
-    'Paste Mermaid, Drawsmith JSON or a draw.io diagram, drop a file here, or choose one.',
-  importText: 'Mermaid, JSON or draw.io',
+    'Paste Mermaid, PlantUML, Drawsmith JSON or a draw.io diagram, drop a file here, or choose one.',
+  importText: 'Mermaid, PlantUML, JSON or draw.io',
   importFile: 'Choose a file',
   importDrop: 'Drop the file to read it',
   importFound: f =>
-    `${f.kind} in ${f.format === 'json' ? 'Drawsmith JSON' : f.format === 'drawio' ? 'draw.io' : 'Mermaid'}: ${f.nodes === 1 ? '1 node' : `${f.nodes} nodes`}, ${f.edges === 1 ? '1 edge' : `${f.edges} edges`}.`,
+    `${f.kind} in ${f.format === 'json' ? 'Drawsmith JSON' : f.format === 'drawio' ? 'draw.io' : f.format === 'plantuml' ? 'PlantUML' : 'Mermaid'}: ${f.nodes === 1 ? '1 node' : `${f.nodes} nodes`}, ${f.edges === 1 ? '1 edge' : `${f.edges} edges`}.`,
   diagramKind: kind =>
     ({
       flowchart: 'Flowchart',
@@ -907,20 +1102,82 @@ export const EDITOR_LABELS: EditorLabels = {
       mindmap: 'Mind map',
       orgchart: 'Org chart',
       network: 'Network diagram',
+      activity: 'Activity diagram',
+      component: 'Component diagram',
+      deployment: 'Deployment diagram',
+      usecase: 'Use case diagram',
+      wbs: 'Work breakdown',
       free: 'Diagram',
     })[kind] ?? 'Diagram',
   importUnsupported: keyword =>
     `This is a Mermaid ${keyword} diagram, which cannot be drawn yet.`,
+  importUnsupportedPlantUML: type =>
+    `This is a PlantUML ${type} diagram, which cannot be drawn yet.`,
   importOtherXml: root =>
     `This XML is not a draw.io diagram: its first element is <${root}>.`,
   importInvalid: 'This starts like JSON but is not JSON.',
   importTooLarge: 'This is too long to import.',
   importNothing: 'There is no diagram in this text.',
   importWarnings: 'What the import changed or left out',
+  importWarningCodes: {},
+  importFontsMissing: families =>
+    families.length === 1
+      ? `This file uses the font ${families[0]}, which this page has not loaded.`
+      : `This file uses the fonts ${families.slice(0, -1).join(', ')} and ${families[families.length - 1]}, which this page has not loaded.`,
+  importWarningAbout: (subject, text) =>
+    `${'name' in subject ? `"${subject.name}"` : 'cell' in subject ? `Cell ${subject.cell}` : `Line ${subject.line.toLocaleString('en')}`}: ${text}.`,
+  importRepeated: r => {
+    const counted = (one: string, many: string) =>
+      `${r.count.toLocaleString('en')} ${r.count === 1 ? one : many}`;
+    const names = r.subjects.map(s =>
+      'name' in s
+        ? s.name
+        : 'cell' in s
+          ? `cell ${s.cell}`
+          : s.line.toLocaleString('en')
+    );
+    if (r.more > 0) names.push(`${r.more.toLocaleString('en')} more`);
+    const list =
+      names.length < 2
+        ? (names[0] ?? '')
+        : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    const head =
+      r.of === 'text'
+        ? counted('time', 'times')
+        : r.of === 'shape'
+          ? counted('shape', 'shapes')
+          : r.of === 'line'
+            ? counted('line', 'lines')
+            : counted('element', 'elements');
+    const what =
+      r.of === 'text'
+        ? `${r.subjects.length + r.more === 1 ? 'line' : 'lines'} ${list}`
+        : list;
+    return `${head}: ${r.kind}: ${what}`;
+  },
   importReplace: 'Replace the diagram',
   importBeside: 'Add beside',
   importBusy: 'Adding the diagram…',
   importFailed: reason => `It could not be added: ${reason}`,
+  templates: 'New from template',
+  templatesTitle: 'Start from a template',
+  templatesDescription:
+    'Each one is a few elements with words to replace. Use it, then make it yours.',
+  templatesList: 'Templates',
+  templateUse: 'Use this template',
+  templateReplace: 'Replace the diagram',
+  templateBeside: 'Add beside it',
+  templateBusy: 'Adding the template…',
+  templateFailed: reason => `It could not be added: ${reason}`,
+  templateStartedStep: name => `Started from ${name}`,
+  templateAddedStep: name => `Added ${name}`,
+  searchShapesAndTemplates: 'Search shapes and templates',
+  templatesFound: n =>
+    n === 0 ? 'no templates' : n === 1 ? '1 template' : `${n} templates`,
+  allTemplates: 'All templates…',
+  emptyTitle: 'Nothing drawn yet',
+  emptyHint:
+    'Start from a template, or draw: add a shape from the rail, or double click the canvas.',
   find: 'Find elements',
   findPlaceholder: 'Find',
   found: n =>
@@ -935,6 +1192,8 @@ export const EDITOR_LABELS: EditorLabels = {
   moreActions: 'More actions',
   align: 'Align',
   elementCard: name => `About ${name}`,
+  nothingToArrange:
+    'The layout or the stacks place everything here, so there is nothing to arrange.',
 };
 
 const LabelsContext = React.createContext<EditorLabels>(EDITOR_LABELS);

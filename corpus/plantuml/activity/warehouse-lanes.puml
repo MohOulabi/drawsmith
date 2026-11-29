@@ -1,0 +1,30 @@
+@startuml
+|#AntiqueWhite|Customer|
+start
+:Place the order online;
+|Warehouse|
+:Pick the items;
+switch (Stock level?)
+case (all in stock)
+  :Pack one parcel;
+case (some missing)
+  :Split the shipment;
+case (none)
+  :Back-order;
+  detach
+endswitch
+partition Shipping {
+  :Print the label;
+  -[#blue,dashed]-> handed over;
+  :Courier collects;
+}
+|Customer|
+split
+  :Track the parcel;
+split again
+  :Get a text message;
+end split
+(A)
+:Receive the parcel;
+kill
+@enduml

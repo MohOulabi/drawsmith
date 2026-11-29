@@ -23,16 +23,17 @@ export function usePolicy(given: EditPolicy): EditPolicy {
   const { readOnly } = given;
   const move = a?.move;
   const resize = a?.resize;
+  const rotate = a?.rotate;
   const connect = a?.connect;
   const editText = a?.editText;
   const remove = a?.delete;
   return useMemo(
     () => ({
-      abilities: { move, resize, connect, editText, delete: remove },
+      abilities: { move, resize, rotate, connect, editText, delete: remove },
       readOnly,
       canConnect,
     }),
-    [move, resize, connect, editText, remove, readOnly, canConnect]
+    [move, resize, rotate, connect, editText, remove, readOnly, canConnect]
   );
 }
 

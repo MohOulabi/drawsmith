@@ -4,7 +4,9 @@
 // (those with icons twice, the second time with every built-in icon of
 // @drawsmith/icons), every Mermaid sequence diagram and every mind map,
 // JSON and Mermaid, laid out round its root, and every tree document laid
-// out as a tree in three directions, in light, dark and
+// out as a tree in three directions, a few documents whose groups
+// stack their members, seated from their places, and the corpus documents
+// with regions laid out by layout itself, in light, dark and
 // auto, in Node, in Bun and in headless Chrome. Every engine must produce
 // the same bytes, and the hash stored in determinism.expected.json.
 //
@@ -17,6 +19,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { stackedBoard, stacksAround } from '../../src/layout/test-stacks.ts';
 import { fromMermaid } from '../../src/mermaid/from-mermaid.ts';
 import { samples } from '../../src/svg/test-docs.ts';
 import { findChrome, openChrome } from '../text/lib/chrome.ts';
@@ -74,6 +77,19 @@ const trees = corpusInputs()
       tree: true,
     }))
   );
+/* Documents whose groups stack their members, seated from their places:
+   the seat is pure, so it runs in the bundle. */
+const stacked = [
+  { name: 'stacks/board', doc: stackedBoard() },
+  { name: 'stacks/board-rl', doc: stackedBoard('RL') },
+  { name: 'stacks/around', doc: stacksAround() },
+].map(i => ({ ...i, stacked: true }));
+/* Documents with regions, laid out by layout itself: a mind map and a
+   sequence diagram beside free nodes, a stack inside a tree, two regions
+   joined by a line and a region inside a frame. */
+const regions = corpusInputs()
+  .filter(i => i.name.includes('regions/'))
+  .map(i => ({ ...i, name: `laid/${i.name}`, regions: true }));
 const inputs = [
   ...samples(),
   ...corpusInputs(),
@@ -81,6 +97,8 @@ const inputs = [
   ...withIcons,
   ...mindmaps,
   ...trees,
+  ...stacked,
+  ...regions,
 ];
 const inputsFile = join(OUT, 'svg-inputs.json');
 writeFileSync(inputsFile, JSON.stringify(inputs));

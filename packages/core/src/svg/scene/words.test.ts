@@ -4,6 +4,7 @@ import { HOST_SHAPE_WORDS } from '../scene-words.losses';
 import { hostShapes, sceneWords } from '../test-docs';
 import { drawDoc } from '../test-setup';
 import { TEST_SHAPE_SETS } from '../test-shapes';
+import { isShadowCopies } from './copies';
 
 describe("a node's link in the scene", () => {
   const DOC: DiagramDoc = {
@@ -275,22 +276,23 @@ describe('the shadows of the scene words document', () => {
   const sample = sceneWords();
   const { scene, svg, measured } = drawDoc(sample.doc);
 
-  it('are on the four items that cast one, each with its room', () => {
+  it('are on the three items with an outline that cast one, each drawn by copies of it', () => {
     expect(
       scene.items.flatMap(i =>
-        i.shadow ? [[i.part, i.id, i.shadow.name, i.shadow.room]] : []
+        i.shadow
+          ? [[i.part, i.id, i.shadow.name, isShadowCopies(i.elements[0])]]
+          : []
       )
     ).toEqual([
-      ['frame', 'cast', 'high', [-2, -1]],
-      ['node', 'low-faded', 'low', [-4, -2]],
-      // 25.7 across is more than half of 40, and 31.7 down more than
-      // twice 14: its own width, and four heights.
-      ['node', 'small', 'high', [0, 2]],
-      // The glyph and the words under it, as one box.
-      ['node', 'glyph', 'low', [-2, -2]],
+      ['frame', 'cast', 'high', true],
+      ['node', 'low-faded', 'low', true],
+      ['node', 'small', 'high', true],
     ]);
-    expect(svg.match(/<filter /g)).toHaveLength(4);
-    expect(svg.match(/ filter="url\(#/g)).toHaveLength(4);
+    // The glyph names one, and has no outline: only an outline casts.
+    const glyph = scene.items.find(i => i.id === 'glyph');
+    expect(glyph && Object.hasOwn(glyph, 'shadow')).toBe(false);
+    expect(svg.match(/data-drawsmith-shadow-copies="/g)).toHaveLength(3);
+    expect(svg).not.toContain('filter');
   });
 
   it('are not on the node that names one the theme lacks, which is said once', () => {

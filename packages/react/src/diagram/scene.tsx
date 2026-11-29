@@ -5,14 +5,13 @@
 
 import type { Id, Rect } from '@drawsmith/core';
 import {
-  collectShadows,
   itemAttributes,
   itemLink,
+  itemRotation,
   type Scene,
   type SceneElement,
   type SceneItem,
   type SceneKind,
-  type ShadowFilter,
 } from '@drawsmith/core/svg';
 import {
   type ComponentType,
@@ -22,7 +21,6 @@ import {
   type ReactNode,
   type Ref,
   type SVGProps,
-  useId,
 } from 'react';
 import { clipEdgeElements } from './clip-line';
 
@@ -123,13 +121,6 @@ export interface SceneItemsProps {
   swap?: ((item: SceneItem) => SceneItem) | undefined;
   /** Draws each item's group in place of a plain `<g>`. */
   group?: ItemGroup | undefined;
-  /**
-   * What the ids of the shadow filters start with, which must differ
-   * between two drawings on one page. Letters, digits, `-` and `_` only;
-   * anything else is dropped. Absent: an id React makes, the same on a
-   * server and in the browser. A Server Component gives its own.
-   */
-  idPrefix?: string | undefined;
 }
 
 /** How one node is reached by keyboard and announced. */
@@ -161,20 +152,20 @@ interface ItemProps {
   /** Hidden from assistive technology. */
   hidden: boolean;
   group: ItemGroup | undefined;
-  /** The id of the filter that draws the item's shadow, which the same
-   *  pass over the items wrote. */
-  filter: string | undefined;
 }
 
 /** One item. Memoised, so a view that draws again when the set of items in
  *  sight changes only creates the items that came into it. */
 const Item = memo(
   function Item(props: ItemProps): ReactElement {
-    const { item, href, pointer, reach, hidden, group: Group, filter } = props;
-    const children: ReactNode = item.elements.map((el, i) => (
+    const { item, href, pointer, reach, hidden, group: Group } = props;
+    const elements: ReactNode = item.elements.map((el, i) => (
       // biome-ignore lint/suspicious/noArrayIndexKey: records never reorder
       <SceneNode key={i} el={el} />
     ));
+    const turn = itemRotation(item);
+    const children: ReactNode =
+      turn === undefined ? elements : <g transform={turn}>{elements}</g>;
     const safe = href !== undefined;
     // The focusable element carries the name; its drawing is not read.
     // The viewer draws its own ring, which a browser's outline around an
@@ -186,7 +177,7 @@ const Item = memo(
       style: { outline: 'none' },
     };
     const group = {
-      ...groupProps(itemAttributes(item, filter)),
+      ...groupProps(itemAttributes(item)),
       'aria-hidden': hidden || undefined,
       ...(target && !safe ? { ...target, role: reach.role } : {}),
       style:
@@ -218,7 +209,6 @@ const Item = memo(
     a.pointer === b.pointer &&
     a.hidden === b.hidden &&
     a.group === b.group &&
-    a.filter === b.filter &&
     a.reach?.label === b.reach?.label &&
     a.reach?.tabIndex === b.reach?.tabIndex &&
     a.reach?.role === b.reach?.role
@@ -231,66 +221,8 @@ const Item = memo(
  * what was clicked with `closest('[data-drawsmith-kind]')`.
  */
 export function SceneItems(props: SceneItemsProps): ReactElement {
-  return props.idPrefix === undefined ? (
-    <NamedItems {...props} />
-  ) : (
-    <Items {...props} prefix={props.idPrefix} />
-  );
-}
-
-/** The items under an id of React's own. A component apart, so a caller
- *  that gives a prefix, as a Server Component does, calls no hook. */
-function NamedItems(props: SceneItemsProps): ReactElement {
-  return <Items {...props} prefix={`drawsmith${useId()}`} />;
-}
-
-/**
- * The filters a pass over the items handed out ids for, as the `<defs>`
- * that goes inside the same `<svg>`; nothing when there are none.
- * @internal
- */
-export function ShadowDefs(props: {
-  filters: readonly ShadowFilter[];
-}): ReactElement | null {
-  if (props.filters.length === 0) return null;
-  return (
-    <defs>
-      {props.filters.map(f => (
-        <filter
-          key={f.id}
-          id={f.id}
-          x={f.x}
-          y={f.y}
-          width={f.width}
-          height={f.height}
-        >
-          <feDropShadow
-            dx={f.dx}
-            dy={f.dy}
-            stdDeviation={f.stdDeviation}
-            floodColor={f.color}
-            // In the colours as written, as the SVG string says why.
-            colorInterpolationFilters='sRGB'
-          />
-        </filter>
-      ))}
-    </defs>
-  );
-}
-
-/** What an id may hold of a prefix a caller or React gave.
- *  @internal */
-export function idSafe(prefix: string): string {
-  return prefix.replace(/[^A-Za-z0-9_-]/g, '');
-}
-
-function Items(props: SceneItemsProps & { prefix: string }): ReactElement {
   const { scene, clickable, focus, visible, cut, swap } = props;
   const out: ReactElement[] = [];
-  /* Each item is asked for its filter as it is written, after any swap,
-     and the filters written are the ones asked for: a reference to a
-     filter that is not in the page would draw no item at all in Safari. */
-  const shadows = collectShadows(idSafe(props.prefix));
   scene.items.forEach((given, index) => {
     if (props.background === false && given.part === 'background') return;
     if (visible && !visible.has(index)) return;
@@ -315,16 +247,10 @@ function Items(props: SceneItemsProps & { prefix: string }): ReactElement {
         reach={reach}
         hidden={focus !== undefined && reach === undefined}
         group={props.group}
-        filter={shadows.of(drawn.shadow)}
       />
     );
   });
-  return (
-    <>
-      <ShadowDefs filters={shadows.filters} />
-      {out}
-    </>
-  );
+  return <>{out}</>;
 }
 
 /** Props of `SceneSvg`. */

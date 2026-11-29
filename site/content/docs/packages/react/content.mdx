@@ -87,9 +87,30 @@ Content is laid out in the node's box: the rectangle layout gave the node, as wi
 
 <Example name='content-box' />
 
-A card laid out from the box's top left corner would start outside a diamond and hang off its point. So for a node that is not a box, do one of three things. Centre the content in the box and keep it small, as the label above does, so it stays clear of the outline. Choose different content by `node.shape`, as the example at the top of the page does with an avatar for the circle. Or return `undefined` and let the engine draw the label: in a diamond, an ellipse or a circle it fits the lines inside the outline itself.
+A card laid out from the box's top left corner would start outside a diamond and hang off its point. So for a node that is not a box, do one of four things. Place the content on `state.inner`, as the next section shows. Centre the content in the box and keep it small, as the label above does, so it stays clear of the outline. Choose different content by `node.shape`, as the example at the top of the page does with an avatar for the circle. Or return `undefined` and let the engine draw the label: in a diamond, an ellipse or a circle it fits the lines inside the outline itself.
 
-The renderer is not told the area inside the outline where text fits. The engine works that area out for its own labels, but `state` gives only the box.
+### Place content inside the outline
+
+`state.inner` is the area inside the shape that the node's label would use. It is a box within the node's box, measured from the box's top left corner in the same units as `state.width` and `state.height`, so it holds at every zoom. For a rectangle it is the whole box. For a diamond, an ellipse or a circle it is the largest box whose corners stay inside the outline. For a hexagon, a parallelogram or a cylinder it is the part between the slanted or curved ends. For a shape of your own it is the box its `label` function gives, or the whole box when it has none. Edge labels and frame titles are given their whole box.
+
+Place the content on it with a margin and a size, as each card here does:
+
+```tsx
+const renderNode: RenderNode = (node, { inner }) => (
+  <div
+    style={{
+      marginLeft: inner.x,
+      marginTop: inner.y,
+      width: inner.width,
+      height: inner.height,
+    }}
+  >
+    {node.label}
+  </div>
+);
+```
+
+<Example name='content-inner' />
 
 ### A circle, a box and a card side by side
 

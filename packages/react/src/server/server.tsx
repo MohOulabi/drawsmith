@@ -305,7 +305,6 @@ export async function StaticDiagram(
       >
         <SceneItems
           scene={markScene(p.scene, marks, options.theme ?? DEFAULT_THEME)}
-          idPrefix={id}
         />
       </svg>
       <div id={`${id}-desc`} style={HIDDEN}>

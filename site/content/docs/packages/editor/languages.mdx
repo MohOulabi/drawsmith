@@ -8,6 +8,8 @@ runs: In the editor
 
 - `editorLabels` takes any part of the interface's words, `EDITOR_LABELS` in English and `EDITOR_LABELS_AR` in Arabic from `components/editor/labels`.
 - `labels` takes the engine's words, the canvas's announcements and the commands' names, with `EDITOR_AR` from `components/editor/engine-labels-ar` in Arabic ([Labels and languages](/docs/packages/react-edit/labels)).
+- `templates` takes the starting points the template dialog offers, with `DEFAULT_TEMPLATES_AR` from `components/editor/default-templates` in Arabic ([Templates in the editor](/docs/packages/editor/templates)).
+- `importWarningCodes` and `exportWarningCodes` in the same dictionary say each reader's and writer's warnings in its language, one sentence for each code, filled from the values the warning carries. `EDITOR_LABELS_AR` has one for every code of the Mermaid, PlantUML and draw.io readers, a JSON document's repairs, and the draw.io and Mermaid writers. The English dictionary leaves both empty, so the dialogs show each warning's own sentence, which says the most. A code a dictionary does not have is shown in that sentence too ([Warnings](/docs/packages/core/warnings)).
 - `dir='rtl'` mirrors the columns, menus and arrow keys, and floating parts keep the direction through the editor's portal.
 
 For another language, copy the English dictionaries and translate them. [Arabic and right to left](/docs/use-cases/rtl) puts it together.

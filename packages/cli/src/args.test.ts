@@ -108,11 +108,39 @@ describe('parseCommandLine', () => {
       fallbackFonts: [],
     });
     expect(usage(['render', 'a.mmd', '--fallback-font', 'cjk.ttf'])).toBe(
-      '--fallback-font applies only with --to png: an SVG names its fonts and whatever shows it draws them with its own.'
+      '--fallback-font applies only with --to png or pdf: an SVG names its fonts and whatever shows it draws them with its own.'
     );
     expect(
       usage(['render', 'a.mmd', '--to', 'png', '--fallback-font'])
     ).toMatch(/^The option --fallback-font <value> needs a value/);
+  });
+
+  it('reads pdf with a paper, and refuses a paper for anything else', () => {
+    expect(
+      parseCommandLine(['render', 'a.mmd', '--to', 'pdf', '--paper', 'a4'])
+    ).toMatchObject({ format: 'pdf', paper: 'a4' });
+    expect(parseCommandLine(['render', 'a.mmd', '--to', 'pdf'])).toMatchObject({
+      format: 'pdf',
+    });
+    expect(usage(['render', 'a.mmd', '--to', 'png', '--paper', 'a4'])).toBe(
+      '--paper applies only with --to pdf.'
+    );
+    expect(usage(['render', 'a.mmd', '--to', 'pdf', '--paper', 'a5'])).toMatch(
+      /--paper/
+    );
+    expect(
+      usage(['render', 'a.mmd', '--to', 'pdf', '--colors', 'page'])
+    ).toMatch(/^A PDF needs colours of its own/);
+    expect(
+      parseCommandLine([
+        'render',
+        'a.mmd',
+        '--to',
+        'pdf',
+        '--fallback-font',
+        'cjk.ttf',
+      ])
+    ).toMatchObject({ fallbackFonts: ['cjk.ttf'] });
   });
 
   it('reads the other commands', () => {
@@ -122,6 +150,9 @@ describe('parseCommandLine', () => {
     expect(
       parseCommandLine(['convert', 'a.json', '--to', 'mermaid', '--type', 'c4'])
     ).toMatchObject({ command: 'convert', to: 'mermaid', type: 'c4' });
+    expect(
+      parseCommandLine(['convert', 'a.mmd', '--to', 'drawio'])
+    ).toMatchObject({ command: 'convert', to: 'drawio' });
     expect(
       parseCommandLine(['convert', 'a.json', '--to', 'mermaid'])
     ).not.toHaveProperty('type');
@@ -179,10 +210,10 @@ describe('parseCommandLine', () => {
       '--direction must be one of TB, BT, LR, RL, not "UP".'
     );
     expect(usage(['convert', 'a.mmd'])).toBe(
-      'convert needs --to mermaid or --to json.'
+      'convert needs --to mermaid, --to json or --to drawio.'
     );
     expect(usage(['convert', 'a.mmd', '--to', 'svg'])).toBe(
-      '--to must be one of mermaid, json, not "svg".'
+      '--to must be one of mermaid, json, drawio, not "svg".'
     );
     expect(
       usage(['convert', 'a.json', '--to', 'mermaid', '--type', 'gantt'])
@@ -192,6 +223,9 @@ describe('parseCommandLine', () => {
     expect(usage(['convert', 'a.mmd', '--to', 'json', '--type', 'state'])).toBe(
       '--type names a Mermaid type, so it goes with --to mermaid.'
     );
+    expect(
+      usage(['convert', 'a.mmd', '--to', 'drawio', '--type', 'state'])
+    ).toBe('--type names a Mermaid type, so it goes with --to mermaid.');
     expect(usage(['layout', 'a.json', '--write', '--out', 'x'])).toBe(
       'Give --write or --out, not both.'
     );

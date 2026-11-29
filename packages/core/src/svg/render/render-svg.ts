@@ -2,14 +2,8 @@ import { type Colors, embeddedCss } from '../../theme/css';
 import { DEFAULT_THEME, type Theme } from '../../theme/theme';
 import { fmt } from '../format';
 import type { Scene, SceneElement, SceneItem } from '../scene/types';
-import { itemAttributes, itemLink } from './item';
-import {
-  collectShadows,
-  hash,
-  type ShadowFilter,
-  type ShadowFilters,
-  shadowNames,
-} from './shadow';
+import { itemAttributes, itemLink, itemRotation } from './item';
+import { hash, shadowNames } from './shadow';
 
 /** How a scene is written out. */
 export interface RenderSvgOptions {
@@ -64,6 +58,8 @@ const ATTRS: Record<string, [string, string][]> = {
     ['strokeLinecap', 'stroke-linecap'],
     ['strokeLinejoin', 'stroke-linejoin'],
     ['opacity', 'opacity'],
+    ['fillOpacity', 'fill-opacity'],
+    ['strokeOpacity', 'stroke-opacity'],
   ],
   line: [
     ['x1', 'x1'],
@@ -91,8 +87,10 @@ const ATTRS: Record<string, [string, string][]> = {
   g: [
     ['className', 'class'],
     ['data-drawsmith-shape', 'data-drawsmith-shape'],
+    ['data-drawsmith-shadow-copies', 'data-drawsmith-shadow-copies'],
     ['transform', 'transform'],
     ['opacity', 'opacity'],
+    ['pointerEvents', 'pointer-events'],
   ],
 };
 
@@ -122,51 +120,24 @@ export function elementToSvg(el: SceneElement): string {
   return '';
 }
 
-/**
- * Writes one item onto `out`, asking `shadows` for its filter as it does.
- * `out` is the markup in pieces: text at the even places and, at the odd
- * ones, the name of a filter where a reference to it is written, which
- * still lacks the root's id in front.
- */
-function itemToSvg(
-  item: SceneItem,
-  shadows: ShadowFilters,
-  out: string[]
-): void {
-  let text = '<g';
-  const filter = shadows.of(item.shadow);
-  for (const [name, value] of itemAttributes(item, filter)) {
-    if (name === 'filter' && filter !== undefined) {
-      out[out.length - 1] += `${text} filter="url(#`;
-      out.push(filter, '');
-      text = ')"';
-    } else text += ` ${name}="${escapeText(value)}"`;
-  }
-  const inner = item.elements.map(elementToSvg).join('');
+/** One item as SVG markup: its group, with its link round what it holds
+ *  when it has one, and inside that the group that turns it when it is
+ *  turned. */
+function itemToSvg(item: SceneItem): string {
+  let open = '<g';
+  for (const [name, value] of itemAttributes(item))
+    open += ` ${name}="${escapeText(value)}"`;
+  const drawn = item.elements.map(elementToSvg).join('');
+  const turn = itemRotation(item);
+  const inner =
+    turn === undefined ? drawn : `<g transform="${turn}">${drawn}</g>`;
   const href = itemLink(item);
-  out[out.length - 1] +=
-    `${text}>` +
+  return (
+    `${open}>` +
     (href === undefined
       ? inner
       : `<a href="${escapeText(href)}">${inner}</a>`) +
-    '</g>';
-}
-
-/**
- * One shadow filter as markup, under the id given. The filter works in
- * the colours as written: left to a filter's default, linear light, the
- * item's own dark colours come back a level off where eight bits cannot
- * hold them, and a shadowed node would differ from its neighbour.
- * @internal
- */
-export function shadowFilterSvg(filter: ShadowFilter, id: string): string {
-  return (
-    `<filter id="${escapeText(id)}" x="${filter.x}" y="${filter.y}"` +
-    ` width="${filter.width}" height="${filter.height}">` +
-    `<feDropShadow dx="${filter.dx}" dy="${filter.dy}"` +
-    ` stdDeviation="${filter.stdDeviation}"` +
-    ` flood-color="${escapeText(filter.color)}"` +
-    ' color-interpolation-filters="sRGB"/></filter>'
+    '</g>'
   );
 }
 
@@ -196,24 +167,14 @@ export function renderSvg(
     options.background === false
       ? scene.items.filter(i => i.part !== 'background')
       : scene.items;
-  /* Each item is written once, in pieces, with the bare name of its
-     filter where a reference goes. The root's id is a hash of the pieces
-     joined, and is then put in front of each name: the filters written
-     below are the ones these items asked for, under the ids they name. */
-  const shadows = collectShadows('');
-  const pieces: string[] = [''];
-  for (const item of items) itemToSvg(item, shadows, pieces);
+  const body = items.map(itemToSvg).join('');
   const names = shadowNames(items);
   const given = options.idPrefix?.replace(/[^A-Za-z0-9_-]/g, '');
   /* The same drawing with other colours is another diagram: its embedded
      style must not reach the first one's elements. */
   const id =
     given ||
-    `drawsmith-${hash(`${embeddedCss(theme, colors, '', names)}\u0000${title}\u0000${description}\u0000${pieces.join('')}`)}`;
-  const body = pieces.map((p, i) => (i % 2 ? `${id}-${p}` : p)).join('');
-  const defs = shadows.filters.length
-    ? `<defs>${shadows.filters.map(f => shadowFilterSvg(f, `${id}-${f.id}`)).join('')}</defs>`
-    : '';
+    `drawsmith-${hash(`${embeddedCss(theme, colors, '', names)}\u0000${title}\u0000${description}\u0000${body}`)}`;
   const vb = scene.viewBox;
   const css = embeddedCss(theme, colors, id, names);
   const font = `var(--drawsmith-font,${theme.fonts.sans})`;
@@ -227,7 +188,6 @@ export function renderSvg(
     `<title id="${id}-title">${escapeText(title)}</title>` +
     `<desc id="${id}-desc">${escapeText(description)}</desc>` +
     (css ? `<style>${safeCss(css)}</style>` : '') +
-    defs +
     body +
     '</svg>'
   );

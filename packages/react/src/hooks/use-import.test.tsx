@@ -49,6 +49,28 @@ describe('useImportDoc', () => {
     expect(JSON.stringify(store.getState().doc)).toBe(before);
   });
 
+  it('puts what it adds with its top left at a point given, as one undo step', async () => {
+    const { store, wrapper } = withStore(DOC);
+    const { result } = renderHook(() => useImportDoc(), { wrapper });
+    const steps = store.getState().history.undo.length;
+    const placed = doc({
+      nodes: [
+        { id: 'p', label: 'P', x: 40, y: 30, w: 100, h: 50 },
+        { id: 'q', label: 'Q', x: 200, y: 90, w: 100, h: 50 },
+      ],
+      edges: [],
+    });
+    await act(async () => {
+      await result.current.beside(placed, { at: { x: -300.4, y: 500.6 } });
+    });
+    const added = store.getState().doc.nodes.slice(2);
+    expect(added.map(n => [n.x, n.y])).toEqual([
+      [-300, 501],
+      [-140, 561],
+    ]);
+    expect(store.getState().history.undo).toHaveLength(steps + 1);
+  });
+
   it('replaces the diagram as one undo step, laying it out first', async () => {
     const { store, wrapper } = withStore(DOC);
     const { result } = renderHook(() => useImportDoc(), { wrapper });
@@ -110,5 +132,29 @@ describe('useImportDoc', () => {
     });
     expect(store.getState().doc.notation).toBeUndefined();
     expect(store.getState().doc.oneSided).toBeUndefined();
+  });
+
+  it('names its undo step as a caller says, else as the paste it is', async () => {
+    const { store, wrapper } = withStore(DOC);
+    const { result } = renderHook(() => useImportDoc(), { wrapper });
+    const newest = () => store.getState().history.undo[0]?.name;
+    await act(async () => {
+      await result.current.beside(mermaid('flowchart TD\n  a --> c'));
+    });
+    expect(newest()).toMatchObject({ command: 'paste' });
+    await act(async () => {
+      await result.current.beside(mermaid('flowchart TD\n  p --> q'), {
+        step: { label: 'Added Flowchart' },
+      });
+    });
+    expect(newest()).toEqual({ label: 'Added Flowchart' });
+    await act(async () => {
+      await result.current.replace(
+        doc({ nodes: [{ id: 'z', label: 'Only', x: 0, y: 0 }] }),
+        { step: { label: 'Started from Flowchart' } }
+      );
+    });
+    expect(newest()).toEqual({ label: 'Started from Flowchart' });
+    expect(store.getState().history.undo).toHaveLength(3);
   });
 });

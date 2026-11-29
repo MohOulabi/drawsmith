@@ -103,6 +103,14 @@ export const LAYOUT_CODES = [
    *  with the first element that names it as `id`; `measure` gives
    *  these. */
   'shadow-not-drawn',
+  /** A node's `angle` is not drawn, because the document places its own
+   *  nodes (a sequence diagram, a radial layout, or a host's layout that
+   *  sets every place itself: one note for the document, with the first
+   *  such node as `id`) or because the node is a fork or join bar (one
+   *  note per bar). The node is drawn unturned and the angle is kept.
+   *  `measure` gives these, and layout gives the one for a host's
+   *  layout, which only it knows of. */
+  'angle-not-drawn',
   /** Sizing, before layout: an element sets a field this release reads and
    *  keeps but does not draw yet, so the drawing leaves it out. One note
    *  per element and field, with the element as `id` (none for the

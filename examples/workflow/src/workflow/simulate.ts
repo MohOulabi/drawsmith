@@ -10,8 +10,8 @@
 // their time, ties in the order they were asked for, which keeps steps
 // running side by side in the same order everywhere.
 
-import type { Kind } from './kinds';
-import type { StepHandlers } from './run';
+import type { StepHandlers } from '@drawsmith/workflow/run';
+import type { Kind, OrderKinds } from './kinds';
 
 /** How long each kind takes, in milliseconds; a wait takes half a second
  *  for each second it is set to. */
@@ -27,8 +27,8 @@ const TAKES: Record<Kind, number> = {
 export interface SimClock {
   /** Milliseconds since the clock was made. */
   now(): number;
-  /** Ends `ms` from now. */
-  sleep(ms: number): Promise<void>;
+  /** Ends `ms` from now, or at once when `signal` is aborted. */
+  sleep(ms: number, signal?: AbortSignal): Promise<void>;
   /** Ends no more waits. */
   stop(): void;
 }
@@ -77,9 +77,17 @@ export function createSimClock(speed: number): SimClock {
   };
   return {
     now: () => time,
-    sleep: ms =>
+    sleep: (ms, signal) =>
       new Promise<void>(end => {
-        waits.push({ at: time + Math.max(0, ms), n: count++, end });
+        if (signal?.aborted) return end();
+        const wait = { at: time + Math.max(0, ms), n: count++, end };
+        waits.push(wait);
+        signal?.addEventListener('abort', () => {
+          const i = waits.indexOf(wait);
+          if (i >= 0) waits.splice(i, 1);
+          end();
+          schedule();
+        });
         schedule();
       }),
     stop() {
@@ -100,14 +108,20 @@ function chance(seed: number, id: string): number {
   return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
 }
 
+/** The handlers of the order kinds. */
+export type OrderHandlers = StepHandlers<OrderKinds['byName']>;
+
 /**
- * The simulated handlers for one run with `seed`, timed by `clock`. An
- * action fails by its `fails` setting (sometimes is four times in ten), a
- * condition answers yes as often as its `chance` says, a wait waits, and
- * an end hands on its outcome. A step run again in a loop makes its
- * choice afresh.
+ * The simulated handlers for one run with `seed`, timed by `clock`. Each
+ * hands on the value it was given, by the out it chooses: an action fails
+ * by its `fails` setting (sometimes is four times in ten), a condition
+ * answers yes as often as its `chance` says, a wait waits, and an end
+ * leaves by none. A step run again in a loop makes its choice afresh.
  */
-export function simulatedHandlers(seed: number, clock: SimClock): StepHandlers {
+export function simulatedHandlers(
+  seed: number,
+  clock: SimClock
+): OrderHandlers {
   const visits = new Map<string, number>();
   /** The step's choice key: its id, and its visit after the first. */
   const salt = (id: string) => {
@@ -116,31 +130,55 @@ export function simulatedHandlers(seed: number, clock: SimClock): StepHandlers {
     return n > 1 ? `${id}#${n}` : id;
   };
   return {
-    trigger: async ({ value }) => {
-      await clock.sleep(TAKES.trigger);
-      return { output: 'next', value };
+    trigger: async ({ initial, signal }) => {
+      await clock.sleep(TAKES.trigger, signal);
+      return { next: initial };
     },
-    action: async ({ step, settings, value }) => {
+    action: async ({ step, settings, values, signal }) => {
       const key = salt(step.id);
-      await clock.sleep(TAKES.action);
+      await clock.sleep(TAKES.action, signal);
       const fails =
         settings.fails === 'always' ||
         (settings.fails === 'sometimes' && chance(seed, key) < 0.4);
-      return { output: fails ? 'failed' : 'done', value };
+      return fails ? { failed: values.in } : { done: values.in };
     },
-    condition: async ({ step, settings, value }) => {
+    condition: async ({ step, settings, values, signal }) => {
       const key = salt(step.id);
-      await clock.sleep(TAKES.condition);
+      await clock.sleep(TAKES.condition, signal);
       const yes = chance(seed, key) * 100 < Number(settings.chance);
-      return { output: yes ? 'yes' : 'no', value };
+      return yes ? { yes: values.in } : { no: values.in };
     },
-    wait: async ({ settings, value }) => {
-      await clock.sleep(Number(settings.seconds) * 500);
-      return { output: 'next', value };
+    wait: async ({ settings, values, signal }) => {
+      await clock.sleep(Number(settings.seconds) * 500, signal);
+      return { next: values.in };
     },
-    end: async ({ settings }) => {
-      await clock.sleep(TAKES.end);
-      return { value: settings.outcome };
+    end: async ({ signal }) => {
+      await clock.sleep(TAKES.end, signal);
     },
   };
+}
+
+/**
+ * The handlers with the page's off switch: a step turned off is passed
+ * over, leaving by its first out with the value it was given, and its own
+ * handler is not called.
+ */
+export function withOffSwitch(
+  kinds: OrderKinds,
+  handlers: OrderHandlers
+): OrderHandlers {
+  const out: Record<string, unknown> = {};
+  for (const [kind, handler] of Object.entries(handlers))
+    out[kind] = (call: Parameters<NonNullable<OrderHandlers['action']>>[0]) => {
+      if (call.step.meta?.off !== true)
+        return (handler as (c: typeof call) => unknown)(call);
+      const first = kinds.portsOf(call.step).outs[0];
+      return first
+        ? {
+            [first.name]:
+              call.port === undefined ? call.initial : call.values[call.port],
+          }
+        : undefined;
+    };
+  return out as OrderHandlers;
 }

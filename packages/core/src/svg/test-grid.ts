@@ -2,9 +2,12 @@
  * A tiny stand-in for layout, for tests and the gallery only: nodes the
  * document places keep their place, the others go on a grid in document
  * order; frames wrap their members; edges run as simple elbows between the
- * facing sides of their ends, with the label on the middle segment. It is
- * not a layout engine and never ships.
+ * facing sides of their ends, with the label on the middle segment. A node
+ * that turns keeps its angle on its box, and its edges run to its bounds.
+ * It is not a layout engine and never ships.
  */
+
+import { rotatedBounds } from '../geometry/angle';
 import type {
   EdgePath,
   Geometry,
@@ -13,6 +16,7 @@ import type {
   Rect,
   Sizes,
 } from '../geometry/types';
+import { angleOf } from '../model/angle';
 import type { DiagramDoc, Id, Point } from '../model/types';
 
 export interface GridOptions {
@@ -89,8 +93,16 @@ export function gridLayout(
   const byId = new Map(doc.nodes.map(n => [n.id, n]));
   const nodes: NodeBox[] = sizes.nodes.map((s, i) => {
     const own = byId.get(s.id);
+    const angle = own ? angleOf(doc, own) : 0;
     if (own?.x !== undefined && own.y !== undefined)
-      return { id: s.id, x: own.x, y: own.y, w: s.w, h: s.h };
+      return {
+        id: s.id,
+        x: own.x,
+        y: own.y,
+        w: s.w,
+        h: s.h,
+        ...(angle === 0 ? {} : { angle }),
+      };
     const r = Math.floor(i / cols);
     const c = i % cols;
     let y = 0;
@@ -101,9 +113,10 @@ export function gridLayout(
       y: y + ((rowsH[r] ?? 0) - s.h) / 2,
       w: s.w,
       h: s.h,
+      ...(angle === 0 ? {} : { angle }),
     };
   });
-  const boxes = new Map<Id, Rect>(nodes.map(n => [n.id, n]));
+  const boxes = new Map<Id, Rect>(nodes.map(n => [n.id, rotatedBounds(n)]));
   const titleH = new Map(sizes.groupTitles.map(t => [t.id, t]));
   const groups: GroupBox[] = [];
   const pending = [...(doc.groups ?? [])];

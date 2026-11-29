@@ -1,0 +1,101 @@
+---
+title: Sequence diagrams
+description: Lifelines in columns and one row per message, with activation bars, fragments and notes worked out from the messages they span. Nothing the diagram draws is drawn through its own words.
+packages: ['@drawsmith/core']
+runs: Everywhere the engine draws, and in the editor
+---
+
+A sequence diagram shows who sends what to whom, in time order. Drawsmith draws each participant as a lifeline, a header with a dashed stem under it, and each message as a level arrow from one stem to another, one row per message from the top down. Activation bars, fragments such as `alt` and `loop`, and notes are worked out from the messages they span, so you never place them by hand.
+
+## From Mermaid
+
+```mermaid
+sequenceDiagram
+    participant Web as Web app
+    participant Api as Orders API
+    participant Pay as Payments
+    Web->>+Api: POST /orders
+    Api->>+Pay: authorise the card
+    alt the card was authorised
+        Pay-->>Api: approved
+    else the card was declined
+        Pay-->>Api: declined
+    end
+    deactivate Pay
+    Api-->>-Web: 201 Created
+```
+
+`+` and `-` on an arrow open and close a bar on the lifeline it reaches, as `activate` and `deactivate` do. `create participant` and `destroy` start and end a lifeline at a message.
+
+## How a sequence diagram is stored
+
+A sequence diagram is a document with `kind: 'sequence'`.
+
+- **A lifeline** is a node with `shape: 'lifeline'`. Lifelines stand from left to right in the order they come in `nodes`, or from right to left when the document's `direction` is `RL`.
+- **A message** is an edge with `variant: 'message'`. Messages are drawn in the order they come in `edges`, one row each, and the place of a message among the message edges is its index.
+- **An activation bar** is a narrow `rect` node with `lifeline` naming its lifeline and `messageRange` naming the first and last message it spans.
+- **A fragment** is a node with `shape: 'fragment'`, its operator as its `label`, its first guard as `guard`, and each later section as an entry of `branches` that names the message the section starts at.
+- **A note** is a node with `shape: 'note'` and a `messageRange`. With `lifeline` it sits over that lifeline, or beside it on its `noteSide`.
+
+```json
+{
+  "version": 1,
+  "kind": "sequence",
+  "nodes": [
+    { "id": "web", "label": "Web app", "shape": "lifeline" },
+    { "id": "api", "label": "Orders API", "shape": "lifeline" },
+    { "id": "busy", "label": "", "shape": "rect", "lifeline": "api", "messageRange": { "from": 0, "to": 1 } }
+  ],
+  "edges": [
+    { "id": "ask", "from": "web", "to": "api", "variant": "message", "label": "POST /orders" },
+    { "id": "answer", "from": "api", "to": "web", "variant": "message", "messageType": "return", "label": "201 Created" }
+  ]
+}
+```
+
+A sequence diagram never needs places. When every lifeline has `x` and `y` and every message has `y`, those are kept. Otherwise the whole diagram is laid out from its order.
+
+## Words are never cut
+
+Every word in a sequence diagram stays readable: a message's label, a lifeline's header, a fragment's operator, guard and section labels, and a note. Each part that could run through them has its own rule.
+
+- **A message label and the bars it passes.** A message that runs past other lifelines while they are active crosses their bars. Its label is centred on the widest stretch of its line that no bar crosses, and the lifelines are spaced so that at least one stretch is wide enough for it. With no bar in the way, the label is centred on the line as before.
+- **A fragment's tab.** The tab with the operator, such as `alt` or `loop`, sits in the fragment's top corner. When a bar runs down through that corner, the fragment reaches further out until the tab ends short of every bar. A fragment aligned right does the same on its right side.
+- **Guards and section labels.** A guard beside the tab, and a label such as `[else]` under a section's rule, run across the lifelines inside the fragment, and no spacing could keep every active bar out of their way. Bars are painted beneath every word, so these sit on a backing over the bar and the bar shows on either side of them.
+- **Notes.** A note is laid over the lifelines it covers, bars included.
+- **A lifeline created inside a fragment.** The fragment reaches round the new lifeline's header, so its border never runs through the name.
+- **Rows.** Every message, note, fragment top and section rule has a band of its own down the diagram, so a self message's loop, a destroy cross or another label never lands on a word.
+
+All of this holds for a whole sequence document and for a sequence region on a free canvas, in either reading direction and in either direction of text.
+
+## Editing by hand
+
+In the editor a sequence diagram is edited by its order, since its layout places everything. The same holds for a sequence diagram on its own and for one beside other shapes on a free canvas.
+
+- **Draw a message.** Drag from a lifeline's dashed stem to another lifeline, or drag from anywhere on a lifeline with the Connect tool. The message goes in at the place in time where you let go, between the two messages nearest that height. Drag off the lifeline and back onto it to send a message to itself. A new message is a call, the kind the format gives a message that names none. With two lifelines selected, Alt+C adds a message from the first to the second after the last message.
+- **Move a message's end.** Select a message and drag the handle at either end onto another lifeline. Let go anywhere else and the end goes back. By key, Left and Right move the end with the arrowhead to the next lifeline that way, and Shift with Left or Right moves the end the message starts from. The editor says where the message now goes to or comes from.
+- **Move a message in time.** Drag the message's line up or down, or select it and press Up or Down to move it one place.
+- **Move a lifeline.** Drag its header sideways, or select it and press Left or Right to move it one place along the lifelines as they are drawn.
+
+Each of these is one undo step, and the editor says what it did in its status region, in the words of the editor's language.
+
+When a message moves, what is tied to it follows one rule. An activation bar, a note and a fragment each keep the messages they covered. A message is inside one of them exactly when it lands after its first message and no later than its last. So a message dragged out of a fragment's span leaves the fragment, one dragged into the span joins it, and a bar or a note that covered only that message goes with it. A message added between two messages of a fragment joins it in the same way.
+
+Nothing changes on a locked lifeline or message, or inside a locked sequence region, and the editor says so. With the editor's `connect` switch off, no message is drawn and no end is moved. With `move` off, no message or lifeline is moved. The host's `canConnect` is asked about each new message and each moved end, and its reason is said when it refuses.
+
+The inspector for a selected message has its label and its kind: Call, Async or Reply. A lifeline has no position or size there, as its layout places it.
+
+A program does the same with commands from `@drawsmith/core/edit`. Each counts places within one diagram, the whole document or one sequence region.
+
+```ts
+import { addMessage, moveLifeline, moveMessage } from '@drawsmith/core/edit';
+
+// A message from the web app to the API, second in time.
+store.run(addMessage, { from: 'web', to: 'api', index: 1 });
+// The first message moved to the end.
+store.run(moveMessage, { id: 'ask', index: 9 });
+// The API first among the lifelines.
+store.run(moveLifeline, { id: 'api', index: 0 });
+```
+
+`sequenceOf(doc, id)` gives the diagram an element belongs to, with its lifelines and its messages in order. These limits are the editor's and the commands', and apply to any editor built on the library.

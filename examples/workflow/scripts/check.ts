@@ -1,6 +1,5 @@
-// First the unit tests of the runner, the translation into a state
-// machine and the workflow's delete. Then it builds the workflow example,
-// serves it, and drives it in headless Chrome:
+// First the unit tests of the translation into a state machine. Then it
+// builds the workflow example, serves it, and drives it in headless Chrome:
 // in each of its four states (Galley and Lampblack, English and Arabic) no
 // console errors, axe clean, contrast, a ring in the hand on every tab
 // stop, and pictures taken mid-run and at the run's end; then, in English
@@ -75,13 +74,37 @@ import {
 import { createPace, FRAME_START, holdFrames } from '@drawsmith/checks/timing';
 import type { DiagramDoc } from '@drawsmith/core';
 import { DEFAULT_THEME } from '@drawsmith/core/svg';
+import type { ConnectRefusal, RefusalAbout } from '@drawsmith/workflow';
 import { WORDS } from '../src/words.ts';
 import { KIND_GLYPHS } from '../src/workflow/glyphs.ts';
-import { STEP_SIZE } from '../src/workflow/kinds.ts';
-import { runWorkflow } from '../src/workflow/run.ts';
-import { logLines, START_LINE } from '../src/workflow/run-log.ts';
-import { createSimClock, simulatedHandlers } from '../src/workflow/simulate.ts';
-import { RUN_MARKS } from '../src/workflow/states.ts';
+import {
+  type OrderKinds,
+  orderKinds,
+  STEP_SIZE,
+} from '../src/workflow/kinds.ts';
+import { playLog } from '../src/workflow/play.ts';
+import { ORDER_MARKS } from '../src/workflow/states.ts';
+
+/** The page's kinds in each language, as the page makes them. */
+const KINDS: Record<'en' | 'ar', OrderKinds> = {
+  en: orderKinds(false, WORDS.en.labels, DEFAULT_THEME.node.padding),
+  ar: orderKinds(true, WORDS.ar.labels, DEFAULT_THEME.node.padding),
+};
+
+/** A refusal's sentence in a language, as the kinds say it. */
+function refusal(
+  lang: 'en' | 'ar',
+  code: ConnectRefusal,
+  about: Partial<RefusalAbout>
+): string {
+  return KINDS[lang].labels.refusals[code]({
+    from: '',
+    to: '',
+    fromPort: '',
+    toPort: '',
+    ...about,
+  });
+}
 
 const HERE = join(import.meta.dir, '..');
 const WIDTH = 1440;
@@ -118,7 +141,7 @@ const need = needOf(until);
   const unit = Bun.spawnSync(['bun', 'run', 'test'], { cwd: HERE });
   const said = `${unit.stdout.toString()}${unit.stderr.toString()}`;
   check(
-    'the runner, the translation into a state machine and the delete pass their unit tests',
+    'the translation into a state machine passes its unit tests',
     unit.exitCode === 0,
     said
       .split('\n')
@@ -257,14 +280,13 @@ async function load(query: string): Promise<boolean> {
 }
 
 /** The log a run of `d` with `seed` gives, worked out here with the
- *  page's own runner and handlers on a clock that does not wait. */
-async function expectedLog(d: DiagramDoc, seed: number): Promise<string[]> {
-  const clock = createSimClock(0);
-  const lines = [START_LINE];
-  await runWorkflow(d, simulatedHandlers(seed, clock), {
-    now: clock.now,
-    onEvent: e => lines.push(...logLines(d, e)),
-  }).done;
+ *  page's own kinds, rules and handlers on a clock that does not wait. */
+async function expectedLog(
+  lang: 'en' | 'ar',
+  d: DiagramDoc,
+  seed: number
+): Promise<string[]> {
+  const { lines } = await playLog(KINDS[lang], d, seed);
   return lines.map(l => `${l.at}:${l.key}:${l.step ?? ''}`);
 }
 
@@ -525,6 +547,9 @@ try {
         changed: JSON.stringify(await doc()) !== before,
       };
     }
+    const lang = state.rtl ? 'ar' : 'en';
+    const nameOf = async (id: string) =>
+      (await doc()).nodes.find(n => n.id === id)?.label ?? id;
     const refusals: [string, () => ReturnType<typeof tryLine>, string][] = [
       [
         'a loop with no wait',
@@ -534,22 +559,26 @@ try {
       [
         'a trigger’s input',
         () => tryLine('payment', 'failed', 'placed'),
-        w.reasons.triggerInput,
+        refusal(lang, 'into-start', { to: await nameOf('placed') }),
       ],
       [
         'an end’s output',
         () => tryLine('shipped', 'in', 'payment'),
-        w.reasons.endOutput,
+        refusal(lang, 'out-of-final', { from: await nameOf('shipped') }),
       ],
       [
-        'an input to an input',
+        'a line from an in’s point, on the side the ins sit on,',
         () => tryLine('stock', 'in', 'shipped'),
-        w.reasons.outputToInput,
+        refusal(lang, 'direction', {}),
       ],
       [
         'a used output',
         () => tryLine('payment', 'done', 'cancelled'),
-        w.reasons.outputUsed,
+        refusal(lang, 'full', {
+          from: await nameOf('payment'),
+          fromPort: KINDS[lang].labelOf('action', 'done'),
+          full: 'from',
+        }),
       ],
     ];
     for (const [name, attempt, reason] of refusals) {
@@ -572,7 +601,7 @@ try {
       const r = await tryLine('payment', 'failed', 'payment', [away]);
       check(
         `${tag}: a step to itself is refused with its reason`,
-        r.refused === w.reasons.itself && !r.changed,
+        r.refused === refusal(lang, 'itself', {}) && !r.changed,
         JSON.stringify(r)
       );
     }
@@ -595,7 +624,9 @@ try {
     check(
       `${tag}: Alt+C is refused with canConnect’s reason`,
       (await doc()).edges.length === edgesBefore &&
-        (await status()).includes(w.reasons.endOutput),
+        (await status()).includes(
+          refusal(lang, 'out-of-final', { from: await nameOf('shipped') })
+        ),
       await status()
     );
 
@@ -643,7 +674,7 @@ try {
     // A run to its end, with the log the seed gives, twice.
     await evaluate(`${STORE}.select([])`);
     await setSeed(5);
-    const expected = await expectedLog(await doc(), 5);
+    const expected = await expectedLog(lang, await doc(), 5);
     const marks = await watchMarks(async () => {
       await click(await centre('[data-run=start]'));
       await runEnded();
@@ -679,7 +710,7 @@ try {
     );
     check(
       `${tag}: the log says what happened in words, with times`,
-      words.includes(w.line({ at: 0, key: 'finished' })),
+      words.includes(w.line({ at: 0, key: 'ended', detail: 'completed' })),
       words
     );
     // The same file, saved and run by the script outside the page with the
@@ -689,7 +720,6 @@ try {
       const folder = mkdtempSync(join(tmpdir(), 'workflow-run-'));
       const file = join(folder, 'order.workflow.json');
       writeFileSync(file, `${JSON.stringify(await doc(), null, 2)}\n`);
-      const lang = state.rtl ? 'ar' : 'en';
       const script = runScript(file, 5, lang);
       const page = await shownWords();
       writeFileSync(
@@ -717,13 +747,10 @@ try {
           ) &&
           refused.lines.some(l =>
             l.endsWith(
-              w.line({
-                at: 0,
-                key: 'problem',
-                detail: 'branch-missing',
-                name: (broken.nodes.find(n => n.id === 'stock')?.label ??
+              KINDS[lang].labels.findings['port-unconnected']({
+                step: (broken.nodes.find(n => n.id === 'stock')?.label ??
                   '') as string,
-                branch: 'no',
+                port: KINDS[lang].labelOf('condition', 'no'),
               })
             )
           ),
@@ -737,9 +764,13 @@ try {
     await click(await centre('[data-run=stop]'));
     const stopped = await shownLog();
     await Bun.sleep(1200);
+    const stoppedHow = await evaluate<string>(
+      "document.querySelector('[data-list=log] li:last-child')?.dataset.detail ?? ''"
+    );
     check(
       `${tag}: Stop ends the run and says so, and nothing more happens`,
-      stopped.at(-1)?.split(':')[1] === 'stopped' &&
+      stopped.at(-1)?.split(':')[1] === 'ended' &&
+        stoppedHow === 'cancelled' &&
         (await shownLog()).length === stopped.length &&
         !(await evaluate<boolean>(`${PAGE}.runner.get().running`)),
       stopped.slice(-2).join(' ')
@@ -754,20 +785,22 @@ try {
     const problems = await evaluate<{ code: string; step: string }[]>(
       "[...document.querySelectorAll('[data-problem]')].map(b => ({ code: b.dataset.problem, step: b.dataset.step }))"
     );
-    await click(await centre('[data-problem=unreached]'));
+    await click(await centre('[data-problem=unreachable]'));
     const chosen = await selection();
     await evaluate(
       `${STORE}.apply([{ op: 'remove', id: 'placed-stock' }, { op: 'remove', id: 'placed' }])`
     );
     await Bun.sleep(150);
     const none = await evaluate<boolean>(
-      "!!document.querySelector('[data-problem=no-trigger]')"
+      "!!document.querySelector('[data-problem=no-start]')"
     );
     check(
       `${tag}: the problems list names a missing branch, a step nothing reaches and a missing trigger, in words with an icon`,
       noProblems.includes(w.noProblems) &&
-        problems.some(p => p.code === 'branch-missing' && p.step === 'stock') &&
-        problems.some(p => p.code === 'unreached' && p.step === 'restock') &&
+        problems.some(
+          p => p.code === 'port-unconnected' && p.step === 'stock'
+        ) &&
+        problems.some(p => p.code === 'unreachable' && p.step === 'restock') &&
         none &&
         (await evaluate<boolean>(
           "[...document.querySelectorAll('[data-problem]')].every(b => b.querySelector('svg') && b.textContent.trim().length > 4)"
@@ -946,19 +979,28 @@ try {
       `${STORE}.getState().doc.nodes.length === ${ids0.length + 1}`,
       3000
     );
-    // The middle of a side is not an output: refused, with the reason.
-    const kept = JSON.stringify(await doc());
-    await click(await pointOf(copy?.id ?? '', state.rtl ? 'left' : 'right'));
-    // The refusal is read first, so the document is compared only once the
-    // click has been answered and never passes because it had not landed.
-    const refusedClick = await until(
-      `!!${SESSION}.getConnectionRefusal()?.reason`,
+    // The middle of a side stands for the step's first out, so a click
+    // there makes a step after it as one from that out would, while the
+    // out has room.
+    const kept = await doc();
+    const side = state.rtl ? 'left' : 'right';
+    await click(await pointOf(copy?.id ?? '', side));
+    const sideMade = await until(
+      `${STORE}.getState().doc.nodes.length === ${kept.nodes.length + 1}`,
       3000
     );
+    const sideLine = (await doc()).edges.find(
+      e => e.from === copy?.id && !kept.edges.some(k => k.id === e.id)
+    );
     check(
-      `${state.name}: a click on the middle of a side is refused by the workflow's rules, and says why`,
-      refusedClick && JSON.stringify(await doc()) === kept,
-      await status()
+      `${state.name}: a click on the middle of a side makes the next step from the step's first out`,
+      sideMade && sideLine?.fromPort === side,
+      JSON.stringify(sideLine)
+    );
+    await undo();
+    await need(
+      `${STORE}.getState().doc.nodes.length === ${kept.nodes.length}`,
+      3000
     );
     // A line from the copy's other output, dropped on empty canvas.
     const before = await ids();
@@ -1222,7 +1264,7 @@ try {
   const doneSteps = await evaluate<number>(
     "document.querySelectorAll('.drawsmith-node[data-drawsmith-mark~=done]').length"
   );
-  const flowing = RUN_MARKS.flowing;
+  const flowing = ORDER_MARKS.flowing;
   // Lineweight's dash, which is the default theme's.
   const dash = DEFAULT_THEME.edge.dash;
   check(
@@ -1736,7 +1778,7 @@ try {
         ch.port1.onmessage = () => out.busy.push(performance.now() - start);
         ch.port2.postMessage(0);
       };
-      ${PAGE}.runner.start(${STORE}.getState().doc, 1, marks);
+      ${PAGE}.runner.start(${STORE}.getState().doc, marks);
       setTimeout(() => {
         ${PAGE}.runner.stop();
         marks.update = update;

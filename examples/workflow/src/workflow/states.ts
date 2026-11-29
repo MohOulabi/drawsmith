@@ -1,23 +1,62 @@
-// How a run looks: each state a mark can be, styled in the theme the
-// editor draws with, so the canvas and every picture exported during a
-// run show the same thing (see `Theme.marks`). Only motion is left to the
-// page's stylesheet. The hand colour is kept for what a person does, so a
-// run is drawn in Iron gall, the palette's ink: a step running in a
-// heavier line, one done in a lighter one, one that failed dashed, one
-// skipped dashed in its own graphite; a line data is passing along dashed
-// and heavier, and one it has passed in ink. The card's chip says each
-// step's state again in an icon and a word. The page gives these to the
-// editor as Lineweight's theme with `marks`.
+// How a run looks: the package's marks in the palette's ink, Iron gall,
+// with the page's own two beside them. The hand colour is kept for what a
+// person does, so a run is drawn in ink: a step running in a heavier line,
+// one done in a lighter one, one that failed dashed, one held dashed; a
+// line data is passing along dashed and heavier, and one it has passed in
+// ink. The page adds `waiting`, a step the run has not reached yet, and
+// `skipped`, a step turned off or one a finished run never reached, dashed
+// in its own graphite. The card's chip says each step's state again in an
+// icon and a word. The page gives these to the editor as Lineweight's
+// theme with `marks`, so the canvas and every picture exported during a
+// run show the same thing.
 
-import type { MarkStyle } from '@drawsmith/core/svg';
+import type { DiagramDoc, Id } from '@drawsmith/core';
+import type { MarkStyle, Marks } from '@drawsmith/core/svg';
+import { eventMarks, RUN_MARKS, type RunEvent } from '@drawsmith/workflow/run';
+import { isOff, type OrderKinds } from './kinds';
 
-/** The run's states, by the mark a runner sets. */
-export const RUN_MARKS: Readonly<Record<string, MarkStyle>> = {
+/** The run's states, by the mark the page sets. */
+export const ORDER_MARKS: Readonly<Record<string, MarkStyle>> = {
   waiting: {},
-  running: { color: 'indigo', strokeWidth: 2.6 },
-  done: { color: 'indigo', strokeWidth: 1.6 },
-  failed: { color: 'indigo', strokeWidth: 2, dash: true },
+  running: { ...RUN_MARKS.running, color: 'indigo' },
+  held: { ...RUN_MARKS.held, color: 'indigo' },
+  done: { ...RUN_MARKS.done, color: 'indigo' },
+  failed: { ...RUN_MARKS.failed, color: 'indigo' },
   skipped: { dash: true },
-  flowing: { color: 'indigo', strokeWidth: 2, dash: true },
-  passed: { color: 'indigo' },
+  flowing: { ...RUN_MARKS.flowing, color: 'indigo' },
+  passed: { ...RUN_MARKS.passed, color: 'indigo' },
 };
+
+/** The marks a run starts with: every step waiting. */
+export function waitingMarks(kinds: OrderKinds, doc: DiagramDoc): Marks {
+  const marks: Record<Id, string> = {};
+  for (const n of doc.nodes)
+    if (kinds.kindOf(n) !== undefined) marks[n.id] = 'waiting';
+  return marks;
+}
+
+/**
+ * The marks of the page's runs: the package's, with an action that left by
+ * `failed` marked failed, a step turned off marked skipped, and, when a run
+ * completes, every step it never started marked skipped too. `started` is
+ * the steps started so far, which the page keeps for the run.
+ */
+export function orderMarks(
+  kinds: OrderKinds,
+  doc: DiagramDoc,
+  event: RunEvent,
+  started: Set<Id>
+): Marks {
+  const marks: Record<Id, string> = { ...eventMarks(event) };
+  if (event.type === 'step-started') started.add(event.step);
+  if (event.type === 'step-finished') {
+    const node = doc.nodes.find(n => n.id === event.step);
+    if (node && isOff(node)) marks[event.step] = 'skipped';
+    else if (event.outs.includes('failed')) marks[event.step] = 'failed';
+  }
+  if (event.type === 'ended' && event.outcome === 'completed')
+    for (const n of doc.nodes)
+      if (kinds.kindOf(n) !== undefined && !started.has(n.id))
+        marks[n.id] = 'skipped';
+  return marks;
+}

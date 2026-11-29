@@ -5,13 +5,16 @@ import {
   type EditorExtension,
   type KeyBinding,
 } from '@drawsmith/react/edit';
-import { NextStep } from '@workflow/ui/next-step';
-import { NameNewSteps } from '@workflow/ui/step-inspector';
-import { DELETE_STEPS, workflowCommands } from '@workflow/workflow/delete';
+import { DELETE_AND_JOIN } from '@drawsmith/workflow/edit';
+import { orderCommands } from '@workflow/order';
+import { kindIcon } from '@workflow/ui/kind-icons';
 import { sampleWorkflow } from '@workflow/workflow/sample';
 import { useMemo, useState } from 'react';
 import { Editor } from '@/components/editor/editor';
+import { NextStep } from '@/components/workflow/next-step';
+import { NameNewSteps } from '@/components/workflow/step-inspector';
 import {
+  KINDS_EN,
   renderStep,
   STEP_SHAPES,
   WORDS_EN,
@@ -24,7 +27,7 @@ const EXTENSIONS: readonly EditorExtension[] = [connectedCopy];
 function bindings(defaults: readonly KeyBinding[]): readonly KeyBinding[] {
   return defaults.map(b =>
     'command' in b && b.command === 'deleteElements'
-      ? { ...b, command: DELETE_STEPS }
+      ? { ...b, command: DELETE_AND_JOIN }
       : b
   );
 }
@@ -34,7 +37,7 @@ function bindings(defaults: readonly KeyBinding[]): readonly KeyBinding[] {
 // with one line in and one out, and the lines either side are joined.
 export function WorkflowAdding() {
   const [doc] = useState(() => sampleWorkflow('en'));
-  const commands = useMemo(() => workflowCommands(WORDS_EN.deleteSteps), []);
+  const commands = useMemo(() => orderCommands(WORDS_EN.deleteSteps), []);
   return (
     <div className='workflow-builder' style={{ height: 460 }}>
       <Editor
@@ -50,8 +53,15 @@ export function WorkflowAdding() {
         minimap={false}
         toolRail={false}
       >
-        <NameNewSteps words={WORDS_EN} />
-        <NextStep words={WORDS_EN} />
+        <NameNewSteps kinds={KINDS_EN} />
+        <NextStep
+          kinds={KINDS_EN}
+          icon={kindIcon}
+          words={{
+            nextStep: WORDS_EN.nextStep,
+            full: WORDS_EN.reasons.outputUsed,
+          }}
+        />
       </Editor>
     </div>
   );

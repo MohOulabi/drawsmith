@@ -31,6 +31,9 @@ const LIVE: Record<string, ComponentType> = {
     import('./content-first').then(m => m.ContentFirst)
   ),
   'content-box': dynamic(() => import('./content-box').then(m => m.ContentBox)),
+  'content-inner': dynamic(() =>
+    import('./content-inner').then(m => m.ContentInner)
+  ),
   'content-kinds': dynamic(() =>
     import('./content-kinds').then(m => m.ContentKinds)
   ),
@@ -96,11 +99,15 @@ const LIVE: Record<string, ComponentType> = {
   'dom-editor': dynamic(() =>
     import('./dom-editor-page').then(m => m.DomEditor)
   ),
+  'make-room': dynamic(() => import('./make-room').then(m => m.MakeRoom)),
   'port-click-picker': dynamic(() =>
     import('./port-click-picker').then(m => m.PortClickPicker)
   ),
   'new-node-request': dynamic(() =>
     import('./new-node-request').then(m => m.NewNodeRequest)
+  ),
+  'workflow-package': dynamic(() =>
+    import('./workflow-package-frame').then(m => m.WorkflowPackageFrame)
   ),
   'workflow-builder': dynamic(() =>
     import('./workflow-builder').then(m => m.WorkflowBuilder)
@@ -129,6 +136,9 @@ const LIVE: Record<string, ComponentType> = {
   ),
   'own-layout': dynamic(() => import('./own-layout').then(m => m.OwnLayout)),
   lines: dynamic(() => import('./lines').then(m => m.Lines)),
+  'turned-nodes': dynamic(() =>
+    import('./turned-nodes').then(m => m.TurnedNodes)
+  ),
   'own-shape': dynamic(() => import('./own-shape').then(m => m.OwnShape)),
   'own-editor': dynamic(() => import('./own-editor').then(m => m.OwnEditor)),
   'editor-arabic': dynamic(() =>
@@ -143,6 +153,12 @@ const LIVE: Record<string, ComponentType> = {
     import('./context-menu').then(m => m.ContextMenuExample)
   ),
   autosave: dynamic(() => import('./autosave').then(m => m.Autosave)),
+  'side-by-side': dynamic(() =>
+    import('./side-by-side').then(m => m.SideBySide)
+  ),
+  'kanban-board': dynamic(() =>
+    import('./kanban-board').then(m => m.KanbanBoard)
+  ),
   'own-shortcuts': dynamic(() =>
     import('./own-shortcuts').then(m => m.OwnShortcuts)
   ),

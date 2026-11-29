@@ -792,6 +792,62 @@ export async function run(page: EditPage): Promise<void> {
       await evaluate(`${STORE()}.load(${sample})`);
       await settle();
     }
+
+    // A node of fixed width whose room narrows as it grows taller (a
+    // stadium's ends, an ellipse, a diamond) grows a few lines tall as a
+    // long label is typed into it, and keeps that size once committed.
+    {
+      const sample = await doc();
+      const SHAPES = ['stadium', 'ellipse', 'diamond'] as const;
+      const d: DiagramDoc = {
+        version: 1,
+        kind: 'flowchart',
+        nodes: SHAPES.map((shape, i) => ({
+          id: `fixed-${shape}`,
+          shape,
+          label: 'Start',
+          w: 160,
+          x: i * 320,
+          y: 0,
+        })),
+        edges: [],
+      };
+      await evaluate(`${STORE()}.load(${JSON.stringify(d)})`);
+      await need(`${ED()}.getGeometry()?.nodes.length === ${SHAPES.length}`);
+      await settle();
+      const words =
+        'A much longer label that has to wrap onto several lines'.split(' ');
+      const tall: string[] = [];
+      const sizes: string[] = [];
+      for (const shape of SHAPES) {
+        const id = `fixed-${shape}`;
+        await focusOn(id);
+        await doubleClick(await centerOf(id));
+        let most = 0;
+        for (const [i, w] of words.entries()) {
+          await type(i === 0 ? w : ` ${w}`);
+          await settle();
+          const b = (await geometry()).nodes.find(n => n.id === id);
+          most = Math.max(most, b?.h ?? 0);
+        }
+        if (shape === 'stadium') await shot('20c-text-fixed-stadium-typing');
+        await key('Enter', 'Enter', 13);
+        await settle();
+        const b = (await geometry()).nodes.find(n => n.id === id);
+        sizes.push(`${shape} ${b?.w}x${b?.h} (most ${most})`);
+        if (b?.w !== 160 || most > 260 || b.h > 260)
+          tall.push(`${shape} ${b?.w}x${b?.h}, ${most} while typing`);
+      }
+      await focusOn('fixed-ellipse');
+      await shot('20d-text-fixed-width-grown');
+      check(
+        'a long label typed into a stadium, an ellipse and a diamond of fixed width makes each a few lines tall, while typing and once committed',
+        tall.length === 0,
+        tall.length ? tall.join('; ') : sizes.join('; ')
+      );
+      await evaluate(`${STORE()}.load(${sample})`);
+      await settle();
+    }
     await focusOn('GW');
     await doubleClick(await centerOf('GW'));
     for (const mode of ['light', 'dark']) {

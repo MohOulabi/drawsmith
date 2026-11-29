@@ -44,6 +44,7 @@ function usedFields(doc: Obj, out: Set<string>): void {
   each(doc.groups, g => {
     note('DiagramGroup', g);
     note('GroupStyle', g.style);
+    note('GroupLayout', g.layout);
   });
   each(doc.icons, icon => {
     note('DocIcon', icon);

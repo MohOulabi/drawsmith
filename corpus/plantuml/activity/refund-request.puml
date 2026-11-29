@@ -1,0 +1,35 @@
+@startuml
+title Refund request
+start
+:Customer opens a refund request;
+if (Paid by card?) then (yes)
+  :Look up the card payment;
+elseif (Paid by bank transfer?) then (yes)
+  :Ask for the IBAN;
+else (cash)
+  :Send to the branch;
+  stop
+endif
+#LightGreen:Check the return window;
+while (Items left to inspect?) is (yes)
+  :Inspect one item;
+  -> next item;
+endwhile (none left)
+fork
+  :Refund the amount;
+fork again
+  :Restock the items;
+fork again
+  :Email the customer;
+end fork
+note right
+  Refunds over 5,000 SAR
+  need a supervisor.
+end note
+repeat
+  :Try the payout;
+  backward :Wait one hour;
+repeat while (Payout failed?) is (yes) not (no)
+:Close the request;
+stop
+@enduml

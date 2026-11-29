@@ -3,6 +3,7 @@
    object and cached, since documents are never changed in place. */
 
 import { editingOf } from '../model/editing';
+import { lockedBy } from '../model/locked';
 import type {
   DiagramDoc,
   DiagramEdge,
@@ -100,9 +101,11 @@ export function withDescendants(doc: DiagramDoc, ids: readonly Id[]): Id[] {
 /**
  * What selecting `id` selects: the outermost group around it that can be
  * reached without passing through a group drawn as a frame (a frame is a
- * container whose members are picked one by one), or the element itself
- * when there is none. When the user has entered a group around it, the
- * search stops at that group. Edges select themselves.
+ * container whose members are picked one by one), a group with `stack`
+ * or with a `layout` of its own, a region (whose members are picked one by
+ * one too), or the element itself when
+ * there is none. When the user has entered a group around it, the search
+ * stops at that group. Edges select themselves.
  * @internal
  */
 export function unitOf(doc: DiagramDoc, id: Id, entered: Id | null): Id {
@@ -110,16 +113,30 @@ export function unitOf(doc: DiagramDoc, id: Id, entered: Id | null): Id {
   for (const g of ancestors(doc, id)) {
     if (g === entered) break;
     const found = lookup(doc, g);
-    if (found?.kind === 'group' && found.el.frame !== false) break;
+    if (
+      found?.kind === 'group' &&
+      (found.el.frame !== false || found.el.layout !== undefined)
+    )
+      break;
     unit = g;
   }
   return unit;
 }
 
-/** True when the element is locked and the context obeys the policy. */
+/** True when the element is locked for a person (`lockedBy`: by its own
+ *  lock or by a group round it) and the context obeys the policy. Asked
+ *  of a group, it also says whether what the group holds may change. */
 export function isLocked(ctx: CommandContext, id: Id): boolean {
   if (ctx.ignorePolicy) return false;
-  return lookup(ctx.doc, id)?.el.locked === true;
+  return lockedBy(ctx.doc, id) !== undefined;
+}
+
+/** True when `id` sits in a group that is locked for a person, so it may
+ *  not leave it or change its turn there, and the context obeys the
+ *  policy. */
+export function inLockedGroup(ctx: CommandContext, id: Id): boolean {
+  const p = parentOf(ctx.doc, id);
+  return p !== undefined && isLocked(ctx, p);
 }
 
 /** `ids`, or the selection when absent, without ids that name nothing. */
@@ -184,14 +201,19 @@ export function contextFor(
 }
 
 /**
- * Whether a person places the nodes of `doc` where they are drawn: false
- * for a sequence diagram and a mind map, whose layouts set every place
- * themselves, and so is a host's layout that says it does
- * (`editingOf(doc, host).byPosition`). Adding a node by a point (a
+ * Whether a person places the element `id` of `doc` where it is drawn, or
+ * what the canvas holds where `id` is null: false in a sequence diagram
+ * and a mind map, as a document or as a region, whose layouts set every
+ * place themselves, and so is a host's layout that says it does
+ * (`editingOf(doc, id, host).byPosition`). Adding a node by a point (a
  * connected node, a text element, a double click on the canvas) does
  * nothing in those. `host` is what the host says about layout: a command
  * context or a store's state.
  */
-export function placesByPosition(doc: DiagramDoc, host?: HostLayouts): boolean {
-  return editingOf(doc, host).byPosition;
+export function placesByPosition(
+  doc: DiagramDoc,
+  id: Id | null,
+  host?: HostLayouts
+): boolean {
+  return editingOf(doc, id, host).byPosition;
 }

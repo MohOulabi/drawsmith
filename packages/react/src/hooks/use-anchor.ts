@@ -6,6 +6,7 @@
    sits on changes, or it shows or hides. */
 
 import type { Geometry, Id, Rect } from '@drawsmith/core';
+import { rotatedBounds } from '@drawsmith/core/svg';
 import {
   boxesBox,
   type EditorSession,
@@ -66,14 +67,17 @@ function indexOf(geometry: Geometry): Map<Id, Rect> {
       if (b) index.set(e.id, b);
     }
     for (const b of geometry.groups) index.set(b.id, b);
-    for (const b of geometry.nodes) index.set(b.id, b);
+    for (const b of geometry.nodes) index.set(b.id, rotatedBounds(b));
     INDEXES.set(geometry, index);
   }
   return index;
 }
 
+/** The box an outline is drawn in on the page: a turned node's bounds,
+ *  so what sits by it stays clear of its corners and its rotate handle. */
 function outlineBox(o: Outline): Rect | null {
-  return o.kind === 'edge' ? pointsBox(o.points) : o.box;
+  if (o.kind === 'edge') return pointsBox(o.points);
+  return o.angle ? rotatedBounds({ ...o.box, angle: o.angle }) : o.box;
 }
 
 /** The box the part sits by, in canvas units, as drawn now. */

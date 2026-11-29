@@ -3,8 +3,11 @@
 // place, build the scene, write the string. Pure: it is
 // bundled once and run unchanged in Node and Bun by the determinism check.
 
+import type { Geometry } from '../../../src/geometry/types.ts';
 import { finish } from '../../../src/layout/finish.ts';
 import { prepare } from '../../../src/layout/graph.ts';
+import { layoutDoc } from '../../../src/layout/layout-doc.ts';
+import { placeAsGiven } from '../../../src/layout/positioned.ts';
 import { layoutRadial } from '../../../src/layout/radial/layout-radial.ts';
 import { placeTree } from '../../../src/layout/tree/layout-tree.ts';
 import type { DiagramDoc } from '../../../src/model/types.ts';
@@ -35,6 +38,15 @@ export interface Input {
    *  only the tree's own edges drawn (the rest are routed, which is
    *  checked elsewhere). */
   tree?: boolean;
+  /** Drawn from its places with its stacks seated, as `layoutDoc` draws a
+   *  document whose every visible node is placed or a stack member, with
+   *  no edges (routing is checked elsewhere). */
+  stacked?: boolean;
+  /** Laid out by `layoutDoc` itself, as a document with regions is: each
+   *  region by its own rule, a stack seated on its own, with the lines
+   *  the regions draw and no others (routing is checked elsewhere). Every
+   *  layout such a document reaches here is pure. */
+  regions?: boolean;
   /** The icon set to draw with, by name (see `icon-sets.ts`). Absent:
    *  none. */
   icons?: string;
@@ -80,8 +92,35 @@ export function sceneFor(input: Input): Scene {
               []
             )
           )
-        : gridLayout(input.doc, measured.sizes, { columns: input.columns });
+        : input.stacked
+          ? stackedGeometry(input.doc, measured.sizes, shapes)
+          : gridLayout(input.doc, measured.sizes, { columns: input.columns });
   return buildScene(input.doc, measured, geometry, { shapes });
+}
+
+/** The scene of a document with regions, laid out as `layoutDoc` lays it
+ *  out with `routes: 'none'`. */
+async function regionScene(input: Input): Promise<Scene> {
+  const shapes = shapeRegistry();
+  const measured = measure(input.doc, { shapes, measurer });
+  const out = await layoutDoc(input.doc, measured.sizes, {
+    shapes,
+    routes: 'none',
+    worker: false,
+  });
+  if (!out.ok) throw new Error(`${input.name}: not laid out`);
+  return buildScene(input.doc, measured, out.geometry, { shapes });
+}
+
+/** Boxes from the document's places with its stacks seated and its
+ *  frames fitted, as `layoutDoc` draws from positions, and no edges. */
+function stackedGeometry(
+  doc: DiagramDoc,
+  sizes: Parameters<typeof prepare>[1],
+  shapes: Parameters<typeof prepare>[2]
+): Geometry {
+  const placed = placeAsGiven(prepare(doc, sizes, shapes, []), [], doc);
+  return finish({ nodes: placed.nodes, groups: placed.groups, edges: [] });
 }
 
 /** FNV-1a over UTF-16 code units. */
@@ -102,14 +141,17 @@ export interface DeterminismResult {
 }
 
 /** Draws every input in light, dark and auto, and hashes the bytes. */
-export function runDeterminism(inputs: Input[]): DeterminismResult {
+export async function runDeterminism(
+  inputs: Input[]
+): Promise<DeterminismResult> {
   const perDoc: string[] = [];
   let all = '';
   let bytes = 0;
   for (const input of inputs) {
+    const scene = input.regions ? await regionScene(input) : sceneFor(input);
     let one = '';
     for (const colors of ['light', 'dark', 'system'] as const)
-      one += draw(input, { colors });
+      one += renderSvg(scene, { colors });
     perDoc.push(hash(one));
     all += one;
     bytes += one.length;

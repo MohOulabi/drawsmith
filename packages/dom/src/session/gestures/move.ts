@@ -51,7 +51,13 @@
 // A double click enters the group a click selects, and expands a
 // collapsed frame.
 
-import type { DiagramDoc, Id, Point, Rect } from '@drawsmith/core';
+import type {
+  DiagramDoc,
+  DiagramGroup,
+  Id,
+  Point,
+  Rect,
+} from '@drawsmith/core';
 import {
   ancestors,
   duplicate,
@@ -61,13 +67,18 @@ import {
   setGroup,
 } from '@drawsmith/core/edit';
 import { frameMinWidth } from '@drawsmith/core/routing/edit';
-import { backdropIds, visibility } from '@drawsmith/core/svg';
+import { backdropIds, lockedBy, visibility } from '@drawsmith/core/svg';
 import { createSnap, type SnapGuide, type Snapper } from '../../snap';
 import { bentLineEnds } from '../boxes';
 import type { Outline } from '../overlay';
 import type { Picture } from '../picture';
 import { holdsNear } from '../rects';
-import { type Press, pressClick, pressDown } from '../selection';
+import {
+  type Press,
+  pressClick,
+  pressDown,
+  selectedBoardRound,
+} from '../selection';
 import { frameUnder } from './drop';
 import {
   guideList,
@@ -76,6 +87,7 @@ import {
   snapOptions,
   stillBoxes,
 } from './snapping';
+import { type Gap, gapAt, overStack } from './stack';
 import type { GestureFactory, LiveEdit, Target } from './types';
 
 const NO_GUIDES: readonly SnapGuide[] = [];
@@ -135,6 +147,10 @@ interface Drag {
   units: Unit[];
   /** Drawn frames that can take what moves. */
   targets: Id[];
+  /** When what moves is stacks that no stack holds: the stacks, drawn or
+   *  not, that can take them, those running the other way (a row of
+   *  columns for a column). Null otherwise. */
+  rows: Id[] | null;
   /** How deep each group is nested. */
   depth: ReadonlyMap<Id, number>;
   /** The boxes of the frames round what moves, when the drag began. */
@@ -162,12 +178,20 @@ function withNested(doc: DiagramDoc, units: readonly Id[]): Set<Id> {
 
 /** The element a press is on, as moving reads it: the element under the
  *  pointer, or the selected frame whose body, where no member is, the
- *  pointer is in. A frame that is not selected is not pressed by its
- *  body: that press is the selection rectangle's. */
-function pressedOn(t: Target, selection: readonly Id[]): Id | undefined {
+ *  pointer is in, or a column of a selected board by its body. A frame
+ *  that is not selected otherwise is not pressed by its body: that press
+ *  is the selection rectangle's. */
+function pressedOn(
+  doc: DiagramDoc,
+  t: Target,
+  selection: readonly Id[]
+): Id | undefined {
   if (t.kind === 'element') return t.hit.id;
   if (t.kind !== 'empty' || t.frame === undefined) return undefined;
-  return selection.includes(t.frame) ? t.frame : undefined;
+  return selection.includes(t.frame) ||
+    selectedBoardRound(doc, selection, t.frame) !== undefined
+    ? t.frame
+    : undefined;
 }
 
 /** Plain records compared by their contents. */
@@ -204,14 +228,18 @@ export const createMove: GestureFactory = ctx => {
   const guides = guideList();
   /** The frame a drop would go into, drawn while the drag is over it. */
   let drop: DropOutline | null = null;
+  /** The turn a drop would take in that frame, when it stacks. */
+  let gap: Gap | null = null;
 
   function start(edit: LiveEdit): Drag {
     const picture = ctx.picture();
     const doc = ctx.store.getState().doc;
     const ids = movingUnits(doc, ctx.store.getState().selection);
+    // What moves snaps by the boxes it is drawn in: a turned node's
+    // bounds.
     const boxes: Rect[] = [];
     for (const id of ids) {
-      const b = picture?.box(id);
+      const b = picture?.bounds(id);
       if (b) boxes.push(b);
     }
     const vis = visibility(doc, ctx.store.getState());
@@ -245,7 +273,28 @@ export const createMove: GestureFactory = ctx => {
         stays: backdrops.has(id) || inUndrawn(doc, id),
       });
     }
-    const targets = [...vis.frames].filter(id => !moving.has(id));
+    // A locked frame takes nothing in, so it is never a target.
+    const targets = [...vis.frames].filter(
+      id => !moving.has(id) && lockedBy(doc, id) === undefined
+    );
+    // A free stack goes into a stack running the other way, never into a
+    // plain frame or a stack like itself.
+    const own = (doc.groups ?? []).filter(
+      g => ids.includes(g.id) && g.layout?.name === 'stack'
+    );
+    const axis = (g: DiagramGroup) => g.layout?.axis ?? 'down';
+    const rows =
+      own.length > 0 && own.length === ids.length
+        ? (doc.groups ?? [])
+            .filter(
+              g =>
+                g.layout?.name === 'stack' &&
+                !moving.has(g.id) &&
+                lockedBy(doc, g.id) === undefined &&
+                axis(g) !== axis(own[0] as DiagramGroup)
+            )
+            .map(g => g.id)
+        : null;
     const ends = bentLineEnds(doc, moving);
     picture?.lift(moving);
     return {
@@ -258,6 +307,7 @@ export const createMove: GestureFactory = ctx => {
       boxes,
       units,
       targets,
+      rows,
       depth: vis.depth,
       was,
       seated: new Map(),
@@ -265,11 +315,13 @@ export const createMove: GestureFactory = ctx => {
     };
   }
 
-  /** The boxes `moveBy` judges bends by, as drawn now. */
+  /** The boxes `moveBy` judges bends by, as drawn now, and those of the
+   *  free stacks that move, whose first move writes their bounds. */
   function endBoxes(d: Drag): Record<Id, Rect> | undefined {
     const picture = ctx.picture();
-    if (!picture || d.ends.length === 0) return undefined;
-    return picture.boxesOf(d.ends);
+    const stacks = d.rows ? d.units.map(u => u.id) : [];
+    if (!picture || d.ends.length + stacks.length === 0) return undefined;
+    return picture.boxesOf([...d.ends, ...stacks]);
   }
 
   /** Starts the drag in `edit`: with Alt, by making the copies first. */
@@ -301,6 +353,7 @@ export const createMove: GestureFactory = ctx => {
     copying = null;
     guides.show(NO_GUIDES);
     drop = null;
+    gap = null;
     edit?.cancel();
     giveBack();
     const next = ctx.edit();
@@ -355,22 +408,47 @@ export const createMove: GestureFactory = ctx => {
     return out;
   }
 
-  /** The innermost drawn frame under `p` that is not moving. */
+  /** The innermost drawn frame under `p` that is not moving; for free
+   *  stacks, the innermost stack that can take them. */
   function targetAt(d: Drag, picture: Picture, p: Point): Id | undefined {
-    return frameUnder(picture, d.targets, d.depth, p);
+    if (!d.rows) return frameUnder(picture, d.targets, d.depth, p);
+    const doc = ctx.store.getState().doc;
+    let best: { id: Id; depth: number; area: number } | undefined;
+    for (const id of d.rows) {
+      const b = picture.box(id);
+      if (!b || !overStack(picture, doc, id, p)) continue;
+      const depth = ancestors(doc, id).length;
+      const area = b.w * b.h;
+      if (
+        !best ||
+        depth > best.depth ||
+        (depth === best.depth && area < best.area)
+      )
+        best = { id, depth, area };
+    }
+    return best?.id;
   }
 
-  /** Recomputes the frame a drop would go into; true when it changed. */
+  /** Recomputes the frame a drop would go into, and its turn there when
+   *  it stacks; true when either changed. */
   function aim(d: Drag): boolean {
     const picture = ctx.picture();
     let next: DropOutline | null = null;
+    let nextGap: Gap | null = null;
     if (picture && !mod && d.units.some(u => !u.stays)) {
       const id = targetAt(d, picture, d.last);
       const b = id === undefined ? undefined : picture.box(id);
-      if (id !== undefined && b) next = { kind: 'group', id, box: b };
+      if (id !== undefined && b) {
+        next = { kind: 'group', id, box: b };
+        const doc = ctx.store.getState().doc;
+        const found = lookup(doc, id);
+        if (found?.kind === 'group' && found.el.layout?.name === 'stack')
+          nextGap = gapAt(picture, doc, id, d.last);
+      }
     }
-    if (same(next, drop)) return false;
+    if (same(next, drop) && same(nextGap, gap)) return false;
     drop = next;
+    gap = nextGap;
     return true;
   }
 
@@ -440,6 +518,7 @@ export const createMove: GestureFactory = ctx => {
       ids: leaving.map(u => u.id),
       group: target ?? null,
       empty,
+      ...(gap && gap.stack === target ? { index: gap.index } : {}),
     });
     const seated = new Map<Id, Id | undefined>();
     for (const u of leaving) seated.set(u.id, target);
@@ -451,15 +530,15 @@ export const createMove: GestureFactory = ctx => {
       const t = input.target;
       if (input.tool !== 'select') return false;
       const st = ctx.store.getState();
-      const on = pressedOn(t, st.selection);
+      const on = pressedOn(st.doc, t, st.selection);
       if (on === undefined) return false;
       const found = lookup(st.doc, on);
       if (!found) return false;
       // A locked node does not move: the press draws a rectangle instead.
-      if (found.kind === 'node' && found.el.locked) return false;
+      const held = lockedBy(st.doc, on) !== undefined;
+      if (found.kind === 'node' && held) return false;
       // Nor does a locked frame pressed by its body.
-      if (t.kind === 'empty' && found.kind === 'group' && found.el.locked)
-        return false;
+      if (t.kind === 'empty' && found.kind === 'group' && held) return false;
       origin = input.at;
       lastAt = input.at;
       drag = null;
@@ -471,6 +550,7 @@ export const createMove: GestureFactory = ctx => {
       shift = input.shift;
       guides.show(NO_GUIDES);
       drop = null;
+      gap = null;
       beneath = alt && !input.shift ? beneathAt(input.at) : null;
       still = !ctx.allows('move') || found.kind === 'edge';
       if (beneath !== null) {
@@ -557,6 +637,7 @@ export const createMove: GestureFactory = ctx => {
         ctx.picture()?.lift(null);
         settle(d);
         drop = null;
+        gap = null;
         d.edit.commit();
         return;
       }
@@ -590,6 +671,7 @@ export const createMove: GestureFactory = ctx => {
       dead = true;
       guides.show(NO_GUIDES);
       drop = null;
+      gap = null;
       beneath = null;
       d?.edit.cancel();
       c?.edit.cancel();
@@ -624,6 +706,7 @@ export const createMove: GestureFactory = ctx => {
       return {
         ...(shown.length > 0 ? { guides: shown } : {}),
         ...(drop ? { drop } : {}),
+        ...(gap ? { insert: gap.line } : {}),
       };
     },
   };

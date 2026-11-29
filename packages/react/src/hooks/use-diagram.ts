@@ -21,7 +21,7 @@ export function useDiagramStore(): DiagramStore {
   return useRootContext('useDiagramStore').store;
 }
 
-/** What a person may do now, from the store's policy: each of the five
+/** What a person may do now, from the store's policy: each of the six
  *  switches as it stands (all off while read-only), and `readOnly`. For a
  *  control that is not a command, such as a text field, to turn off with
  *  them; a control built on `useCommand` turns off by itself. Re-renders

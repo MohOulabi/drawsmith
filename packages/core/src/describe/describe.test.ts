@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { coerceDoc } from '../coerce';
 import { fromMermaid } from '../mermaid';
-import type { DiagramDoc } from '../model/types';
+import { asRegion } from '../model/as-region';
+import type { DiagramDoc, DiagramGroup } from '../model/types';
 import { here, listFiles, readText } from '../schema/test-files';
 import { describeDoc } from './describe';
 
@@ -197,5 +198,143 @@ describe('describeDoc', () => {
         }).doc
       )
     ).not.toThrow();
+  });
+
+  it('says a board column by column, each with its cards in order', () => {
+    const doc = docOf(
+      'kanban\n  todo[To do]\n    a[First]\n    b[Second]\n  done[Done]'
+    );
+    expect(describeDoc(doc).lines).toEqual([
+      'Row board holds, in order, the To do column and the Done column.',
+      'Column To do holds, in order, First and Second.',
+      'Column Done holds nothing.',
+    ]);
+    // A place written on a card is said to be ignored.
+    const placed: DiagramDoc = {
+      ...doc,
+      nodes: doc.nodes.map(n => (n.id === 'b' ? { ...n, x: 10, y: 20 } : n)),
+    };
+    expect(describeDoc(placed).lines.at(-1)).toBe(
+      'Places given to the members of a column or row are ignored: the column or row places them in order.'
+    );
+  });
+
+  it('says how far a turned node is turned, in its line and its own text', () => {
+    const doc = coerceDoc({
+      version: 1,
+      nodes: [
+        { id: 'a', label: 'Start' },
+        { id: 'b', label: 'Tilted', angle: 30 },
+        { id: 'c', label: 'Alone', angle: 1 },
+        { id: 'd', label: 'Bar', shape: 'bar', angle: 90 },
+      ],
+      edges: [{ id: 'ab', from: 'a', to: 'b' }],
+    }).doc;
+    const said = describeDoc(doc);
+    expect(said.lines).toEqual([
+      'Start leads to Tilted.',
+      'Tilted is turned 30 degrees.',
+      'Alone is turned 1 degree.',
+      'Bar.',
+    ]);
+    expect(said.nodes.find(n => n.id === 'b')?.text).toBe(
+      'Tilted. Turned 30 degrees. From Start.'
+    );
+    // A mind map places its topics upright, so nothing is said.
+    const map = coerceDoc({ ...doc, kind: 'mindmap' }).doc;
+    expect(describeDoc(map).text).not.toContain('turned');
+  });
+
+  describe('regions', () => {
+    const map = docOf('mindmap\n  Plans\n    Soon\n    Later\n');
+    const seq = docOf(
+      'sequenceDiagram\n  Alice->>Bob: Hi\n  Bob-->>Alice: Hello\n'
+    );
+
+    it('tells a mind map on a canvas of its own as the mind map', () => {
+      const region = asRegion(map);
+      const said = describeDoc(region);
+      const whole = describeDoc(map);
+      expect(said.title).toBe('Mind map');
+      expect(said.summary).toBe(whole.summary);
+      expect(said.lines).toEqual(whole.lines);
+      expect(said.nodes.map(n => n.id)).toEqual(whole.nodes.map(n => n.id));
+    });
+
+    it('tells every corpus mind map and sequence diagram the same as a region', () => {
+      const files = [
+        ...listFiles(here('../../../../corpus/mermaid/sequence'), '.mmd'),
+        ...listFiles(here('../../../../corpus/mermaid/mindmap'), '.mmd'),
+      ];
+      expect(files.length).toBeGreaterThan(4);
+      for (const file of files) {
+        const read = fromMermaid(readText(file));
+        if (read.status !== 'ok') continue;
+        const whole = describeDoc(read.doc);
+        const region = describeDoc(asRegion(read.doc));
+        expect(region.summary).toBe(whole.summary);
+        expect(region.lines).toEqual(whole.lines);
+      }
+    });
+
+    it('tells the canvas, then each region by what it is', () => {
+      const one = asRegion(map);
+      const two = asRegion(seq);
+      const mixed: DiagramDoc = {
+        ...one,
+        groups: [
+          ...(one.groups ?? []),
+          {
+            ...(two.groups?.[0] as DiagramGroup),
+            id: 'region:2',
+            label: 'Login',
+          },
+        ],
+        nodes: [
+          ...one.nodes,
+          ...two.nodes.map(n => ({ ...n, group: 'region:2' })),
+          { id: 'free', label: 'Note to self', x: 600, y: 0 },
+        ],
+        edges: [
+          ...one.edges,
+          ...two.edges,
+          { id: 'link', from: 'free', to: one.nodes[0]?.id as string },
+        ],
+      };
+      const said = describeDoc(mixed);
+      expect(said.title).toBe('Diagram');
+      expect(said.summary).toBe(
+        'Diagram with 1 shape, 1 connection, a mind map and a sequence diagram.'
+      );
+      expect(said.lines[0]).toBe('Note to self leads to Plans.');
+      expect(said.lines).toContain(describeDoc(map).summary);
+      expect(said.lines).toContain(
+        'Sequence diagram “Login” with 2 participants and 2 messages.'
+      );
+      expect(said.lines).toContain('1. Alice to Bob: Hi.');
+      expect(said.nodes.map(n => n.id)).toContain('Alice');
+    });
+  });
+});
+
+describe('a hidden region', () => {
+  it('is not told, and nor is a line to what it hides', () => {
+    const map = asRegion(docOf('mindmap\n  Root\n    Alpha\n'));
+    const region = map.groups?.[0] as DiagramGroup;
+    const doc: DiagramDoc = {
+      ...map,
+      groups: [{ ...region, hidden: true }],
+      nodes: [
+        ...map.nodes.map(n => ({ ...n, hidden: true })),
+        { id: 'free', label: 'Free', x: 0, y: 0 },
+      ],
+      edges: [
+        ...map.edges.map(e => ({ ...e, hidden: true })),
+        { id: 'in', from: 'free', to: map.nodes[0]?.id ?? '' },
+      ],
+    };
+    const said = describeDoc(doc);
+    expect(said.text).not.toMatch(/mind map/i);
+    expect(said.text).not.toContain('Root');
   });
 });

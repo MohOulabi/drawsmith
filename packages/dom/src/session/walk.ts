@@ -12,7 +12,9 @@
 // after the element it leaves; a sequence diagram reads its lifelines
 // left to right and then everything else from the top, so messages come
 // in time order; a mind map reads its tree from the root, each branch
-// line just before the topic it leads to. Only what is drawn is reached:
+// line just before the topic it leads to. A level is read by the diagram
+// its members belong to, so a mind map or a sequence diagram that is a
+// region of a free canvas is read inside as the whole diagram is. Only what is drawn is reached:
 // hidden elements and the members of a collapsed frame are not. In a mind
 // map the directions follow the tree as drawn: outwards to the nearest
 // child, inwards to the parent, up and down to the nearest sibling drawn
@@ -27,7 +29,14 @@ import type {
   Point,
   Rect,
 } from '@drawsmith/core';
-import { ancestors, editingOf, lookup, unitOf } from '@drawsmith/core/edit';
+import {
+  ancestors,
+  type EditingModel,
+  editingOf,
+  lookup,
+  unitOf,
+} from '@drawsmith/core/edit';
+import { seatsMembers } from '@drawsmith/core/svg';
 
 /** A way the selection can move. */
 export type WalkMove =
@@ -158,11 +167,8 @@ export function readingOrder(
     return [...out];
   };
   const stops = once([...g.nodes, ...g.groups, ...g.edges].map(b => b.id));
-  if (
-    doc.kind === 'sequence' ||
-    doc.nodes.some(n => n.shape === 'lifeline') ||
-    doc.edges.some(e => e.variant === 'message')
-  ) {
+  const model = modelAt(doc, level, stops, host);
+  if (model === 'sequence') {
     const heads = new Set(
       doc.nodes.filter(n => n.shape === 'lifeline').map(n => n.id)
     );
@@ -176,13 +182,15 @@ export function readingOrder(
       ...inRows(stops.filter(id => !heads.has(id)).map(item), rtl),
     ];
   }
-  if (editingOf(doc, host).model === 'mindmap') {
-    // The tree from each root, as the radial layout reads it.
+  if (model === 'mindmap') {
+    // The tree from each root, as the radial layout reads it, along the
+    // lines drawn at this level: a line from outside a map region does
+    // not make the topic it ends on a branch.
     const drawn = new Set(g.edges.map(e => e.id));
     const leaving = new Map<Id, DiagramEdge[]>();
     const pointed = new Set<Id>();
     for (const e of doc.edges)
-      if (drawn.has(e.id)) {
+      if (drawn.has(e.id) && levelOf(doc, e.id) === level) {
         leaving.set(e.from, [...(leaving.get(e.from) ?? []), e]);
         if (e.from !== e.to) pointed.add(e.to);
       }
@@ -219,6 +227,23 @@ export function readingOrder(
   ];
 }
 
+/**
+ * The model of editing the stops at `level` are read by: the canvas's at
+ * the top, else the one the members there answer to, so a mind map or a
+ * sequence diagram that is a region of a free canvas is walked as the
+ * whole diagram would be.
+ */
+function modelAt(
+  doc: DiagramDoc,
+  level: Id | null,
+  stops: readonly Id[],
+  host: HostLayouts | undefined
+): EditingModel | null {
+  if (level === null) return editingOf(doc, null, host).model;
+  const member = stops.find(id => lookup(doc, id)?.kind === 'node');
+  return member === undefined ? null : editingOf(doc, member, host).model;
+}
+
 /** The box of each element as drawn: a node's or a group's, or the box
  *  round an edge's line. */
 export function boxesOf(places: WalkPlaces): (id: Id) => Rect | undefined {
@@ -246,8 +271,11 @@ function treeStep(
   const nodes = new Set(places.geometry.nodes.map(n => n.id));
   const kids = new Map<Id, Id[]>();
   const up = new Map<Id, Id>();
+  const level = levelOf(doc, here);
   for (const e of doc.edges) {
     if (!drawn.has(e.id) || e.from === e.to || !nodes.has(e.to)) continue;
+    // Only the tree's own lines: one from outside its region is no branch.
+    if (levelOf(doc, e.id) !== level) continue;
     if (up.has(e.to) || !nodes.has(e.from)) continue;
     up.set(e.to, e.from);
     kids.set(e.from, [...(kids.get(e.from) ?? []), e.to]);
@@ -313,7 +341,9 @@ function enteredAt(doc: DiagramDoc, level: Id | null): Id | null {
  * stop in a direction, by the middles of their boxes, within about 60
  * degrees either side of it, a stop off to the side counting twice its
  * distance; inside a frame or a group that is not
- * drawn, to its first stop; outside, to the group round it; or along an
+ * drawn, to its first stop; outside, to the group round it (from a
+ * member of a region, to the region, and from a region on the canvas, to
+ * the canvas, with nothing selected); or along an
  * edge, from an edge to its end, and from anything else along the edges
  * it has (leaving first, then arriving, in document order), the next one
  * each time (`turns` keeps count per element). With nothing selected,
@@ -350,6 +380,15 @@ export function walkSelection(
   } else if (move === 'outside') {
     to = levelOf(doc, from) ?? undefined;
     level = to === undefined ? null : levelOf(doc, to);
+    // A region on the canvas is a diagram of its own: out of it is the
+    // canvas, with nothing selected.
+    const found = lookup(doc, from);
+    if (
+      to === undefined &&
+      found?.kind === 'group' &&
+      seatsMembers(found.el.layout?.name)
+    )
+      return { selection: [], entered: null, at: from };
   } else if (move === 'edge') {
     const found = lookup(doc, from);
     if (found?.kind === 'edge') to = found.el.to;
@@ -383,7 +422,7 @@ export function walkSelection(
       const boxOf = boxesOf(places);
       const a = boxOf(here);
       if (
-        editingOf(doc, host).model === 'mindmap' &&
+        editingOf(doc, here, host).model === 'mindmap' &&
         lookup(doc, here)?.kind === 'node'
       )
         to = treeStep(doc, places, here, way);

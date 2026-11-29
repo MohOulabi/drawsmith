@@ -1,18 +1,27 @@
-/* Boxes for a document whose visible nodes all have positions. Nothing is
-   laid out: nodes sit where the document says, and each frame takes the
-   author's bounds or is fitted around its members with room for its
-   title. Edges are routed afterwards, over these boxes, by `routing`,
-   which layout loads only when it is needed. No layout engine is loaded. */
+/* Boxes for a document whose visible nodes all have positions, or are
+   members of a stack. Nothing is laid out: nodes sit where the document
+   says, stacks seat their members, and each frame takes the author's
+   bounds or is fitted around its members with room for its title. Edges
+   are routed afterwards, over these boxes, by `routing`, which layout
+   loads only when it is needed. No layout engine is loaded. */
 
+import { rotatedBounds } from '../geometry/angle';
 import type { GroupBox, NodeBox, Rect } from '../geometry/types';
+import { isSeated, isStack } from '../model/stack';
 import type { DiagramDoc, Id } from '../model/types';
-import { frameInsets, frameMinWidth, type Prepared } from './graph';
+import { frameInsets, frameMinWidth, type Prepared, turned } from './graph';
 import { type LayoutNote, layoutNote } from './notes';
+import { seatStacks } from './stacks';
 
-/** Whether every visible node has a position. */
+/** Whether every visible node has a position or is seated (`isSeated`):
+ *  a member of a stack, or of a region whose rule places its members,
+ *  whose place is that rule's to give. */
 export function allPlaced(doc: DiagramDoc): boolean {
   return doc.nodes.every(
-    n => n.hidden || (n.x !== undefined && n.y !== undefined)
+    n =>
+      n.hidden ||
+      (n.x !== undefined && n.y !== undefined) ||
+      isSeated(doc, n.id)
   );
 }
 
@@ -27,16 +36,23 @@ export interface PlacedBoxes {
   ends: GroupBox[];
 }
 
-/** Node and frame boxes from the positions in the document. */
-export function placeAsGiven(p: Prepared, notes: LayoutNote[]): PlacedBoxes {
+/** Node and frame boxes from the positions in the document. With `seat`,
+ *  the document `p` was prepared from, its stacks seat their members. */
+export function placeAsGiven(
+  p: Prepared,
+  notes: LayoutNote[],
+  seat?: DiagramDoc
+): PlacedBoxes {
   const boxes = new Map<Id, Rect>();
   const nodes: NodeBox[] = [];
   for (const n of p.nodes) {
     const s = p.nodeSize.get(n.id) as { w: number; h: number };
     const box = { x: n.x ?? 0, y: n.y ?? 0, w: s.w, h: s.h };
     boxes.set(n.id, box);
-    nodes.push({ id: n.id, ...box });
   }
+  if (seat) seatStacks(seat, p, boxes);
+  for (const n of p.nodes)
+    nodes.push(turned(p, { id: n.id, ...(boxes.get(n.id) as Rect) }));
   const groups = fitFrames(p, boxes, notes);
   const ends: GroupBox[] = [];
   for (const g of p.groups) {
@@ -48,8 +64,10 @@ export function placeAsGiven(p: Prepared, notes: LayoutNote[]): PlacedBoxes {
 
 /**
  * The frame of every group that takes part in layout, given the boxes of
- * the nodes in `boxes`: the group's own bounds when it has all four, or
- * fitted around its members with room for its title. Frames are added to
+ * the nodes in `boxes`: the group's own bounds when it has all four and
+ * does not stack its members (a stack's bounds say only where it stands),
+ * or fitted around its members (a turned node by its bounds) with room for
+ * its title. Frames are added to
  * `boxes` as they are found. Returns the frames that are drawn, in document
  * order; a drawn group with nothing to fit and no bounds gets a note.
  */
@@ -68,6 +86,11 @@ export function fitFrames(
   for (const [group, parent] of p.groupParent) add(parent, group);
 
   const byId = new Map(p.groups.map(g => [g.id, g]));
+  const drawn = (id: Id): Rect | undefined => {
+    const box = boxes.get(id);
+    const angle = p.angles.get(id);
+    return box && angle !== undefined ? rotatedBounds({ ...box, angle }) : box;
+  };
   const fitting = new Set<Id>();
   const frame = (id: Id): Rect | undefined => {
     const done = boxes.get(id);
@@ -81,12 +104,14 @@ export function fitFrames(
       g.x !== undefined &&
       g.y !== undefined &&
       g.w !== undefined &&
-      g.h !== undefined
+      g.h !== undefined &&
+      !isStack(g)
     )
       box = { x: g.x, y: g.y, w: g.w, h: g.h };
     else {
+      // A turned node is held by the box it is drawn in.
       const inner = (content.get(id) ?? [])
-        .map(m => boxes.get(m) ?? frame(m))
+        .map(m => drawn(m) ?? frame(m))
         .filter((r): r is Rect => r !== undefined);
       if (inner.length > 0) {
         const title = p.titles.get(id);

@@ -14,7 +14,7 @@ export const CORPUS: string = here('../../../../corpus');
 /** One manifest entry, as far as these tests read it. */
 export interface ManifestEntry {
   path: string;
-  format: 'mermaid' | 'json';
+  format: 'mermaid' | 'json' | 'plantuml';
   kind: string;
   /** `import`, `unsupported` or `valid`; see the corpus README. */
   expect: string;

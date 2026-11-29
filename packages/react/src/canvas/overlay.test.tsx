@@ -92,3 +92,36 @@ describe('the snap guides drawn', () => {
     expect(paths([later, LINE]).map(p => p.kind)).toEqual(['align']);
   });
 });
+
+describe('a region chip drawn', () => {
+  it('starts its words at the padding inside the chip, on a right to left page too', () => {
+    for (const rtl of [false, true]) {
+      const overlay: Overlay = {
+        ...EMPTY_OVERLAY,
+        zoom: 1,
+        regions: [
+          {
+            id: 'region:1',
+            box: { x: 0, y: 30, w: 300, h: 200 },
+            chip: { x: rtl ? 220 : 0, y: 6, w: 80, h: 20 },
+            words: 'Mind map',
+            rtl,
+            selected: false,
+          },
+        ],
+      };
+      const { container } = render(
+        <svg>
+          <title>overlay</title>
+          <OverlayLayer overlay={overlay} />
+        </svg>
+      );
+      const text = container.querySelector('.drawsmith-region-chip text');
+      // Text set right to left starts at its right end.
+      expect(text?.getAttribute('text-anchor')).toBe('start');
+      expect(text?.getAttribute('direction')).toBe(rtl ? 'rtl' : 'ltr');
+      expect(Number(text?.getAttribute('x'))).toBe(rtl ? 293 : 7);
+      cleanup();
+    }
+  });
+});

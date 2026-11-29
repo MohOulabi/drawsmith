@@ -1,5 +1,5 @@
-/* What a person may do in an editor, said once and held by the store: five
-   switches, a read-only mode, and the host's answer about connections.
+/* What a person may do in an editor, said once and held by the store: a
+   switch for each ability, a read-only mode, and the host's answer about connections.
    Every route a person has (a key, a pointer, a hook, a control, a
    command) reads it from there, so each gets the same answer. */
 
@@ -10,12 +10,13 @@ import type { CommandContext } from './types';
 export const ABILITIES: readonly [
   'move',
   'resize',
+  'rotate',
   'connect',
   'editText',
   'delete',
-] = ['move', 'resize', 'connect', 'editText', 'delete'];
+] = ['move', 'resize', 'rotate', 'connect', 'editText', 'delete'];
 
-/** One of the five switches. */
+/** One of the switches. */
 export type Ability = (typeof ABILITIES)[number];
 
 /** The switches: each is on unless given as false. */
@@ -32,7 +33,7 @@ export type AbilitiesInForce = { readonly [K in Ability]: boolean } & {
  * each command listed under it gives no ops, the way a command on a
  * locked element gives none. `patch`, the field setter, is governed field
  * by field instead (see `PATCH_FIELDS`). Every other built-in command is
- * governed by none of the five: adding (`addNode`, `addChild`,
+ * governed by none of the switches: adding (`addNode`, `addChild`,
  * `addSibling`, `paste`, `duplicate`, `insertTemplate`), reordering a
  * tree's branches (`moveSibling`), structure (`group`, `ungroup`, `frameSelection`,
  * `setGroup`), paint order, style, hiding, locking, backdrops (`setBackdrop`),
@@ -50,6 +51,9 @@ export const ABILITY_COMMANDS: {
     'autoLayout',
     'autoLayoutSelection',
     'setMessageY',
+    'moveMessage',
+    'moveLifeline',
+    'moveLane',
     'addWaypoint',
     'moveWaypoint',
     'removeWaypoint',
@@ -58,8 +62,10 @@ export const ABILITY_COMMANDS: {
     'setLabelAt',
   ],
   resize: ['resize', 'resizeSelection', 'resizeBy', 'matchSize'],
+  rotate: ['rotate'],
   connect: [
     'connect',
+    'addMessage',
     'reconnect',
     'connectSelected',
     'reverseEdge',
@@ -82,12 +88,14 @@ export const BEND_COMMANDS: ReadonlySet<string> = new Set([
   'resizeSelection',
   'resizeBy',
   'matchSize',
+  'rotate',
   'align',
   'distribute',
   'tidy',
   'tidySelection',
   'autoLayout',
   'autoLayoutSelection',
+  'moveLane',
 ]);
 
 /** The fields `patch` sets that a switch governs: a patch that sets one
@@ -95,6 +103,7 @@ export const BEND_COMMANDS: ReadonlySet<string> = new Set([
 export const PATCH_FIELDS: { readonly [K in Ability]: readonly string[] } = {
   move: ['x', 'y', 'waypoints', 'labelAt', 'labelOffset'],
   resize: ['w', 'h'],
+  rotate: ['angle'],
   connect: ['from', 'to', 'fromPort', 'toPort', 'fromAt', 'toAt'],
   editText: ['label', 'compartments'],
   delete: [],
@@ -143,7 +152,7 @@ export type CanConnect = (question: CanConnectQuestion) => Answer;
  * it unless run with `ignorePolicy`.
  */
 export interface EditPolicy {
-  /** The five switches, each on unless given as false. A command the
+  /** The switches, each on unless given as false. A command the
    *  switch governs (see `ABILITY_COMMANDS`) gives no ops while it is
    *  off, and the gesture or key that does the same does not start.
    *  Absent: every switch on. */
@@ -173,6 +182,7 @@ export function abilitiesOf(policy: EditPolicy): AbilitiesInForce {
   return {
     move: on('move'),
     resize: on('resize'),
+    rotate: on('rotate'),
     connect: on('connect'),
     editText: on('editText'),
     delete: on('delete'),

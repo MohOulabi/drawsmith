@@ -6,6 +6,10 @@ What a program built on Drawsmith can rely on from one release to the next, and 
 
 Every package is private and at version `0.0.0`; nothing is on npm. Until 1.0 anything on this page may change in any commit: names, options, the document format and the drawn output. What follows is the promise that starts with 1.0. It is written down now so that the code is held to it before the first release, and `scripts/compatibility.test.ts` already holds this page to the code (see the end).
 
+Fields whose meaning has changed before 1.0, for documents written earlier:
+
+- **`locked` on a group** now locks everything the group holds, at any depth. A member inside a locked frame, plain group, stack or region is refused in the editor as a locked node is, whatever its own `locked` says, and nothing can be added to such a group, dragged into it or out of it, or put in another order in it. A line a locked region draws is locked with it. Before, a locked group held only itself, and its members could still be renamed, moved and deleted one by one. `lockedBy` in `@drawsmith/core/svg` gives the answer. Ops and a program's own edits are still not held back by it.
+
 ## Version numbers
 
 Each package has its own version, and from 1.0 each follows semantic versioning:
@@ -17,7 +21,7 @@ Each package has its own version, and from 1.0 each follows semantic versioning:
 What "break" covers: the exported names and their types, the options a function or component takes and what they mean, the document format, the attributes, classes and variables listed under the drawn output, and the codes of warnings and notes. It does not cover:
 
 - **Where things are drawn.** A fresh layout, an edge's route and a label's place may improve in any release, minor and patch included. A document that holds its own positions keeps them; only what the engine works out may move.
-- **The bytes of an SVG or PNG.** Within one release the same input gives the same bytes in Node, Bun and the browsers the checks run; between releases they may differ.
+- **The bytes of an SVG, PNG or PDF.** Within one release the same input gives the same bytes in Node, Bun and the browsers the checks run; between releases they may differ.
 - **Wording.** Messages, descriptions for screen readers and the editor's default words may be reworded in any release. Codes are what a program reads; a message is for a person.
 - **Sizes and timings,** which are budgets the repository keeps, not promises.
 
@@ -66,7 +70,7 @@ Each list is named by its type or constant, or, where it is written in place, by
 
 | List | Where | | A value you do not know |
 | --- | --- | --- | --- |
-| `BuiltinShape`, `BUILTIN_SHAPES` | `packages/core/src/model/types.ts`, `constants.ts` | May grow | Draw it as `rect`, which is what `coerceDoc` reads it as. A shape of a host's own is `custom:<name>` and is never in this list. Added since the first release: `text`, words with no box, which a reader before it draws as a rectangle round the same words: the words still read, with a box the author did not draw. |
+| `BuiltinShape`, `BUILTIN_SHAPES` | `packages/core/src/model/types.ts`, `constants.ts` | May grow | Draw it as `rect`, which is what `coerceDoc` reads it as. A shape of a host's own is `custom:<name>` and is never in this list. Added since the first release: `text`, words with no box, which a reader before it draws as a rectangle round the same words: the words still read, with a box the author did not draw; and `initial`, a start drawn as a filled disc, which a reader before it draws as a small rectangle. |
 | `ArrowHead`, `ARROW_HEADS` | same | May grow | Treat it as the field's default: `none` at `fromHead`; at `toHead`, `solid`, or `open` for async and return messages. These are the built-in heads. A later release may also let a host name heads of its own as `custom:<name>` (see Reserved names), so read `fromHead` and `toHead` as a name that may be neither in this list nor known to you. |
 | `Routing`, `ROUTINGS` | same | May grow | Treat it as `orthogonal` (`curved` in a radial document). These are the built-in routings. A later release may also let a host name routings of its own as `custom:<name>` (see Reserved names), so read `routing` as a name that may be neither in this list nor known to you. |
 | `EdgeVariant`, `EDGE_VARIANTS` | same | May grow | Treat it as `flow`. |
@@ -80,12 +84,14 @@ Each list is named by its type or constant, or, where it is written in place, by
 | `Side`, `SIDES` | same | Fixed | |
 | `Align`, `ALIGNS`, `VAlign`, `VALIGNS` | same | Fixed | |
 | `LoopSide`, `LOOP_SIDES`, `NoteSide`, `NOTE_SIDES` | same | Fixed | |
+| `GROUP_LAYOUTS` | same | May grow | Treat the group as a plain group: lay its members out as you lay out any node without a position. `coerceDoc` keeps a group's whole `layout` under `meta` when it does not know the name. A rule of a host's own is `custom:<name>`. |
+| `StackAxis`, `STACK_AXES` | same | May grow | The `axis` of a stack (`layout: { name: 'stack', axis }`). Treat the group as not stacking: lay its members out yourself. A stack's members carry no `x` and `y`, so a reader that does not know the axis places them as it places any node without a position. A group written with the older `stack: { axis, gap }` is read by `coerceDoc` as `layout: { name: 'stack', axis, gap }`, with a `converted` note. |
 | `IconPlace`, `ICON_PLACES` | same | May grow | Draw the icon above the label, the default. |
 | `IconPath.paint` | `packages/core/src/model/types.ts` | May grow | Fill the path. It is the paint of one path of a glyph, in an icon set and in an icon a document carries. |
 | `GridStyle` | `packages/core/src/commands/document.ts` | May grow | No grid, as the editor reads `meta.editor.grid`. |
 | `OpName` | `packages/core/src/ops/types.ts` | May grow | An op of a kind your code does not know: pass it on, or store it, as it is. |
 
-A document's `notation` (`Notation` in `@drawsmith/core`) says where it was read from, in words and not in a list: `name`, `type` and `variant` may each be any short word a reader gives, so the test below does not see them. The readers of this release give the name `mermaid` with one of the `MermaidWriteType` names as `type` (and for C4 the header as `variant`), and the name `drawio`. A later reader may give other words, and a host's reader its own. Treat a name, a type or a variant you do not know as absent, and keep it when you write the document. The record may gain fields in a minor release, each optional.
+A document's `notation` (`Notation` in `@drawsmith/core`) says where it was read from, in words and not in a list: `name`, `type` and `variant` may each be any short word a reader gives, so the test below does not see them. The readers of this release give the name `mermaid` with one of the `MermaidWriteType` names as `type` (and for C4 the header as `variant`), the name `drawio`, and the name `plantuml` with the PlantUML type read as `type` (`sequence`, `class`, `activity`, `state`, `component`, `deployment`, `usecase`, `er`, `mindmap` or `wbs`). A later reader may give other words, and a host's reader its own. Treat a name, a type or a variant you do not know as absent, and keep it when you write the document. The record may gain fields in a minor release, each optional.
 
 ### Warnings and notes
 
@@ -93,17 +99,20 @@ Every warning and note carries a `code` from one of these lists and a `message` 
 
 | List | Where | | A value you do not know |
 | --- | --- | --- | --- |
-| `MermaidWarningCode`, `ImportWarningCode`, `IMPORT_WARNING_CODES`, `ParseWarningCode` | `packages/core/src/mermaid/warnings.ts`, `mermaid-parser/types.ts` | May grow | Show its `message` with its `severity`. |
+| `MermaidWarningCode`, `ImportWarningCode`, `IMPORT_WARNING_CODES`, `ParseWarningCode` | `packages/core/src/mermaid/warnings.ts`, `mermaid-parser/types.ts` | May grow | Show its `message` with its `severity`. A `too-many-warnings` warning also carries `count`, how many more were found and not listed. |
 | `WriteWarningCode`, `WRITE_WARNING_CODES` | `packages/core/src/mermaid/write/common.ts` | May grow | Show its `message`. A `stand-in` warning (a host's shape written as the built-in it stands in as) also carries `hostShape`, for an interface that says it in its own words. |
-| `DrawioWarningCode`, `DRAWIO_WARNING_CODES`, `DrawioWarning.severity` | `packages/core/src/drawio/warnings.ts` | May grow | Show its `message`; a severity you do not know, as `warning`. A warning about one cell also carries its draw.io `id`. |
+| `PlantUMLWarningCode`, `PLANTUML_WARNING_CODES` | `packages/core/src/plantuml/warnings.ts` | May grow | Show its `message`; every warning carries the line and column it is about. A `too-many-warnings` warning also carries `count`. |
+| `DrawioWarningCode`, `DRAWIO_WARNING_CODES`, `DrawioWarning.severity` | `packages/core/src/drawio/warnings.ts` | May grow | Show its `message`; a severity you do not know, as `warning`. A warning about one cell also carries its draw.io `id`. For an interface that says a warning in its own words, some also carry plain values: `given`, what the file wrote (the shape, the arrowhead, the line style, the key and value not read, the style keys left out); `drawnAs`, the built-in drawn instead; `count`, how many pages, layers, labels or warnings not listed; `page`, the page's name. Which codes carry which is said on each field. |
+| `DrawioWriteWarningCode`, `DRAWIO_WRITE_WARNING_CODES` | `packages/core/src/drawio/write/warnings.ts` | May grow | Show its `message`. A warning about one element also carries its `id`. A `stand-in` warning also carries `given`, the host's shape, and `drawnAs`, the built-in it is written as. |
 | `LayoutCode`, `LAYOUT_CODES` | `packages/core/src/layout/notes.ts` | May grow | Show its `message`. |
-| `MeasureNote.code` | `packages/core/src/svg/measure/not-drawn.ts` | May grow | Show its `message`. `icon-not-drawn` and `shape-not-drawn` (an icon no set given draws, a `custom:` shape no definition given draws) are each given once for a name, with the first node that uses it as `id`. `shadow-not-drawn` (a `style.shadow` the theme does not draw) is given once for a name, with the first node or group that uses it as `id`, and says what the theme lacks. |
+| `MeasureNote.code` | `packages/core/src/svg/measure/not-drawn.ts` | May grow | Show its `message`. `icon-not-drawn` and `shape-not-drawn` (an icon no set given draws, a `custom:` shape no definition given draws) are each given once for a name, with the first node that uses it as `id`. `shadow-not-drawn` (a `style.shadow` the theme does not draw) is given once for a name, with the first node or group that uses it as `id`, and says what the theme lacks. `angle-not-drawn` (a node's `angle` drawn unturned) is given once for a document that places its own nodes (a sequence diagram, a radial layout, a tree), with the first turned node as `id`, and once for each fork or join bar; a member of a stack gets none. |
 | `CoerceCode`, `COERCE_CODES` | `packages/core/src/coerce/notes.ts` | May grow | Show its `message`; the document returned is valid whatever the note. |
 | `IssueCode`, `ISSUE_CODES` | `packages/core/src/schema/issues.ts` | May grow | Treat it as a reason the document is not valid, with its `message`. |
 | `OpCode`, `OP_CODES` | `packages/core/src/ops/result.ts` | May grow | Treat it as a reason the ops were refused, with its `message`. |
 | `FontBuildError.code` | `packages/core/src/text/build/index.ts` | May grow | Treat it as a font that could not be read, with its message. |
 | `RenderWarning.from` | `packages/core/src/render/render.ts` | May grow | Show the warning without saying where it came from. |
 | `RenderWarning.severity`, `Severity` | `packages/core/src/render/render.ts`, `packages/cli/src/report.ts` | May grow | Treat it as `warning`. |
+| `PdfWarning.code` | `packages/export/src/pdf/index.ts` | May grow | Show its `message`. `glyph-missing` (a character no font given has, drawn as an empty box), `font-variable` (a variable font, drawn at its default instance) and `font-unreadable` (a font file passed over) are each given once for a PDF. |
 
 The command line's own problem codes (`unsupported-diagram` and the rest) are strings in its report, with the same promise: stable codes, messages that may be reworded. Its `--json` report carries `reportVersion`, which changes only when a field changes meaning or goes away.
 
@@ -113,11 +122,14 @@ The command line's own problem codes (`unsupported-diagram` and the rest) are st
 | --- | --- | --- | --- |
 | `RenderResult.status`, `PrepareRenderResult.status`, `RenderEmpty.reason` | `packages/core/src/render/render.ts` | May grow | Treat it as nothing drawn, as `error` is. |
 | `DiagramPngResult.status` | `packages/export/src/node/index.ts` | May grow | The same. |
+| `DiagramPdfResult.status` | `packages/export/src/pdf/index.ts` | May grow | The same. |
 | `FromMermaidResult.status`, `MermaidEmpty.reason` | `packages/core/src/mermaid/from-mermaid.ts` | May grow | Treat it as no document. |
+| `FromPlantUMLResult.status`, `PlantUMLEmpty.reason` | `packages/core/src/plantuml/reader.ts` | May grow | Treat it as no document. |
 | `DrawioResult.status`, `DrawioEmpty.reason` | `packages/core/src/drawio/start.ts` | May grow | Treat it as no document. |
 | `MermaidType` | `packages/core/src/mermaid-parser/types.ts` | May grow | A Mermaid type the reader recognises by its header. Show the type's name as written. |
+| `PlantUMLType`, `PLANTUML_TYPES` | `packages/core/src/plantuml/reader.ts` | May grow | A PlantUML type read into a document. Show the type's name as written. |
 | `MermaidWriteType`, `MERMAID_WRITE_TYPES` | `packages/core/src/mermaid/write/to-mermaid.ts` | May grow | A type `toMermaid` can write. |
-| `NotLaidOut.reason`, `LaidOut.routes`, `EdgeRoutes`, `LayoutDocOptions.positions` | `packages/core/src/layout/layout-doc.ts` | May grow | A reason: treat it as `failed`. A route source: it says only which router drew the lines. |
+| `NotLaidOut.reason`, `LaidOut.routes`, `EdgeRoutes`, `LayoutDocOptions.positions` | `packages/core/src/layout/layout-doc.ts` | May grow | A reason: treat it as `failed`. A route source: it says only which router drew the lines. `EdgeRoutes` is an option you give; `none` leaves a drawing from positions without the lines no region draws itself, for an editor that routes them. |
 | `DiagramResult.status`, `DiagramEmpty.reason`, `DiagramProgress.step` | `packages/react/src/diagram/draw.ts` | May grow | A status: treat it as nothing drawn. A step: show no step. |
 | `DiagramProps.settle`, `DiagramSceneOptions.settle` | `packages/react/src/diagram/use-diagram-scene.ts` | May grow | An option you give. |
 | `EditorStatus` | `packages/dom/src/session/session.ts` | May grow | Treat it as `loading`. |
@@ -151,12 +163,15 @@ A renderer of its own draws what it is given. The scene's records name SVG tags 
 | `ContentUnder` | `packages/react/src/diagram/content.tsx` | May grow | An option you give. |
 | `RenderEndLabel(end)` | same | Fixed | |
 
+The records layout gives (`Geometry` and the boxes in it, in `packages/core/src/geometry/types.ts`) may gain optional fields in a minor release. A reader of a geometry reads the fields it knows and leaves the rest. `Geometry.regions` is one: the box and origin of every region whose rule places its members (a group with a `layout` of `radial`, `sequence` or a host's own), drawn as a frame or not, absent for a document with none. A renderer of its own draws nothing for it; the region's frame, when it is drawn, is among `groups` as any frame is.
+
 ### Editing
 
 | List | Where | | A value you do not know |
 | --- | --- | --- | --- |
 | `Ability`, `ABILITIES` | `packages/core/src/commands/policy.ts` | May grow | A new ability is on unless given as `false`, as every ability is. An editor that must change nothing uses `readOnly`, which turns every ability off, later ones included. |
 | `PolicyRefusal.by` | `packages/core/src/store/gate.ts` | May grow | Treat it as refused. |
+| `TurnRefusal` | `packages/core/src/model/angle.ts` | May grow | The node may not be turned; say so without naming why. |
 | `CanConnectQuestion.dragging` | `packages/core/src/commands/policy.ts` | Fixed | |
 | `OpSource`, `ChangeEvent.source`, `ApplyOptions.source`, `RunOptions.source` | `packages/core/src/store/store.ts` | May grow | A change from somewhere else: treat it as `host`. |
 | `ElementKind` | `packages/core/src/commands/types.ts` | May grow | Leave the element alone. |
@@ -168,6 +183,8 @@ A renderer of its own draws what it is given. The scene's records name SVG tags 
 | `EndPair.from`, `EndPair.to` | `packages/core/src/commands/ends.ts` | May grow | The fields of an edge that belong to one end, in pairs (`END_PAIRS`). Swap a pair you do not know as you swap the rest. |
 | `ReorderByOneArgs.dir`, `ElementListValue.reorderByOne(dir)` | `packages/core/src/commands/structure.ts`, `packages/react/src/hooks/use-element-list.ts` | Fixed | |
 | `MoveSiblingArgs.dir` | `packages/core/src/commands/tree.ts` | Fixed | |
+| `DeleteArgs.children` | `packages/core/src/commands/elements.ts` | Fixed | |
+| `Labels.messageEndMoved(end)` | `packages/dom/src/labels/labels.ts` | Fixed | |
 | `BuiltinCommandName` | `packages/dom/src/labels/labels.ts` | May grow | Commands are added in minor releases. Take a command's shown words from `useCommand`'s `label`, which falls back to words made from its name. |
 | `SessionActionName`, `SessionKeyActionName`, `WalkActionName`, `ToolName` | same | May grow | The same, for the session's actions and tools. |
 | `countKinds(kindOf)()` | same | May grow | The kinds a function you give `countKinds` answers with: a drawn frame is `frame`, a group that is not drawn `group`. Return undefined for an element the counts have no word for. |
@@ -175,7 +192,7 @@ A renderer of its own draws what it is given. The scene's records name SVG tags 
 | `Crossing` | `packages/react/src/hooks/use-command.ts` | May grow | What a command's `crossing` says about its next run. Use the command's plain `label`. |
 | `MatchField` | `packages/react/src/hooks/find-elements.ts` | May grow | Which of an element's words a find matched. Show the match's text and leave the field unsaid. |
 | `Target.kind`, `Target.end` | `packages/dom/src/session/gestures/types.ts` | May grow (`end` fixed) | What is under a point. Treat an unknown kind as `empty`. |
-| `Outline.kind`, `EndHandle.end` | `packages/dom/src/session/overlay.ts` | May grow (`end` fixed) | Draw the outline as a node's. |
+| `Outline.kind`, `EndHandle.end` | `packages/dom/src/session/overlay.ts` | May grow (`end` fixed) | `node`, `group`, `region` (a group whose rule places its members, round all it draws) and `edge`. Draw an outline you do not know as a node's. |
 | `EndSetting` | `packages/dom/src/session/ends.ts` | May grow | How an end of a line is held (`automatic`, `side`, `fixed`). Draw an end you do not know as `automatic`. |
 | `EdgeEndsValue.setPort(end)`, `EdgeEndsValue.setPlace(end)` | `packages/react/src/hooks/use-edge-ends.ts` | Fixed | Which end of the selected line a setter changes. |
 | `ContextMenuRequest.input` | `packages/dom/src/session/reports.ts` | May grow | Treat it as `pointer`. |
@@ -212,7 +229,24 @@ A layout of a host's own (`LayoutEngine` in `@drawsmith/core`) is made of record
 | `FontFaceSource.style` | `packages/export/src/browser/fonts.ts` | Fixed | |
 | `GlyphColors`, `IconLibraryName` | `packages/icons/src/read/svg.ts`, `packages/icons/src/types.ts` | May grow | An option you give; the library an icon was drawn from. |
 | `LayoutWorker.addEventListener(type)` | `packages/core/src/layout/elk-runner.ts` | May grow | The events a layout worker is listened to for, as a browser `Worker` sends them. |
-| `RenderDiagramOptions.format`, `RenderDiagramPngOptions.format` | `packages/core/src/render/render.ts` | May grow | Options you give. |
+| `RenderDiagramOptions.format`, `RenderDiagramPngOptions.format`, `RenderDiagramPdfOptions.format` | `packages/core/src/render/render.ts` | May grow | Options you give. |
+| `PaperSize.size`, `PaperSize.orientation`, `PdfExportPaper` | `packages/export/src/pdf/page.ts`, `packages/export/src/pdf/exporter.ts` | May grow | Options you give; a paper the PDF exporter's row offers, which reaches it as `ExportContext.inputs.paper`. |
+
+### Workflows
+
+The step kinds, the rules and the runner of `@drawsmith/workflow`. A reason, a code or an event type you do not know comes from a newer release.
+
+| List | Where | | A value you do not know |
+| --- | --- | --- | --- |
+| `ConnectRefusal` | `packages/workflow/src/types.ts` | May grow | Show the reason the answer gives. |
+| `RefusalAbout.full` | same | Fixed | Which end of a refused line is full. |
+| `StepFindingCode` | same | May grow | Show the finding's `message`. |
+| `StepKindsOptions.loops` | same | May grow | An option you give. |
+| `FailReason` | `packages/workflow/src/run/runner.ts` | May grow | Treat it as a failure. |
+| `RunOutcome` | same | May grow | Treat the run as not completed. |
+| `RunMark` | `packages/workflow/src/run/marks.ts` | May grow | Leave the element unstyled. |
+
+The events of a run (`RunEvent`, by its `type`: `step-arrived`, `step-started`, `step-finished`, `step-held`, `step-failed` and `ended`) may grow too, in a minor release. Code that reads them ignores an event whose `type` it does not know.
 
 ### The Mermaid parse tree
 
@@ -239,11 +273,13 @@ Every item of a scene is one group, in `renderSvg`'s string and in React alike:
 - `data-drawsmith-id`, the id of the document element it draws (absent on the background).
 
 - `opacity`, when the element the item draws is below full opacity (`SceneItem.opacity`, from the document's `style.opacity`). The group is faded as one picture;
-- `data-drawsmith-shadow`, the name of the theme's shadow the item casts (`SceneItem.shadow`), and with it `filter`, a reference to a `<filter>` in a `<defs>` of the same `<svg>` that draws the shadow. Items drawn alike share a filter. The filter's id is the engine's own and may change: select by `data-drawsmith-shadow`, and restyle a shadow through its variable. A renderer of its own writes each filter it refers to, since Safari draws nothing for an item whose filter is missing. The drawing from far away has neither;
-- an `<a href>` as the group's one child, round everything the item draws, when the item has a link (`SceneItem.href`, which a node's `link` becomes). Only a link `isUsableLink` accepts is written, also for a scene built by hand or changed by `transformScene`. The canvas, the drawing from far away and the viewer's fading copy of what is leaving draw the item with no link, and a PNG holds none.
+- `data-drawsmith-shadow`, the name of the theme's shadow the item casts (`SceneItem.shadow`). The shadow itself is drawn inside the group, first among what it holds (see below). The drawing from far away has neither;
+- a group with `transform="rotate(angle x y)"` directly round everything the item draws, inside its link when it has one, when the item is turned (`SceneItem.rotation`, which a node's `angle` becomes, about the centre of its box). What it holds is the node drawn unturned. The group has no class or attribute of its own: never select by it;
+- an `<a href>` as the group's one child, round everything the item draws, when the item has a link (`SceneItem.href`, which a node's `link` becomes). Only a link `isUsableLink` accepts is written, also for a scene built by hand or changed by `transformScene`. The canvas, the drawing from far away and the viewer's fading copy of what is leaving draw the item with no link, a PNG holds none, and a PDF holds it as a link annotation over what the item draws.
 
 These are also the scene's tags: each `SceneItem` carries `kind`, `id` and `part`, and a `transformScene` must keep them truthful. Inside an item:
 
+- an item's shadow is a group with the class `drawsmith-shadow-copies` and `data-drawsmith-shadow-copies`, the shadow's name, drawn first so it lies under everything else the item draws, with `pointer-events="none"`. It holds a few faint copies of the item's outline, moved by the shadow's offset and each grown a little more than the last, painted in the shadow's variable and faded by `fill-opacity` and `stroke-opacity`. Only the outline casts: never words, icons or the lines inside a shape. The group is not part of the item for measuring, so code that reads an item's elements for where it is skips it (`isShadowCopies` in `@drawsmith/core/svg`). The number of copies and their opacities may change between releases: select the group by its class or attribute, never by what it holds;
 - a shape's drawing is a group with the class `drawsmith-shape` and `data-drawsmith-shape`, the name of the shape drawn (`rect`, `custom:server`; `rect` for a `custom:` name no definition was given for); text a shape draws has the class `drawsmith-shape-text`; an icon is a group with the class `drawsmith-icon`;
 - in a live view, each piece a mark style reaches carries `data-drawsmith-piece`, a space-separated list of `MarkPiece` values (`outline`, `line`, `solid`, `stroke`, `label`, `caption`). `renderSvg` leaves pieces out, since a still picture has its marks drawn in;
 - in a live view with marks, each group of a marked element carries `data-drawsmith-mark`, the host's words. Select one with `[data-drawsmith-mark~="word"]`.
@@ -273,10 +309,11 @@ Opacity is said in one place for each thing. An element's own opacity is on its 
 | `data-drawsmith-grid` | the canvas's `<svg>` while the document shows a grid | `dots` or `lines` (a `GridStyle`). |
 | `drawsmith-grid` | the canvas's grid | |
 | `drawsmith-text-layer`, `drawsmith-text-field` | the layer and the field where text is edited | |
-| `drawsmith-overlay` | the editor's overlay, and inside it `drawsmith-marquee`, `drawsmith-guides`, `drawsmith-resize-box`, `drawsmith-handles`, `drawsmith-ghost`, `drawsmith-bends`, `drawsmith-connect`, `drawsmith-connect-side`, `drawsmith-connect-preview`, `drawsmith-refused`, `drawsmith-drop`, `drawsmith-insert` (where a topic dragged in a mind map will land among its new parent's children), `drawsmith-hold`, `drawsmith-entered`, `drawsmith-focus`, `drawsmith-label-place`, `drawsmith-slide` (the marks along a side an end slides on), `drawsmith-end-side` (the bar of an end on a side), `drawsmith-end-tick` (the mark of a fixed end) and `drawsmith-hint` (the words near the pointer over a handle) | May grow. |
+| `drawsmith-overlay` | the editor's overlay, and inside it `drawsmith-marquee`, `drawsmith-guides`, `drawsmith-resize-box`, `drawsmith-handles`, `drawsmith-rotate` (the handle that turns the selected node, with its line to the corner), `drawsmith-ghost`, `drawsmith-bends`, `drawsmith-connect`, `drawsmith-connect-side`, `drawsmith-connect-preview`, `drawsmith-refused`, `drawsmith-drop`, `drawsmith-insert` (where a topic dragged in a mind map will land among its new parent's children), `drawsmith-hold`, `drawsmith-entered`, `drawsmith-regions` (the regions shown, each a `drawsmith-region` with its hairline and its `drawsmith-region-chip`), `drawsmith-focus`, `drawsmith-label-place`, `drawsmith-slide` (the marks along a side an end slides on), `drawsmith-end-side` (the bar of an end on a side), `drawsmith-end-tick` (the mark of a fixed end) and `drawsmith-hint` (the words near the pointer over a handle) | May grow. |
 | `data-drawsmith-outline` | an entered group's outline | The group's id. |
 | `data-drawsmith-guide` | each path inside `drawsmith-guides`, which holds every guide of one kind | A `SnapGuide.kind`: `align` (lines), `gap` (gap markers) or `size` (size markers). May grow as that list does. |
 | `data-drawsmith-handle` | a resize handle | A `SnapHandle` (`n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`). |
+| `data-drawsmith-rotate` | the rotate handle | The id of the node it turns. |
 | `data-drawsmith-bend`, `data-drawsmith-bend-index` | a bend handle | `bend` or `middle`; its place among the line's handles. |
 | `data-drawsmith-label-place` | the mark at a line's label placed by hand, and the label's automatic spot while it is dragged | `set` or `automatic`. |
 | `data-drawsmith-bend-set` | a bend handle at a bend a person set | `true`; absent on the router's own corners and the middles. |
@@ -296,7 +333,7 @@ Colours in the drawing are only ever `var(--drawsmith-*)`, a document's own hex 
 - `--drawsmith-bg`, `--drawsmith-surface`, `--drawsmith-ink`, `--drawsmith-muted`, `--drawsmith-edge`, and `--drawsmith-label-bg` when a theme gives labels a backing of their own;
 - for each palette key, `--drawsmith-<key>` and its forms `--drawsmith-<key>-soft`, `--drawsmith-<key>-faint`, `--drawsmith-<key>-ink` (text in the colour) and `--drawsmith-<key>-on` (text on the colour as a solid fill); a new palette key brings all five;
 - `--drawsmith-font`, `--drawsmith-font-serif`, `--drawsmith-font-mono` and `--drawsmith-font-rounded`, the font stacks;
-- `--drawsmith-shadow-<name>` for each shadow the theme defines (`low` and `high` in the default theme): the colour the shadow is cast in, with its strength as the colour's alpha;
+- `--drawsmith-shadow-<name>` for each shadow the theme defines (`low` and `high` in the default theme): the colour the shadow is cast in, with its strength as the colour's alpha, which each copy's own `fill-opacity` or `stroke-opacity` multiplies;
 - `--drawsmith-selection` and `--drawsmith-guide`, which only the editor draws with and a standalone SVG never holds.
 
 A page that sets the colour variables itself sets the `-soft`, `-faint`, `-ink` and `-on` forms too. New variables may be added in a minor release, each with a value in `theme.css`.
@@ -308,8 +345,11 @@ A page that sets the colour variables itself sets the `-soft`, `-faint`, `-ink` 
 - **`doc:<id>`**, as a node's `icon`, names an icon the document carries itself in `icons`, and is drawn before any icon set is asked. `<id>` is 1 to 32 letters, digits, `.`, `_` or `-`, starting with a letter or digit. An icon set of a host's own should not use the prefix `doc`: a name the document carries wins.
 - **`custom:<name>`** names a host's own shapes, layouts, rules and commands: 1 to 64 letters, digits, `.`, `_`, `:`, `/` or `-` after the prefix, starting with a letter or digit. Built-in names never start with `custom:`, so no release can take a name a host chose. The prefix is kept for arrowheads and routings as well. Today those two lists hold built-in values only and a document cannot name a head or a routing of a host's own: `validateDoc` refuses one, and `coerceDoc` keeps it under `meta.$drawsmith` and draws the default, as it does for any value it does not know. A later minor release may open either list the way shapes and layouts are open, with the fields `fromHead`, `toHead` and `routing` then holding a built-in value or `custom:<name>`. Code that reads those fields is ready for that when every `switch` and lookup over them has a branch for a name it does not know, and when no table is typed as complete over `ArrowHead` or `Routing` and then indexed by a field of a document.
 - **`drawsmith-custom-<name>`**, as a class in Mermaid text, carries a host's shape: `toMermaid` writes it on each node of a `custom:` shape and `fromMermaid` turns it back into the shape wherever no `classDef` defines it. `<name>` is the part after `custom:` with `_` written as `__`, `.` as `_d`, `:` as `_c` and `/` as `_s`. Its form is kept from release to release, so text written by one release reads back in the next.
-- **The ids the Mermaid import makes.** Mermaid's own ids are kept as written. Where Mermaid gives none, the import makes them: `link:<n>` (flowchart links, class and ER relations, state transitions, mind map edges), `subgraph:<n>`, `message:<n>`, `fragment:<n>`, `activation:<n>`, `note:<n>` and `box:<n>` in a sequence diagram, `note:<n>` and `note-link:<n>` for class and state notes, `start:<scope>` and `end:<scope>` for a state diagram's `[*]`, `node:<n>` in a mind map, `link:<n>` for requirement and C4 relations, `section:<n>`, `period:<n>`, `event:<n>` and `link:<node id>` in a timeline (with `title` for its title), and `section:<n>`, `task:<n>` and `link:<node id>` in a user journey (with `title` for its title), each counted in source order. No Mermaid id contains `:`, so they never collide with one, and the same text always gives the same ids. Their forms are kept from release to release.
-- **Package names.** `@drawsmith/mcp` is held for the MCP server and is empty today. The editing session with no framework is `@drawsmith/dom/edit`, and the viewport and the mark store beside it are `@drawsmith/dom`: a page with no framework, and a binding for another one, build on those. `@drawsmith/react/edit` passes on the session's names a React host uses, so a React host installs and imports the React package alone. No entry named `@drawsmith/react/session` or `@drawsmith/react/editor` exists, and none is promised.
+- **The ids the Mermaid import makes.** Mermaid's own ids are kept as written. Where Mermaid gives none, the import makes them: `link:<n>` (flowchart links, class and ER relations, state transitions, mind map edges), `subgraph:<n>`, `message:<n>`, `fragment:<n>`, `activation:<n>`, `note:<n>` and `box:<n>` in a sequence diagram, `note:<n>` and `note-link:<n>` for class and state notes, `start:<scope>` and `end:<scope>` for a state diagram's `[*]`, `node:<n>` in a mind map, `link:<n>` for requirement and C4 relations, `section:<n>`, `period:<n>`, `event:<n>` and `link:<node id>` in a timeline (with `title` for its title), `section:<n>`, `task:<n>` and `link:<node id>` in a user journey (with `title` for its title), and `column:<n>` and `node:<n>` in a kanban board, whose columns are held by a group with the id `board`, each counted in source order. No Mermaid id contains `:`, so they never collide with one, and the same text always gives the same ids. Their forms are kept from release to release.
+- **`custom:workflow/*`** names the rules of `@drawsmith/workflow` (`custom:workflow/reachable`, `custom:workflow/required-ports` and `custom:workflow/has-start`, with the kinds' namespace after `workflow/` when they have one) and its delete (`custom:workflow/delete-and-join`). A host's own rules and commands take other names.
+- **`meta.settings`**, on a node whose shape is a step kind of `@drawsmith/workflow`, holds the step's settings, and the package reads it. On any other node it is a host's key like any other.
+- **`drawsmith-flowing`** is the keyframes `@drawsmith/workflow/run.css` moves a flowing line with. A page's own stylesheet uses another name.
+- **Package names.** The editing session with no framework is `@drawsmith/dom/edit`, and the viewport and the mark store beside it are `@drawsmith/dom`: a page with no framework, and a binding for another one, build on those. `@drawsmith/react/edit` passes on the session's names a React host uses, so a React host installs and imports the React package alone. No entry named `@drawsmith/react/session` or `@drawsmith/react/editor` exists, and none is promised.
 
 ## The design system in `registry/`
 
@@ -321,7 +361,7 @@ Lineweight, in `registry/`, is not a package and has no version. A host copies i
 ## What is not promised
 
 - Names tagged `@internal` in the source. They are exported only so that our own code can reach them by a package's name: one entry of a package reaching another, or one of our packages reaching another, as `@drawsmith/react/edit` reaches the session's working parts in `@drawsmith/dom/edit`. They are left out of the published declaration files, and may change or go in any release.
-- Every entry under an `internal/` export (`@drawsmith/core/internal/mermaid/read/*`, `@drawsmith/core/internal/layout/*`, `@drawsmith/react/internal/content`), which other entries load on demand, and the layout worker `@drawsmith/core/layout/elk-worker`, which a bundler starts.
+- Every entry under an `internal/` export (`@drawsmith/core/internal/mermaid/read/*`, `@drawsmith/core/internal/plantuml/read/*`, `@drawsmith/core/internal/layout/*`, `@drawsmith/react/internal/content`), which other entries load on demand, and the layout worker `@drawsmith/core/layout/elk-worker`, which a bundler starts.
 - The examples in `examples/`, which show the packages in use and change with them.
 - Anything under `src/` reached by a path rather than a published entry.
 

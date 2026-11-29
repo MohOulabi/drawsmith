@@ -19,8 +19,13 @@ import type {
   Geometry,
   Id,
 } from '@drawsmith/core';
+import {
+  type ShapeDefinition,
+  type ShapeRegistry,
+  shapeRegistry,
+} from '@drawsmith/core';
 import type { Scene, SceneElement, SceneItem } from '@drawsmith/core/svg';
-import { settleShadows } from '@drawsmith/core/svg';
+import { innerBox, normalAngle, ownElements } from '@drawsmith/core/svg';
 import type { MarkStore } from '@drawsmith/dom';
 import {
   memo,
@@ -50,6 +55,14 @@ export interface HostContent {
   under?: ContentUnder;
 }
 
+/** A box within an element's box, in canvas units, from its top left. */
+export interface ContentInner {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 /** What a renderer is told about the element it draws. */
 export interface ContentState {
   /** The element's box (a node's, or an edge label's), in canvas units: the
@@ -57,6 +70,20 @@ export interface ContentState {
   width: number;
   /** The box's height, in canvas units, as `width` is its width. */
   height: number;
+  /** The area inside the node's shape that its label would use, as a box
+   *  within the element's box, from its top left, in canvas units: smaller
+   *  than the box in a diamond, an ellipse, a cylinder, a hexagon or a
+   *  parallelogram, the label box of a host's shape, and the whole box for
+   *  a rectangle and for anything but a node. Content laid out to it stays
+   *  inside the outline at every zoom, as content laid out to the box
+   *  fills the box. */
+  inner: ContentInner;
+  /** How far the node is turned, in degrees clockwise from 0 up to but
+   *  not 360; 0 for anything but a node. The content is laid out in the
+   *  node's own frame (`width`, `height` and `inner` are the box before
+   *  turning) and turned with the node about the middle of its box, so
+   *  content that should stay upright turns itself back by this. */
+  angle: number;
   /** Selected in an editor; always false in a viewer. */
   selected: boolean;
   /** Under the pointer in an editor (and not selected); always false in a
@@ -130,6 +157,9 @@ export interface PlacedContent {
   y: number;
   w: number;
   h: number;
+  /** How far a node's box is turned, in degrees clockwise about its
+   *  middle; absent when it is not. */
+  angle?: number;
   content: ReactNode;
   under: ContentUnder;
   /** The mark the content was drawn with. */
@@ -157,6 +187,9 @@ export interface ContentInput {
   colorMode?: 'light' | 'dark' | undefined;
   /** The view's marks, told to each renderer as `state.mark`. */
   marks?: MarkStore | null | undefined;
+  /** The host's shapes the view draws with, whose label boxes give a
+   *  node's `inner`. */
+  shapes?: readonly ShapeDefinition[] | undefined;
   /** The document's backdrops (`backdropIds`): content lies above the
    *  whole drawing and cannot go beneath the lines, so `renderNode` is not
    *  asked for them and they keep their shape and label. */
@@ -187,6 +220,8 @@ interface Kept {
   data: object;
   w: number;
   h: number;
+  inner: ContentInner;
+  angle: number;
   selected: boolean;
   hovered: boolean;
   colorMode: string | undefined;
@@ -221,10 +256,46 @@ function same(a: object, b: object): boolean {
   return true;
 }
 
-type Box = { x: number; y: number; w: number; h: number };
+type Box = { x: number; y: number; w: number; h: number; angle?: number };
+
+/** The registry for a host's shapes; the built-ins' own for a list that
+ *  cannot be used, which the drawing reports itself. */
+function registryOf(
+  list: readonly ShapeDefinition[] | undefined
+): ShapeRegistry {
+  try {
+    return shapeRegistry(list);
+  } catch {
+    return shapeRegistry();
+  }
+}
+
+/** The area inside a node's shape at a size; the whole box for anything
+ *  else. */
+function innerOf(
+  shapes: ShapeRegistry,
+  node: DiagramNode | undefined,
+  w: number,
+  h: number
+): ContentInner {
+  if (!node) return { x: 0, y: 0, width: w, height: h };
+  const b = innerBox(shapes.get(node.shape), node, w, h);
+  return { x: b.x, y: b.y, width: b.w, height: b.h };
+}
+
+function sameInner(a: ContentInner, b: ContentInner): boolean {
+  return (
+    a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
+  );
+}
 
 /** Nodes' boxes and edge labels' boxes by `<part>:<id>`. Made afresh each
  *  time: an editor moves boxes in place while it drags. */
+/** How far a node's box is turned, from 0 up to but not 360. */
+function turnOf(box: Box): number {
+  return box.angle === undefined ? 0 : normalAngle(box.angle);
+}
+
 function boxesOf(g: Geometry): Map<string, Box> {
   const m = new Map<string, Box>();
   for (const b of g.nodes) m.set(`node:${b.id}`, b);
@@ -361,9 +432,11 @@ export function resolveContent(
               ? titled && titleBox(titled)
               : geometry?.edges.find(e => e.id === id)?.label;
           if (!box) return true;
-          const state = {
+          const state: ContentState = {
             width: box.w,
             height: box.h,
+            inner: innerOf(registryOf(m.input.shapes), node, box.w, box.h),
+            angle: node ? turnOf(box) : 0,
             selected: false,
             hovered: false,
             colorMode: m.input.colorMode,
@@ -411,21 +484,30 @@ export function resolveContent(
   // the lines, so a backdrop is always drawn as its shape and label.
   const backdrops = input.backdrops ?? NO_IDS;
   const selected = new Set(input.selection);
+  const shapes = registryOf(input.shapes);
   const kept = new Map<string, Kept>();
   const placed: PlacedContent[] = [];
   let modes = '';
   const visit = (
     part: PlacedContent['part'],
     id: Id,
-    box: { x: number; y: number; w: number; h: number },
+    box: Box,
     draw: (data: never, state: ContentState) => ReactNode | HostContent
   ): void => {
     const key = `${part}:${id}`;
     const data = all.get(key);
     if (!data || (only && !only.has(id))) return;
+    const angle = part === 'node' ? turnOf(box) : 0;
     const state: ContentState = {
       width: box.w,
       height: box.h,
+      inner: innerOf(
+        shapes,
+        part === 'node' ? (data as DiagramNode) : undefined,
+        box.w,
+        box.h
+      ),
+      angle,
       selected: selected.has(id),
       hovered: input.hover === id,
       colorMode: input.colorMode,
@@ -437,6 +519,8 @@ export function resolveContent(
       !same(k.data, data) ||
       k.w !== box.w ||
       k.h !== box.h ||
+      !sameInner(k.inner, state.inner) ||
+      k.angle !== angle ||
       k.selected !== state.selected ||
       k.hovered !== state.hovered ||
       k.colorMode !== state.colorMode ||
@@ -446,6 +530,8 @@ export function resolveContent(
         data,
         w: box.w,
         h: box.h,
+        inner: state.inner,
+        angle,
         selected: state.selected,
         hovered: state.hovered,
         colorMode: state.colorMode,
@@ -464,6 +550,7 @@ export function resolveContent(
       p.y !== box.y ||
       p.w !== box.w ||
       p.h !== box.h ||
+      (p.angle ?? 0) !== angle ||
       p.content !== k.out.content ||
       p.under !== k.out.under
     )
@@ -475,6 +562,7 @@ export function resolveContent(
         y: box.y,
         w: box.w,
         h: box.h,
+        ...(angle === 0 ? {} : { angle }),
         ...k.out,
         mark: k.mark,
         redraw: k.redraw,
@@ -591,43 +679,24 @@ export function stripItem(item: SceneItem, under: ContentUnder): SceneItem {
     else
       elements =
         under === 'nothing'
-          ? hollow(els)
+          ? hollow(ownElements(els))
           : els.filter(
               el =>
                 el.type !== 'text' &&
                 !(el.type === 'g' && el.className === 'drawsmith-icon')
             );
     out = { ...item, elements };
-    if (out.shadow) out = fitShadow(out, under);
+    /* Under content that takes the whole node's place, the host's card
+       casts its own shadow, if any: the outline that is left shows
+       nothing, and its copies go with it. Under content that takes the
+       words' place, the outline and its copies stay as they are. */
+    if (under === 'nothing' && out.shadow) {
+      const { shadow: _, ...bare } = out;
+      out = bare;
+    }
     made.set(under, out);
   }
   return out;
-}
-
-/**
- * `item`, which has lost elements, with its shadow fitted to what is
- * left. An outline that shows nothing casts nothing, so the host's own
- * card takes the shadow's place. Otherwise the filter keeps the larger
- * room of the one the item was built with and the one what is left asks
- * for, since a smaller box needs more of itself to hold the same shadow,
- * and an item left with nothing to cast from loses its shadow: a filter
- * on such a group draws nothing at all.
- */
-function fitShadow(item: SceneItem, under: ContentUnder): SceneItem {
-  const { shadow, ...bare } = item;
-  const left = under === 'nothing' ? undefined : settleShadows([item])[0];
-  const room = left?.shadow?.room;
-  if (!shadow?.room || !room) return bare;
-  return {
-    ...item,
-    shadow: {
-      ...shadow,
-      room: [
-        Math.max(shadow.room[0], room[0]),
-        Math.max(shadow.room[1], room[1]),
-      ],
-    },
-  };
 }
 
 const STRIPPED_LABELS = new WeakMap<SceneItem, Map<string, SceneItem>>();
@@ -719,6 +788,9 @@ const Slot = memo(function Slot(props: {
         left: 0,
         top: 0,
         translate: `${p.x}px ${p.y}px`,
+        // A turned node's content turns with it about the middle of its
+        // box, the property's own origin, which a glide leaves alone.
+        ...(p.angle ? { rotate: `${p.angle}deg` } : {}),
         width: p.w,
         height: p.h,
         // A node's content fills its box; an edge label's is centred on

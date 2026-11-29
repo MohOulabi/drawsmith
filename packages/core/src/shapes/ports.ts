@@ -91,13 +91,30 @@ export function resolvePort(
   return p && place(box, p.name, p.x, p.y, p.dir);
 }
 
-/** Every anchor of a node: the four sides, then its shape's named ports. */
+/** Whether `node` is drawn as a fork or join bar, which takes lines only
+ *  along its two long sides. */
+export function isBar(node: DiagramNode): boolean {
+  return node.shape === 'bar';
+}
+
+/** The two long sides of a bar at `box`: top and bottom for a bar as wide
+ *  as it is tall or wider, left and right for a taller one. */
+export function longSides(box: {
+  w: number;
+  h: number;
+}): readonly [Side, Side] {
+  return box.w >= box.h ? ['top', 'bottom'] : ['left', 'right'];
+}
+
+/** Every anchor of a node: the four sides (a bar's two long sides only),
+ *  then its shape's named ports. */
 export function nodeAnchors(
   registry: ShapeRegistry,
   node: DiagramNode
 ): PortAnchor[] {
   const box = shapeBox(registry, node);
-  const out = SIDES.map(s => place(box, s, SIDE_AT[s][0], SIDE_AT[s][1], s));
+  const sides = isBar(node) ? longSides(box) : SIDES;
+  const out = sides.map(s => place(box, s, SIDE_AT[s][0], SIDE_AT[s][1], s));
   for (const p of shapePorts(registry.get(node.shape), node))
     out.push(place(box, p.name, p.x, p.y, p.dir));
   return out;

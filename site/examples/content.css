@@ -98,6 +98,20 @@
   font: 600 12px / 1 var(--drawsmith-font);
   color: var(--drawsmith-ink);
 }
+.inner-card {
+  box-sizing: border-box;
+  display: grid;
+  place-content: center;
+  gap: 2px;
+  text-align: center;
+  border: 1px dashed var(--drawsmith-muted);
+  border-radius: 4px;
+  font: 12px / 1.2 var(--drawsmith-font);
+  color: var(--drawsmith-ink);
+}
+.inner-card span {
+  color: var(--drawsmith-muted);
+}
 .frame-title span {
   padding: 0 6px;
   border-radius: 4px;

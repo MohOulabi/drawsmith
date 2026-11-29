@@ -8,6 +8,7 @@ export {
   type Labels,
   type LabelsInput,
   mergeLabels,
+  regionWords,
   type SessionActionName,
   type SessionKeyActionName,
   type StepLabel,

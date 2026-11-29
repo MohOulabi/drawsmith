@@ -1,6 +1,21 @@
-import type { CommandCall } from '@drawsmith/react/edit';
-import type * as React from 'react';
-import type { EditorLabels } from '@/components/editor/labels';
+import type { DiagramDoc, Id } from '@drawsmith/core';
+import {
+  type DiagramStore,
+  lookup,
+  patch,
+  placesByHand,
+} from '@drawsmith/core/edit';
+import { lockedBy } from '@drawsmith/core/svg';
+import {
+  type CommandCall,
+  type Labels,
+  regionWords,
+  useAbilities,
+  useDiagramStore,
+} from '@drawsmith/react/edit';
+import * as React from 'react';
+import { useRead } from '@/components/editor/fields';
+import { type EditorLabels, useEditorLabels } from '@/components/editor/labels';
 import { AlignCenterIcon } from '@/components/icons/align-center';
 import { AlignLeftIcon } from '@/components/icons/align-left';
 import { AlignRightIcon } from '@/components/icons/align-right';
@@ -278,3 +293,112 @@ export const ORDER_CALLS: readonly OrderCall[] = [
     Icon: SendBackIcon,
   },
 ];
+
+/** The frames among `ids` that keep bounds of their own, so they no longer
+ *  follow their members, as a frame resized by its handles does: drawn,
+ *  holding something, and neither locked nor stacking, since a stack's
+ *  bounds give only its corner. A frame that holds nothing is left out:
+ *  without bounds it would not be drawn at all. */
+export function framesWithBounds(doc: DiagramDoc, ids: readonly Id[]): Id[] {
+  const held = new Set<Id>();
+  for (const n of doc.nodes) if (n.group !== undefined) held.add(n.group);
+  for (const g of doc.groups ?? [])
+    if (g.group !== undefined) held.add(g.group);
+  const out: Id[] = [];
+  for (const id of ids) {
+    const found = lookup(doc, id);
+    if (found?.kind !== 'group') continue;
+    const g = found.el;
+    const bounded =
+      g.x !== undefined ||
+      g.y !== undefined ||
+      g.w !== undefined ||
+      g.h !== undefined;
+    if (
+      bounded &&
+      g.frame !== false &&
+      g.layout?.name !== 'stack' &&
+      lockedBy(doc, id) === undefined &&
+      held.has(id)
+    )
+      out.push(id);
+  }
+  return out;
+}
+
+/** Takes the stored bounds off each of `frames` by `patch`, as one undo
+ *  step named `label`, so each fits what it holds again. The store's
+ *  policy governs it as it governs `patch`: moving and resizing. */
+export function fitToContents(
+  store: DiagramStore,
+  frames: readonly Id[],
+  label: string
+): void {
+  if (frames.length === 0) return;
+  store.transact(
+    () => {
+      for (const id of frames)
+        store.run(patch, { id, set: { x: null, y: null, w: null, h: null } });
+    },
+    { step: { label } }
+  );
+}
+
+/** What Fit to contents acts on among `ids`, whether it may run now, and
+ *  running it (`fitToContents`). */
+export function useFitToContents(ids: readonly Id[]): {
+  frames: readonly Id[];
+  enabled: boolean;
+  run: () => void;
+} {
+  const words = useEditorLabels();
+  const store = useDiagramStore();
+  const abilities = useAbilities();
+  const shown = useRead(s => framesWithBounds(s.doc, ids).join('\n'));
+  const frames = React.useMemo(() => (shown ? shown.split('\n') : []), [shown]);
+  const run = React.useCallback(
+    () => fitToContents(store, frames, words.fitToContents),
+    [store, frames, words.fitToContents]
+  );
+  return {
+    frames,
+    enabled: abilities.move && abilities.resize && frames.length > 0,
+    run,
+  };
+}
+
+/** The commands that rearrange where nodes are, which have nothing to do
+ *  where no node is placed by hand. */
+export const ARRANGING: ReadonlySet<string> = new Set([
+  'tidy',
+  'tidySelection',
+  'autoLayout',
+  'autoLayoutSelection',
+]);
+
+/** Why Tidy up and Auto layout do nothing, when it is that no node of the
+ *  diagram is placed by hand (`placesByHand`: its layout or its stacks
+ *  place every one); null otherwise. */
+export function useArrangeRefusal(): string | null {
+  const words = useEditorLabels();
+  const placed = useRead(s => placesByHand(s.doc, s));
+  return placed ? null : words.nothingToArrange;
+}
+
+/** The name of the group whose lock holds element `id` of `doc` still,
+ *  as the inspector's heading names it (a region by what it is, another
+ *  group by its name or label), or null when no group round it is
+ *  locked (`lockedBy`). The element's own lock does not count. */
+export function lockedWithName(
+  doc: DiagramDoc,
+  id: Id,
+  labels: Labels
+): string | null {
+  const by = lockedBy(doc, id);
+  const found = by === undefined || by === id ? undefined : lookup(doc, by);
+  if (found?.kind !== 'group') return null;
+  const group = found.el;
+  return group.layout && group.layout.name !== 'stack'
+    ? regionWords(group, labels)
+    : (group.name ?? group.label ?? '') || group.id;
+}

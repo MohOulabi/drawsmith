@@ -1,0 +1,12 @@
+{
+  /* The PDF entry runs in pages, workers, Node and Bun: fetch and the
+     crypto digest come from the DOM's types. Its tests run in Node. */
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "..",
+    "lib": ["ES2023", "DOM"],
+    "types": ["node"]
+  },
+  "include": [".", "../png", "../flatten", "../fonts", "../exporter.ts"],
+  "references": [{ "path": "../../../core" }]
+}

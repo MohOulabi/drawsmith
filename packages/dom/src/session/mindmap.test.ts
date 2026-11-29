@@ -263,6 +263,15 @@ describe("a mind map's keys", () => {
     expect(editor.getAnnouncement()).toBe(DEFAULT_LABELS.mindMapKeys);
   });
 
+  it('takes Tab again once a topic is chosen after Escape', async () => {
+    const { store } = await s.open(MAP);
+    store.select(['a']);
+    keyDown('Escape');
+    store.select(['b']);
+    expect(keyDown('Tab').defaultPrevented).toBe(true);
+    expect(store.getState().doc.nodes).toHaveLength(MAP.nodes.length + 1);
+  });
+
   it('leaves Tab to the page in every other diagram', async () => {
     const { store } = await s.open({ ...MAP, kind: 'flowchart' });
     store.select(['a']);
@@ -274,13 +283,15 @@ describe("a mind map's keys", () => {
 describe('dragging a topic', () => {
   it('moves it, with its branch, under the topic it is dropped on', async () => {
     const { store, editor } = await s.open(MAP);
+    // Opened as one mind map region on a free canvas.
+    const loaded = store.getState().doc;
     s.drag(editor, middle(editor, 'a'), middle(editor, 'b'));
     const doc = store.getState().doc;
     expect(kids(editor, doc, 'b')).toEqual(['a']);
     expect(kids(editor, doc, 'a')).toEqual(['a1', 'a2']);
     expect(store.getState().history.undo).toHaveLength(1);
     expect(store.undo()).toBe(true);
-    expect(store.getState().doc).toEqual(MAP);
+    expect(store.getState().doc).toEqual(loaded);
   });
 
   it('outlines the target while dragging and shows where it lands', async () => {
@@ -351,14 +362,16 @@ describe('dragging a topic', () => {
       canConnect: q =>
         q.from.id === 'b' ? { allowed: false, reason: 'Beta is full' } : true,
     });
+    const loaded = store.getState().doc;
     s.drag(editor, middle(editor, 'a'), middle(editor, 'b'));
-    expect(store.getState().doc).toEqual(MAP);
+    expect(store.getState().doc).toEqual(loaded);
     expect(editor.getConnectionRefusal()?.reason).toBe('Beta is full');
   });
 
   it('does nothing dropped on its own branch', async () => {
     const { store, editor } = await s.open(MAP);
+    const loaded = store.getState().doc;
     s.drag(editor, middle(editor, 'a'), middle(editor, 'a1'));
-    expect(store.getState().doc).toEqual(MAP);
+    expect(store.getState().doc).toEqual(loaded);
   });
 });

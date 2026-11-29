@@ -7,6 +7,7 @@ export type {
   NodeBox,
   NodeSize,
   Rect,
+  RegionBox,
   Size,
   Sizes,
 } from './types';

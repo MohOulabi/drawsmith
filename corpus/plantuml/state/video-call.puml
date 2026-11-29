@@ -1,0 +1,34 @@
+@startuml
+hide empty description
+state Joining
+state InCall {
+  state Audio {
+    [*] --> Muted
+    Muted --> Speaking : unmute
+    Speaking --> Muted : mute
+  }
+  --
+  state Video {
+    [*] --> CameraOff
+    CameraOff --> CameraOn : start video
+    CameraOn --> CameraOff : stop video
+  }
+  ||
+  [*] --> Connected
+  Connected --> Reconnecting : network lost
+  Reconnecting --> Connected : back online
+  Reconnecting --> [H]
+}
+state split <<fork>>
+state merge <<join>>
+state Begin <<start>>
+state Finish <<end>>
+Begin --> Joining
+Joining --> split
+split --> InCall
+split --> Recording
+Recording --> merge
+InCall --> merge
+merge --> Ended
+Ended -left-> Finish
+@enduml

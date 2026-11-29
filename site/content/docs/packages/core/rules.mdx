@@ -9,7 +9,7 @@ runs: Anywhere
 
 <Source file='site/examples/core-rules.ts' />
 
-A finding's `path` is a place in the document, `nodes[3]` or `nodes[3].label`, so a page can select what it names. [Connections and rules](/docs/use-cases/workflows/rules) uses one to find a broken workflow before a run.
+A finding's `path` is a place in the document, `nodes[3]` or `nodes[3].label`, so a page can select what it names. [Connections and rules](/docs/use-cases/workflows/rules) uses them to find a broken workflow before a run, and `@drawsmith/workflow` gives step kinds rules of their own whose findings name the step and the port ([Rules](/docs/packages/workflow/rules)).
 
 ## What it does not do
 

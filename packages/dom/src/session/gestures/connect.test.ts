@@ -490,20 +490,54 @@ describe('drawing an edge', () => {
     expect(editor.getTool()).toBe('select');
   });
 
-  it('does nothing where layout owns the picture', async () => {
+  it('shows no points and draws a message where layout owns the picture', async () => {
     const read = fromMermaid(
       'sequenceDiagram\n  Alice->>Bob: Hi\n  Bob-->>Alice: Hello'
     );
     if (read.status !== 'ok') throw new Error('not read');
     const { store, editor } = await open(read.doc);
-    const before = JSON.stringify(store.getState().doc);
     hover(editor, center(editor, 'Alice'));
     expect(ports(editor)).toEqual([]);
     editor.setTool(CONNECT_TOOL);
     drag(editor, center(editor, 'Alice'), center(editor, 'Bob'));
-    expect(JSON.stringify(store.getState().doc)).toBe(before);
-    store.select([store.getState().doc.edges[0]?.id ?? '']);
-    expect(editor.getOverlay().connect).toBe(null);
+    // The sequence diagram's own gesture makes it a message, never a
+    // free line.
+    const edges = store.getState().doc.edges;
+    expect(edges).toHaveLength(3);
+    expect(edges.every(e => e.variant === 'message')).toBe(true);
+  });
+});
+
+describe('drawing a line beside a region', () => {
+  it('draws one from a free node to a topic, and none from a topic', async () => {
+    const read = fromMermaid('mindmap\n  Root\n    One\n');
+    if (read.status !== 'ok') throw new Error('not read');
+    const { store, editor } = await open(read.doc);
+    const map = editor.getGeometry()?.regions?.[0];
+    if (!map) throw new Error('no region');
+    store.apply([
+      {
+        op: 'add',
+        node: {
+          id: 'free',
+          label: 'Free',
+          x: Math.round(map.x + map.w + 200),
+          y: Math.round(map.y),
+          w: 120,
+          h: 60,
+        },
+      },
+    ]);
+    await vi.waitFor(() => expect(box(editor, 'free')).toBeDefined());
+    const topic = store.getState().doc.nodes[1]?.id as string;
+    editor.setTool(CONNECT_TOOL);
+    drag(editor, center(editor, 'free'), center(editor, topic));
+    const made = store.getState().doc.edges.find(e => e.from === 'free');
+    expect(made?.to).toBe(topic);
+    const count = store.getState().doc.edges.length;
+    editor.setTool(CONNECT_TOOL);
+    drag(editor, center(editor, topic), center(editor, 'free'));
+    expect(store.getState().doc.edges).toHaveLength(count);
   });
 });
 

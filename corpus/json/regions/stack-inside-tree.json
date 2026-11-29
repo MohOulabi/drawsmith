@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "kind": "free",
+  "layout": "tree",
+  "groups": [
+    { "id": "backlog", "label": "Design backlog", "layout": { "name": "stack", "gap": 8 } }
+  ],
+  "nodes": [
+    { "id": "lead", "label": "Product lead" },
+    { "id": "eng", "label": "Engineering" },
+    { "id": "design", "label": "Design" },
+    { "id": "api", "label": "API team" },
+    { "id": "web", "label": "Web team" },
+    { "id": "t1", "label": "Empty states", "w": 180, "group": "backlog" },
+    { "id": "t2", "label": "Onboarding tour", "w": 180, "group": "backlog" },
+    { "id": "t3", "label": "Dark theme review", "w": 180, "group": "backlog" }
+  ],
+  "edges": [
+    { "id": "a", "from": "lead", "to": "eng" },
+    { "id": "b", "from": "lead", "to": "design" },
+    { "id": "c", "from": "eng", "to": "api" },
+    { "id": "d", "from": "eng", "to": "web" },
+    { "id": "e", "from": "design", "to": "backlog" }
+  ]
+}

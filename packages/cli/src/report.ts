@@ -40,6 +40,7 @@ export const CLI_CODES: readonly string[] = [
   'not-positioned',
   'not-drawio',
   'convert-first',
+  'not-plantuml',
 ];
 
 /** What happened to one input. */

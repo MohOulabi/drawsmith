@@ -5,6 +5,8 @@
 
 import {
   type DiagramDoc,
+  type Geometry,
+  type Id,
   type Rect,
   type ShapeRegistry,
   shapeRegistry,
@@ -64,23 +66,84 @@ function defaultMeasurer(): Promise<TextMeasurer> {
 }
 
 /**
+ * The box each stack that nothing seats is drawn in (a kanban board, a
+ * column on its own) when it has no bounds, round everything it holds.
+ * A stack's bounds say where it stands, so writing them lets the stack
+ * move with the rest when the document is added somewhere; without them
+ * it would stand at the origin, over what is there.
+ */
+function boardBoxes(
+  doc: DiagramDoc,
+  geometry: Geometry,
+  isSeated: (doc: DiagramDoc, id: Id) => boolean
+): Map<Id, Rect> {
+  const out = new Map<Id, Rect>();
+  const groups = doc.groups ?? [];
+  const boards = groups.filter(
+    g =>
+      g.layout?.name === 'stack' &&
+      (g.x === undefined ||
+        g.y === undefined ||
+        g.w === undefined ||
+        g.h === undefined) &&
+      !isSeated(doc, g.id)
+  );
+  if (boards.length === 0) return out;
+  const parent = new Map(groups.map(g => [g.id, g.group]));
+  /** The boards `group` lies in, at any depth. */
+  const within = (group: Id | undefined): Id[] => {
+    const found: Id[] = [];
+    for (let g = group; g !== undefined; g = parent.get(g))
+      if (boards.some(b => b.id === g)) found.push(g);
+    return found;
+  };
+  const grow = (id: Id, r: Rect): void => {
+    const was = out.get(id);
+    if (!was) {
+      out.set(id, { ...r });
+      return;
+    }
+    const x = Math.min(was.x, r.x);
+    const y = Math.min(was.y, r.y);
+    out.set(id, {
+      x,
+      y,
+      w: Math.max(was.x + was.w, r.x + r.w) - x,
+      h: Math.max(was.y + was.h, r.y + r.h) - y,
+    });
+  };
+  const groupOf = new Map(doc.nodes.map(n => [n.id, n.group]));
+  for (const b of geometry.nodes)
+    for (const id of within(groupOf.get(b.id))) grow(id, b);
+  for (const b of geometry.groups) for (const id of within(b.id)) grow(id, b);
+  return out;
+}
+
+/**
  * Lays out a document on its own and writes every node's position into it
- * in whole units. Gives the placed document, the box it fills, and a way to
+ * in whole units, and each region's origin and size, whose members it
+ * seats. Gives the placed document, the box it fills, and a way to
  * find another document's box with measured sizes; or why layout gave
- * nothing.
+ * nothing. The extent is worked out by laying the other document out
+ * when it holds a region, whose members have no place.
  */
 export async function layOut(
   doc: DiagramDoc,
   context: LayoutContext
 ): Promise<
-  | { doc: DiagramDoc; box: Rect; extent: (doc: DiagramDoc) => Rect | null }
+  | {
+      doc: DiagramDoc;
+      box: Rect;
+      extent: (doc: DiagramDoc) => Promise<Rect | null>;
+    }
   | string
 > {
-  const [{ measure }, { layoutDoc }, measurer] = await Promise.all([
-    import('@drawsmith/core/svg'),
-    import('@drawsmith/core/layout'),
-    context.measurer ?? defaultMeasurer(),
-  ]);
+  const [{ measure, isSeated, hasSeatingRegions }, { layoutDoc }, measurer] =
+    await Promise.all([
+      import('@drawsmith/core/svg'),
+      import('@drawsmith/core/layout'),
+      context.measurer ?? defaultMeasurer(),
+    ]);
   const options = { shapes: shapeRegistry(), ...context, measurer };
   const laid = await layoutDoc(doc, measure(doc, options).sizes, options);
   if (!laid.ok)
@@ -89,19 +152,55 @@ export async function layOut(
       (context.labels?.() ?? DEFAULT_LABELS).layoutFailed
     );
   const boxes = new Map(laid.geometry.nodes.map(b => [b.id, b]));
+  // A region whose rule places its members keeps its origin and size, as
+  // the editor writes them, and its members no place.
+  const regions = new Map((laid.geometry.regions ?? []).map(r => [r.id, r]));
+  const stacks = boardBoxes(doc, laid.geometry, isSeated);
   return {
     doc: {
       ...doc,
       nodes: doc.nodes.map(n => {
         const b = boxes.get(n.id);
-        return b ? { ...n, x: Math.round(b.x), y: Math.round(b.y) } : n;
+        return b && !isSeated(doc, n.id)
+          ? { ...n, x: Math.round(b.x), y: Math.round(b.y) }
+          : n;
       }),
+      ...(doc.groups
+        ? {
+            groups: doc.groups.map(g => {
+              const r = regions.get(g.id);
+              if (r)
+                return {
+                  ...g,
+                  x: Math.round(r.origin.x),
+                  y: Math.round(r.origin.y),
+                  w: Math.round(r.w),
+                  h: Math.round(r.h),
+                };
+              const s = stacks.get(g.id);
+              return s
+                ? {
+                    ...g,
+                    x: Math.round(s.x),
+                    y: Math.round(s.y),
+                    w: Math.round(s.w),
+                    h: Math.round(s.h),
+                  }
+                : g;
+            }),
+          }
+        : {}),
     },
     box: laid.geometry.bounds,
-    extent: d => {
-      const sizes = new Map(
-        measure(d, options).sizes.nodes.map(s => [s.id, s])
-      );
+    extent: async d => {
+      const m = measure(d, options);
+      // A region seats its members, which have no place of their own:
+      // what it covers is known once it is laid out.
+      if (hasSeatingRegions(d)) {
+        const out = await layoutDoc(d, m.sizes, { ...options, routes: 'none' });
+        return out.ok && out.geometry.bounds.w > 0 ? out.geometry.bounds : null;
+      }
+      const sizes = new Map(m.sizes.nodes.map(s => [s.id, s]));
       return placedBounds({ nodes: d.nodes, groups: [] }, id => sizes.get(id));
     },
   };

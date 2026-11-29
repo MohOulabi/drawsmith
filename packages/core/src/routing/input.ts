@@ -15,10 +15,22 @@
    out. A backdrop is an end only: edges may end on it and pass over it,
    labels may sit on it, and nothing goes round it.
 
+   A turned node is read by its bounds: the page-aligned box its turned
+   box fits in is its box for everything routing does, the obstacle
+   included, and its outline is the turned outline. The box before turning
+   is kept beside it, for the outline alone.
+
    Every number that comes back is rounded to 0.01 with the rule text
    measurement and layout use, so routes compare byte for byte in every
    engine. */
 
+import {
+  facingSide,
+  isTurned,
+  normalAngle,
+  rotatedBounds,
+  sameBox,
+} from '../geometry/angle';
 import type {
   EdgeLabelSizes,
   EdgePath,
@@ -31,6 +43,9 @@ import type {
 import { backdropIds } from '../model/backdrop';
 import { END_FIELDS, ENDS, type EndName, endOf } from '../model/ends';
 import { laidOutAs } from '../model/layout-of';
+import { regionsOf } from '../model/region';
+import { innerDoc } from '../model/region-doc';
+import { docTree, isRadialDoc } from '../model/tree-doc';
 import type {
   DiagramDoc,
   DiagramEdge,
@@ -54,11 +69,20 @@ import { DEFAULT_STROKE, headsOf, headWidth } from '../shapes/heads';
 import { distanceToOutline, type OutlinePolygon } from '../shapes/outline';
 import { type ShapeRegistry, shapeRegistry } from '../shapes/registry';
 import { roundPx } from '../text/rules';
+import { type Branch, branchBetween, trimInside } from './branch';
 import { busesOf, busRuns, type EdgeBuses } from './bus';
 import { clearDocOfFrames, type Slide } from './clear-frames';
 import { clipEnds, type OutlineOf, outlinesFor } from './clip-ends';
 import { placeEndLabels } from './end-labels';
-import { type EndSpec, endSpec } from './end-point';
+import {
+  anyBarEnd,
+  type BarEnds,
+  barEnds,
+  type EndPoint,
+  type EndSpec,
+  endSpec,
+  turnedEnds,
+} from './end-point';
 import { BARE_RUN, headRun } from './ends';
 import { foldsOf } from './folds';
 import { type LabelPlan, placeLabels } from './labels';
@@ -79,7 +103,8 @@ export interface RoutingBoxes {
 
 /** The sizes routing reads: the edge labels, and the frame titles labels
  *  keep clear of. */
-export type RoutingSizes = Pick<Sizes, 'edgeLabels' | 'groupTitles'>;
+export type RoutingSizes = Pick<Sizes, 'edgeLabels' | 'groupTitles'> &
+  Partial<Pick<Sizes, 'nodes'>>;
 
 /** Options for routing a document. All optional. */
 export interface RoutingOptions {
@@ -124,6 +149,24 @@ function roundPoint(p: Point): Point {
   return { x: round(p.x), y: round(p.y) };
 }
 
+/** A node's box as routing reads it: a copy of the box, or, for a turned
+ *  node, of its bounds, with no angle. */
+function boundsOf(n: NodeBox): NodeBox {
+  const b = rotatedBounds(n);
+  if (b === n) return { ...n };
+  const { angle: _angle, ...plain } = n;
+  return { ...plain, x: b.x, y: b.y, w: b.w, h: b.h };
+}
+
+/** Whether two readings of a node or group's box draw it the same; false
+ *  when either is missing. */
+export function sameDrawn(
+  a: (Rect & { angle?: number }) | undefined,
+  b: (Rect & { angle?: number }) | undefined
+): boolean {
+  return !!a && !!b && sameBox(a, b);
+}
+
 /** Whether an outline is just its box, which the router assumes anyway. */
 function isBox(polys: OutlinePolygon[], box: Rect): boolean {
   if (polys.length !== 1) return false;
@@ -155,6 +198,14 @@ export interface LabelOptions
   taken?: readonly Rect[];
 }
 
+/** The ends on bars of a document with no bar. */
+const NO_BAR_ENDS: BarEnds = new Map();
+
+function samePoint(a: EndPoint | undefined, b: EndPoint | undefined): boolean {
+  if (!a || !b) return a === b;
+  return a.x === b.x && a.y === b.y && a.side === b.side;
+}
+
 /**
  * A document read for routing: its boxes, its edges sorted into the
  * router's and the plain ones, and everything needed to turn routes back
@@ -163,10 +214,10 @@ export interface LabelOptions
 export class DocRouting {
   readonly doc: DiagramDoc;
   readonly shapes: ShapeRegistry;
-  /** Node and group boxes by id. */
+  /** Node and group boxes by id. A turned node's box is its bounds. */
   readonly boxes: Map<Id, Rect>;
   /** The boxes in the way: every drawn node but the backdrops, and
-   *  collapsed frames. */
+   *  collapsed frames, a turned node by its bounds. */
   readonly nodes: NodeBox[];
   /** Backdrops: ends only, never in the way. */
   readonly backdrops: ReadonlySet<Id>;
@@ -182,6 +233,12 @@ export class DocRouting {
   /** The buses the ends of each line ride (`busesOf`). */
   readonly buses: Map<Id, EdgeBuses>;
   private readonly nodeById: Map<Id, DiagramNode>;
+  /** A mind map's curved branches, by line, drawn as the radial layout
+   *  draws them. */
+  private readonly branches: Map<Id, Branch>;
+  /** Each node's own box, before turning, with its angle: read only to
+   *  place its outline, and to tell whether it changed. */
+  private readonly own: Map<Id, NodeBox>;
   private readonly outlineOf: OutlineOf;
   private readonly vertical: boolean;
   private readonly clearFrames: boolean;
@@ -203,8 +260,12 @@ export class DocRouting {
     this.nodeById = new Map(
       doc.nodes.filter(n => !n.hidden).map(n => [n.id, n])
     );
-    this.outlineOf = outlinesFor(this.nodeById, this.shapes);
+    // The outline of a node is placed on its own box, turned with it,
+    // whatever box it is asked for at.
+    const outlines = outlinesFor(this.nodeById, this.shapes);
+    this.outlineOf = (id, box) => outlines(id, this.own.get(id) ?? box);
     this.vertical = doc.direction !== 'LR' && doc.direction !== 'RL';
+    this.branches = branchesOf(doc, sizes);
     // What a collapsed frame holds is not drawn: an end inside one is
     // routed to the frame's box, which stands in the way as a node does,
     // and an edge with both ends folded into the same box is not drawn.
@@ -213,9 +274,9 @@ export class DocRouting {
     // A backdrop has a box, so an edge may end on it, but it is not in
     // the way of anything.
     this.backdrops = backdropIds(doc);
-    const placed = boxes.nodes
-      .filter(n => !fold.has(n.id))
-      .map(n => ({ ...n }));
+    const kept = boxes.nodes.filter(n => !fold.has(n.id));
+    this.own = new Map(kept.map(n => [n.id, { ...n }]));
+    const placed = kept.map(boundsOf);
     this.boxes = new Map<Id, Rect>();
     for (const n of placed) this.boxes.set(n.id, n);
     this.nodes =
@@ -264,6 +325,49 @@ export class DocRouting {
         this.titles.set(t.id, { w: t.w, h: t.h });
   }
 
+  /** The box before turning, with its angle, of node `id`, for telling
+   *  whether it changed; undefined for anything that is not a node. */
+  ownBox(id: Id): NodeBox | undefined {
+    return this.own.get(id);
+  }
+
+  /**
+   * Moves, resizes or turns node or group `c.id` in place: its box takes
+   * `c`'s place, its size where given and, for a node, its angle where
+   * given, absent keeping the one it had. Gives back the box routing now
+   * reads (a turned node's bounds), or undefined for an id with no box.
+   * Call `boxesChanged` once the boxes are all placed.
+   */
+  place(c: {
+    id: Id;
+    x: number;
+    y: number;
+    w?: number;
+    h?: number;
+    angle?: number;
+  }): Rect | undefined {
+    const box = this.boxes.get(c.id);
+    if (!box) return undefined;
+    const own = this.own.get(c.id);
+    const at = own ?? box;
+    at.x = c.x;
+    at.y = c.y;
+    if (c.w !== undefined) at.w = c.w;
+    if (c.h !== undefined) at.h = c.h;
+    if (!own) return box;
+    if (c.angle !== undefined) {
+      const angle = normalAngle(c.angle);
+      if (angle === 0) delete own.angle;
+      else own.angle = angle;
+    }
+    const b = rotatedBounds(own);
+    box.x = b.x;
+    box.y = b.y;
+    box.w = b.w;
+    box.h = b.h;
+    return box;
+  }
+
   /** The router's obstacle for a node at `box`. */
   obstacle(id: Id, box: Rect): Obstacle {
     const o: Obstacle = { id, x: box.x, y: box.y, w: box.w, h: box.h };
@@ -297,19 +401,92 @@ export class DocRouting {
   }
 
   /** How end `which` of `e` meets its node, by the one reading every
-   *  drawer takes (`endSpec`). An end at a group is free: ports are
+   *  drawer takes (`endSpec`), on a node's own box, which a turned node's
+   *  sides and ports turn with. An end at a group is free: ports are
    *  ignored there. */
   spec(e: DiagramEdge, which: EndName): EndSpec {
     const { id } = endOf(e, which);
-    const box = this.boxes.get(id);
+    const box = this.own.get(id) ?? this.boxes.get(id);
     return endSpec(
       e,
       which,
       this.shapes,
       this.nodeById,
       box,
-      () => box && this.outlineOf(id, box)
+      () => box && this.outlineOf(id, box),
+      this.bars(),
+      this.doc.direction
     );
+  }
+
+  /** Where the ends on bars and turned nodes sit for the boxes as they
+   *  are now. */
+  private barPlaced: BarEnds | undefined;
+
+  /** Where the ends of every edge drawn on a bar sit (`barEnds`), and the
+   *  ends on turned nodes that name a side or a port (`turnedEnds`),
+   *  worked out once for the boxes as they are, until `boxesChanged`. */
+  bars(): BarEnds {
+    if (this.barPlaced) return this.barPlaced;
+    const bars = anyBarEnd(this.edges, this.nodeById)
+      ? barEnds(
+          this.edges,
+          this.boxes,
+          this.nodeById,
+          this.outlineOf,
+          this.doc.direction
+        )
+      : NO_BAR_ENDS;
+    const turned = this.anyTurned()
+      ? turnedEnds(
+          this.edges,
+          this.boxes,
+          this.own,
+          this.nodeById,
+          this.shapes,
+          this.buses
+        )
+      : NO_BAR_ENDS;
+    if (turned.size === 0) this.barPlaced = bars;
+    else if (bars.size === 0) this.barPlaced = turned;
+    else {
+      const both = new Map(bars);
+      for (const [id, ends] of turned)
+        both.set(id, { ...both.get(id), ...ends });
+      this.barPlaced = both;
+    }
+    return this.barPlaced;
+  }
+
+  /** Whether any node is turned. */
+  private anyTurned(): boolean {
+    for (const b of this.own.values()) if (isTurned(b)) return true;
+    return false;
+  }
+
+  /** Says that boxes were moved, resized or turned in place, so the ends
+   *  on bars and turned nodes are worked out again. */
+  boxesChanged(): void {
+    if (this.barPlaced === NO_BAR_ENDS && !this.anyTurned()) return;
+    this.barPlaced = undefined;
+    // The plain lines' places hold the ends on bars too.
+    this.plainPlaced = undefined;
+  }
+
+  /** The edges with an end on a bar whose place there differs between
+   *  `was` and the places worked out now. */
+  barMoves(was: BarEnds): Id[] {
+    const now = this.bars();
+    const out: Id[] = [];
+    if (was.size === 0 && now.size === 0) return out;
+    for (const e of this.edges) {
+      const a = was.get(e.id);
+      const b = now.get(e.id);
+      if (!a && !b) continue;
+      if (!samePoint(a?.from, b?.from) || !samePoint(a?.to, b?.to))
+        out.push(e.id);
+    }
+    return out;
   }
 
   /** One end of an edge as the router reads it: a fixed end at its point,
@@ -357,7 +534,9 @@ export class DocRouting {
     };
     if (e.waypoints && e.waypoints.length > 0)
       req.waypoints = e.waypoints.map(p => ({ x: p.x, y: p.y }));
-    if (e.loopSide) req.loopSide = e.loopSide;
+    // A loop's side is its node's own, and turns with it.
+    if (e.loopSide)
+      req.loopSide = facingSide(e.loopSide, this.own.get(e.from)?.angle);
     const label = this.labels.get(e.id)?.label;
     if (label) req.label = { w: label.w, h: label.h };
     return req;
@@ -399,13 +578,16 @@ export class DocRouting {
 
   /** The plain line of an edge the router does not route. */
   plain(e: DiagramEdge): EdgePath | undefined {
+    const branch = this.branch(e);
+    if (branch) return branch;
     this.plainPlaced ??= plainPlaces(
       this.doc,
       this.edges.filter(x => !this.routed.has(x.id)),
       this.boxes,
       this.nodeById,
       this.shapes,
-      this.outlineOf
+      this.outlineOf,
+      this.bars()
     );
     const path = plainEdge(
       e,
@@ -416,9 +598,43 @@ export class DocRouting {
       this.labels.get(e.id),
       this.nodes,
       this.outlineOf,
-      this.plainPlaced
+      this.plainPlaced,
+      id => this.own.get(id)
     );
     if (path) path.points = path.points.map(roundPoint);
+    return path;
+  }
+
+  /** A mind map's branch that names no end and no bend, drawn as the
+   *  radial layout draws it, so a map drawn from its places looks as it
+   *  did when laid out; undefined for any other line. */
+  private branch(e: DiagramEdge): EdgePath | undefined {
+    const b = this.branches.get(e.id);
+    if (
+      !b ||
+      e.waypoints?.length ||
+      e.fromPort !== undefined ||
+      e.toPort !== undefined ||
+      e.fromAt !== undefined ||
+      e.toAt !== undefined
+    )
+      return undefined;
+    const from = this.boxes.get(e.from);
+    const to = this.boxes.get(e.to);
+    if (!from || !to) return undefined;
+    const fromOutline = this.outlineOf(e.from, from);
+    const toOutline = this.outlineOf(e.to, to);
+    const points = clipEnds(
+      trimInside(
+        branchBetween(from, to, b.fromRoot, b.underline),
+        fromOutline,
+        toOutline
+      ),
+      fromOutline,
+      toOutline
+    );
+    const path: EdgePath = { id: e.id, points: points.map(roundPoint) };
+    placeEndLabels(path, this.labels.get(e.id), this.nodes);
     return path;
   }
 
@@ -570,4 +786,44 @@ export function keepOffFrames(
     const polys = box && outlineOf(id, box);
     return !!polys && distanceToOutline(polys, p) <= OUTLINE_SLACK;
   });
+}
+
+/**
+ * The branches of a mind map that are drawn curved, by line: the line
+ * from each node's parent, as `docTree` reads it, unless it is drawn
+ * another way. Underlined leaves are those `sizes` marks. Empty for any
+ * other document. In a document with regions, the branches of each region
+ * whose rule is `radial`, and of the canvas when it is drawn round its
+ * root, each read from its own document.
+ */
+function branchesOf(doc: DiagramDoc, sizes: RoutingSizes): Map<Id, Branch> {
+  const plan = regionsOf(doc);
+  if (plan.regions.length === 0) return branchesIn(doc, sizes);
+  const out = new Map<Id, Branch>();
+  for (const r of [plan.root, ...plan.regions]) {
+    if (r.group && r.rule !== 'radial') continue;
+    const inner = innerDoc(doc, r.group?.id ?? null) as DiagramDoc;
+    for (const [id, b] of branchesIn(inner, sizes)) out.set(id, b);
+  }
+  return out;
+}
+
+function branchesIn(doc: DiagramDoc, sizes: RoutingSizes): Map<Id, Branch> {
+  const out = new Map<Id, Branch>();
+  if (!isRadialDoc(doc, null)) return out;
+  const tree = docTree(doc);
+  const roots = new Set(tree.roots);
+  const underline = new Set(
+    (sizes.nodes ?? []).filter(n => n.underline).map(n => n.id)
+  );
+  for (const [child, line] of tree.line) {
+    if (routingOf(doc, line) !== 'curved') continue;
+    const parent = tree.parent.get(child);
+    out.set(line.id, {
+      fromRoot:
+        parent !== undefined && roots.has(parent) && doc.oneSided !== true,
+      underline: underline.has(child),
+    });
+  }
+  return out;
 }

@@ -80,6 +80,14 @@ export function fieldStyle(field: TextField): CSSProperties {
     overflow: 'hidden',
     resize: 'none',
     pointerEvents: 'auto',
+    // Over a turned node's label: turned with the node about the middle of
+    // its box, given from the field's own corner.
+    ...(field.angle && field.origin
+      ? {
+          rotate: `${field.angle}deg`,
+          transformOrigin: `${field.origin.x - (field.x - field.pad)}px ${field.origin.y - field.y}px`,
+        }
+      : {}),
   };
 }
 

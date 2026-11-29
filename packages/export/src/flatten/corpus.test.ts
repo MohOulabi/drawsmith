@@ -7,9 +7,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   HOST_SHAPE_WORDS,
+  ROTATED_WORDS,
   SCENE_WORD_LOSSES,
 } from '../../../core/src/svg/scene-words.losses';
-import { sceneWords } from '../../../core/src/svg/test-docs';
+import { rotated, sceneWords } from '../../../core/src/svg/test-docs';
+import { TEST_SHAPE_SETS } from '../../../core/src/svg/test-shapes';
 import { checkFlatSvg } from './check';
 import { flattenSvg } from './flatten';
 import {
@@ -77,6 +79,7 @@ const GOLDEN = [
   'class-and-er',
   'scene-words',
   'host-shapes',
+  'rotated',
 ];
 
 describe('golden flat SVGs', () => {
@@ -125,36 +128,33 @@ describe('the scene words document, flattened', () => {
     ]);
   });
 
-  it('keeps each shadow: its filter and the reference to it, with a plain colour and plain primitives', async () => {
+  it('keeps each shadow: its copies, their own opacities and a plain colour', async () => {
     expect(SCENE_WORD_LOSSES.flat.loses).toEqual([]);
     const scene = await sceneOf(sceneWords().doc);
     if (!scene) throw new Error('not laid out');
     const source = svgOf(scene);
     const kept = (svg: string): string[] =>
       svg.match(
-        /<filter id="[^"]*" x="[^"]*" y="[^"]*" width="[^"]*" height="[^"]*"| filter="url\(#[^"]*\)"| data-drawsmith-shadow="[^"]*"/g
+        / data-drawsmith-shadow(-copies)?="[^"]*"| (fill|stroke)-opacity="[^"]*"| stroke-width="[^"]*"/g
       ) ?? [];
-    const numbers = (svg: string): string[] =>
-      [...svg.matchAll(/<filter[^>]*>(.*?)<\/filter>/g)].map(m =>
-        ['dx', 'dy', 'stdDeviation']
-          .map(n => new RegExp(` ${n}="([^"]*)"`).exec(m[1] ?? '')?.[1])
-          .join(' ')
-      );
     for (const [colorMode, colors] of [
       ['light', ['#1915142e', '#19151438']],
       ['dark', ['#000000']],
     ] as const) {
       const flat = flattenSvg(source, { colors: colorMode });
       expect(kept(flat)).toEqual(kept(source));
-      expect(kept(flat).filter(m => m.startsWith('<filter'))).toHaveLength(4);
-      expect(kept(flat).filter(m => m.startsWith(' filter'))).toHaveLength(4);
-      // The same offsets and blur, in primitives every renderer knows.
-      expect(numbers(flat)).toEqual(numbers(source));
-      expect(flat).not.toContain('feDropShadow');
-      expect(flat.match(/<feGaussianBlur /g)).toHaveLength(4);
-      expect([...new Set(flat.match(/flood-color="[^"]*"/g))].sort()).toEqual(
-        colors.map(c => `flood-color="${c}"`)
+      expect(flat.match(/ data-drawsmith-shadow-copies="/g)).toHaveLength(3);
+      expect(flat).not.toContain('filter');
+      // The colour's alpha stays in the colour, and the copies' own
+      // opacities multiply it, as in a browser.
+      const painted = new Set(
+        (flat.match(/<path [^>]*-opacity="[^>]*\/>/g) ?? []).flatMap(
+          path => path.match(/ (fill|stroke)="#[0-9a-f]+"/g) ?? []
+        )
       );
+      expect(
+        [...new Set([...painted].map(p => p.replace(/^ \w+=/, '')))].sort()
+      ).toEqual([...colors].map(c => `"${c}"`).sort());
     }
   });
 });
@@ -170,5 +170,36 @@ describe('the host shapes document, flattened', () => {
     expect(words(flattenSvg(source.trimEnd()))).toEqual(
       HOST_SHAPE_WORDS.opacities
     );
+  });
+});
+
+/* Turned nodes: each turn and each shadow's offset, turned back so that
+   the shadow falls down the page, come through flattening in every mode. */
+describe('the turned nodes document, flattened', () => {
+  it('keeps every turn and every shadow, and leaves nothing a strict renderer would draw wrongly', async () => {
+    const sample = rotated();
+    const scene = await sceneOf(
+      sample.doc,
+      undefined,
+      TEST_SHAPE_SETS[sample.shapes as string]
+    );
+    if (!scene) throw new Error('not laid out');
+    const turns = (svg: string): string[] =>
+      (svg.match(/ transform="rotate\([^ ]+/g) ?? []).map(m => m.slice(19));
+    const offsets = (svg: string): string[] =>
+      (
+        svg.match(
+          / data-drawsmith-shadow-copies="[^"]*"[^>]* transform="translate\([^)]*\)"/g
+        ) ?? []
+      ).map(m => m.replace(/.*translate\((.*)\)"$/, '$1'));
+    for (const colors of COLORS)
+      for (const colorMode of MODES) {
+        const flat = flattenSvg(svgOf(scene, { colors }), {
+          colors: colorMode,
+        });
+        expect(checkFlatSvg(flat), `${colors}, ${colorMode}`).toEqual([]);
+        expect(turns(flat)).toEqual(ROTATED_WORDS.turns);
+        expect(offsets(flat)).toEqual(ROTATED_WORDS.offsets);
+      }
   });
 });

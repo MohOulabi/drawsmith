@@ -1,0 +1,31 @@
+@startuml
+left to right direction
+actor Shopper
+node "Edge" {
+  cloud CDN
+}
+node "eu-central-1" as region {
+  node "Kubernetes" as k8s {
+    artifact "storefront.jar" as web
+    artifact "orders.jar" as orders
+  }
+  database "PostgreSQL 16" as pg
+  storage "Object storage" as s3
+  queue "Order queue" as oq
+}
+file "nginx.conf" as conf
+folder "Backups" as backups
+frame "Monitoring" as mon
+card "On-call rota" as rota
+
+Shopper --> CDN
+CDN --> web : HTTPS
+web --> orders
+orders --> pg
+orders --> oq
+web --> s3 : images
+conf ..> web
+pg ..> backups : nightly
+mon -[#Red]-> k8s
+rota -- mon
+@enduml

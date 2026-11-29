@@ -2,7 +2,7 @@
   "name": "@drawsmith/export",
   "version": "0.0.0",
   "private": true,
-  "description": "PNG from Drawsmith diagrams: an SVG flattener, then resvg on servers and in workers and the browser's own canvas in pages.",
+  "description": "PNG and PDF from Drawsmith diagrams: an SVG flattener, then resvg on servers and in workers and the browser's own canvas in pages for PNG, and a PDF writer of its own with embedded fonts and HarfBuzz shaping everywhere.",
   "license": "MIT",
   "author": "Mohammed AlOulabi",
   "repository": {
@@ -62,6 +62,16 @@
         "default": "./dist/browser/index.cjs"
       }
     },
+    "./pdf": {
+      "import": {
+        "types": "./dist/pdf/index.d.ts",
+        "default": "./dist/pdf/index.js"
+      },
+      "require": {
+        "types": "./dist/pdf/index.d.cts",
+        "default": "./dist/pdf/index.cjs"
+      }
+    },
     "./fonts/*": "./dist/fonts/*",
     "./package.json": "./package.json"
   },
@@ -75,17 +85,25 @@
     "check:determinism": "bun scripts/determinism.ts",
     "compare": "bun scripts/compare.ts",
     "check:pixels": "bun scripts/compare.ts --check",
+    "compare-pdf": "bun scripts/compare-pdf.ts",
+    "check:pdf-pixels": "bun scripts/compare-pdf.ts --check",
     "pixel-hashes": "bun scripts/pixel-hashes.ts"
   },
   "dependencies": {
     "@drawsmith/core": "workspace:*",
-    "@resvg/resvg-js": "2.6.2"
+    "@resvg/resvg-js": "2.6.2",
+    "bidi-js": "1.1.0",
+    "fflate": "0.8.3"
   },
   "peerDependencies": {
-    "@resvg/resvg-wasm": "2.6.2"
+    "@resvg/resvg-wasm": "2.6.2",
+    "harfbuzzjs": "1.6.4"
   },
   "peerDependenciesMeta": {
     "@resvg/resvg-wasm": {
+      "optional": true
+    },
+    "harfbuzzjs": {
       "optional": true
     }
   },
@@ -97,6 +115,7 @@
     "@types/node": "^26.6.6",
     "bunup": "^0.16.32",
     "harfbuzzjs": "1.6.4",
+    "pdfjs-dist": "6.5.438",
     "publint": "^0.3.25",
     "vitest": "^4.1.10"
   }

@@ -126,6 +126,21 @@
       "y": 0,
       "w": 200,
       "h": 120
+    },
+    {
+      "id": "queue",
+      "label": "Queue (stacks what it holds)",
+      "layout": { "name": "stack", "axis": "down", "gap": 12 }
+    },
+    {
+      "id": "thoughts",
+      "frame": false,
+      "layout": { "name": "radial", "direction": "RL", "oneSided": true }
+    },
+    {
+      "id": "lane",
+      "label": "Lane (a region that stacks)",
+      "layout": { "name": "stack", "axis": "across", "gap": 8 }
     }
   ],
   "meta": { "editor": { "grid": "none" } }

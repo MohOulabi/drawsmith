@@ -1,5 +1,7 @@
 import { backdropIds } from '../model/backdrop';
+import { isActivationBar } from '../model/bar';
 import { laidOutAs } from '../model/layout-of';
+import { routingOf } from '../model/routing-of';
 import type {
   DiagramDoc,
   DiagramEdge,
@@ -11,6 +13,7 @@ import type {
 } from '../model/types';
 import type { DefaultLayout } from '../parts/layouts';
 import { flattenPath, insideOutline } from '../shapes/outline';
+import { placedOutline } from '../shapes/placed';
 import type { ShapeRegistry } from '../shapes/registry';
 import {
   along,
@@ -19,6 +22,7 @@ import {
   midpoint,
 } from '../svg/scene/edge-path';
 import { beneathEdges, visibility } from '../svg/visibility';
+import { rotatedBounds } from './angle';
 import { type BoxIndex, type BoxIndexFactory, packBoxes } from './box-index';
 import {
   boxesTouch,
@@ -260,13 +264,6 @@ function lineShape(points: () => Point[]): Shape {
   };
 }
 
-function routingOf(doc: DiagramDoc, edge: DiagramEdge): Routing {
-  if (edge.routing) return edge.routing;
-  return doc.layout === 'radial' || (!doc.layout && doc.kind === 'mindmap')
-    ? 'curved'
-    : 'orthogonal';
-}
-
 /** The boxes a drawn edge stays in, one per stretch between two of its
  *  points; for a curve each holds the control points the scene's spline is
  *  drawn with (a Bézier stays inside them). Rounded corners stay inside
@@ -344,13 +341,14 @@ export function createDiagramIndex(
       : 0;
 
   // Built in the scene's paint order: frames (outer first), collapsed
-  // groups and backdrops, bands, stems, edges, frame titles, edge labels,
-  // nodes.
+  // groups and backdrops, bands, stems, edges, activation bars, frame
+  // titles, edge labels, nodes.
   const frames: Entry[] = [];
   const titles: Entry[] = [];
   const bands: Entry[] = [];
   const stems: Entry[] = [];
   const lines: Entry[] = [];
+  const bars: Entry[] = [];
   const labels: Entry[] = [];
   const nodes: Entry[] = [];
   const done = new Set<Id>();
@@ -384,11 +382,12 @@ export function createDiagramIndex(
     }
   }
 
+  const nodesById = new Map(doc.nodes.map(n => [n.id, n]));
   for (const n of doc.nodes) {
     const box = nodeBoxes.get(n.id);
     if (!box || !vis.nodes.has(n.id) || done.has(n.id)) continue;
     done.add(n.id);
-    nodeEntries(n, box);
+    nodeEntries(n, box, isActivationBar(n, nodesById) ? bars : undefined);
   }
 
   for (const e of doc.edges) {
@@ -403,6 +402,7 @@ export function createDiagramIndex(
     ...bands,
     ...stems,
     ...lines,
+    ...bars,
     ...titles,
     ...labels,
     ...nodes,
@@ -510,19 +510,17 @@ export function createDiagramIndex(
         });
       }
     }
-    const polygons = lazy(() =>
-      flattenPath(def.outline(box.w, box.h, n)).map(poly =>
-        poly.map(p => ({ x: p.x + box.x, y: p.y + box.y }))
-      )
-    );
+    // A turned node is hit where its turned outline is; its entry's box
+    // is the turned box's bounds.
+    const polygons = lazy(() => placedOutline(def, n, box));
     (into ?? nodes).push({
       kind: 'node',
       id: n.id,
       part: 'node',
-      box: grow(box, half),
+      box: grow(rotatedBounds(box), half),
       half,
       shape: outlineShape(polygons),
-      ...(into && { beneath: true }),
+      ...(into === frames && { beneath: true }),
     });
   }
 

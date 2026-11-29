@@ -35,7 +35,7 @@ import {
   type LayoutWorkerFactory,
   layoutDoc,
 } from '@drawsmith/core/layout';
-import { backdropIds } from '@drawsmith/core/svg';
+import { backdropIds, sameBox } from '@drawsmith/core/svg';
 import { geometryBounds } from './picture';
 
 /** What an auto layout found. */
@@ -104,8 +104,9 @@ function placesOf(g: Geometry, ids: readonly Id[]): Record<Id, Point> {
   return out;
 }
 
-function sameBox(a: Rect | undefined, b: Rect | undefined): boolean {
-  return !!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w;
+/** Whether a box is drawn where it was: the same place, size and angle. */
+function stayedAt(a: Rect | undefined, b: Rect | undefined): boolean {
+  return !!a && !!b && sameBox(a, b);
 }
 
 /** The box round some boxes, or null for none. */
@@ -244,8 +245,8 @@ export async function layOutAgain(
       if (hidden.has(e.id)) continue;
       const route = routes.get(e.id);
       const stayed =
-        sameBox(was.get(e.from), now.get(e.from)) &&
-        sameBox(was.get(e.to), now.get(e.to));
+        stayedAt(was.get(e.from), now.get(e.from)) &&
+        stayedAt(was.get(e.to), now.get(e.to));
       if (route && stayed) edges.push(route);
       else unrouted.push(e.id);
     }

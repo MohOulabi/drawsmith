@@ -1,0 +1,46 @@
+---
+title: '@drawsmith/workflow'
+description: Steps for a workflow people draw. Step kinds as data, the shapes they draw as, which lines may connect them, the rules a flow meets before it runs, a small runner that calls a handler of yours for each step, the marks that show a run, and a delete that keeps the flow joined.
+packages: ['@drawsmith/workflow']
+runs: Everywhere, the delete in the editor
+---
+
+`@drawsmith/workflow` turns step kinds you describe as data into everything an editor and a runner need: a shape for each kind with its ports on the right sides, the rule that says which lines may connect two steps, the rules a flow must meet, and a runner that calls one handler of yours for each step and says what happens as events. Press Run below, then delete a line and press it again.
+
+<Example name='workflow-package' />
+
+The whole page is the file above: three kinds of step, the rules, a theme with the run's marks, and a button that checks the flow and runs it.
+
+## When you need it, and when you do not
+
+You need it when people draw a flow that a program then runs or checks: a workflow builder, a data pipeline, a chatbot's dialogue, an approval chain. The kinds are plain data, so the same kinds check a flow in the editor, on a server and in a script.
+
+You do not need it to draw a flowchart that nothing runs. Shapes of your own with ports ([Shapes of your own](/docs/packages/core/shapes-of-your-own)), `canConnect` and rules ([Rules](/docs/packages/core/rules)) are all in `@drawsmith/core`, and this package is built on them.
+
+## What it is not
+
+The runner is not a workflow engine. It runs a drawing once, in memory, calling your handlers and telling you what happens. It saves nothing, so a run does not survive a restart. It schedules nothing, retries nothing and has no time limits. It checks no rule by itself, and a failure ends the run. When you need those, run your engine and show its state on the drawing with the same marks ([Run what you drew](/docs/use-cases/workflows/run)).
+
+## Install
+
+```npm
+npm install @drawsmith/workflow @drawsmith/core
+```
+
+For the editor, add `@drawsmith/react`. Import `@drawsmith/workflow/run.css` once in a page that shows runs, so a line a run is passing along moves.
+
+## Entry points
+
+<EntryTable entries={['@drawsmith/workflow', '@drawsmith/workflow/run', '@drawsmith/workflow/edit', '@drawsmith/workflow/run.css']} />
+
+No entry needs a DOM or a framework. A page that only draws and checks steps loads neither the runner nor the delete.
+
+## Where to go next
+
+- [Step kinds](/docs/packages/workflow/step-kinds): ports, settings, your own data, how each kind is drawn, and ports worked out per step.
+- [Connections](/docs/packages/workflow/connections): which lines may connect two steps, and the reason each refusal gives.
+- [Rules](/docs/packages/workflow/rules): what a flow must meet before it runs, and rules of your own.
+- [Run a flow](/docs/packages/workflow/run): handlers, values by port, holding, joins, resuming and the events.
+- [Marks](/docs/packages/workflow/marks): a run shown on the drawing.
+- [Delete and join](/docs/packages/workflow/delete): a delete that keeps the flow joined.
+- [Reference](/docs/packages/workflow/reference): every name, opened out.

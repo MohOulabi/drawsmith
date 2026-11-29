@@ -10,6 +10,7 @@
 // every filled shape painted before the element that holds the point, laid
 // one over another in paint order, so a part-transparent fill shows what is
 // under it.
+import { isShadowCopies } from '../../../src/svg/scene/copies.ts';
 import type { Scene, SceneElement } from '../../../src/svg/scene/types.ts';
 import { DEFAULT_FACES } from '../../../src/text/faces/default.ts';
 import { createTableMeasurer } from '../../../src/text/measure.ts';
@@ -328,6 +329,9 @@ function flatten(scene: Scene, resolve: Resolve): Painted[] {
     icon: boolean
   ): void => {
     for (const el of els) {
+      /* A shadow's copies are neither a mark nor a ground: faint and
+         under the outline, they are left out, as a filter's shadow was. */
+      if (isShadowCopies(el)) continue;
       if (el.type === 'g') {
         const m = /translate\(\s*(-?[\d.]+)[\s,]+(-?[\d.]+)\s*\)/.exec(
           el.transform ?? ''

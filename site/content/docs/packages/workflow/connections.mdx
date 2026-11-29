@@ -1,0 +1,70 @@
+---
+title: Connections
+description: The connection rule step kinds give the editor as canConnect, the order it answers in, the reason each refusal gives, loops, and a rule of your own on top of it.
+packages: ['@drawsmith/workflow']
+runs: In the editor, and wherever a line is checked
+---
+
+`kinds.canConnect` is the editor's `canConnect`: asked while a line is dragged, when an end is moved and for every command that connects. It answers `true`, a bare `false`, or a refusal with a reason in the kinds' words, which the canvas shows under the line.
+
+```tsx
+<EditorRoot shapes={kinds.pack.shapes} canConnect={kinds.canConnect}>
+```
+
+## The order it answers in
+
+The first case that matches decides.
+
+| Order | Case | Answer |
+| --- | --- | --- |
+| 1 | Either end is not a step | Yes |
+| 2 | A step to itself | Refused, `itself` |
+| 3 | Into a step with no ins | Refused, `into-start` |
+| 4 | Out of a step with no outs | Refused, `out-of-final` |
+| 5 | The end being dragged is over a body or a side | A bare no, and the editor takes the nearest port it allows, stored by its name |
+| 6 | Not from an out to an in, sides read as below | Refused, `direction` |
+| 7 | The out's type is not one the in accepts | Refused, `type` |
+| 8 | Either port holds its `maxEdges` lines, the line being moved not counted | Refused, `full` |
+| 9 | The line would close a loop, under `loops: 'none'` | Refused, `loop` |
+
+The end that is not being dragged, when it names no port, counts as its step's first out or first in. The same holds for a line in the document: one that names no port leaves by the step's first out and arrives at the first in. Where the step has no such port the line is not in the flow, so a run never follows it and no rule counts it.
+
+## Sides
+
+The middle of each side of a step is a point too, so an end may name a side. A side is read by which side it is under the kinds' `direction`, the same way by the connection rule, `freePorts`, the runner and the rules.
+
+| End | The outs' side | The ins' side | The two sides across the flow |
+| --- | --- | --- | --- |
+| `from` | The first out with room | Refused, `direction` | The first out |
+| `to` | Refused, `direction` | The first in with room | The first in |
+
+The table reads the end that is not being dragged, and a line in the document. The end being dragged over a side gets a bare no, as over the body, so the line ends at a port the editor stores by name, and a refusal it shows is that port's own. So a drag that starts at an in's point, which sits on the ins' side, is refused with the `direction` sentence, and a click on the middle of the outs' side makes the next step from the first out with room. A line stored with a side the table refuses is not in the flow: a run never follows it, no port counts it, and the rules treat it as absent.
+
+## The reasons
+
+Each refusal is a sentence from `labels.refusals`, a function given the steps' names (`from`, `to`) and the ports' words (`fromPort`, `toPort`). In English, for a line from Check's yes into Order, the sentences read:
+
+| Refusal | Sentence |
+| --- | --- |
+| `itself` | A step cannot connect to itself. |
+| `into-start` | Order starts the flow, so no line goes into it. |
+| `out-of-final` | Check is a final step, so no line leaves it. |
+| `direction` | A line goes from an out port to an in port. |
+| `type` | in on Order does not take what yes gives. |
+| `full` | yes on Check takes no more lines. For a full in, the sentence names the in and its step. |
+| `loop` | That line would close a loop. |
+
+A step's name is its label, or its kind's words when it has none. Give your own sentences in `labels.refusals`, all seven at once.
+
+## Loops
+
+Lines may close loops unless the kinds are made with `loops: 'none'`. For anything between, such as a loop that must go through a wait step, ask `kinds.canConnect` first and then `findLoop` with a test of your own:
+
+<Source file='examples/workflow/src/order.ts' from='export function orderCanConnect' to='^}' />
+
+`findLoop(doc, from, to)` gives the steps on the loop a line from `from` to `to` would close, from `to` round to `from`, or undefined. `without` leaves out the line being moved, and `passes` is asked about every node on the way, both ends included: false blocks the walk there.
+
+## What it does not do
+
+- It says nothing about the whole flow. A step nothing reaches, or a required port with no line, is a rule's finding ([Rules](/docs/packages/workflow/rules)).
+- It refuses no line between nodes that are not steps, and none to or from one.

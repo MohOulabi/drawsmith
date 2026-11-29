@@ -2,7 +2,11 @@
 
 import { isSequenceDoc } from '../model/backdrop';
 import { isSide } from '../model/constants';
+import { editingOf } from '../model/editing';
 import { END_FIELDS } from '../model/ends';
+import { placingRegion, regionsOf } from '../model/region';
+import { isStack, stackOf } from '../model/stack';
+import { isTreeDoc, treeOf } from '../model/tree-doc';
 import type {
   DiagramDoc,
   DiagramNode,
@@ -11,6 +15,8 @@ import type {
   PortName,
 } from '../model/types';
 import type { EdgeContent, NodeContent, Op } from '../ops/types';
+import type { DrawnBoxesArgs } from './boxes';
+import { closeLanes } from './lanes';
 import {
   childrenOf,
   isLocked,
@@ -18,25 +24,75 @@ import {
   targets,
   withDescendants,
 } from './model';
-import type { Command, CommandResult } from './types';
+import { addMessage } from './sequence';
+import type { Command, CommandContext, CommandResult } from './types';
 
 const NOTHING: CommandResult = { ops: [] };
 
 /** Arguments of `addNode`. */
 export interface AddNodeArgs {
   /** The node's content: shape, label, size, style. Its id, when absent,
-   *  comes from the context. Nothing is filled in for it. */
+   *  comes from the context. Nothing else is filled in for it, but in a
+   *  stack (see `index`). */
   node?: NodeContent;
   /** Top-left corner. A node already exactly there pushes the new one 24
    *  units down and right, until the place is free. Absent: the node's own
    *  `x` and `y`, or none, which leaves it to layout. */
   at?: Point;
+  /** Where it goes among the members of `node.group` when that group has
+   *  `stack`, counted as `setGroup` counts: 0 is first, and past the last
+   *  (or absent) is after the last node there. Ignored for a group that
+   *  does not stack. A node that does not give its own width or text
+   *  alignment takes them from the member it goes after, or from the
+   *  first member when it goes first, so it matches its siblings. In a
+   *  sequence diagram, a lifeline's turn among the lifelines, counted the
+   *  same way. */
+  index?: number;
 }
 
-/** Adds a node and selects it. */
+/** Adds a node and selects it, unless it would go into a group that is
+ *  locked (`lockedBy`), which takes nothing new in. A node added into a
+ *  group with `stack`
+ *  has no place: the stack gives it one, at `index` among its members,
+ *  and it takes its width and text alignment from its neighbour there.
+ *  A lifeline added to a sequence diagram, or into a sequence region (its
+ *  `group`), has no place either: it stands at turn `index` among the
+ *  lifelines there, as the participants of the Mermaid it is written as
+ *  are read in order. */
 export const addNode: Command<AddNodeArgs> = (ctx, args) => {
+  // A locked group takes nothing new in.
+  if (args.node?.group !== undefined && isLocked(ctx, args.node.group))
+    return NOTHING;
   const node: NodeContent = { ...args.node };
   node.id ??= ctx.newId('node');
+  if (
+    node.shape === 'lifeline' &&
+    (node.group === undefined
+      ? editingOf(ctx.doc, null, ctx).model === 'sequence'
+      : regionsOf(ctx.doc).byId.get(node.group)?.rule === 'sequence')
+  ) {
+    delete node.x;
+    delete node.y;
+    const op: Op = { op: 'add', node };
+    const at = lifelineTurn(ctx.doc, node.group, args.index);
+    if (at !== undefined) op.at = at;
+    return { ops: [op], select: [node.id] };
+  }
+  const into =
+    node.group === undefined ? undefined : lookup(ctx.doc, node.group);
+  if (into?.kind === 'group' && isStack(into.el)) {
+    delete node.x;
+    delete node.y;
+    const like = neighbourIn(ctx.doc, into.el.id, args.index);
+    if (like?.w !== undefined) node.w ??= like.w;
+    const align = like?.style?.align;
+    if (align !== undefined && node.style?.align === undefined)
+      node.style = { ...node.style, align };
+    const op: Op = { op: 'add', node };
+    const at = turnIn(ctx.doc, into.el.id, args.index);
+    if (at !== undefined) op.at = at;
+    return { ops: [op], select: [node.id] };
+  }
   const at =
     args.at ??
     (node.x === undefined || node.y === undefined
@@ -54,6 +110,65 @@ export const addNode: Command<AddNodeArgs> = (ctx, args) => {
   }
   return { ops: [{ op: 'add', node }], select: [node.id] };
 };
+
+/** Where in `doc.nodes` a lifeline taking turn `index` among the
+ *  lifelines of the region `region` (the canvas when undefined) goes:
+ *  before the lifeline now at that turn, else just after the last;
+ *  undefined for the end of the list. */
+function lifelineTurn(
+  doc: DiagramDoc,
+  region: Id | undefined,
+  index: number | undefined
+): number | undefined {
+  const lifelines = doc.nodes.filter(
+    n =>
+      n.shape === 'lifeline' && placingRegion(doc, n.id)?.group?.id === region
+  );
+  const before =
+    index === undefined ? undefined : lifelines[Math.max(0, index)];
+  if (before !== undefined) return doc.nodes.indexOf(before);
+  const last = lifelines.at(-1);
+  if (last === undefined) return undefined;
+  const i = doc.nodes.indexOf(last) + 1;
+  return i < doc.nodes.length ? i : undefined;
+}
+
+/** The node member of stack `stack` that a node taking turn `index`
+ *  there looks like: the one it goes after, else the first; undefined in
+ *  a stack with no node member. */
+function neighbourIn(
+  doc: DiagramDoc,
+  stack: Id,
+  index: number | undefined
+): DiagramNode | undefined {
+  const members = doc.nodes.filter(
+    n => n.group === stack && stackOf(doc, n.id)
+  );
+  const at =
+    index === undefined || index > members.length
+      ? members.length
+      : Math.max(0, index);
+  return members[at - 1] ?? members[0];
+}
+
+/** Where in `doc.nodes` a node taking turn `index` among the members of
+ *  stack `stack` goes: before the member now at that turn, else just
+ *  after the last node member; undefined for the end of the list. */
+function turnIn(
+  doc: DiagramDoc,
+  stack: Id,
+  index: number | undefined
+): number | undefined {
+  const members: Id[] = [];
+  for (const n of doc.nodes)
+    if (n.group === stack && stackOf(doc, n.id)) members.push(n.id);
+  const before = index === undefined ? undefined : members[Math.max(0, index)];
+  if (before !== undefined) return doc.nodes.findIndex(n => n.id === before);
+  const last = members.at(-1);
+  if (last === undefined) return undefined;
+  const i = doc.nodes.findIndex(n => n.id === last) + 1;
+  return i < doc.nodes.length ? i : undefined;
+}
 
 /** Arguments of `connect`. */
 export interface ConnectArgs {
@@ -88,7 +203,8 @@ function isLifeline(doc: DiagramDoc, id: Id): boolean {
 }
 
 /**
- * Draws an edge and selects it. Between two lifelines it is a sequence
+ * Draws an edge and selects it, unless either end is locked
+ * (`lockedBy`). Between two lifelines it is a sequence
  * message, unless the edge says otherwise. In an ER or a class diagram an
  * edge that names neither end gets the ends that kind of diagram draws:
  * exactly one to zero or more in an ER diagram, an association with an
@@ -99,6 +215,9 @@ function isLifeline(doc: DiagramDoc, id: Id): boolean {
 export const connect: Command<ConnectArgs> = (ctx, args) => {
   const { from, to } = args;
   if (!lookup(ctx.doc, from) || !lookup(ctx.doc, to)) return NOTHING;
+  // A locked end takes no new line, as a line drawn by hand cannot end on
+  // it.
+  if (isLocked(ctx, from) || isLocked(ctx, to)) return NOTHING;
   const edge: Omit<EdgeContent, 'from' | 'to'> = { ...args.edge };
   edge.id ??= ctx.newId('edge');
   if (edge.fromHead === undefined && edge.toHead === undefined)
@@ -107,8 +226,16 @@ export const connect: Command<ConnectArgs> = (ctx, args) => {
     edge.variant === undefined &&
     isLifeline(ctx.doc, from) &&
     isLifeline(ctx.doc, to)
-  )
+  ) {
+    // Between two lifelines of one diagram with no line of its own given:
+    // a message after the last, as `addMessage` adds one.
+    if (edge.y === undefined) {
+      const { variant: _v, ...rest } = edge;
+      const added = addMessage(ctx, { from, to, edge: rest });
+      if (added.ops.length > 0) return added;
+    }
     edge.variant = 'message';
+  }
   const op: Op = { op: 'connect', from, to, edge };
   if (edge.variant === 'message' && edge.y !== undefined) {
     const y = edge.y;
@@ -127,12 +254,28 @@ export interface TargetArgs {
   ids?: readonly Id[];
 }
 
+/** Arguments of `deleteElements`. */
+export interface DeleteArgs extends TargetArgs, DrawnBoxesArgs {
+  /** Where the children of a deleted node of a tree go (an org chart's
+   *  reports, a mind map's topics): `up` (the default) hangs them under
+   *  the deleted node's own parent, in its place among that parent's
+   *  children, as most org chart tools do. `roots` leaves them roots of
+   *  their own. */
+  children?: 'up' | 'roots';
+}
+
 /**
  * Deletes elements: a node takes its edges and the nodes pinned to it, and
  * a group takes everything in it. Locked elements stay, and so do the groups
- * around them, so nothing locked changes place. The selection empties.
+ * around them, so nothing locked changes place. On a kanban board the cards
+ * either side of those deleted are joined in their column's chain, so the
+ * column keeps its order. In a tree, the children of a deleted node hang
+ * under its parent in its place, or under the nearest node above it that
+ * stays (`children`). A swimlane deleted takes its steps with it, as any
+ * frame does, and the lanes after it move back to close the gap. The
+ * selection empties.
  */
-export const deleteElements: Command<TargetArgs> = (ctx, args) => {
+export const deleteElements: Command<DeleteArgs> = (ctx, args) => {
   const doc = ctx.doc;
   const all = withDescendants(doc, targets(ctx, args.ids));
   const keep = new Set(all.filter(id => isLocked(ctx, id)));
@@ -145,6 +288,22 @@ export const deleteElements: Command<TargetArgs> = (ctx, args) => {
       p = lookup(doc, up);
     }
   const doomed = all.filter(id => !keep.has(id));
+  // A region holds its members as a frame does, and is nothing without
+  // them: one emptied by this delete goes with its last member, and so
+  // does a region round it that it leaves empty. A plain group stays.
+  const going = new Set(doomed);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const g of doc.groups ?? []) {
+      if (going.has(g.id) || !g.layout || isStack(g)) continue;
+      const held = childrenOf(doc, g.id);
+      if (held.length > 0 && held.every(id => going.has(id))) {
+        going.add(g.id);
+        doomed.unshift(g.id);
+        grew = true;
+      }
+    }
+  }
   // Ops refuse an id that an earlier remove already took with it, so follow
   // the cascades: pinned nodes and the edges at removed nodes and groups.
   const gone = new Set<Id>();
@@ -154,6 +313,8 @@ export const deleteElements: Command<TargetArgs> = (ctx, args) => {
     for (const n of doc.nodes)
       if (n.lifeline === id && !gone.has(n.id)) takeNode(n.id);
   };
+  ops.push(...closeLanes(ctx, going, args.boxes));
+  if (args.children !== 'roots') ops.push(...adoptions(ctx, going));
   for (const id of doomed)
     if (lookup(doc, id)?.kind === 'node' && !gone.has(id)) {
       ops.push({ op: 'remove', id });
@@ -172,6 +333,42 @@ export const deleteElements: Command<TargetArgs> = (ctx, args) => {
   return { ops, select: ctx.selection.filter(id => keep.has(id)) };
 };
 
+/** The ops that hang the children of the nodes in `going` that stay
+ *  under the nearest node above them that stays, each line in the place
+ *  the deleted node's line stood among that node's children, in the order
+ *  the deleted branch held them: in a tree only, and never a locked line. */
+function adoptions(ctx: CommandContext, going: ReadonlySet<Id>): Op[] {
+  const doc = ctx.doc;
+  const order = doc.edges.map(e => e.id);
+  const ops: Op[] = [];
+  for (const id of going) {
+    if (lookup(doc, id)?.kind !== 'node' || !isTreeDoc(doc, id, ctx)) continue;
+    const tree = treeOf(doc, id);
+    const up = tree.parent.get(id);
+    const at = tree.line.get(id);
+    // Each deleted branch once, from its topmost deleted node.
+    if (up === undefined || at === undefined || going.has(up)) continue;
+    const adopt = (kid: Id): void => {
+      const line = tree.line.get(kid);
+      if (!line || isLocked(ctx, line.id)) return;
+      ops.push({ op: 'update', id: line.id, set: { from: up } });
+      // Just before the line of the node it takes the place of.
+      const from = order.indexOf(line.id);
+      order.splice(from, 1);
+      const to = order.indexOf(at.id);
+      order.splice(to, 0, line.id);
+      if (to !== from) ops.push({ op: 'reorder', id: line.id, to });
+    };
+    const visit = (d: Id): void => {
+      for (const kid of tree.children.get(d) ?? [])
+        if (going.has(kid)) visit(kid);
+        else adopt(kid);
+    };
+    visit(id);
+  }
+  return ops;
+}
+
 /** Arguments of `relabel`. */
 export interface RelabelArgs {
   /** The node, edge or group. */
@@ -180,10 +377,12 @@ export interface RelabelArgs {
   label: string;
 }
 
-/** Changes the label of a node, an edge or a group. */
+/** Changes the label of a node, an edge or a group, unless it is locked
+ *  (`lockedBy`), as its text field on the canvas does not open then. */
 export const relabel: Command<RelabelArgs> = (ctx, { id, label }) => {
   const found = lookup(ctx.doc, id);
-  if (!found || (found.el.label ?? '') === label) return NOTHING;
+  if (!found || (found.el.label ?? '') === label || isLocked(ctx, id))
+    return NOTHING;
   return {
     ops: [
       label === ''
@@ -202,14 +401,27 @@ export interface PatchArgs {
   set: Readonly<Record<string, unknown>>;
 }
 
-/** Changes some fields of one element, as the inspector does. Locks do not
- *  apply: this is not direct manipulation. */
+/** The fields that hold an element's words, which a person does not
+ *  change on a locked element through any field. */
+const WORD_FIELDS: ReadonlySet<string> = new Set([
+  'label',
+  'name',
+  'link',
+  'compartments',
+]);
+
+/** Changes some fields of one element, as the inspector does. Locks apply
+ *  only to its words (`label`, `name`, `link`, `compartments`), which are
+ *  left as they are on a locked element (`lockedBy`), as on the canvas;
+ *  the other fields are not direct manipulation. */
 export const patch: Command<PatchArgs> = (ctx, args) => {
   if (!lookup(ctx.doc, args.id)) return NOTHING;
+  const locked = isLocked(ctx, args.id);
   const set: Record<string, unknown> = {};
   const unset: string[] = [];
   for (const [key, value] of Object.entries(args.set))
-    if (value === undefined || value === null) unset.push(key);
+    if (locked && WORD_FIELDS.has(key)) continue;
+    else if (value === undefined || value === null) unset.push(key);
     else set[key] = value;
   const op: Op = { op: 'update', id: args.id };
   if (Object.keys(set).length > 0) op.set = set;
@@ -285,18 +497,37 @@ export interface SetHiddenArgs extends TargetArgs {
   hidden?: boolean;
 }
 
-/** Hides or shows elements. A hidden group hides its frame only. */
+/** Hides or shows elements. A hidden group hides its frame only, but a
+ *  region holds its members as a frame does: hiding one hides every node
+ *  in it and the lines between them, and showing it shows them again, in
+ *  the same step. */
 export const setHidden: Command<SetHiddenArgs> = (ctx, args) => {
   const ops: Op[] = [];
-  for (const id of targets(ctx, args.ids)) {
-    const was = lookup(ctx.doc, id)?.el.hidden === true;
-    const now = args.hidden ?? !was;
-    if (now === was) continue;
+  const done = new Set<Id>();
+  const set = (id: Id, now: boolean): void => {
+    if (done.has(id)) return;
+    done.add(id);
+    if ((lookup(ctx.doc, id)?.el.hidden === true) === now) return;
     ops.push(
       now
         ? { op: 'update', id, set: { hidden: true } }
         : { op: 'update', id, unset: ['hidden'] }
     );
+  };
+  for (const id of targets(ctx, args.ids)) {
+    const found = lookup(ctx.doc, id);
+    const now = args.hidden ?? found?.el.hidden !== true;
+    set(id, now);
+    if (found?.kind !== 'group' || !found.el.layout || isStack(found.el))
+      continue;
+    const held = new Set(
+      withDescendants(ctx.doc, [id]).filter(
+        m => lookup(ctx.doc, m)?.kind === 'node'
+      )
+    );
+    for (const m of held) set(m, now);
+    for (const e of ctx.doc.edges)
+      if (held.has(e.from) && held.has(e.to)) set(e.id, now);
   }
   return { ops };
 };

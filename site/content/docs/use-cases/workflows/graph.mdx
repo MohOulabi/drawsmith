@@ -21,9 +21,11 @@ A drawing is nodes and edges in paint order. A program that runs it wants a grap
 
 ## Following the output a step chose
 
-A runner calls a step, learns which output it left by, and follows the lines from that output. With `outgoing` and the port, that is one filter:
+A runner calls a step, learns which out it left by, and follows the lines from that out. With `outgoing` and the port, that is a loop over a step's lines. The example's translation into a state machine does it to make each out an event:
 
-<Source file='examples/workflow/src/workflow/run.ts' from='const linesOf = (id: Id' to='  };' />
+<Source file='examples/workflow/src/workflow/to-machine.ts' from='    for (const link of graph.outgoing(stepId)) {' to='^    }' />
+
+`@drawsmith/workflow` reads a document this way for you, with each line's ports worked out from the step kinds ([Run a flow](/docs/packages/workflow/run)).
 
 ## What it does not do
 

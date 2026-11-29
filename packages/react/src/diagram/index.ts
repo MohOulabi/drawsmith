@@ -13,6 +13,7 @@ export {
   type Marks,
 } from '@drawsmith/dom';
 export type {
+  ContentInner,
   ContentState,
   ContentUnder,
   HostContent,
@@ -56,7 +57,6 @@ export { MarkContext, MarkedGroup, useMarkOf } from './marks-view';
 export {
   groupProps,
   type ItemGroup,
-  idSafe,
   SCENE_STYLE,
   type SceneFocus,
   SceneItems,
@@ -64,7 +64,6 @@ export {
   SceneNode,
   SceneSvg,
   type SceneSvgProps,
-  ShadowDefs,
 } from './scene';
 export { useColorModeAttribute } from './theme';
 export {

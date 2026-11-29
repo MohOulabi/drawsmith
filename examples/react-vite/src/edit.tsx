@@ -12,6 +12,7 @@ import {
   describeSelection,
   type EditorExtension,
   EditorRoot,
+  makeRoom,
   type NodeSpec,
   stepLabel,
   useCommand,
@@ -31,9 +32,14 @@ import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot, type Root as ReactRoot } from 'react-dom/client';
 import { EDIT_SAMPLES } from './edit-samples';
 
-/** A click on a node's connection point adds a connected copy of it. Kept
- *  as one array, so the editor never sees a changed list. */
-const EXTENSIONS: readonly EditorExtension[] = [connectedCopy];
+/** A click on a node's connection point adds a connected copy of it, and
+ *  with `?room` the shapes below a node that grows move down. Kept as one
+ *  array, so the editor never sees a changed list. */
+const EXTENSIONS: readonly EditorExtension[] = new URLSearchParams(
+  window.location.search
+).has('room')
+  ? [connectedCopy, makeRoom]
+  : [connectedCopy];
 
 /** The page follows the reader's light or dark setting. */
 function usePageTheme(): void {

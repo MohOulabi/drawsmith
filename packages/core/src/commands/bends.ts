@@ -3,7 +3,7 @@
    only the bends that would make it turn back on itself, or that the moved
    box now covers, go (`prunedBends`). A line whose two ends move by the
    same offset is carried whole by the `move` op. This holds in every
-   diagram where bends can be set (`editingOf(doc).bends`), trees and org
+   diagram where bends can be set (`editingOf(doc, id).bends`), trees and org
    charts among them; in a mind map or a sequence diagram, whose layouts
    draw every line, a bend that arrived with the document goes whenever an
    end moves. */
@@ -15,7 +15,7 @@ import {
   sameChange,
 } from '../geometry/bends';
 import type { Rect } from '../geometry/types';
-import { editingOf } from '../model/editing';
+import { editingReader } from '../model/editing';
 import type { DiagramDoc, DiagramEdge, Id, Point } from '../model/types';
 import type { Op } from '../ops/types';
 import type { HostLayouts } from '../parts/layouts';
@@ -66,7 +66,7 @@ export function bendChangeOps(
 ): Op[] {
   const ops: Op[] = [];
   if (moved.size === 0) return ops;
-  const keeps = editingOf(doc, options.host).bends;
+  const editing = editingReader(doc, options.host);
   for (const e of doc.edges) {
     if (!e.waypoints || options.isLocked?.(e.id)) continue;
     const a = moved.get(e.from);
@@ -78,7 +78,8 @@ export function bendChangeOps(
       // go with a new size.
       next =
         a && (a.now.w !== a.was.w || a.now.h !== a.was.h) ? [] : e.waypoints;
-    else if (!keeps) next = a && b && sameChange(a, b) ? e.waypoints : [];
+    else if (!editing(e.id).bends)
+      next = a && b && sameChange(a, b) ? e.waypoints : [];
     else next = keptBends(e, moved, boxAt);
     const op = bendOp(e, next);
     if (op) ops.push(op);

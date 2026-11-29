@@ -3,7 +3,11 @@
 // engine's Arabic words use too.
 
 import { COLOUR_PICKER_LABELS_AR } from '@/components/colour-picker';
-import type { EditorLabels } from '@/components/editor/labels';
+import type {
+  EditorLabels,
+  ExportNote,
+  ImportNote,
+} from '@/components/editor/labels';
 import { PIGMENT_NAMES_AR } from '@/components/swatch-picker';
 import {
   AR_EDGES,
@@ -16,6 +20,230 @@ const NUMBER = new Intl.NumberFormat('ar');
 
 /** Nodes counted after a noun, in the genitive. */
 const AR_NODES_OF: ArabicForms = { ...AR_NODES, two: 'عقدتين' };
+
+/** Shapes, as the subject of a sentence. */
+const AR_SHAPES: ArabicForms = {
+  one: 'شكل واحد',
+  two: 'شكلان',
+  few: '# أشكال',
+  many: '# شكلًا',
+  other: '# شكل',
+};
+
+/** Elements, as the subject of a sentence. */
+const AR_ELEMENTS: ArabicForms = {
+  one: 'عنصر واحد',
+  two: 'عنصران',
+  few: '# عناصر',
+  many: '# عنصرًا',
+  other: '# عنصر',
+};
+
+/** Times something happens, as the subject of a sentence. */
+const AR_TIMES: ArabicForms = {
+  one: 'مرة واحدة',
+  two: 'مرتان',
+  few: '# مرات',
+  many: '# مرة',
+  other: '# مرة',
+};
+
+/** Pages, layers and labels, as counted in a sentence. */
+const AR_PAGES: ArabicForms = {
+  one: 'صفحة واحدة',
+  two: 'صفحتان',
+  few: '# صفحات',
+  many: '# صفحةً',
+  other: '# صفحة',
+};
+const AR_LAYERS: ArabicForms = {
+  one: 'طبقة واحدة',
+  two: 'طبقتان',
+  few: '# طبقات',
+  many: '# طبقةً',
+  other: '# طبقة',
+};
+const AR_LABELS: ArabicForms = {
+  one: 'تسمية واحدة',
+  two: 'تسميتان',
+  few: '# تسميات',
+  many: '# تسميةً',
+  other: '# تسمية',
+};
+
+/** A value as written, between Arabic quotation marks. */
+function quoted(text: string | undefined): string {
+  return `«${text ?? ''}»`;
+}
+
+/** A format's name as people know it. */
+function formatName(format: ImportNote['format']): string {
+  return format === 'drawio'
+    ? 'draw.io'
+    : format === 'plantuml'
+      ? 'PlantUML'
+      : format === 'json'
+        ? 'JSON'
+        : 'Mermaid';
+}
+
+/** Where a repair of a JSON document was made, when it says. */
+function at(note: ImportNote): string {
+  return note.path ? ` (${note.path})` : '';
+}
+
+/** Every reader's warnings in Arabic, one entry for each code: draw.io's,
+ *  Mermaid's, PlantUML's and a JSON document's repairs. A code two readers
+ *  share means the same in both. */
+const IMPORT_NOTES_AR: EditorLabels['importWarningCodes'] = {
+  // draw.io, and codes it shares with the text readers.
+  'approximate-shape': n =>
+    n.given
+      ? `رُسم الشكل ${quoted(n.given)} بأقرب شكل مدمج${n.drawnAs ? `، ${n.drawnAs}` : ''}`
+      : 'رُسم الشكل بأقرب شكل في المستند',
+  'unknown-shape': n =>
+    n.given
+      ? `الشكل ${quoted(n.given)} ليس من أشكال Drawsmith، فرُسم مستطيلًا`
+      : `اسم الشكل ليس من أشكال ${formatName(n.format)}، فرُسم مستطيلًا`,
+  'image-not-carried': () => 'لم تُنقل صورته، فرُسم مستطيلًا عاديًا',
+  'approximate-container': n =>
+    `يضم أشكالًا أخرى، فرُسم شكله ${quoted(n.given)} إطارًا`,
+  'style-dropped': n =>
+    n.given ? `لم يُنقل من تنسيقه ${quoted(n.given)}` : 'لم يُنقل بعض تنسيقه',
+  'invalid-value': n =>
+    n.given
+      ? `تعذّرت قراءة القيمة ${quoted(n.given)}، فاستُعملت القيمة الافتراضية`
+      : 'تعذّرت قراءة قيمة، فاستُعملت القيمة الافتراضية',
+  'formatting-reduced': () => 'اختُصرت تسميات HTML إلى نصها وفواصل أسطرها',
+  truncated: n => `نص أطول مما يسمح به المستند، فقُصّ${at(n)}`,
+  'approximate-head': n =>
+    n.given && n.drawnAs
+      ? `رُسم رأس السهم ${quoted(n.given)} بأقرب رأس مدمج، ${n.drawnAs}`
+      : n.given
+        ? `رأس السهم ${quoted(n.given)} ليس من رؤوس Drawsmith، فرُسم الرأس الافتراضي`
+        : 'رُسم طرف الخط بأقرب رأس في المستند',
+  'approximate-routing': n =>
+    `رُسم نمط الخط ${quoted(n.given)} بأقرب توجيه، ${n.drawnAs ?? ''}`,
+  'connection-point-dropped': () =>
+    'لم تُحفظ نقطة اتصاله الثابتة، ويختار الموجّه موضع اتصاله',
+  'free-end': () =>
+    'أحد طرفيه أو كلاهما غير متصل بشكل، وخط Drawsmith يحتاج إلى ذلك، فتُرك',
+  'end-moved': () => 'أحد طرفيه على صف من صندوق، فوُصل بالصندوق نفسه',
+  'labels-joined': n =>
+    `فيه ${arabicCount(n.count ?? 2, AR_LABELS)} في موضع واحد، فجُمعت في تسمية واحدة`,
+  'layers-flattened': n =>
+    `في الصفحة ${arabicCount(n.count ?? 2, AR_LAYERS)}، وقُرئت كلها طبقةً واحدة بترتيبها`,
+  'other-pages': n =>
+    `في الملف ${arabicCount(n.count ?? 2, AR_PAGES)}، وقُرئت منها ${quoted(n.page)} وحدها`,
+  'page-not-found': n =>
+    `ليس في الملف صفحة ${quoted(n.page)}، فقُرئت الصفحة الأولى`,
+  'page-unreadable': n => `الصفحة ${quoted(n.page)} مضغوطة وتعذّرت قراءتها`,
+  'malformed-xml': n =>
+    n.page
+      ? `تنتهي الصفحة ${quoted(n.page)} قبل أوانها أو لا تتطابق وسومها، وقُرئ منها ما أمكن`
+      : 'ينتهي الملف قبل أوانه أو لا تتطابق وسومه، وقُرئ منه ما أمكن',
+  'duplicate-id': n =>
+    n.format === 'drawio'
+      ? 'لخليتين المعرّف نفسه، فأُعطيت الثانية معرّفًا آخر'
+      : 'عُرّف المعرّف نفسه مرتين، فدُمج الثاني في الأول أو تُرك',
+  'renamed-id': n =>
+    n.format === 'json'
+      ? `غُيّر معرّف أطول مما يسمح به المستند أو مكرر${at(n)}`
+      : 'غُيّر معرّف أطول مما يسمح به المستند أو مكرر',
+  'parent-cycle': () => 'يقع داخل نفسه عبر من يضمه، فقُرئ في المستوى الأعلى',
+  'unsafe-link': () => 'الرابط ليس http أو https أو mailto أو نسبيًا، فتُرك',
+  'unsupported-feature': n =>
+    `فيه من ${formatName(n.format)} ما لا يحمله المستند، فلم يُنقل كما هو`,
+  'value-clamped': () => 'موضع أو حجم يتجاوز حدود المستند، فأُعيد إلى داخلها',
+  'too-many-warnings': n =>
+    `لم تُعرض بقية التنبيهات، وعددها ${NUMBER.format(n.count ?? 0)}`,
+  'internal-error': () => 'تعثّر القارئ في شيء كان عليه أن يقرأه',
+  // Mermaid and PlantUML.
+  'empty-input': () => 'لا يوجد نص',
+  'no-diagram': n => `لم يُعثر على بداية مخطط ${formatName(n.format)}`,
+  'unsupported-diagram': n =>
+    `هذا النوع من مخططات ${formatName(n.format)} لا يُرسم بعد`,
+  'text-outside-diagram': () => 'تُرك نص خارج المخطط',
+  'invalid-line': () => 'هذا السطر ليس من عبارات هذا المخطط، فتُرك',
+  'foreign-syntax': () => 'هذا السطر بصيغة نوع آخر من المخططات، فتُرك',
+  'unclosed-block': () => 'كتلة لم تُغلق، فأغلقها القارئ بنفسه',
+  'unexpected-end': () => 'علامة إغلاق لا تقابلها كتلة مفتوحة',
+  'unclosed-bracket': () => 'قوس لم يُغلق، فأغلقه القارئ بنفسه',
+  'unterminated-string': () => 'نص بين علامتي تنصيص لم يُغلق',
+  'non-standard-case': () => 'كلمة بحالة أحرف غير معتادة، وقُرئت كما يُقصد بها',
+  'ignored-config': () => 'إعداد في النص لم يُطبّق',
+  'misplaced-section': () => 'قسم في غير موضعه، فقُرئ قسمًا جديدًا',
+  'second-root': () =>
+    'للمخطط جذر واحد، وهذا السطر لا يقع تحته كما ينبغي، فقُرئ على أقرب وجه',
+  'mixed-indentation': () => 'بعض الأسطر تبدأ بمسافات وبعضها بعلامات جدولة',
+  'flattened-nesting': () =>
+    'تداخل أعمق مما يحمله هذا النوع، فقُرئ في مستوى واحد',
+  preprocessor: () => 'لم يُنفّذ سطر المعالج المسبق، ولا يُجلب شيء أبدًا',
+  'unsupported-style': () => 'تنسيق لا مكان له في المستند، فتُرك',
+  'unknown-class': () => 'صنف مستعمل لم يُعرّف',
+  'unknown-target': () => 'يشير إلى ما ليس في المخطط',
+  'formatting-dropped': () => 'أُزيل تنسيق من تسمية',
+  'unknown-entity': () => 'رمز لا يعرفه القارئ، فبقي نصًا كما كُتب',
+  'approximate-position': () => 'وُضع في أقرب ما يستطيعه المستند من موضعه',
+  'empty-block': () => 'كتلة لا رسائل فيها، فلا يجد التخطيط ما يضعها مقابله',
+  'unmatched-activation': () => 'إنهاء تنشيط لا يقابله تنشيط مفتوح',
+  'undeclared-participant': () =>
+    'مشارك ذُكر أول مرة في رسالة، والمخطط يعرّف مشاركيه الآخرين',
+  'unknown-field': () => 'حقل لا يعرفه هذا العنصر، فبقي صفًا في صندوقه',
+  'reader-not-loaded': () => 'تعذّر تحميل قارئ هذا النوع، فلم يُقرأ شيء',
+  // A JSON document's repairs.
+  'invalid-input': () => 'ليس هذا مستندًا، فقُرئ مستند فارغ',
+  'added-version': () => 'لا إصدار فيه، فقُرئ مستندًا من الإصدار 1',
+  'unsupported-version': () =>
+    'إصداره ليس 1، فقُرئ على قدر ما يمكن وحُفظ الأصل تحت meta',
+  'added-field': n => `أُضيف حقل مطلوب كان ناقصًا${at(n)}`,
+  converted: n => `قُرئ خطأ شائع على ما يُقصد به${at(n)}`,
+  'kept-unknown-field': n => `نُقل حقل لا يعرفه هذا الإصدار إلى meta${at(n)}`,
+  'kept-unknown-value': n =>
+    `نُقلت قيمة لا يعرفها هذا الإصدار إلى meta، فأخذ الحقل قيمته الافتراضية${at(n)}`,
+  'lifted-kept-value': n => `أُعيدت قيمة محفوظة تحت meta إلى موضعها${at(n)}`,
+  'dropped-kept-value': n => `تُركت قيمة محفوظة تحت meta لم تعد صالحة${at(n)}`,
+  'dropped-value': n =>
+    `تُركت قيمة من نوع أو شكل أو مدى خاطئ، فأخذ الحقل قيمته الافتراضية${at(n)}`,
+  'dropped-element': n => `تُرك ما ليس عنصرًا${at(n)}`,
+  'dropped-edge': n => `تُرك خط لا يصل بين عنصرين موجودين${at(n)}`,
+  'dropped-reference': n => `تُركت إشارة لا تسمّي ما يناسبها${at(n)}`,
+  'broke-group-cycle': n =>
+    `تداخلت المجموعات في حلقة، فتُرك أحد روابطها${at(n)}`,
+  'dropped-position': n =>
+    `لم يكن له إلا إحداثي واحد صالح، فتُرك الاثنان ويضعه التخطيط${at(n)}`,
+  'dropped-bounds': n => `تُرك حجم أو موضع لا يصلح${at(n)}`,
+  'dropped-range': n => `تُرك مدى لا يصلح${at(n)}`,
+  'minted-id': n => `أُعطي عنصر بلا معرّف معرّفًا${at(n)}`,
+  'repaired-meta': n => `أُصلحت بيانات تحت meta لا تُحفظ كما هي${at(n)}`,
+  'dropped-forbidden-key': n => `تُرك مفتاح لا يُسمح به${at(n)}`,
+  'too-many-notes': n =>
+    `لم تُعرض بقية الملاحظات${n.count === undefined ? '' : `، وعددها ${NUMBER.format(n.count)}`}`,
+};
+
+/** The element a writer's warning is about, after its sentence. */
+function on(note: ExportNote): string {
+  return note.id === undefined ? '' : `: ${quoted(note.id)}`;
+}
+
+/** Every writer's warnings in Arabic, one entry for each code: draw.io's
+ *  and Mermaid's. */
+const EXPORT_NOTES_AR: EditorLabels['exportWarningCodes'] = {
+  'written-as': () => 'كُتب المستند بنوع من مخططات Mermaid غير الذي يسمّيه نوعه',
+  dropped: n =>
+    `تُرك ما لا مكان له في ${n.format === 'drawio' ? 'draw.io' : 'Mermaid'}${n.id === undefined ? '' : `، وأوله في ${quoted(n.id)}`}`,
+  approximate: n =>
+    `كُتب بأقرب ما في ${n.format === 'drawio' ? 'draw.io' : 'Mermaid'}${n.id === undefined ? '' : `، وأوله في ${quoted(n.id)}`}`,
+  'stand-in': n =>
+    n.given && n.drawnAs
+      ? `لا يرسم draw.io الشكل ${quoted(n.given)}، فكُتبت عقده ${quoted(n.drawnAs)}`
+      : `كُتب شكل من أشكالك ببديله المدمج${on(n)}`,
+  'renamed-id': n => `استُبدل معرّف لا يصلح في Mermaid${on(n)}`,
+  skipped: n => `تُرك عنصر لا يمكن كتابته${on(n)}`,
+  'not-reimported': n =>
+    `كُتب كما تحمله الصيغة، لكن قراءته من جديد تعطي غيره${on(n)}`,
+  'internal-error': () => 'تعثّر الكاتب في هذا المخطط',
+};
 
 /** Names as a list in Arabic: `أ`، `أ و ب`، `أ، ب و ج`. */
 function listAr(names: readonly string[]): string {
@@ -58,6 +286,9 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   connectAbove: 'إضافة عقدة موصولة في الأعلى',
   moveEarlier: 'نقل لأعلى بين العقد المجاورة',
   moveLater: 'نقل لأسفل بين العقد المجاورة',
+  addLane: 'إضافة مسار',
+  laneEarlier: 'تقديم المسار خطوة',
+  laneLater: 'تأخير المسار خطوة',
   connectBelow: 'إضافة عقدة موصولة في الأسفل',
   searchShapes: 'ابحث عن شكل',
   noShapes: 'لا يوجد شكل بهذا الاسم.',
@@ -146,7 +377,15 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   byDefault: 'افتراضي',
   inspector: 'المفتّش',
   kindLine: (kind, shape) =>
-    `${{ node: 'عقدة', edge: 'وصلة', frame: 'إطار', group: 'مجموعة' }[kind]}${shape ? ` · ${shape}` : ''}`,
+    `${
+      {
+        node: 'عقدة',
+        edge: 'وصلة',
+        frame: 'إطار',
+        group: 'مجموعة',
+        region: 'منطقة',
+      }[kind]
+    }${shape ? ` · ${shape}` : ''}`,
   selectedCount: n =>
     arabicCount(n, {
       one: 'عنصر واحد محدد',
@@ -162,6 +401,28 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   shape: 'الشكل',
   otherShapes: 'أشكال أخرى',
   placeAndSize: 'الموضع والحجم',
+  cannotTurn: {
+    off: 'تدوير العقد مُعطَّل في هذا المحرر.',
+    sequence: 'عقد مخطط التسلسل يضعها المخطط، فلا يمكن تدويرها.',
+    mindmap: 'عقد الخريطة الذهنية تضعها الخريطة، فلا يمكن تدويرها.',
+    'host-layout': 'عقد هذا المخطط يضعها تخطيطه، فلا يمكن تدويرها.',
+    bar: 'لا يمكن تدوير شريط التفرّع أو الدمج.',
+    stack: 'العقدة في ترتيب عمودي أو أفقي يضعها الترتيب، فلا يمكن تدويرها.',
+    locked: 'لا يمكن تدوير عقدة مقفلة.',
+  },
+  cannotTurnSome: n =>
+    arabicCount(n, {
+      one: 'عقدة واحدة في التحديد لا يمكن تدويرها.',
+      two: 'عقدتان في التحديد لا يمكن تدويرهما.',
+      few: '# عقد في التحديد لا يمكن تدويرها.',
+      many: '# عقدة في التحديد لا يمكن تدويرها.',
+      other: '# عقدة في التحديد لا يمكن تدويرها.',
+    }),
+  angle: 'الزاوية',
+  degree: '°',
+  resetAngle: 'إعادة ضبط الزاوية',
+  turnLeft: 'تدوير ربع دورة عكس عقارب الساعة',
+  turnRight: 'تدوير ربع دورة مع عقارب الساعة',
   placeX: 'الموضع الأفقي',
   placeY: 'الموضع العمودي',
   width: 'العرض',
@@ -173,7 +434,7 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   outline: 'الحدّ الخارجي',
   fill: 'التعبئة',
   textColour: 'لون النص',
-  opacity: 'العتامة',
+  opacity: 'الشفافية',
   shadow: 'الظل',
   noShadow: 'بدون',
   shadows: { low: 'منخفض', high: 'مرتفع' },
@@ -206,6 +467,8 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   lineWeight: 'السماكة',
   routing: 'المسار',
   routings: { straight: 'مستقيم', orthogonal: 'بزوايا قائمة', curved: 'منحنٍ' },
+  messageKind: 'الرسالة',
+  messageKinds: { sync: 'استدعاء', async: 'غير متزامنة', return: 'رد' },
   dashed: 'متقطّع',
   startHead: 'البداية',
   endHead: 'النهاية',
@@ -314,12 +577,17 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   frameNote: 'مرسوم بحدّ وتعبئة وعنوان.',
   turnIntoFrame: 'تحويل إلى إطار',
   turnIntoGroup: 'تحويل إلى مجموعة بلا إطار',
+  stack: 'ترتيب',
+  stackAxes: { none: 'بدون', down: 'عمودي', across: 'أفقي' },
+  stackGap: 'المسافة',
+  fitToContents: 'ملاءمة المحتوى',
   link: 'الرابط',
   linkUnusable:
     'لا يصلح هذا رابطًا. ابدأه بـ https:// أو mailto: أو بشرطة مائلة / لصفحة داخل هذا التطبيق، ومن غير مسافات.',
   hide: 'إخفاء',
   show: 'إظهار',
   lock: 'قفل',
+  lockedWith: name => `مقفل مع ${name} لأنه بداخله.`,
   unlock: 'فتح القفل',
   direction: 'الاتجاه',
   directions: {
@@ -380,6 +648,7 @@ export const EDITOR_LABELS_AR: EditorLabels = {
     journey: 'رحلة مستخدم',
     kanban: 'لوحة كانبان',
   },
+  formatDrawio: 'ملف draw.io',
   formatSvg: 'صورة SVG',
   exportScope: 'ما الذي يُصدَّر',
   scopeDiagram: 'المخطط كله',
@@ -391,6 +660,7 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   exportBusy: 'يُجهَّز الملف…',
   exportFailed: reason => `تعذّر تجهيزه: ${reason}`,
   exportWarnings: 'ما لا تحفظه هذه الصيغة',
+  exportWarningCodes: EXPORT_NOTES_AR,
   exportNotes: 'ملاحظات',
   exportLostShape: t =>
     t.groups
@@ -431,12 +701,12 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   import: 'استيراد',
   importTitle: 'استيراد مخطط',
   importDescription:
-    'الصق Mermaid أو Drawsmith JSON أو مخطط draw.io، أو أفلت ملفًا هنا، أو اختر ملفًا.',
-  importText: 'Mermaid أو JSON أو draw.io',
+    'الصق Mermaid أو PlantUML أو Drawsmith JSON أو مخطط draw.io، أو أفلت ملفًا هنا، أو اختر ملفًا.',
+  importText: 'Mermaid أو PlantUML أو JSON أو draw.io',
   importFile: 'اختر ملفًا',
   importDrop: 'أفلت الملف لقراءته',
   importFound: f =>
-    `${f.format === 'json' ? 'Drawsmith JSON' : f.format === 'drawio' ? 'draw.io' : 'Mermaid'}: ${f.kind} فيه ${arabicCount(f.nodes, AR_NODES)} و${arabicCount(f.edges, AR_EDGES)}.`,
+    `${f.format === 'json' ? 'Drawsmith JSON' : f.format === 'drawio' ? 'draw.io' : f.format === 'plantuml' ? 'PlantUML' : 'Mermaid'}: ${f.kind} فيه ${arabicCount(f.nodes, AR_NODES)} و${arabicCount(f.edges, AR_EDGES)}.`,
   diagramKind: kind =>
     ({
       flowchart: 'مخطط انسيابي',
@@ -448,20 +718,89 @@ export const EDITOR_LABELS_AR: EditorLabels = {
       mindmap: 'خريطة ذهنية',
       orgchart: 'هيكل تنظيمي',
       network: 'مخطط شبكة',
+      activity: 'مخطط أنشطة',
+      component: 'مخطط مكوّنات',
+      deployment: 'مخطط نشر',
+      usecase: 'مخطط حالات استخدام',
+      wbs: 'هيكل تجزئة العمل',
       free: 'مخطط',
     })[kind] ?? 'مخطط',
   importUnsupported: keyword =>
     `هذا مخطط Mermaid من نوع ${keyword}، ولا يمكن رسمه بعد.`,
+  importUnsupportedPlantUML: type =>
+    `هذا مخطط PlantUML من نوع ${type}، ولا يمكن رسمه بعد.`,
   importOtherXml: root =>
     `هذا الـ XML ليس مخطط draw.io: أول عنصر فيه <${root}>.`,
   importInvalid: 'يبدأ هذا كـ JSON لكنه ليس JSON.',
   importTooLarge: 'النص أطول من أن يُستورد.',
   importNothing: 'لا يوجد مخطط في هذا النص.',
   importWarnings: 'ما غيّره الاستيراد أو تركه',
+  importRepeated: r => {
+    const names = r.subjects.map(s =>
+      'name' in s
+        ? s.name
+        : 'cell' in s
+          ? `الخلية ${s.cell}`
+          : NUMBER.format(s.line)
+    );
+    if (r.more > 0) names.push(`${NUMBER.format(r.more)} غيرها`);
+    const head = arabicCount(
+      r.count,
+      r.of === 'text'
+        ? AR_TIMES
+        : r.of === 'shape'
+          ? AR_SHAPES
+          : r.of === 'line'
+            ? AR_EDGES
+            : AR_ELEMENTS
+    );
+    const lines = r.subjects.length + r.more;
+    const what =
+      r.of === 'text'
+        ? `${lines === 1 ? 'السطر' : lines === 2 ? 'السطران' : 'الأسطر'} ${listAr(names)}`
+        : listAr(names);
+    return `${head}: ${r.kind}: ${what}`;
+  },
+  importWarningCodes: IMPORT_NOTES_AR,
+  importFontsMissing: families =>
+    families.length === 1
+      ? `يستعمل هذا الملف الخط ${families[0]}، ولم تحمّله هذه الصفحة.`
+      : families.length === 2
+        ? `يستعمل هذا الملف الخطين ${listAr(families)}، ولم تحمّلهما هذه الصفحة.`
+        : `يستعمل هذا الملف الخطوط ${listAr(families)}، ولم تحمّلها هذه الصفحة.`,
+  importWarningAbout: (subject, text) =>
+    `${'name' in subject ? quoted(subject.name) : 'cell' in subject ? `الخلية ${subject.cell}` : `السطر ${NUMBER.format(subject.line)}`}: ${text}.`,
   importReplace: 'استبدال المخطط',
   importBeside: 'إضافة بجانبه',
   importBusy: 'يُضاف المخطط…',
   importFailed: reason => `تعذّرت الإضافة: ${reason}`,
+  templates: 'جديد من قالب',
+  templatesTitle: 'ابدأ من قالب',
+  templatesDescription:
+    'في كل قالب عناصر قليلة بكلمات تستبدلها. استخدمه ثم اجعله لك.',
+  templatesList: 'القوالب',
+  templateUse: 'استخدام هذا القالب',
+  templateReplace: 'استبدال المخطط',
+  templateBeside: 'إضافة بجانبه',
+  templateBusy: 'يُضاف القالب…',
+  templateFailed: reason => `تعذّرت الإضافة: ${reason}`,
+  templateStartedStep: name => `البدء من ${name}`,
+  templateAddedStep: name => `إضافة ${name}`,
+  searchShapesAndTemplates: 'ابحث عن شكل أو قالب',
+  templatesFound: n =>
+    n === 0
+      ? 'لا قوالب'
+      : arabicCount(n, {
+          one: 'قالب واحد',
+          two: 'قالبان',
+          few: '# قوالب',
+          many: '# قالبًا',
+          other: '# قالب',
+        }),
+  allTemplates: 'كل القوالب…',
+  emptyTitle: 'لم يُرسم شيء بعد',
+  emptyHint:
+    'ابدأ من قالب، أو ارسم: أضف شكلًا من الشريط، أو انقر نقرًا مزدوجًا على اللوحة.',
   find: 'البحث في العناصر',
   findPlaceholder: 'بحث',
   found: n =>
@@ -480,4 +819,6 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   moreActions: 'إجراءات أخرى',
   align: 'محاذاة',
   elementCard: name => `عن ${name}`,
+  nothingToArrange:
+    'التخطيط أو الأعمدة المرتّبة تضع كل شيء هنا في مكانه، فلا شيء يُرتَّب.',
 };

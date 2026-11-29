@@ -21,6 +21,11 @@ export const KINDS = [
   'venn',
   'timeline',
   'kanban',
+  'activity',
+  'component',
+  'deployment',
+  'usecase',
+  'wbs',
   'free',
 ] as const;
 export type Kind = (typeof KINDS)[number];
@@ -51,7 +56,7 @@ export interface ManifestEntry {
   id: string;
   /** relative to corpus/ */
   path: string;
-  format: 'mermaid' | 'json';
+  format: 'mermaid' | 'json' | 'plantuml';
   kind: Kind;
   /** see README "Counting rules" for what each number means per kind */
   nodes?: number;
@@ -63,8 +68,9 @@ export interface ManifestEntry {
   source: string;
   licence: string;
   /**
-   * What the corpus tests hold the file to. `import`: `fromMermaid` reads it
-   * into a document with these counts and `detail`. `unsupported`: the
+   * What the corpus tests hold the file to. `import`: `fromMermaid` (or,
+   * for a PlantUML file, `fromPlantUML`) reads it into a document with
+   * these counts and `detail`. `unsupported`: the
    * Mermaid type is recognised but not read yet. `valid`: a JSON document
    * that `validateDoc` accepts and `coerceDoc` returns unchanged.
    */

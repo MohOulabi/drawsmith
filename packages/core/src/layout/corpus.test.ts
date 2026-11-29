@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { layoutOf } from '../model/layout-of';
+import { hasSeatingRegions, regionLines } from '../model/region';
 import type { DiagramDoc } from '../model/types';
 import { here, listFiles, readText } from '../schema/test-files';
 import { shapeRegistry } from '../shapes/registry';
@@ -36,7 +37,11 @@ const NOTED: Record<string, string[]> = {
   'json/tree/matrix-team.json': ['tree-not-a-tree'],
 };
 
-const GRAPHS = FILES.filter(([, d]) => !isSequence(d));
+/* Documents with a mind map or a sequence diagram on a canvas, whose
+   regions draw their own lines, are held apart below. */
+const REGIONS = FILES.filter(([, d]) => hasSeatingRegions(d));
+const WHOLE = FILES.filter(([, d]) => !hasSeatingRegions(d));
+const GRAPHS = WHOLE.filter(([, d]) => !isSequence(d));
 
 /** The same document with every position taken out, so it goes through
  *  layered layout too. */
@@ -54,7 +59,8 @@ function unplaced(doc: DiagramDoc): DiagramDoc {
 describe('the corpus', () => {
   it('has graph documents and sequence documents', () => {
     expect(GRAPHS.length).toBeGreaterThanOrEqual(25);
-    expect(FILES.length - GRAPHS.length).toBeGreaterThanOrEqual(2);
+    expect(WHOLE.length - GRAPHS.length).toBeGreaterThanOrEqual(2);
+    expect(REGIONS.length).toBeGreaterThanOrEqual(4);
   });
 
   it.each(GRAPHS)(
@@ -87,7 +93,7 @@ describe('the corpus', () => {
     }
   );
 
-  it.each(FILES.filter(([, d]) => isSequence(d)))(
+  it.each(WHOLE.filter(([, d]) => isSequence(d)))(
     '%s lays out as a sequence diagram',
     async (_, doc) => {
       const out = await layoutDoc(doc, testSizes(doc));
@@ -96,5 +102,35 @@ describe('the corpus', () => {
       const placed = doc.nodes.every(n => n.x !== undefined);
       expect(sequenceProblems(doc, out.geometry, placed)).toEqual([]);
     }
+  );
+
+  it.each(REGIONS)(
+    '%s lays out cleanly round its regions',
+    async (_, doc) => {
+      const sizes = testSizes(doc);
+      const out = await layoutDoc(doc, sizes);
+      if (!out.ok) throw new Error(`not laid out: ${out.reason}`);
+      expect(out.method).toBe('positions');
+      expect(out.notes.map(n => n.code)).toEqual([]);
+      // Every region has a box, and the lines a region draws are its
+      // rule's (held by the region tests); every other line ends on the
+      // outline of its ends, and no box lies on another.
+      expect((out.geometry.regions ?? []).length).toBe(
+        (doc.groups ?? []).filter(g => g.layout).length
+      );
+      const own = regionLines(doc);
+      expect(
+        geometryProblems(
+          { ...doc, edges: doc.edges.filter(e => !own.has(e.id)) },
+          {
+            ...out.geometry,
+            edges: out.geometry.edges.filter(e => !own.has(e.id)),
+          },
+          shapeRegistry(),
+          sizes
+        )
+      ).toEqual([]);
+    },
+    60_000
   );
 });

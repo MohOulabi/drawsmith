@@ -605,7 +605,8 @@ function actorHeads(): Sample {
 
 /**
  * The words a scene item carries beyond its elements, each used once: a
- * link, and opacity on a node, an edge and a frame. Every output is held to
+ * link on a node turned by 30 degrees, and opacity on a node, an edge and
+ * a frame. Every output is held to
  * this one document, and `scene-words.losses.ts` beside it lists what each
  * does not keep. Every node is placed, so each layout draws the same
  * picture: one node lies over another to show that a faded node is faded
@@ -614,13 +615,13 @@ function actorHeads(): Sample {
  * with no heads.
  *
  * The third row and the second frame are the shadows. A small node, 40
- * by 14, has the high one, which reaches twice its height below it: the
- * case a filter region counted in shares of the box cuts first. A node
- * has the low one and is faded. An icon the document carries has its
- * label under it and the low one, so words on the canvas cast too. A
- * node names a shadow the theme lacks, which draws none and is reported.
- * A frame with the high one stands at the right and bottom edge of the
- * picture, which must grow to hold it, around a member with none.
+ * by 14, has the high one, which reaches twice its height below it. A
+ * node has the low one and is faded. An icon the document carries has
+ * its label under it and names the low one, and casts none: only an
+ * outline casts, never an icon or words. A node names a shadow the theme
+ * lacks, which draws none and is reported. A frame with the high one
+ * stands at the right and bottom edge of the picture, which must grow to
+ * hold it, around a member with none.
  */
 export function sceneWords(): Sample {
   const box = { w: 150, h: 56 };
@@ -658,6 +659,7 @@ export function sceneWords(): Sample {
           x: 40,
           y: 40,
           ...box,
+          angle: 30,
         },
         {
           id: 'under',
@@ -813,6 +815,113 @@ export function hostShapes(): Sample {
   };
 }
 
+/**
+ * Turned nodes, each placed, in an org chart so that its manager line
+ * shows a tree's nodes turn too. The first row casts the high shadow at 0,
+ * 45, 90, 180 and 30 degrees: it falls below each on the page, never beside
+ * or above it. Below them a diamond turned 20 degrees has a line from a
+ * fixed place on its own right side; a host's box with a named port is
+ * turned a quarter, the port's line leaving from what is now its bottom;
+ * an hourglass turned with its label below it, the label turned with it.
+ * At the bottom a stack whose first member says 40 degrees, which a stack
+ * ignores, and a manager with a report turned 15 degrees. Drawn with the
+ * `card` shapes.
+ */
+export function rotated(): Sample {
+  const box = { w: 140, h: 56 };
+  const cast = (id: string, x: number, angle?: number): DiagramNode => ({
+    id,
+    label: angle === undefined ? 'Upright' : `Turned ${angle}`,
+    x,
+    y: 40,
+    ...box,
+    ...(angle === undefined ? {} : { angle }),
+    style: { shadow: 'high' },
+  });
+  return {
+    name: 'rotated',
+    shapes: 'card',
+    doc: {
+      version: 1,
+      kind: 'org',
+      groups: [
+        {
+          id: 'pile',
+          label: 'A stack',
+          x: 40,
+          y: 420,
+          w: 180,
+          h: 160,
+          layout: { name: 'stack' },
+        },
+      ],
+      nodes: [
+        cast('upright', 40),
+        cast('eighth', 240, 45),
+        cast('quarter', 440, 90),
+        cast('half', 640, 180),
+        cast('tilted', 840, 30),
+        {
+          id: 'gate',
+          label: 'Gate',
+          shape: 'diamond',
+          x: 40,
+          y: 230,
+          w: 120,
+          h: 80,
+          angle: 20,
+        },
+        {
+          id: 'plugged',
+          label: 'Plugged',
+          shape: 'custom:fixture-plug',
+          x: 300,
+          y: 240,
+          w: 120,
+          h: 56,
+          angle: 90,
+        },
+        {
+          id: 'glass',
+          label: 'Below it',
+          shape: 'hourglass',
+          x: 600,
+          y: 230,
+          angle: 35,
+        },
+        {
+          id: 'first',
+          label: 'Says 40',
+          group: 'pile',
+          w: 140,
+          h: 48,
+          angle: 40,
+        },
+        { id: 'second', label: 'Second', group: 'pile', w: 140, h: 48 },
+        { id: 'lead', label: 'Lead', x: 640, y: 420, ...box },
+        { id: 'report', label: 'Report', x: 640, y: 580, ...box, angle: 15 },
+      ],
+      edges: [
+        {
+          id: 'fixed',
+          from: 'gate',
+          to: 'plugged',
+          fromPort: 'right',
+          fromAt: 0.25,
+        },
+        { id: 'ported', from: 'plugged', to: 'glass', fromPort: 'plug' },
+        {
+          id: 'manages',
+          from: 'lead',
+          to: 'report',
+          fromHead: 'none',
+          toHead: 'none',
+        },
+      ],
+    },
+  };
+}
+
 /** Every sample. */
 export function samples(): Sample[] {
   return [
@@ -830,5 +939,6 @@ export function samples(): Sample[] {
     actorHeads(),
     sceneWords(),
     hostShapes(),
+    rotated(),
   ];
 }

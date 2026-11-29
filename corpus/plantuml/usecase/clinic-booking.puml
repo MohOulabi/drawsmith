@@ -1,0 +1,24 @@
+@startuml
+left to right direction
+actor Patient
+actor :Front desk: as Desk
+actor/ "Insurance company" as Insurer
+rectangle "Clinic booking" {
+  usecase "Book an appointment" as Book
+  usecase "Cancel an appointment" as Cancel
+  (Pay the deposit) as Deposit
+  (Check insurance cover) as Cover
+  usecase Remind as "Send a reminder"
+}
+Patient --> Book
+Patient --> Cancel
+Book .> Deposit : <<include>>
+Book ..> Cover : <<extend>>
+Desk --> Cancel
+Cover <-- Insurer
+Desk --> (Print the schedule)
+:Doctor: --> (Print the schedule)
+Patient <|-- :Returning patient:
+note "Reminders go out\nthe day before" as N
+N .. Remind
+@enduml

@@ -1,6 +1,6 @@
 {
-  "corpusHash": "557d9f80",
-  "labels": 10191,
+  "corpusHash": "4ce64f2f",
+  "labels": 10297,
   "matrix": {
     "sizes": [11, 12.5, 13, 14, 15],
     "styles": [
@@ -27,8 +27,8 @@
     ],
     "maxWidths": [48, 80, 120, 160, 200, 280]
   },
-  "widths": 256425,
-  "wraps": 1528650,
-  "widthHash": "8e02d17e",
-  "wrapHash": "825460ac"
+  "widths": 259075,
+  "wraps": 1544550,
+  "widthHash": "b1584ad1",
+  "wrapHash": "29413022"
 }

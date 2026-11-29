@@ -1,5 +1,6 @@
 import type { DiagramNode, Padding } from '../../model/types';
 import type { ShapeBox, ShapeDefinition, ShapeSize } from '../../shapes/types';
+import { round2 } from '../format';
 
 /** Insets on four sides. */
 export interface Insets {
@@ -64,11 +65,14 @@ const OUTLINE_WIDTH: Record<
     const d = y - h / 2;
     return 2 * Math.sqrt(Math.max(0, r * r - d * d));
   },
-  /* A stadium's ends are half circles as tall as the box. */
+  /* A stadium's ends are half ellipses as tall as the box, as wide as
+     half its height until that is more than half its width: half
+     circles in a box wider than tall, and an ellipse in one taller than
+     wide, as `rectPath` draws them. */
   stadium: (w, h, y) => {
-    const r = Math.min(w, h) / 2;
-    const d = Math.min(r, Math.abs(y - h / 2));
-    return w - 2 * (r - Math.sqrt(Math.max(0, r * r - d * d)));
+    const rx = Math.min(w, h) / 2;
+    const t = (2 * y) / h - 1;
+    return w - 2 * rx * (1 - Math.sqrt(Math.max(0, 1 - t * t)));
   },
 };
 
@@ -116,6 +120,45 @@ export function labelBox(
     }
   }
   return { x: 0, y: 0, w, h };
+}
+
+/**
+ * The area inside a node's shape that its label, or a host's content, may
+ * use, in the node's own coordinates, before padding: the shape's label box,
+ * and for a diamond, an ellipse, a circle or a stadium, whose room depends
+ * on how tall the block is, the largest box centred in the node whose
+ * corners stay inside the outline. Rounded to 0.01.
+ * @internal
+ */
+export function innerBox(
+  def: ShapeDefinition,
+  node: DiagramNode,
+  w: number,
+  h: number
+): ShapeBox {
+  if (!fitsOutline(def)) {
+    const b = labelBox(def, node, w, h);
+    return { x: round2(b.x), y: round2(b.y), w: round2(b.w), h: round2(b.h) };
+  }
+  // The box's area against its height rises and then falls in every such
+  // outline, so its top is found by narrowing in on it from both sides.
+  const across = (b: number): number => outlineWidth(def, w, h, (h - b) / 2);
+  let lo = 0;
+  let hi = h;
+  for (let i = 0; i < 48; i++) {
+    const a = lo + (hi - lo) / 3;
+    const b = hi - (hi - lo) / 3;
+    if (a * across(a) < b * across(b)) lo = a;
+    else hi = b;
+  }
+  const bh = (lo + hi) / 2;
+  const bw = across(bh);
+  return {
+    x: round2((w - bw) / 2),
+    y: round2((h - bh) / 2),
+    w: round2(bw),
+    h: round2(bh),
+  };
 }
 
 /**
@@ -190,8 +233,31 @@ export function growToFit(
       else stuck = true;
     }
     if (stuck) {
-      if (free.w) w *= 1.2;
-      if (free.h) h *= 1.2;
+      const nw = free.w ? w * 1.2 : w;
+      const nh = free.h ? h * 1.2 : h;
+      /* Where growing the free sides gains the content nothing (a cross
+         whose width is fixed has arms no thicker than that width), no
+         size holds `need`: stop rather than grow without end, and leave
+         the words to be cut. */
+      const next = content(nw, nh);
+      if (next.w <= c.w + 0.001 && next.h <= c.h + 0.001) {
+        /* The step that got here may have overshot: come back to the
+           least size that still gives the content this much room. */
+        const least = (lo: number, hi: number, at: (v: number) => boolean) => {
+          for (let j = 0; j < 30 && hi - lo > 0.01; j++) {
+            const mid = (lo + hi) / 2;
+            if (at(mid)) hi = mid;
+            else lo = mid;
+          }
+          return hi;
+        };
+        const roomy = (b: ShapeBox) => b.w + 0.001 >= c.w && b.h + 0.001 >= c.h;
+        if (free.h) h = least(start.h, h, v => roomy(content(w, v)));
+        if (free.w) w = least(start.w, w, v => roomy(content(v, h)));
+        break;
+      }
+      w = nw;
+      h = nh;
     }
   }
   return { w: Math.ceil(w - 0.001), h: Math.ceil(h - 0.001) };

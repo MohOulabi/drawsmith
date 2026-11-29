@@ -111,6 +111,11 @@ function quoted(s: string): string {
   return `“${s}”`;
 }
 
+/** Whether a group is a stack: its `layout` is the `stack` rule. */
+function isStack(g: DiagramGroup | undefined): boolean {
+  return g?.layout?.name === 'stack';
+}
+
 function isSequence(doc: DiagramDoc): boolean {
   return (
     doc.kind === 'sequence' ||
@@ -139,15 +144,25 @@ function nameOf(ctx: Ctx, id: Id): string {
     // are that state's.
     const g = node.group ? ctx.groups.get(node.group) : undefined;
     const scope = g ? ` of ${clean(g.label) || g.id}` : '';
-    if (ctx.doc.kind === 'state' && node.shape === 'circle')
+    if (
+      node.shape === 'initial' ||
+      (ctx.doc.kind === 'state' && node.shape === 'circle')
+    )
       return `Start${scope}`;
     if (node.shape === 'final') return `End${scope}`;
     return id;
   }
   const group = ctx.groups.get(id);
   if (group)
-    return `the ${clean(group.label) || clean(group.name) || id} ${ctx.doc.kind === 'state' ? 'state' : 'group'}`;
+    return `the ${clean(group.label) || clean(group.name) || id} ${groupNoun(ctx, group)}`;
   return id;
+}
+
+/** What a group is called: a stack by the way it runs, a column down or
+ *  a row across. */
+function groupNoun(ctx: Ctx, g: DiagramGroup): string {
+  if (isStack(g)) return g.layout?.axis === 'across' ? 'row' : 'column';
+  return ctx.doc.kind === 'state' ? 'state' : 'group';
 }
 
 function isNote(n: DiagramNode): boolean {
@@ -269,6 +284,20 @@ interface Built {
   nodes: DescribedNode[];
 }
 
+/** Whether a line is drawn: not hidden, and with no end on a hidden
+ *  node, as the picture draws it (`visibility`). */
+function drawnLine(doc: DiagramDoc, e: DiagramEdge): boolean {
+  if (e.hidden) return false;
+  let hidden = HIDDEN.get(doc);
+  if (!hidden) {
+    hidden = new Set(doc.nodes.filter(n => n.hidden).map(n => n.id));
+    HIDDEN.set(doc, hidden);
+  }
+  return !hidden.has(e.from) && !hidden.has(e.to);
+}
+
+const HIDDEN = new WeakMap<DiagramDoc, ReadonlySet<Id>>();
+
 function adjacency(
   ctx: Ctx,
   skip: ReadonlySet<Id>
@@ -279,7 +308,7 @@ function adjacency(
   const next = new Map<Id, Id[]>();
   const previous = new Map<Id, Id[]>();
   for (const e of ctx.doc.edges) {
-    if (e.hidden) continue;
+    if (!drawnLine(ctx.doc, e)) continue;
     if (!ctx.nodes.has(e.from) || !ctx.nodes.has(e.to)) continue;
     if (skip.has(e.from) || skip.has(e.to)) continue;
     if (e.from !== e.to) {
@@ -296,7 +325,23 @@ function adjacency(
 
 /** Flowcharts, class, ER and state diagrams, and anything else drawn as
  *  boxes and lines. */
-function describeGraph(ctx: Ctx, kind: string): Built {
+/** How far a node is drawn turned, in words ("turned 30 degrees"), or
+ *  empty where it is drawn upright: no angle, a fork or join bar, a member
+ *  of a stack, or a mind map, which place their nodes upright. */
+function turnOf(ctx: Ctx, kind: string, n: DiagramNode): string {
+  const a = n.angle;
+  if (a === undefined || !(a > 0 && a < 360)) return '';
+  if (kind === 'mindmap' || ctx.doc.layout === 'radial') return '';
+  if (n.shape === 'bar') return '';
+  if (n.group !== undefined && isStack(ctx.groups.get(n.group))) return '';
+  return `turned ${a} degree${a === 1 ? '' : 's'}`;
+}
+
+function describeGraph(
+  ctx: Ctx,
+  kind: string,
+  regions: readonly string[] = []
+): Built {
   const { doc } = ctx;
   const [one, many, link, links] = NOUNS[kind] ?? NOUNS.free ?? [];
   const visible = doc.nodes.filter(n => !n.hidden);
@@ -305,7 +350,7 @@ function describeGraph(ctx: Ctx, kind: string): Built {
   // Lines to a note say what the note is about; they are not relations.
   const noteIds = new Set(notes.map(n => n.id));
   const edges = doc.edges.filter(
-    e => !e.hidden && !noteIds.has(e.from) && !noteIds.has(e.to)
+    e => drawnLine(doc, e) && !noteIds.has(e.from) && !noteIds.has(e.to)
   );
   const frames = (doc.groups ?? []).filter(g => !g.hidden && g.frame !== false);
 
@@ -320,8 +365,12 @@ function describeGraph(ctx: Ctx, kind: string): Built {
         }[doc.direction as string]
       : undefined;
   const title = TITLES[kind] ?? 'Diagram';
+  // Beside regions, a canvas names only what it has.
+  const some = (n: number) => regions.length === 0 || n > 0;
   const parts = [
-    count(things.length, one ?? 'shape', many ?? 'shapes'),
+    ...(some(things.length)
+      ? [count(things.length, one ?? 'shape', many ?? 'shapes')]
+      : []),
     ...(frames.length
       ? [
           count(
@@ -331,8 +380,11 @@ function describeGraph(ctx: Ctx, kind: string): Built {
           ),
         ]
       : []),
-    count(edges.length, link ?? 'connection', links ?? 'connections'),
+    ...(some(edges.length)
+      ? [count(edges.length, link ?? 'connection', links ?? 'connections')]
+      : []),
     ...(notes.length ? [count(notes.length, 'note', 'notes')] : []),
+    ...regions,
   ];
   const summary = `${title}${direction ? `, ${direction},` : ''} with ${list(parts)}.`;
 
@@ -381,19 +433,24 @@ function describeGraph(ctx: Ctx, kind: string): Built {
     const name = nameOf(ctx, n.id);
     if (isNote(n)) {
       const about = doc.edges
-        .filter(e => e.from === n.id && !e.hidden)
+        .filter(e => e.from === n.id && drawnLine(doc, e))
         .map(e => nameOf(ctx, e.to));
       return sentence(
         `Note${about.length ? ` on ${list(about)}` : ''}: ${name}`
       );
     }
+    const turn = turnOf(ctx, kind, n);
+    const line = (text: string) =>
+      turn ? [text, sentence(`${name} is ${turn}`)].join(' ').trim() : text;
     const rows = rowsOf(kind, n);
     const head = rows ? sentence(`${name}: ${rows}`) : '';
     const rel = said(n);
     if (rel.length === 0)
-      return head || (named || incoming.has(n.id) ? '' : sentence(name));
-    if (graphKind) return [head, ...rel.map(sentence)].join(' ').trim();
-    return [head, sentence(`${name} ${list(rel)}`)].join(' ').trim();
+      return line(
+        head || (named || incoming.has(n.id) || turn ? '' : sentence(name))
+      );
+    if (graphKind) return line([head, ...rel.map(sentence)].join(' ').trim());
+    return line([head, sentence(`${name} ${list(rel)}`)].join(' ').trim());
   };
 
   const emitted = new Set<Id>();
@@ -407,11 +464,21 @@ function describeGraph(ctx: Ctx, kind: string): Built {
       ...sub.map(c => nameOf(ctx, c.id)),
     ];
     if (!g.hidden) {
-      const noun = kind === 'state' ? 'Composite state' : 'Group';
+      const noun = isStack(g)
+        ? capital(groupNoun(ctx, g))
+        : kind === 'state'
+          ? 'Composite state'
+          : 'Group';
       const label = clean(g.label) || clean(g.name) || g.id;
+      // A stack's members are said in the order it places them.
+      const verb = isStack(g)
+        ? contents.length > 1
+          ? 'holds, in order,'
+          : 'holds'
+        : 'contains';
       lines.push(
         sentence(
-          `${noun} ${label} contains ${contents.length ? list(contents) : 'nothing'}`
+          `${noun} ${label} ${verb} ${contents.length ? list(contents) : 'nothing'}`
         )
       );
       const from = groupOut(g.id);
@@ -444,6 +511,16 @@ function describeGraph(ctx: Ctx, kind: string): Built {
   }
   // Groups with no nodes in them anywhere.
   for (const g of children.get(undefined) ?? []) emitGroup(g);
+  // A model may write places on a stack's members: they are not used.
+  const placed = (n: DiagramNode): boolean =>
+    (n.x !== undefined || n.y !== undefined) &&
+    n.backdrop !== true &&
+    n.group !== undefined &&
+    isStack(ctx.groups.get(n.group));
+  if (visible.some(placed))
+    lines.push(
+      'Places given to the members of a column or row are ignored: the column or row places them in order.'
+    );
 
   const { next, previous } = adjacency(ctx, noteIds);
   const nodes = order.map(n => {
@@ -458,8 +535,10 @@ function describeGraph(ctx: Ctx, kind: string): Built {
       };
     const rows = rowsOf(kind, n);
     const from = (previous.get(n.id) ?? []).map(id => nameOf(ctx, id));
+    const turn = turnOf(ctx, kind, n);
     const text = [
       sentence(name),
+      turn ? sentence(capital(turn)) : '',
       rows ? sentence(capital(rows)) : '',
       ...said(n).map(r => sentence(graphKind ? r : capital(r))),
       from.length ? sentence(`From ${list(from)}`) : '',
@@ -612,6 +691,210 @@ function describeSequence(ctx: Ctx): Built {
   return { title, summary, lines, nodes };
 }
 
+/** A document, or the part of one a region holds, told as one diagram;
+ *  `whole` names the elements outside it. */
+function describePart(
+  part: DiagramDoc,
+  whole: DiagramDoc,
+  regions: readonly string[] = []
+): Built {
+  const ctx: Ctx = {
+    doc: part,
+    nodes: new Map(whole.nodes.map(n => [n.id, n])),
+    groups: new Map((whole.groups ?? []).map(g => [g.id, g])),
+  };
+  for (const n of part.nodes) ctx.nodes.set(n.id, n);
+  const kind = isSequence(part) ? 'sequence' : (part.kind ?? 'flowchart');
+  return kind === 'sequence'
+    ? describeSequence(ctx)
+    : describeGraph(ctx, kind, regions);
+}
+
+/** What a region is called among others: "a mind map", "2 sequence
+ *  diagrams". */
+const REGION_NOUNS: Record<string, [string, string]> = {
+  mindmap: ['a mind map', 'mind maps'],
+  sequence: ['a sequence diagram', 'sequence diagrams'],
+  free: ['a region', 'regions'],
+};
+
+/** The kind of diagram a region draws, for a group whose rule places
+ *  every member (a mind map, a sequence diagram, a layout of the host's);
+ *  undefined for any other group. */
+function regionKind(g: DiagramGroup): string | undefined {
+  const rule = g.layout?.name;
+  if (rule === 'radial') return 'mindmap';
+  if (rule === 'sequence') return 'sequence';
+  return rule?.startsWith('custom:') ? 'free' : undefined;
+}
+
+/* The words read the document's regions themselves, as they read
+   everything else, so the main entry shares no file with the layout and
+   the diagram index that read them for drawing. */
+
+/** `nodes` with every message index (`createAt`, `destroyAt`,
+ *  `messageRange`, a branch's `at`) counted among the messages of `edges`
+ *  instead of every message of `doc`. */
+function renumbered(
+  doc: DiagramDoc,
+  nodes: DiagramNode[],
+  edges: readonly DiagramEdge[]
+): DiagramNode[] {
+  const all = doc.edges.filter(e => e.variant === 'message');
+  const kept = new Set(edges.map(e => e.id));
+  const mine: number[] = [];
+  all.forEach((e, i) => {
+    if (kept.has(e.id)) mine.push(i);
+  });
+  if (mine.length === all.length) return nodes;
+  // How many of this part's messages come before message `p` of the whole.
+  const at = (p: number): number => {
+    let n = 0;
+    while (n < mine.length && (mine[n] as number) < p) n++;
+    return n + Math.max(0, p - all.length);
+  };
+  return nodes.map(n => {
+    if (
+      n.createAt === undefined &&
+      n.destroyAt === undefined &&
+      n.messageRange === undefined &&
+      n.branches === undefined
+    )
+      return n;
+    const out: DiagramNode = { ...n };
+    if (n.createAt !== undefined) out.createAt = at(n.createAt);
+    if (n.destroyAt !== undefined) out.destroyAt = at(n.destroyAt);
+    if (n.messageRange) {
+      const from = at(n.messageRange.from);
+      const to = at(n.messageRange.to);
+      const t = n.messageRange.to;
+      const last = mine[to] === t || t >= all.length ? to : to - 1;
+      out.messageRange = {
+        from,
+        to:
+          n.shape === 'note' && n.lifeline !== undefined
+            ? Math.max(from, to)
+            : Math.max(from, last),
+      };
+    }
+    if (n.branches)
+      out.branches = n.branches.map(b => ({ ...b, at: at(b.at) }));
+    return out;
+  });
+}
+
+/** `doc` told as one diagram; with regions whose rule places their members
+ *  (a mind map, a sequence diagram on a canvas), the canvas's own elements
+ *  first, then each region as the diagram it is, under a line naming it.
+ *  A canvas that holds nothing but one region is told as that region. */
+function describeRegions(doc: DiagramDoc): Built {
+  // A hidden region hides all it holds, so it is not told.
+  const seating = (doc.groups ?? []).filter(
+    g => regionKind(g) !== undefined && !g.hidden
+  );
+  if (seating.length === 0) return describePart(doc, doc);
+  const groups = new Map((doc.groups ?? []).map(g => [g.id, g]));
+  const nodes = new Map(doc.nodes.map(n => [n.id, n]));
+  /* The innermost region at or round the group `start`. */
+  const around = (start: Id | undefined): DiagramGroup | undefined => {
+    const seen = new Set<Id>();
+    for (let id = start; id !== undefined && !seen.has(id); ) {
+      seen.add(id);
+      const g = groups.get(id);
+      if (!g) return undefined;
+      if (regionKind(g)) return g;
+      id = g.group;
+    }
+    return undefined;
+  };
+  /* The region a node is told in: a backdrop only in a sequence diagram,
+     which ignores `backdrop`. */
+  const nodeIn = (n: DiagramNode): DiagramGroup | undefined => {
+    const r = around(n.group);
+    return n.backdrop === true && r?.layout?.name !== 'sequence'
+      ? undefined
+      : r;
+  };
+  /* The region an end lies in: a node's, a plain group's, and for a
+     region's own group the region round it. */
+  const endIn = (id: Id): DiagramGroup | undefined => {
+    const n = nodes.get(id);
+    if (n) return nodeIn(n);
+    const g = groups.get(id);
+    return g ? around(regionKind(g) ? g.group : g.id) : undefined;
+  };
+  const lineIn = (e: DiagramEdge): DiagramGroup | undefined => {
+    const a = endIn(e.from);
+    return a !== undefined && a === endIn(e.to) ? a : undefined;
+  };
+  const loose = <T extends { group?: Id }>(el: T, r: DiagramGroup): T => {
+    if (el.group !== r.id) return el;
+    const { group: _g, ...rest } = el;
+    return rest as T;
+  };
+  /* The part of the document a region's rule draws, without the regions
+     inside it, which are told on their own. */
+  const partOf = (r: DiagramGroup): DiagramDoc => {
+    const edges = doc.edges.filter(e => lineIn(e) === r);
+    const inner = (doc.groups ?? []).filter(
+      g => !regionKind(g) && around(g.group) === r
+    );
+    const part: DiagramDoc = {
+      version: 1,
+      kind: regionKind(r) as DiagramDoc['kind'],
+      nodes: renumbered(
+        doc,
+        doc.nodes.filter(n => nodeIn(n) === r).map(n => loose(n, r)),
+        edges
+      ),
+      edges,
+    };
+    if (inner.length > 0) part.groups = inner.map(g => loose(g, r));
+    const direction = r.layout?.direction ?? doc.direction;
+    if (direction) part.direction = direction;
+    return part;
+  };
+  const parts = seating.map(g => ({ g, built: describePart(partOf(g), doc) }));
+  const canvas: DiagramDoc = {
+    ...doc,
+    nodes: doc.nodes.filter(n => nodeIn(n) === undefined),
+    edges: doc.edges.filter(e => lineIn(e) === undefined),
+    groups: (doc.groups ?? []).filter(
+      g => !regionKind(g) && around(g.group) === undefined
+    ),
+  };
+  const only = parts.length === 1 ? parts[0] : undefined;
+  if (
+    only &&
+    around(only.g.group) === undefined &&
+    canvas.nodes.length === 0 &&
+    canvas.edges.length === 0 &&
+    (canvas.groups ?? []).length === 0
+  )
+    return only.built;
+  const kinds = new Map<string, number>();
+  for (const g of seating) {
+    const k = regionKind(g) as string;
+    kinds.set(k, (kinds.get(k) ?? 0) + 1);
+  }
+  const words = [...kinds].map(([k, n]) => {
+    const [one, many] = REGION_NOUNS[k] ?? REGION_NOUNS.free ?? ['', ''];
+    return n === 1 ? one : `${n} ${many}`;
+  });
+  const out = describePart(canvas, doc, words);
+  for (const { g, built } of parts) {
+    const name = clean(g.label) || clean(g.name);
+    out.lines.push(
+      name
+        ? `${built.title} ${quoted(name)}${built.summary.slice(built.title.length)}`
+        : built.summary,
+      ...built.lines
+    );
+    out.nodes.push(...built.nodes);
+  }
+  return out;
+}
+
 /**
  * Describes a document in plain sentences for a screen reader or a text
  * alternative: the kind of diagram and how many things it has, then its
@@ -620,7 +903,16 @@ function describeSequence(ctx: Ctx): Built {
  * diagrams list the participants, then every message in order with the
  * fragments, sections and notes between them; class and ER diagrams list
  * each box with its rows and its relations; state diagrams list the states
- * and their transitions. Names are labels, and ids only where there is no
+ * and their transitions. A group with `stack` is said as a column or a row
+ * holding its members in the order it places them, as a kanban board's
+ * columns and cards are, and a line says that places written on such
+ * members are ignored, since the stack places them. A turned node's line
+ * says how far it is turned ("turned 30 degrees"), where it is drawn
+ * turned. A mind map or a sequence diagram on a canvas (a region, as an
+ * editor makes of one) is told as that diagram: the canvas's own elements
+ * first, the regions counted in the summary, then each region's summary
+ * and lines in turn; a canvas holding nothing but one region is told as
+ * that diagram alone. Names are labels, and ids only where there is no
  * label. Long diagrams are cut at `maxLines`, saying how many lines more.
  *
  * Never throws for a valid document (what `coerceDoc` returns); the same
@@ -630,14 +922,7 @@ export function describeDoc(
   doc: DiagramDoc,
   options: DescribeOptions = {}
 ): DiagramDescription {
-  const ctx: Ctx = {
-    doc,
-    nodes: new Map(doc.nodes.map(n => [n.id, n])),
-    groups: new Map((doc.groups ?? []).map(g => [g.id, g])),
-  };
-  const kind = isSequence(doc) ? 'sequence' : (doc.kind ?? 'flowchart');
-  const built =
-    kind === 'sequence' ? describeSequence(ctx) : describeGraph(ctx, kind);
+  const built = describeRegions(doc);
   const max = Math.max(0, Math.floor(options.maxLines ?? DEFAULT_MAX_LINES));
   const lines = built.lines.slice(0, max);
   const more = built.lines.length - lines.length;

@@ -1,12 +1,13 @@
 'use client';
 
+import { DEFAULT_TEMPLATES_AR } from '@/components/editor/default-templates';
 import { Editor } from '@/components/editor/editor';
 import { EDITOR_AR } from '@/components/editor/engine-labels-ar';
 import { EDITOR_LABELS_AR } from '@/components/editor/labels-ar';
 
 // The ready-made editor in Arabic, reading from the right: the engine's
-// words (`labels`), the interface's words (`editorLabels`) and the
-// direction. Menus, arrow keys and columns follow `dir`.
+// words (`labels`), the interface's words (`editorLabels`), the templates
+// in Arabic and the direction. Menus, arrow keys and columns follow `dir`.
 const doc = {
   version: 1,
   kind: 'flowchart',
@@ -32,6 +33,7 @@ export function EditorArabic() {
         dir='rtl'
         labels={EDITOR_AR}
         editorLabels={EDITOR_LABELS_AR}
+        templates={DEFAULT_TEMPLATES_AR}
         minimap={false}
       />
     </div>

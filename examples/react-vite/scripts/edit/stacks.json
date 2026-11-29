@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "groups": [
+    {
+      "id": "board",
+      "frame": false,
+      "layout": { "name": "stack", "axis": "across", "gap": 32 }
+    },
+    {
+      "id": "todo",
+      "label": "To do",
+      "group": "board",
+      "layout": { "name": "stack" }
+    },
+    {
+      "id": "doing",
+      "label": "Doing",
+      "group": "board",
+      "layout": { "name": "stack" }
+    },
+    {
+      "id": "done",
+      "label": "Done",
+      "group": "board",
+      "layout": { "name": "stack" }
+    }
+  ],
+  "nodes": [
+    { "id": "t1", "label": "Write the brief", "w": 240, "group": "todo" },
+    {
+      "id": "t2",
+      "label": "Ask the team which columns a board of theirs would need",
+      "w": 240,
+      "group": "todo"
+    },
+    { "id": "t3", "label": "Book a room", "w": 240, "group": "todo" },
+    {
+      "id": "d1",
+      "label": "Draw the columns\nand the cards in them",
+      "w": 240,
+      "group": "doing"
+    },
+    { "id": "d2", "label": "Read stacks", "w": 240, "group": "doing" },
+    { "id": "n1", "label": "Set up the repository", "w": 240, "group": "done" },
+    {
+      "id": "n2",
+      "label": "Pick a name\nfor it\nthat people remember",
+      "w": 240,
+      "group": "done"
+    },
+    { "id": "n3", "label": "Say hello", "w": 240, "group": "done" }
+  ],
+  "edges": []
+}

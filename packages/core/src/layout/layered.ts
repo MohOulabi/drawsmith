@@ -5,12 +5,13 @@
    loads ELK itself, so a page that draws documents with positions, or
    only sequence diagrams, mind maps and trees, never loads it. */
 
-import type { Geometry, NodeBox, Size, Sizes } from '../geometry/types';
+import { withBounds } from '../geometry/angle';
+import type { Geometry, NodeBox, Rect, Size, Sizes } from '../geometry/types';
 import { ENDS, endOf } from '../model/ends';
 import type { DiagramDoc, Id } from '../model/types';
 import { busesOf } from '../routing/bus';
 import { type OutlineOf, outlinesFor } from '../routing/clip-ends';
-import { endSpec } from '../routing/end-point';
+import { type BarEnds, barEnds, endSpec } from '../routing/end-point';
 import { placeLabels } from '../routing/labels';
 import { plainEdge } from '../routing/plain-route';
 import { routingOf } from '../routing/routing-of';
@@ -44,7 +45,7 @@ export async function layoutLayered(
   o: LayoutDocOptions,
   notes: LayoutNote[]
 ): Promise<LayoutDocResult> {
-  const p = prepare(doc, sizes, shapes, notes);
+  const p = prepare(doc, sizes, shapes, notes, o);
   const built = buildElkGraph(doc, p, shapes);
   const result = await runElk(
     built.graph,
@@ -70,6 +71,17 @@ export async function layoutLayered(
   const buses = busesOf(fresh, shapes);
   const nodeById = new Map(p.nodes.map(n => [n.id, n]));
   const outlineOf = outlinesFor(nodeById, shapes);
+  // The ends on bars, worked out once for the boxes ELK's are read into.
+  const barsFor = new WeakMap<ReadonlyMap<Id, Rect>, BarEnds>();
+  const bars = (boxes: ReadonlyMap<Id, Rect>): BarEnds => {
+    let b = barsFor.get(boxes);
+    if (!b) {
+      b = barEnds(visible, boxes, nodeById, outlineOf, doc.direction);
+      barsFor.set(boxes, b);
+    }
+    return b;
+  };
+  const visible = p.edges.filter(e => !e.hidden);
   const read = readElkGraph(result.graph, built, p, outlineOf, {
     frames: nodes => freshFrames(doc, p, nodes, notes),
     fallback: (edge, boxes, nodes) =>
@@ -81,10 +93,20 @@ export async function layoutLayered(
         vertical,
         p.labels.get(edge.id),
         nodes,
-        outlineOf
+        outlineOf,
+        bars(boxes)
       ),
-    end: (edge, end, box, outline) =>
-      endSpec(edge, end, shapes, nodeById, box, () => outline),
+    end: (edge, end, box, outline, boxes) =>
+      endSpec(
+        edge,
+        end,
+        shapes,
+        nodeById,
+        box,
+        () => outline,
+        bars(boxes),
+        doc.direction
+      ),
     drawn: (edge, end) => {
       const stroke = edge.style?.strokeWidth ?? DEFAULT_STROKE;
       const bus = buses.get(edge.id)?.[end];
@@ -138,7 +160,7 @@ export async function layoutLayered(
       mode === 'auto' &&
       !read.broken &&
       buses.size === 0 &&
-      !hasFixedEnd(read.nodes, p, shapes, outlineOf)
+      !hasFixedEnd(read.nodes, p, shapes, outlineOf, doc)
     ) {
       // ELK's routes were drawn for its own frames: they are kept off the
       // borders of the fitted ones, as the router's are.
@@ -160,10 +182,18 @@ function hasFixedEnd(
   nodes: readonly NodeBox[],
   p: Prepared,
   shapes: ShapeRegistry,
-  outlineOf: OutlineOf
+  outlineOf: OutlineOf,
+  doc: DiagramDoc
 ): boolean {
   const boxes = new Map(nodes.map(n => [n.id, n]));
   const byId = new Map(p.nodes.map(n => [n.id, n]));
+  const bars = barEnds(
+    p.edges.filter(e => !e.hidden),
+    boxes,
+    byId,
+    outlineOf,
+    doc.direction
+  );
   return p.edges.some(
     e =>
       !e.hidden &&
@@ -171,7 +201,10 @@ function hasFixedEnd(
         const { id } = endOf(e, end);
         const box = boxes.get(id);
         const outline = () => box && outlineOf(id, box);
-        return endSpec(e, end, shapes, byId, box, outline).kind === 'fixed';
+        return (
+          endSpec(e, end, shapes, byId, box, outline, bars, doc.direction)
+            .kind === 'fixed'
+        );
       })
   );
 }
@@ -185,11 +218,15 @@ function placeLabelsOn(
 ): void {
   const middle = new Map<Id, Size>();
   for (const [id, l] of p.labels) if (l.label) middle.set(id, l.label);
-  placeLabels(g, {
-    edges: p.edges.filter(e => !e.hidden),
-    nodes: p.nodes,
-    labels: middle,
-    titles: p.titles,
-    routingOf: e => routingOf(doc, e),
-  });
+  // A turned node keeps labels off the box it is drawn in.
+  placeLabels(
+    { ...g, nodes: g.nodes.map(withBounds) },
+    {
+      edges: p.edges.filter(e => !e.hidden),
+      nodes: p.nodes,
+      labels: middle,
+      titles: p.titles,
+      routingOf: e => routingOf(doc, e),
+    }
+  );
 }

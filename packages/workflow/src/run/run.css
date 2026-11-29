@@ -1,0 +1,17 @@
+/* A line a run is passing along moves, except under reduced motion. */
+.drawsmith-edge[data-drawsmith-mark~='flowing'] [data-drawsmith-piece~='line'] {
+  animation: drawsmith-flowing 1.6s linear infinite;
+}
+
+@keyframes drawsmith-flowing {
+  to {
+    stroke-dashoffset: -8;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drawsmith-edge[data-drawsmith-mark~='flowing']
+    [data-drawsmith-piece~='line'] {
+    animation: none;
+  }
+}

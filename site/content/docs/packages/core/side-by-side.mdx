@@ -1,0 +1,116 @@
+---
+title: Diagrams side by side
+description: A mind map or a sequence diagram on the same canvas as a flowchart, as a region that keeps its own layout while everything round it stays where you put it.
+packages: ['@drawsmith/core']
+runs: Everywhere the engine draws, and in the editor
+---
+
+A mind map places every topic itself, and a sequence diagram places every participant and message. Put either in a group with a `layout` and it becomes a region: an area of the canvas where its own rule places what it holds. The canvas round it stays free, so a flowchart, a note or any other shape can sit beside the map, and each moves, turns and connects as in any diagram.
+
+<Example name='side-by-side' />
+
+## A mind map beside a flowchart
+
+Here is the document drawn above. Three steps of a flowchart have places of their own. The mind map is the group `region:1`, and its topics are the nodes in it.
+
+```json
+{
+  "version": 1,
+  "kind": "free",
+  "groups": [
+    {
+      "id": "region:1",
+      "frame": false,
+      "layout": { "name": "radial" },
+      "label": "Launch ideas",
+      "x": 340, "y": 280, "w": 898, "h": 140
+    }
+  ],
+  "nodes": [
+    { "id": "brief", "label": "Write the launch brief", "x": 0, "y": 0, "w": 180, "h": 56 },
+    { "id": "review", "label": "Review with marketing", "x": 260, "y": 0, "w": 180, "h": 56 },
+    { "id": "ship", "label": "Ship the landing page", "x": 520, "y": 0, "w": 180, "h": 56, "shape": "stadium" },
+    { "id": "root", "label": "Launch week", "group": "region:1" },
+    { "id": "press", "label": "Press kit", "group": "region:1" },
+    { "id": "demo", "label": "Live demo", "group": "region:1" },
+    { "id": "video", "label": "Short video", "group": "region:1" },
+    { "id": "blog", "label": "Blog post", "group": "region:1" },
+    { "id": "faq", "label": "FAQ for support", "group": "region:1" }
+  ],
+  "edges": [
+    { "id": "e1", "from": "brief", "to": "review" },
+    { "id": "e2", "from": "review", "to": "ship" },
+    { "id": "m1", "from": "root", "to": "press", "toHead": "none" },
+    { "id": "m2", "from": "root", "to": "demo", "toHead": "none" },
+    { "id": "m3", "from": "demo", "to": "video", "toHead": "none" },
+    { "id": "m4", "from": "root", "to": "blog", "toHead": "none" },
+    { "id": "m5", "from": "blog", "to": "faq", "toHead": "none" },
+    { "id": "x1", "from": "brief", "to": "root", "label": "ideas", "dash": true }
+  ]
+}
+```
+
+What each part says:
+
+- **The document is free.** `kind: 'free'` with no `layout` of its own means every node outside a region keeps the place it has. A node with none is placed beside its neighbours, as in any diagram.
+- **The region is not drawn.** `frame: false` leaves the group out of the picture, so only the map shows. With a frame the map is drawn inside one, titled with its label.
+- **The topics have no places.** The map's rule places them, and an `x` or `y` written on one is ignored.
+- **`x` and `y` say where the map stands.** For a mind map they are the middle of its first topic, so a branch added on either side never moves it. Without them the map goes where the rule of the canvas puts its box.
+- **`w` and `h` are the size it was last drawn at.** The editor writes them, and they never limit the map. A group's bounds come all four or none.
+- **The map's own lines are its branches.** A line between two topics is drawn by the map, curved and thinning as in any mind map, and moves with it.
+- **A line across the edge is the canvas's.** `x1` runs from a step to the map's root. It is routed round the boxes and ends on the topic it names.
+
+A sequence diagram is a region the same way, with `layout: { "name": "sequence" }` and lifelines and messages as its members. A line from outside comes into a participant's header from above or from the side and never crosses the messages. `layout` names the rule of a group in every case, and a [stack](/docs/packages/core/format#stacks), the column of a kanban board, is the same field with the name `stack`. [The document format](/docs/packages/core/format#groups-with-a-layout-of-their-own) lists every rule and field.
+
+## From a whole diagram
+
+`asRegion` from `@drawsmith/core/edit` turns a document that is a whole mind map or a whole sequence diagram into the same diagram as one region on a free canvas. It draws the same picture, moved to where the region stands.
+
+```ts
+import { asRegion } from '@drawsmith/core/edit';
+import { fromMermaid } from '@drawsmith/core/mermaid';
+
+const read = fromMermaid(`mindmap
+  Launch week
+    Press kit
+    Live demo`);
+
+if (read.status === 'ok') {
+  const doc = asRegion(read.doc);
+  // doc.kind is 'free', and doc.groups[0] is
+  // { id: 'region:1', frame: false, layout: { name: 'radial' } }
+}
+```
+
+- The new group is `region:<n>`, numbered past every region id the document holds, and is not drawn.
+- It carries the document's `direction` and `oneSided`, and the document keeps its `notation`, `background`, `icons` and `meta`.
+- A mind map's topics lose any places, which its rule ignores. A sequence diagram's participants keep theirs.
+- A document whose own rule leaves places to you, a flowchart say, comes back as it is.
+
+You rarely need to call it. The editor does it when it opens a mind map or a sequence diagram, in the same step that writes the places it draws, so it is no undo step. When a mind map or sequence diagram is added beside another diagram, by a template, an import or a paste, it arrives as a region the same way. Viewing, rendering on a server and the command line draw the whole document as it is.
+
+## In the editor
+
+- **Selecting the region.** When the pointer is over a region, or something in it is selected, a thin outline is drawn round it and a small chip sits above its top left corner, or its top right on a right to left page, with the region's label or what it is: Mind map or Sequence. A press on the chip selects the region, a drag moves it, and a double click names it. The chip takes a finger as well as a pointer, and below half size it shows a grip with no words.
+- **Selecting what is in it.** A click on a topic selects the topic. Escape from a selection inside a region selects the region. A rectangle drawn wholly round a region selects the region, and not the lines that end in it. Once the region is selected, dragging any topic moves the whole region.
+- **Keys.** Inside a map, Alt with . and , walks the tree from its root, each branch before the topic it leads to, and the arrows move along its branches, as in a whole mind map. Alt+Shift+Enter goes from a topic to the map, and from the map to the canvas. A screen reader hears the map's name with what is selected in it, such as "Goals, in Mind map".
+- **Adding to it.** A shape dropped inside a mind map becomes a subtopic of the topic it lands on or nearest, and Tab adds a subtopic to the one selected. A shape dropped inside a sequence diagram becomes a participant at the place it lands. A shape dropped anywhere else is a free shape at that spot.
+- **Lines.** A line drawn from a free shape may end on a topic or a participant, and is the canvas's. The lines a mind map draws have no end handles, and no line a region draws takes bends. A message in a sequence region is drawn, moved in time and moved from one participant to another as in a whole sequence diagram ([Sequence diagrams](/docs/packages/core/sequence-diagrams)).
+- **Turning.** Topics and participants are drawn upright. Free shapes beside them turn as anywhere.
+- **Hiding and deleting.** Hiding a region hides everything in it, and showing it brings everything back, each as one step. Deleting the last topic or participant deletes the region with it.
+- **The inspector.** A selected region is named by what it is in the inspector's heading and in the element list, and shows its Direction with the directions its rule draws. It offers no group or frame choice and no stack, and `setStack` leaves a region as it is. The arrow keys move a selected region as one.
+- **Writing it back.** `toMermaid` writes a document that is one mind map or sequence diagram and nothing else as that diagram, so a map opened in the editor goes back as a map. With other things beside it, the region is written as its type only when the document was read from that type, with one `skipped` warning naming what was left out. Otherwise the whole document is written as a flowchart.
+- **Words.** `describeDoc` tells the canvas's own shapes first, counts the regions in its summary, then tells each region as the diagram it is. A canvas holding one region and nothing else is told, and its picture titled, as that diagram.
+
+## What to know
+
+- A region that grows covers what is beside it, unless the editor makes room. Adding topics to a map makes its box larger, and on its own nothing moves out of its way. With [`makeRoom`](/docs/packages/react-edit/behaviours#room-round-a-shape-that-grows) passed to the editor, the shapes on each side the map grew on move away by as much, and the map keeps its root where it was.
+- Where a shape lands decides what it becomes. A shape dropped a little past a map's outermost topic, or a little below a sequence diagram's last message, is a free shape, since it lies outside the region's box.
+- Lines that cross a region's edge and the canvas's own lines are routed in two passes, so the two kinds are not spaced from each other where many meet.
+- A topic is not dragged out of a map, a free shape is not dragged into one, and a message is not drawn by connecting two participants. Those are done by adding and deleting.
+
+## See also
+
+- [Mind maps](/docs/packages/core/mind-maps) and their look.
+- [Kanban boards](/docs/packages/core/kanban-boards), whose columns are stacks.
+- [Templates](/docs/packages/editor/templates), where the mind map and sequence templates go beside any diagram.

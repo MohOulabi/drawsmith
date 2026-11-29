@@ -64,12 +64,14 @@ describe('a store that holds the host’s layouts', () => {
     });
     // The layout draws every line, so no bend is set.
     expect(changed(store.run(setWaypoints, BEND))).toBe(false);
-    expect(placesByPosition(DOC, store.getState())).toBe(false);
+    expect(placesByPosition(DOC, null, store.getState())).toBe(false);
     // A document that names another layout is edited as that one is.
     store.run(setLayout, { layout: 'layered' });
     expect(store.getState().doc.layout).toBe('layered');
     expect(changed(store.run(setWaypoints, BEND))).toBe(true);
-    expect(placesByPosition(store.getState().doc, store.getState())).toBe(true);
+    expect(placesByPosition(store.getState().doc, null, store.getState())).toBe(
+      true
+    );
   });
 
   it('writes the host’s default as no layout at all', () => {

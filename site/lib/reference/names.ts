@@ -27,6 +27,8 @@ export const GUIDE_ENTRIES: Readonly<Record<string, string>> = {
   coerceDoc: '/docs/packages/core/document',
   fromMermaid: '/docs/packages/core/mermaid',
   loadMermaid: '/docs/packages/core/mermaid',
+  fromPlantUML: '/docs/packages/core/plantuml',
+  loadPlantUML: '/docs/packages/core/plantuml',
   layoutDoc: '/docs/packages/core/layouts',
   ShapeDefinition: '/docs/packages/core/shapes-of-your-own',
   SceneTransform: '/docs/packages/core/shapes-of-your-own',
@@ -198,6 +200,15 @@ function linkForName(code: string, page?: string): string | undefined {
       if (key.endsWith(`.${name}`) && key.split('.').length === 2)
         owners.add(entry.href);
     if (owners.size === 1) return [...owners][0];
+    // Where several types have it, the document's own is the one meant.
+    const ofDoc = all.get(`DiagramDoc.${name}`)?.href;
+    if (ofDoc) return ofDoc;
+    // Otherwise a field of the format (an edge's `fromPort`, say) is meant
+    // before a field of the same name another package's type has.
+    const ofFormat = [...owners].filter(href =>
+      href.startsWith('/docs/packages/core/format#')
+    );
+    if (ofFormat.length === 1) return ofFormat[0];
   }
   return undefined;
 }

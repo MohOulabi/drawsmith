@@ -4,9 +4,10 @@ import { fromHtml } from 'hast-util-from-html';
 import { describe, expect, it } from 'vitest';
 import {
   HOST_SHAPE_WORDS,
+  ROTATED_WORDS,
   SCENE_WORD_LOSSES,
 } from '../../core/src/svg/scene-words.losses';
-import { hostShapes, sceneWords } from '../../core/src/svg/test-docs';
+import { hostShapes, rotated, sceneWords } from '../../core/src/svg/test-docs';
 import { TEST_SHAPE_SETS } from '../../core/src/svg/test-shapes';
 import { svgToHast } from './svg-to-hast';
 import { CORPUS, listFiles, readText } from './test-node';
@@ -71,33 +72,32 @@ describe('svgToHast', () => {
         ['g', '0.4'],
         ['g', '0.5'],
       ]);
-      // The shadows: each filter with its one primitive, named as SVG
-      // names it, and every reference to one that is there.
-      const filters: Element[] = [];
-      const references: string[] = [];
+      // The shadows: each a group of copies first in its item, which a
+      // pointer passes through, faded by their paint and named as SVG
+      // names it.
+      const copies: Element[] = [];
       const shadows = (el: Element): void => {
-        if (el.tagName === 'filter') filters.push(el);
-        if (typeof el.properties.filter === 'string')
-          references.push(el.properties.filter);
+        if (el.properties.dataDrawsmithShadowCopies !== undefined)
+          copies.push(el);
         for (const c of el.children) if (c.type === 'element') shadows(c);
       };
       shadows(tree);
-      expect(filters).toHaveLength(4);
-      for (const f of filters) {
-        expect(f.children).toHaveLength(1);
-        const drop = f.children[0] as Element;
-        expect(drop.tagName).toBe('feDropShadow');
-        expect(Object.keys(drop.properties).sort()).toEqual([
-          'colorInterpolationFilters',
-          'dx',
-          'dy',
-          'floodColor',
-          'stdDeviation',
-        ]);
+      expect(copies).toHaveLength(3);
+      for (const g of copies) {
+        expect(g.properties.pointerEvents).toBe('none');
+        const paths: Element[] = [];
+        const walk = (el: Element): void => {
+          if (el.tagName === 'path') paths.push(el);
+          for (const c of el.children) if (c.type === 'element') walk(c);
+        };
+        walk(g);
+        expect(paths.length).toBeGreaterThan(2);
+        for (const p of paths)
+          expect(
+            p.properties.fillOpacity ?? p.properties.strokeOpacity
+          ).toBeDefined();
       }
-      expect(references).toHaveLength(4);
-      const ids = filters.map(f => `url(#${String(f.properties.id)})`);
-      for (const r of references) expect(ids).toContain(r);
+      expect(JSON.stringify(tree)).not.toContain('filter');
     }
   });
 
@@ -126,6 +126,31 @@ describe('svgToHast', () => {
       'custom:fixture-card',
       'rect',
     ]);
+  });
+
+  it('reads turned nodes and their shadows as an HTML parser does', async () => {
+    const sample = rotated();
+    for (const colors of ['page', 'dark'] as const) {
+      const result = await renderDiagram(JSON.stringify(sample.doc), {
+        colors,
+        shapes: TEST_SHAPE_SETS[sample.shapes as string],
+      });
+      if (result.status !== 'ok') throw new Error(result.status);
+      const tree = svgToHast(result.svg);
+      expect(tree).toEqual(parsed(result.svg));
+      const turns: string[] = [];
+      const offsets: string[] = [];
+      const visit = (el: Element): void => {
+        const t = String(el.properties.transform ?? '');
+        if (t.startsWith('rotate(')) turns.push(t.slice(7).split(' ')[0] ?? '');
+        if (el.properties.dataDrawsmithShadowCopies !== undefined)
+          offsets.push(t.replace(/^translate\((.*)\)$/, '$1'));
+        for (const c of el.children) if (c.type === 'element') visit(c);
+      };
+      visit(tree);
+      expect(turns).toEqual(ROTATED_WORDS.turns);
+      expect(offsets).toEqual(ROTATED_WORDS.offsets);
+    }
   });
 
   it('reads text with every escape the renderer writes', () => {

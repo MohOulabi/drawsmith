@@ -10,6 +10,7 @@ import {
   EDGE_VARIANTS,
   FONT_KEYS,
   FONT_WEIGHTS,
+  GROUP_LAYOUTS,
   ICON_PLACES,
   LAYOUTS,
   LIMITS,
@@ -19,6 +20,7 @@ import {
   PALETTE_KEYS,
   ROUTINGS,
   SIDES,
+  STACK_AXES,
   VALIGNS,
 } from '../model/constants';
 import type { DiagramDoc, JsonValue } from '../model/types';
@@ -210,6 +212,30 @@ function groupStyle(rand: Rand, fade: boolean, cast: boolean): Obj {
   });
 }
 
+/** A stack, using each of its fields now and then. */
+function groupStack(rand: Rand): Obj {
+  return {
+    name: 'stack',
+    ...some(rand, 0.6, {
+      axis: () => pick(rand, STACK_AXES),
+      gap: () => number(rand, 0, LIMITS.inset),
+    }),
+  };
+}
+
+/** A group's rule, using each field now and then. */
+function groupLayout(rand: Rand): Obj {
+  return shuffled(rand, {
+    name: pick(rand, [...GROUP_LAYOUTS, 'custom:lanes']),
+    ...some(rand, 0.4, {
+      direction: () => pick(rand, DIRECTIONS),
+      oneSided: () => rand() < 0.5,
+      axis: () => pick(rand, STACK_AXES),
+      gap: () => number(rand, 0, LIMITS.inset),
+    }),
+  });
+}
+
 /** What `validDoc` may also write. */
 export interface GenerateOptions {
   /** Backdrops. Runs whose results are held to stored hashes leave them
@@ -228,6 +254,12 @@ export interface GenerateOptions {
   /** A shadow in the styles of nodes and groups, left out for the same
    *  reason. */
   shadows?: boolean;
+  /** Groups that stack their members, left out for the same reason. */
+  stacks?: boolean;
+  /** Groups with a rule of their own, left out for the same reason. */
+  regions?: boolean;
+  /** Turned nodes, left out for the same reason. */
+  angles?: boolean;
 }
 
 /** A few icons a document carries, between them using every field. */
@@ -300,6 +332,11 @@ export function validDoc(
           groupStyle(rand, options.opacity === true, options.shadows === true),
         name: () => texts(rand),
         meta: () => meta(rand),
+        ...(options.regions
+          ? { layout: () => groupLayout(rand) }
+          : options.stacks
+            ? { layout: () => groupStack(rand) }
+            : {}),
       }),
     };
     // Parents come earlier, so nesting never loops.
@@ -343,6 +380,12 @@ export function validDoc(
         locked: () => rand() < 0.5,
         ...(options.backdrops ? { backdrop: () => rand() < 0.5 } : {}),
         ...(options.folds ? { collapsed: () => rand() < 0.5 } : {}),
+        ...(options.angles
+          ? {
+              angle: () =>
+                pick(rand, [0, 90, 359.99, Math.floor(rand() * 36_000) / 100]),
+            }
+          : {}),
         stem: () => size(rand),
         createAt: () => index(rand),
         destroyAt: () => index(rand),

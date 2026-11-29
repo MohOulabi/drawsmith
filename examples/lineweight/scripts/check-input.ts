@@ -2,7 +2,7 @@
 // the other checks leave out: fingers (handles drawn larger after a tap, a
 // long press opening the editor's menu, a shape from the rail dragged in by
 // a finger and held above it), an on-screen keyboard covering the text
-// field, Mermaid and JSON pasted on the canvas, an input method's Enter in
+// field, Mermaid, JSON and PlantUML pasted on the canvas, an input method's Enter in
 // every field that acts on Enter, the arrow keys in every group they move
 // through in both directions, and reduced motion for what floats and what
 // glides.
@@ -262,7 +262,7 @@ try {
     `field ${Math.round(field.top)} to ${Math.round(field.bottom)}, keyboard from ${covered}`
   );
 
-  // Mermaid and JSON pasted on the canvas.
+  // Mermaid, JSON and PlantUML pasted on the canvas.
   console.log('\n-- pasted on the canvas');
   await page.load('');
   await click(await page.emptyPoint());
@@ -309,14 +309,24 @@ try {
       10_000
     );
     await evaluate(`${STORE}.undo()`);
+    // PlantUML inside a chat reply, read by the reader for its type.
+    await paste(
+      'Here it is:\n@startuml\nclass Cart\nclass Item\nCart *-- Item\n@enduml\n'
+    );
+    const plantuml = await until(
+      `['Cart', 'Item'].every(id => ${STORE}.getState().doc.nodes.some(n => n.id === id))`,
+      10_000
+    );
+    await evaluate(`${STORE}.undo()`);
     check(
-      'Mermaid pasted on the canvas is added and selected as one undo step, and JSON with an edge too',
+      'Mermaid pasted on the canvas is added and selected as one undo step, and JSON with an edge and PlantUML too',
       mermaid &&
         selected.includes('north') &&
         undone &&
         json &&
+        plantuml &&
         (await nodeIds()).length === count0,
-      JSON.stringify({ mermaid, selected, undone, json })
+      JSON.stringify({ mermaid, selected, undone, json, plantuml })
     );
   }
 

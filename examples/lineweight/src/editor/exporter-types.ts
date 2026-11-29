@@ -10,6 +10,10 @@ import type {
   PngExporter,
 } from '@drawsmith/export/browser';
 import type {
+  ExportContext as PdfExportContext,
+  PdfExporter,
+} from '@drawsmith/export/pdf';
+import type {
   ExportContext,
   Exporter,
   ExportGrade,
@@ -31,4 +35,12 @@ export const GRADES_MATCH: Same<ExportGrade, BrowserExportGrade> = true;
 
 /** What `pngExporter` makes is an exporter the dialog takes. */
 export const PNG_IS_AN_EXPORTER: PngExporter extends Exporter ? true : false =
+  true;
+
+/** The PDF entry restates the same context. */
+export const PDF_CONTEXTS_MATCH: Same<ExportContext, PdfExportContext> = true;
+
+/** What `pdfExporter` makes is an exporter the dialog takes, its paper
+ *  input one the dialog draws. */
+export const PDF_IS_AN_EXPORTER: PdfExporter extends Exporter ? true : false =
   true;

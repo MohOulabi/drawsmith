@@ -45,6 +45,7 @@
         "./packages/core/src/geometry/query.ts"
       ],
       "@drawsmith/core/graph": ["./packages/core/src/graph/index.ts"],
+      "@drawsmith/core/make-room": ["./packages/core/src/make-room/index.ts"],
       "@drawsmith/core/layout": ["./packages/core/src/layout/index.ts"],
       "@drawsmith/core/internal/layout/arranged": [
         "./packages/core/src/layout/arranged.ts"
@@ -58,14 +59,25 @@
       "@drawsmith/core/internal/layout/tree": [
         "./packages/core/src/layout/tree/index.ts"
       ],
+      "@drawsmith/core/internal/layout/regions": [
+        "./packages/core/src/layout/regions.ts"
+      ],
       "@drawsmith/core/internal/layout/sequence": [
         "./packages/core/src/layout/sequence/index.ts"
       ],
       "@drawsmith/core/drawio": ["./packages/core/src/drawio/index.ts"],
+      "@drawsmith/core/drawio/write": [
+        "./packages/core/src/drawio/write/index.ts"
+      ],
       "@drawsmith/core/mermaid": ["./packages/core/src/mermaid/index.ts"],
       "@drawsmith/core/mermaid/load": ["./packages/core/src/mermaid/load.ts"],
       "@drawsmith/core/internal/mermaid/read/*": [
         "./packages/core/src/mermaid/read/*.ts"
+      ],
+      "@drawsmith/core/plantuml": ["./packages/core/src/plantuml/index.ts"],
+      "@drawsmith/core/plantuml/load": ["./packages/core/src/plantuml/load.ts"],
+      "@drawsmith/core/internal/plantuml/read/*": [
+        "./packages/core/src/plantuml/read/*.ts"
       ],
       "@drawsmith/core/mermaid/write": [
         "./packages/core/src/mermaid/write/index.ts"
@@ -81,8 +93,11 @@
       "@drawsmith/core/validate": ["./packages/core/src/schema/index.ts"],
       "@drawsmith/core/text/faces/*": ["./packages/core/src/text/faces/*.ts"],
       "@drawsmith/dom/edit": ["./packages/dom/src/edit.ts"],
+      "@drawsmith/dom/make-room": ["./packages/dom/src/make-room.ts"],
       "@drawsmith/react/edit": ["./packages/react/src/edit.ts"],
-      "@drawsmith/react/internal/content": ["./packages/react/src/content.ts"]
+      "@drawsmith/react/internal/content": ["./packages/react/src/content.ts"],
+      "@drawsmith/workflow/run": ["./packages/workflow/src/run/index.ts"],
+      "@drawsmith/workflow/edit": ["./packages/workflow/src/edit/index.ts"]
     }
   }
 }

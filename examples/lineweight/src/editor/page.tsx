@@ -8,6 +8,11 @@ import * as edit from '@drawsmith/core/edit';
 import { toMermaid } from '@drawsmith/core/mermaid/write';
 import { combineIcons, createTheme, type IconSet } from '@drawsmith/core/svg';
 import { pngExporter } from '@drawsmith/export/browser';
+import {
+  PDF_PAPER_WORDS,
+  PDF_PAPER_WORDS_AR,
+  pdfExporter,
+} from '@drawsmith/export/pdf';
 import { builtinIconSet } from '@drawsmith/icons/all';
 import { svgIconSet } from '@drawsmith/icons/svg';
 import {
@@ -23,6 +28,7 @@ import {
 import * as React from 'react';
 import type { ColorPickerProps } from '@/components/editor/colour-field';
 import { EditorContextMenu } from '@/components/editor/context-menu';
+import { DEFAULT_TEMPLATES_AR } from '@/components/editor/default-templates';
 import { DRAWIO_BINDINGS } from '@/components/editor/drawio-bindings';
 import { Editor, type EditorProps } from '@/components/editor/editor';
 import {
@@ -41,6 +47,7 @@ import type {
 } from '@/components/editor/export-dialog';
 import { HistoryList } from '@/components/editor/history-list';
 import { EDITOR_LABELS_AR } from '@/components/editor/labels-ar';
+import type { EditorTemplate } from '@/components/editor/template-dialog';
 import { type ShapeItemState, ToolRail } from '@/components/editor/tool-rail';
 import { CheckIcon } from '@/components/icons/check';
 import { Button } from '@/components/ui/button';
@@ -157,6 +164,8 @@ const WORDS = {
     accept: 'Accept diagram',
     textTitle: 'The diagram as Mermaid',
     png: 'PNG picture',
+    pdf: 'PDF document',
+    paper: PDF_PAPER_WORDS,
     loading: 'Reading 2,000 services…',
   },
   ar: {
@@ -170,6 +179,8 @@ const WORDS = {
     accept: 'اعتماد المخطط',
     textTitle: 'المخطط بصيغة Mermaid',
     png: 'صورة PNG',
+    pdf: 'مستند PDF',
+    paper: PDF_PAPER_WORDS_AR,
     loading: 'تُقرأ ٢٬٠٠٠ خدمة…',
   },
 } as const;
@@ -382,18 +393,63 @@ function Controlled({
 /** The diagram the address asks for: `?sample=large` is the 2,000
  *  services of the stress corpus, read when asked for. */
 function useSample(lang: Lang): DiagramDoc | null {
-  const large = React.useMemo(
-    () => new URLSearchParams(location.search).get('sample') === 'large',
+  const asked = React.useMemo(
+    () => new URLSearchParams(location.search).get('sample'),
     []
   );
+  const large = asked === 'large';
+  // `?sample=empty` starts with nothing drawn.
   const [doc, setDoc] = React.useState<DiagramDoc | null>(() =>
-    large ? null : sampleDoc(lang)
+    large
+      ? null
+      : asked === 'empty'
+        ? { version: 1, nodes: [], edges: [] }
+        : sampleDoc(lang)
   );
   React.useEffect(() => {
     if (large) largeDoc().then(setDoc);
   }, [large]);
   return doc;
 }
+
+/* With `?templates=host`, two starting points of the host's own: a small
+   pipeline, and a sequence diagram, which can only replace the diagram. */
+const HOST_TEMPLATES: readonly EditorTemplate[] = [
+  {
+    id: 'pipeline',
+    name: 'Pipeline',
+    description: 'Three stages, one after the other.',
+    doc: {
+      version: 1,
+      direction: 'LR',
+      nodes: [
+        { id: 'build', label: 'Build' },
+        { id: 'test', label: 'Test' },
+        { id: 'ship', label: 'Ship' },
+      ],
+      edges: [
+        { id: 'p1', from: 'build', to: 'test' },
+        { id: 'p2', from: 'test', to: 'ship' },
+      ],
+    },
+  },
+  {
+    id: 'handshake',
+    name: 'Handshake',
+    description: 'Two parts greeting each other.',
+    doc: {
+      version: 1,
+      kind: 'sequence',
+      nodes: [
+        { id: 'a', label: 'Caller', shape: 'lifeline' },
+        { id: 'b', label: 'Answerer', shape: 'lifeline' },
+      ],
+      edges: [
+        { id: 'h1', from: 'a', to: 'b', label: 'Hello', variant: 'message' },
+      ],
+    },
+  },
+];
 
 /* With `?hooks`, the parts a host restyles and extends without copying
    them: its own rows in the element and history lists, its own drawing of
@@ -462,7 +518,9 @@ const HOOKS = {
  *  host's own beside PNG, `?shapes` a shape of the host's own, and
  *  `?nofind` the editor with Mod+F unbound, `?bar` with the selection
  *  bar, `?cards` with the hover card, and `?icons=sets` or `?icons=none`
- *  with a host's own icon sets or none. */
+ *  with a host's own icon sets or none, `?sample=empty` with nothing
+ *  drawn, and `?templates=host` or `?templates=none` with a host's own
+ *  templates or none. */
 export function EditorPage(): React.JSX.Element {
   const lang = React.useMemo(langOf, []);
   const w = WORDS[lang];
@@ -480,6 +538,7 @@ export function EditorPage(): React.JSX.Element {
     (defaults: readonly Exporter[]): readonly Exporter[] => [
       ...defaults,
       pngExporter({ label: w.png }),
+      pdfExporter({ label: w.pdf, paperWords: w.paper }),
       ...(hostExporter ? [HOST_EXPORTER] : []),
     ],
     [w, hostExporter]
@@ -534,6 +593,18 @@ export function EditorPage(): React.JSX.Element {
     () => new URLSearchParams(location.search).has('drawio'),
     []
   );
+  // `?templates=host` gives the host's own templates, `?templates=none`
+  // none; otherwise the defaults, in the page's language.
+  const templates = React.useMemo((): Pick<EditorProps, 'templates'> => {
+    const asked = new URLSearchParams(location.search).get('templates');
+    return asked === 'host'
+      ? { templates: HOST_TEMPLATES }
+      : asked === 'none'
+        ? { templates: null }
+        : rtl
+          ? { templates: DEFAULT_TEMPLATES_AR }
+          : {};
+  }, [rtl]);
   // The page's fonts reach every editor on it, so its font field offers
   // a serif and a monospace family as well as the bundled one.
   const words = {
@@ -630,6 +701,7 @@ export function EditorPage(): React.JSX.Element {
         readOnly={readOnly}
         placeOnDoubleClick={onDouble}
         {...icons}
+        {...templates}
         {...floating}
         header={<HostHeader w={w} />}
         logo={<Logo size={20} />}

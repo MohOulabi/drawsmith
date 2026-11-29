@@ -1,6 +1,6 @@
 ---
 title: Convert and check diagram files in CI
-description: Keep diagrams as files in a repository. Draw them as SVG or PNG, convert Mermaid and documents, check them with line and column, and save laid out positions, the same bytes on every run.
+description: Keep diagrams as files in a repository. Draw them as SVG or PNG, convert between Mermaid, PlantUML, draw.io files and documents, check them with line and column, and save laid out positions, the same bytes on every run.
 packages: ['@drawsmith/cli']
 runs: Node 22 or later, or Bun
 ---
@@ -34,7 +34,7 @@ For `--to png`, also install `@drawsmith/export`.
 
 ## Make it yours
 
-- **Convert** between Mermaid, documents and draw.io files ([convert](/docs/packages/cli/convert)).
+- **Convert** Mermaid, PlantUML, draw.io files and documents into documents, Mermaid or draw.io files ([convert](/docs/packages/cli/convert)).
 - **Save positions** into documents, so moved nodes show in a review ([layout](/docs/packages/cli/layout)).
 - **Your own fonts and themes** with `--font-set` and `--theme` ([render](/docs/packages/cli/render)).
 - **A machine readable report** with `--json` ([Reference](/docs/packages/cli/reference#json)).

@@ -52,7 +52,9 @@ export {
   PAN_TOOL,
   PLACE_TOOL,
   parseKeys,
+  REGION_CHIP,
   rebind,
+  regionWords,
   removeBinding,
   replaceDoc,
   snapPort,
@@ -62,6 +64,10 @@ export {
   unbindKeys,
   wordsOf,
 } from '@drawsmith/dom/edit';
+/* Making room below a node that grew is an entry of its own there, so an
+   editor that does not turn it on never loads it; it is passed on here
+   beside the other extensions. */
+export { makeRoom } from '@drawsmith/dom/make-room';
 export * from './canvas';
 export * from './hooks';
 export * from './parts';

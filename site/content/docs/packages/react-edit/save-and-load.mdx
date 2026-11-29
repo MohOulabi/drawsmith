@@ -9,7 +9,7 @@ runs: In the browser
 
 - With `doc` and `onChange`, the page keeps the document. Passing back the document it was given changes nothing, and passing another loads it, which empties the history.
 - What is saved is the document, plain JSON. Load any JSON through the root, which repairs it with `coerceDoc`.
-- `useImportDoc()` adds a document beside the diagram, laid out on its own, or puts it in the diagram's place as one undo step, so a load can be undone.
+- `useImportDoc()` adds a document beside the diagram, laid out on its own, or puts it in the diagram's place as one undo step, so a load can be undone. Give `beside` a point on the canvas as `at` and the document's top left goes there instead, as a drop puts it.
 - `onOps` gives each batch of changes with its source, to send to a server or another tab instead of the whole document.
 
 A document saved with every position comes back exactly. A line left automatic is routed again on opening ([Roadmap](/docs/roadmap)).

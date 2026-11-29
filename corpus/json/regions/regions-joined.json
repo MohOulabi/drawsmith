@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "kind": "free",
+  "groups": [
+    { "id": "region:1", "frame": false, "layout": { "name": "radial" }, "label": "Incident review", "x": 160, "y": 120, "w": 549, "h": 56 },
+    { "id": "region:2", "frame": false, "layout": { "name": "sequence" }, "label": "Failover", "x": 520, "y": 0, "w": 476, "h": 190 }
+  ],
+  "nodes": [
+    { "id": "cause", "label": "Root cause", "group": "region:1" },
+    { "id": "dns", "label": "DNS cache too long", "group": "region:1" },
+    { "id": "alert", "label": "Alert fired late", "group": "region:1" },
+    { "id": "lb", "label": "Load balancer", "shape": "lifeline", "group": "region:2" },
+    { "id": "primary", "label": "Primary DB", "shape": "lifeline", "group": "region:2" },
+    { "id": "replica", "label": "Replica DB", "shape": "lifeline", "group": "region:2" }
+  ],
+  "edges": [
+    { "id": "r1", "from": "cause", "to": "dns", "toHead": "none" },
+    { "id": "r2", "from": "cause", "to": "alert", "toHead": "none" },
+    { "id": "q1", "from": "lb", "to": "primary", "variant": "message", "label": "health check" },
+    { "id": "q2", "from": "lb", "to": "replica", "variant": "message", "label": "promote" },
+    { "id": "q3", "from": "replica", "to": "lb", "variant": "message", "messageType": "return", "label": "ready" },
+    { "id": "join", "from": "dns", "to": "lb", "label": "slowed", "dash": true }
+  ]
+}

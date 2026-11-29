@@ -681,6 +681,50 @@ try {
   await axe('dark');
   await browser.emulateMedia({ colorScheme: 'light' });
 
+  // A turned card: its content turns with its node about the middle of
+  // the box, laid out in the node's own frame.
+  {
+    await evaluate(
+      `${STORE}.apply([{ op: 'update', id: 'stock', set: { angle: 30 } }])`
+    );
+    await until(
+      `${ED}.getGeometry().nodes.find(n => n.id === 'stock')?.angle === 30`
+    );
+    await Bun.sleep(700);
+    await settle();
+    const turned = await evaluate<{
+      rotate: string;
+      width: number;
+      cx: number;
+      cy: number;
+      nx: number;
+      ny: number;
+      ownWidth: number;
+    } | null>(`(() => {
+      const el = document.querySelector('.custom-editor .drawsmith-content [data-drawsmith-id="stock"]');
+      const ed = ${ED};
+      const b = ed.getGeometry().nodes.find(n => n.id === 'stock');
+      if (!el || !b) return null;
+      const r = el.getBoundingClientRect();
+      const c = ed.viewport.toClient(b.x + b.w / 2, b.y + b.h / 2);
+      return { rotate: getComputedStyle(el).rotate, width: el.offsetWidth, cx: r.left + r.width / 2, cy: r.top + r.height / 2, nx: c.x, ny: c.y, ownWidth: b.w };
+    })()`);
+    check(
+      'a turned card turns with its node, about the middle of its box, at its own size',
+      !!turned &&
+        turned.rotate === '30deg' &&
+        Math.abs(turned.width - turned.ownWidth) < 0.5 &&
+        Math.hypot(turned.cx - turned.nx, turned.cy - turned.ny) <= 1,
+      JSON.stringify(turned)
+    );
+    await shot('05-turned-card');
+    await evaluate(`${STORE}.undo()`);
+    await until(
+      `!('angle' in ${ED}.getGeometry().nodes.find(n => n.id === 'stock'))`
+    );
+    await settle();
+  }
+
   // 200 nodes, every one a card: dragging one stays at 60 frames a second.
   {
     await browser.goto(`${ORIGIN}/custom.html?n=200`);

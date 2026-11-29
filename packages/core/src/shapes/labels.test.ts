@@ -12,14 +12,16 @@ import { BUILTIN_DEFINITIONS, type ShapeBox } from './index';
  * later, such as the back sheets of a multi-document, do not count.
  */
 
-/** Glyphs with no room inside for a label: junctions, fork and final marks,
- *  interface and robustness markers, the collate bow tie and the star. Their
- *  names belong beside the figure, which is the scene's to place. A text
+/** Glyphs with no room inside for a label: junctions, fork, start and final
+ *  marks, interface and robustness markers, the collate bow tie and the
+ *  star. Their names belong beside the figure, which is the scene's to
+ *  place. A text
  *  element is here too: it draws no body for its words to be inside. */
 const GLYPHS = new Set<BuiltinShape>([
   'icon',
   'text',
   'bar',
+  'initial',
   'final',
   'or',
   'summing',

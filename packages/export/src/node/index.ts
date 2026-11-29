@@ -26,41 +26,24 @@ import {
   type RenderUnsupported,
   renderDiagram,
 } from '@drawsmith/core/render';
-import { withFamiliesOf } from '../png/font-names';
+import { BUNDLED_FONT_FILES, givenFontList, sfntOf } from '../fonts/files';
+import { withFamiliesOf } from '../fonts/names';
+import { isWoff2 } from '../fonts/woff';
 import {
-  fontSetFileList,
   type PngImage,
   type PngOptions,
   type Prepared,
   preparePng,
   withFontSet,
 } from '../png/prepare';
-import { isWoff, isWoff2, woffToSfnt } from '../png/woff';
 
+export { BUNDLED_FONT_FILES } from '../fonts/files';
 export {
   DEFAULT_MAX_PIXELS,
   MAX_SIDE,
   type PngImage,
   type PngOptions,
 } from '../png/prepare';
-
-/** The font files this package ships, in the order they are registered:
- *  the four Fustat faces, the four Inter Arabic faces behind them (cut to
- *  the Greek, Cyrillic and symbols Fustat lacks), then the subsets of Noto
- *  Emoji. */
-export const BUNDLED_FONT_FILES: readonly string[] = [
-  'Fustat-Regular.ttf',
-  'Fustat-Medium.ttf',
-  'Fustat-SemiBold.ttf',
-  'Fustat-Bold.ttf',
-  'InterArabicFallback-Regular.ttf',
-  'InterArabicFallback-Medium.ttf',
-  'InterArabicFallback-SemiBold.ttf',
-  'InterArabicFallback-Bold.ttf',
-  ...['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'emoji'].map(
-    part => `NotoEmoji-${part}.ttf`
-  ),
-];
 
 /** Options for the server's `renderPng`. */
 export interface NodePngOptions extends PngOptions {
@@ -116,28 +99,18 @@ export function bundledFontFiles(): string[] {
   return BUNDLED_FONT_FILES.map(f => join(dir, f));
 }
 
-/** Every font file to register besides the bundled ones:
- *  `fallbackFonts`, then the font set's. */
-function givenFonts(options: NodePngOptions): (string | Uint8Array)[] {
-  return [
-    ...(options.fallbackFonts ?? []),
-    ...fontSetFileList(options.fontSet),
-  ];
-}
-
 /** The SVG flattened for drawing, keeping each family a font given in
  *  `fallbackFonts` or the font set names. */
 function prepare(svg: string, options: NodePngOptions): Prepared {
   const given: Uint8Array[] = [];
-  for (const font of givenFonts(options)) {
+  for (const font of givenFontList(options)) {
     let bytes: Uint8Array;
     try {
       bytes = typeof font === 'string' ? readFileSync(font) : font;
     } catch {
       continue; // resvg says what is wrong with a file it cannot read
     }
-    if (isWoff(bytes)) given.push(woffToSfnt(bytes, inflateSync));
-    else if (!isWoff2(bytes)) given.push(bytes);
+    if (!isWoff2(bytes)) given.push(sfntOf(bytes, inflateSync, 'renderPng'));
   }
   return preparePng(svg, withFamiliesOf(withFontSet(options), given));
 }
@@ -145,11 +118,7 @@ function prepare(svg: string, options: NodePngOptions): Prepared {
 /** Font bytes written once to a file of their own, named by their hash,
  *  because resvg's native binding reads fonts only from files. */
 function fontFile(bytes: Uint8Array): string {
-  if (isWoff2(bytes))
-    throw new Error(
-      'renderPng: WOFF2 fonts cannot be read; pass the TrueType, OpenType or WOFF file'
-    );
-  const sfnt = isWoff(bytes) ? woffToSfnt(bytes, inflateSync) : bytes;
+  const sfnt = sfntOf(bytes, inflateSync, 'renderPng');
   const name = createHash('sha256').update(sfnt).digest('hex').slice(0, 32);
   const dir = join(tmpdir(), 'drawsmith-fonts');
   const path = join(dir, `${name}.ttf`);
@@ -200,7 +169,7 @@ async function draw(
   prepared: Prepared,
   options: NodePngOptions
 ): Promise<PngImage> {
-  const extra = givenFonts(options).map(f =>
+  const extra = givenFontList(options).map(f =>
     typeof f === 'string' ? f : fontFile(f)
   );
   const { renderAsync } = await loadResvg();

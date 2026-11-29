@@ -17,8 +17,8 @@ export type IdFactory = (doc: DiagramDoc) => NewId;
  * What a command reads: the document, the selection and how to name new
  * elements. Plain data, so a command can run without a store. It carries
  * what the host says about layout (`layouts` and `defaultLayout`, as the
- * store holds them), so a command asks `editingOf(ctx.doc, ctx)` and gets
- * the answer the editor draws by.
+ * store holds them), so a command asks `editingOf(ctx.doc, id, ctx)` and
+ * gets the answer the editor draws by.
  */
 export interface CommandContext extends HostLayouts {
   /** The document the command's ops will be applied to. */

@@ -1,0 +1,29 @@
+@startuml
+title Ride hailing back end
+skinparam componentBackgroundColor #EEF7F1
+
+package "Rider apps" {
+  [iOS app] as ios
+  [Android app] as android
+}
+node "API cluster" as api {
+  component Gateway <<edge>>
+  component [Trip service] as trips
+  component [Pricing] as pricing #FFF4D6
+  () "Payments API" as payapi
+}
+cloud "Maps provider" as maps
+database "Trips DB" as tripsdb
+queue "Trip events" as events
+
+ios --> Gateway : HTTPS
+android --> Gateway : HTTPS
+Gateway --> trips
+Gateway ..> pricing : quote
+trips --> tripsdb
+trips --> events : trip.ended
+trips -( payapi
+pricing --> maps : distance
+[Billing] --> payapi
+note right of events : kept for seven days
+@enduml

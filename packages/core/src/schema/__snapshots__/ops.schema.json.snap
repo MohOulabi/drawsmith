@@ -188,7 +188,7 @@
           "type": "boolean"
         },
         "locked": {
-          "description": "Locked: the editor does not reconnect, bend, restyle or delete the edge through direct manipulation until it is unlocked. Ops and host code are not restricted by it. Absent: false.",
+          "description": "Locked: the editor does not reconnect, bend, restyle or delete the edge through direct manipulation until it is unlocked. A line is locked by its own field, and also by a locked region that draws it (a mind map's branch, a sequence diagram's message), never by locked ends. Ops and host code are not restricted by it. Absent: false.",
           "type": "boolean"
         },
         "messageType": {
@@ -368,7 +368,7 @@
           "type": "boolean"
         },
         "locked": {
-          "description": "Locked: the editor does not reconnect, bend, restyle or delete the edge through direct manipulation until it is unlocked. Ops and host code are not restricted by it. Absent: false.",
+          "description": "Locked: the editor does not reconnect, bend, restyle or delete the edge through direct manipulation until it is unlocked. A line is locked by its own field, and also by a locked region that draws it (a mind map's branch, a sequence diagram's message), never by locked ends. Ops and host code are not restricted by it. Absent: false.",
           "type": "boolean"
         },
         "messageType": {
@@ -436,7 +436,7 @@
           "type": "boolean"
         },
         "locked": {
-          "description": "Locked: the editor does not move, resize, restyle, ungroup or delete the group as a unit, or move or resize its frame, through direct manipulation until it is unlocked; a drag that would carry the whole group is refused. Members are locked only if they say so themselves: an unlocked member can still be selected inside the group and moved on its own. Ops and host code are not restricted by it. Absent: false.",
+          "description": "Locked: the editor does not move, resize, restyle, ungroup or delete the group, or move or resize its frame, through direct manipulation until it is unlocked. The lock reaches everything the group holds, at any depth: each member is refused as a locked node is, and nothing is added to the group, dragged into it or out of it, or put in another order in it. Members can still be selected, and a member's own `locked` is kept, so unlocking the group leaves locked only what says so itself. Ops and host code are not restricted by it. Absent: false.",
           "type": "boolean"
         },
         "x": {
@@ -466,6 +466,10 @@
         "style": {
           "description": "How the frame looks. Absent: the theme's default look.",
           "$ref": "#/$defs/GroupStyle"
+        },
+        "layout": {
+          "description": "The rule that lays out what the group holds, which makes the group a region: an area of the canvas whose members (its nodes and the plain groups in it, at any depth, short of a group with a rule of its own) are placed by that rule, while everything outside it is placed as the document's rule says. A rule that seats its members (`radial`, `sequence`, `stack`, a host's layout that sets every place itself) gives each member its seat and ignores any `x` and `y` it has; the group's own `x` and `y` are then where the rule's own drawing starts (for a mind map, the centre of its root), not the corner of its box. A backdrop is never a member of a region that seats. A `stack` places the members it holds directly one after another in a column or a row: its nodes in `nodes` order, then its groups in `groups` order, hidden nodes taking no room and a plain group in it moving as one block with everything in it; its stored bounds say only where it stands, by `x` and `y`, and its size always follows its members. Absent: a plain group, whose members are placed as the document's rule says.",
+          "$ref": "#/$defs/GroupLayout"
         },
         "name": {
           "description": "A display name for lists such as the element list. Absent: the label.",
@@ -500,7 +504,7 @@
           "$ref": "#/$defs/ShapeName"
         },
         "x": {
-          "description": "Left edge in canvas units. Set together with `y`, or neither. Absent: layout places the node. Written by layout or by the editor when the node is moved.",
+          "description": "Left edge in canvas units. Set together with `y`, or neither. Absent: layout places the node. Written by layout or by the editor when the node is moved. Ignored, with `y`, for a node a group with `stack` holds, which the stack places.",
           "type": "number",
           "minimum": -10000000,
           "maximum": 10000000
@@ -522,6 +526,12 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 1000000
+        },
+        "angle": {
+          "description": "How far the node is turned, in degrees clockwise as drawn, about the centre of its box (`x + w / 2`, `y + h / 2`); `x`, `y`, `w` and `h` stay the box before turning. From 0 up to but not 360. Its label, icon and inner parts turn with it. Ignored for a member of a stack, a fork or join bar, and in documents that place their own nodes (sequence diagrams, mind maps and other radial layouts, trees). Absent: 0.",
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 360
         },
         "group": {
           "description": "Id of the innermost group this node belongs to. A node is in at most one group; nesting is expressed by the group's own `group`. Absent: in no group.",
@@ -568,7 +578,7 @@
           "type": "boolean"
         },
         "locked": {
-          "description": "Locked: the editor does not move, resize, restyle or delete the node through direct manipulation until it is unlocked. Ops and host code are not restricted by it. Absent: false.",
+          "description": "Locked: the editor does not move, resize, restyle or delete the node through direct manipulation until it is unlocked. A node inside a locked group is locked too, whatever it says itself. Ops and host code are not restricted by it. Absent: false.",
           "type": "boolean"
         },
         "backdrop": {
@@ -784,7 +794,7 @@
           "type": "boolean"
         },
         "locked": {
-          "description": "Locked: the editor does not reconnect, bend, restyle or delete the edge through direct manipulation until it is unlocked. Ops and host code are not restricted by it. Absent: false.",
+          "description": "Locked: the editor does not reconnect, bend, restyle or delete the edge through direct manipulation until it is unlocked. A line is locked by its own field, and also by a locked region that draws it (a mind map's branch, a sequence diagram's message), never by locked ends. Ops and host code are not restricted by it. Absent: false.",
           "type": "boolean"
         },
         "messageType": {
@@ -946,7 +956,7 @@
           "type": "boolean"
         },
         "locked": {
-          "description": "Locked: the editor does not move, resize, restyle, ungroup or delete the group as a unit, or move or resize its frame, through direct manipulation until it is unlocked; a drag that would carry the whole group is refused. Members are locked only if they say so themselves: an unlocked member can still be selected inside the group and moved on its own. Ops and host code are not restricted by it. Absent: false.",
+          "description": "Locked: the editor does not move, resize, restyle, ungroup or delete the group, or move or resize its frame, through direct manipulation until it is unlocked. The lock reaches everything the group holds, at any depth: each member is refused as a locked node is, and nothing is added to the group, dragged into it or out of it, or put in another order in it. Members can still be selected, and a member's own `locked` is kept, so unlocking the group leaves locked only what says so itself. Ops and host code are not restricted by it. Absent: false.",
           "type": "boolean"
         },
         "x": {
@@ -977,6 +987,10 @@
           "description": "How the frame looks. Absent: the theme's default look.",
           "$ref": "#/$defs/GroupStyle"
         },
+        "layout": {
+          "description": "The rule that lays out what the group holds, which makes the group a region: an area of the canvas whose members (its nodes and the plain groups in it, at any depth, short of a group with a rule of its own) are placed by that rule, while everything outside it is placed as the document's rule says. A rule that seats its members (`radial`, `sequence`, `stack`, a host's layout that sets every place itself) gives each member its seat and ignores any `x` and `y` it has; the group's own `x` and `y` are then where the rule's own drawing starts (for a mind map, the centre of its root), not the corner of its box. A backdrop is never a member of a region that seats. A `stack` places the members it holds directly one after another in a column or a row: its nodes in `nodes` order, then its groups in `groups` order, hidden nodes taking no room and a plain group in it moving as one block with everything in it; its stored bounds say only where it stands, by `x` and `y`, and its size always follows its members. Absent: a plain group, whose members are placed as the document's rule says.",
+          "$ref": "#/$defs/GroupLayout"
+        },
         "name": {
           "description": "A display name for lists such as the element list. Absent: the label.",
           "type": "string",
@@ -988,6 +1002,67 @@
         }
       },
       "additionalProperties": false
+    },
+    "GroupLayout": {
+      "description": "How a group lays out what it holds (`DiagramGroup.layout`). The fields beside the name say what the document's own fields of the same names say for the whole document.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "The rule: one of `GROUP_LAYOUTS`, or `custom:<name>` for a host's own. Required. A reader that does not know the name keeps the whole layout under `meta` and treats the group as a plain group.",
+          "$ref": "#/$defs/GroupLayoutName"
+        },
+        "direction": {
+          "description": "Flow direction inside the region. Absent: the document's `direction`, so turning the document's direction turns every region that names none.",
+          "type": "string",
+          "enum": [
+            "TB",
+            "BT",
+            "LR",
+            "RL"
+          ]
+        },
+        "oneSided": {
+          "description": "`radial` only: every branch grows to one side of the root, as the document's `oneSided` says. Absent: false.",
+          "type": "boolean"
+        },
+        "axis": {
+          "description": "`stack` only: `down` places members in a column, top to bottom; `across` in a row, left to right, or right to left when the direction is `RL`. Absent: `down`.",
+          "type": "string",
+          "enum": [
+            "down",
+            "across"
+          ]
+        },
+        "gap": {
+          "description": "`stack` only: space between one member and the next, in canvas units. Absent: 16.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "GroupLayoutName": {
+      "description": "A rule a group lays its members out by: built-in, or `custom:<name>` for one of the host's own layouts, given as `layouts`.",
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "stack",
+            "layered",
+            "tree",
+            "radial",
+            "sequence"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^custom:[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$"
+        }
+      ]
     },
     "GroupOp": {
       "description": "Puts nodes and groups into a new group. Each listed node's or group's `group` becomes the new group. The new group nests where the content's `group` says, or, without one, where the listed elements already were when they were all in the same place (so grouping inside a group stays inside it), or at the top level. To move elements into a group that exists, `update` their `group`.",
@@ -1169,7 +1244,7 @@
           "$ref": "#/$defs/ShapeName"
         },
         "x": {
-          "description": "Left edge in canvas units. Set together with `y`, or neither. Absent: layout places the node. Written by layout or by the editor when the node is moved.",
+          "description": "Left edge in canvas units. Set together with `y`, or neither. Absent: layout places the node. Written by layout or by the editor when the node is moved. Ignored, with `y`, for a node a group with `stack` holds, which the stack places.",
           "type": "number",
           "minimum": -10000000,
           "maximum": 10000000
@@ -1191,6 +1266,12 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 1000000
+        },
+        "angle": {
+          "description": "How far the node is turned, in degrees clockwise as drawn, about the centre of its box (`x + w / 2`, `y + h / 2`); `x`, `y`, `w` and `h` stay the box before turning. From 0 up to but not 360. Its label, icon and inner parts turn with it. Ignored for a member of a stack, a fork or join bar, and in documents that place their own nodes (sequence diagrams, mind maps and other radial layouts, trees). Absent: 0.",
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 360
         },
         "group": {
           "description": "Id of the innermost group this node belongs to. A node is in at most one group; nesting is expressed by the group's own `group`. Absent: in no group.",
@@ -1237,7 +1318,7 @@
           "type": "boolean"
         },
         "locked": {
-          "description": "Locked: the editor does not move, resize, restyle or delete the node through direct manipulation until it is unlocked. Ops and host code are not restricted by it. Absent: false.",
+          "description": "Locked: the editor does not move, resize, restyle or delete the node through direct manipulation until it is unlocked. A node inside a locked group is locked too, whatever it says itself. Ops and host code are not restricted by it. Absent: false.",
           "type": "boolean"
         },
         "backdrop": {
@@ -1624,6 +1705,7 @@
             "lifeline",
             "fragment",
             "bar",
+            "initial",
             "final",
             "sendSignal",
             "receiveSignal",

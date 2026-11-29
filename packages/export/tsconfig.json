@@ -6,7 +6,7 @@
   /* The flattener and the shared PNG code have neither the DOM nor Node.
      Each PNG entry is a project of its own with what its place gives it. */
   "include": ["src"],
-  "exclude": ["src/node", "src/wasm", "src/browser"],
+  "exclude": ["src/node", "src/wasm", "src/browser", "src/pdf"],
   "references": [
     {
       "path": "../core"
@@ -14,6 +14,7 @@
     { "path": "./src/node" },
     { "path": "./src/wasm" },
     { "path": "./src/browser" },
+    { "path": "./src/pdf" },
     {
       "path": "./scripts"
     }

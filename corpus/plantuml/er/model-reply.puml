@@ -1,0 +1,26 @@
+Here's an entity diagram for the loyalty points tables. I used the
+information engineering notation:
+
+@startuml
+!define TABLE(x) entity x
+entity Member {
+  * member_id : uuid <<PK>>
+  tier : text
+}
+entity PointsLedger {
+  * entry_id : bigint <<PK>>
+  * member_id : uuid <<FK>>
+  points : int
+  reason : text
+}
+entity Reward {
+  * reward_id : int <<PK>>
+  cost : int
+}
+Member ||--o{ PointsLedger : earns and spends
+PointsLedger }o--|| Reward
+Member --> Reward : wishlist
+Rewards are redeemed at the till.
+@enduml
+
+The wishlist line is a plain arrow because it is not stored yet.

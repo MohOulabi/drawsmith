@@ -120,6 +120,7 @@ const SHAPE_NAMES: Readonly<Record<string, string>> = {
   lifeline: 'خط حياة',
   fragment: 'مقطع',
   bar: 'شريط',
+  initial: 'بداية',
   final: 'نهاية',
   sendSignal: 'إرسال إشارة',
   receiveSignal: 'استقبال إشارة',
@@ -168,6 +169,11 @@ export const EDITOR_AR: Labels = {
     return text ? `المحدد: ${text}` : 'لا شيء محدد';
   },
   groupSelected: n => `المحدد: مجموعة تضم ${arabicCount(n, ELEMENTS_AFTER)}`,
+  regionSelected: name => `المحدد: ${name}`,
+  inRegion: (selection, region) => `${selection}، في ${region}`,
+  mindMapRegion: 'خريطة ذهنية',
+  sequenceRegion: 'تسلسل',
+  layoutRegion: 'تخطيط',
   groupEntered: (n, selection) =>
     `داخل مجموعة تضم ${arabicCount(n, ELEMENTS_AFTER)}: ${selection}`,
   editLabel: name => `تعديل نص ${name}`,
@@ -212,6 +218,7 @@ export const EDITOR_AR: Labels = {
     moveUnder: 'نقل تحت عقدة أخرى',
     outdent: 'رفع مستوى واحدًا',
     addConnectedNode: 'إضافة عقدة موصولة',
+    addMessage: 'إضافة رسالة',
     addNode: 'إضافة عقدة',
     addRow: 'إضافة صف',
     addWaypoint: 'إضافة انحناءة',
@@ -230,6 +237,9 @@ export const EDITOR_AR: Labels = {
     matchSize: 'مطابقة الحجم',
     moveBy: 'نقل',
     moveGroup: 'نقل إلى مجموعة',
+    moveLane: 'نقل المسار',
+    moveLifeline: 'نقل خط الحياة',
+    moveMessage: 'نقل الرسالة في الترتيب الزمني',
     reorderByOne: 'نقل العنصر مكانًا واحدًا',
     moveWaypoint: 'نقل الانحناءة',
     paste: 'لصق',
@@ -242,6 +252,7 @@ export const EDITOR_AR: Labels = {
     reorderElement: 'إعادة ترتيب العنصر',
     resize: 'تغيير الحجم',
     resizeBy: 'تكبير أو تصغير',
+    rotate: 'تدوير',
     resizeSelection: 'تغيير الحجم معًا',
     reverseEdge: 'عكس اتجاه الخط',
     sendBackward: 'إرجاع خطوة',
@@ -261,6 +272,7 @@ export const EDITOR_AR: Labels = {
     setLocked: 'قفل أو إلغاء القفل',
     setMessageY: 'نقل الرسالة',
     setRow: 'تعديل الصف',
+    setStack: 'ترتيب عمودي أو أفقي أو إلغاؤه',
     setWaypoints: 'تعيين الانحناءات',
     styleSelection: 'تنسيق',
     autoLayout: 'تخطيط تلقائي',
@@ -320,6 +332,8 @@ export const EDITOR_AR: Labels = {
     moveUnder: w => `نقل ${w.name || 'عقدة'} تحت ${w.other || 'عقدة'}`,
     outdent: w => `رفع ${els(w)} مستوى واحدًا`,
     addConnectedNode: w => `إضافة عقدة موصولة بـ${w.name || 'عقدة'}`,
+    addMessage: w =>
+      `إضافة رسالة من ${w.name || 'خط حياة'} إلى ${w.other || 'خط حياة'}`,
     addNode: w => `إضافة ${w.name || 'عقدة'}`,
     addRow: w => `إضافة صف إلى ${w.name || 'صندوق'}`,
     addWaypoint: () => 'إضافة انحناءة',
@@ -346,6 +360,10 @@ export const EDITOR_AR: Labels = {
     matchSize: w => `مطابقة حجم ${els(w)}`,
     moveBy: w => `نقل ${els(w)}`,
     moveGroup: w => `نقل ${els(w)} في القائمة`,
+    moveLane: w => `نقل ${w.name || 'المسار'} إلى موضع آخر بين المسارات`,
+    moveLifeline: w => `نقل ${w.name || 'خط الحياة'} إلى موضع آخر`,
+    moveMessage: w =>
+      `نقل ${w.name || 'الرسالة'} إلى موضع آخر في الترتيب الزمني`,
     reorderByOne: w =>
       `نقل ${els(w)} ${w.value === 'up' ? 'إلى الأمام' : 'إلى الخلف'}`,
     moveWaypoint: () => 'نقل انحناءة',
@@ -364,6 +382,7 @@ export const EDITOR_AR: Labels = {
     reorderElement: w => `إعادة ترتيب ${els(w)}`,
     resize: w => `تغيير حجم ${els(w)}`,
     resizeBy: w => `تغيير حجم ${els(w)}`,
+    rotate: w => `تدوير ${els(w)}`,
     resizeSelection: w => `تغيير حجم ${els(w)}`,
     reverseEdge: w => `عكس اتجاه ${els(w)}`,
     sendBackward: w =>
@@ -384,7 +403,10 @@ export const EDITOR_AR: Labels = {
     setGrid: w => (w.value === 'none' ? 'إخفاء الشبكة' : 'إظهار الشبكة'),
     setGridSize: w =>
       `تعيين حجم الشبكة إلى ${typeof w.value === 'number' ? w.value.toLocaleString('ar') : w.value}`,
-    setGroup: w => `تغيير إطار ${els(w)}`,
+    setGroup: w =>
+      w.value === 'reordered'
+        ? `إعادة ترتيب ${els(w)}`
+        : `تغيير إطار ${els(w)}`,
     setHidden: w => `${w.value ? 'إخفاء' : 'إظهار'} ${els(w)}`,
     setLabelAt: w =>
       w.value === null
@@ -394,6 +416,14 @@ export const EDITOR_AR: Labels = {
     setLocked: w => `${w.value ? 'قفل' : 'إلغاء قفل'} ${els(w)}`,
     setMessageY: () => 'نقل رسالة',
     setRow: w => `تعديل صف في ${w.name || 'صندوق'}`,
+    setStack: w =>
+      w.value === null
+        ? `إلغاء ترتيب ${els(w)}`
+        : w.value === 'across'
+          ? `ترتيب ${els(w)} أفقيًا`
+          : w.value === 'down'
+            ? `ترتيب ${els(w)} عموديًا`
+            : `تغيير المسافة في ${els(w)}`,
     setWaypoints: w => `تعديل مسار ${w.name || 'وصلة'}`,
     styleSelection: w => `تنسيق ${els(w)}`,
     tidy: () => 'ترتيب المخطط',
@@ -402,6 +432,9 @@ export const EDITOR_AR: Labels = {
     ungroup: w => `فك تجميع ${els(w)} مع إبقاء ما فيه`,
   },
   stepUnnamed: 'تعديل',
+  sequenceLocked: 'العنصر مقفل، فلم يتغير مخطط التسلسل.',
+  messageEndMoved: (message, lifeline, end) =>
+    `«${message || 'الرسالة'}» الآن ${end === 'to' ? 'إلى' : 'من'} ${lifeline || 'خط حياة آخر'}`,
   connectionRefused: reason =>
     reason ? `لم يتم التوصيل: ${reason}` : 'لم يتم التوصيل.',
   hints: {
@@ -415,6 +448,7 @@ export const EDITOR_AR: Labels = {
     fixedBack: 'اسحبه إلى علامة المنتصف ليعود موضعه تلقائيًا',
     bends: n => `${arabicCount(n, BENDS)} بوضع يدوي`,
     bendsBack: 'مسح الانحناءات يعيدها',
+    angle: degrees => `${degrees.toLocaleString('ar')}°`,
   },
   mindMapKeys:
     'خريطة ذهنية. يضيف مفتاح Tab فرعًا، ومفتاح Enter عقدة مجاورة، ومفتاح المسافة يطوي الفرع. للخروج من الخريطة اضغط Escape ثم Tab.',

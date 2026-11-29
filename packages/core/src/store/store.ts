@@ -106,10 +106,12 @@ export interface StepName {
    *  behind them and `false` when they came in front. For `reconnect`
    *  that left the end on the same side of the same element and only
    *  moved it along that side, `'along'`. For `setLabelAt`, the place
-   *  set, or `null` when the label was given back. */
+   *  set, or `null` when the label was given back. For `setGroup` that
+   *  left every element in the group it was in and gave it another turn
+   *  there (a card moved within its column), `'reordered'`. */
   readonly value?: string | number | boolean | null;
   /** For a step that moves, resizes or lays out nodes (`moveBy`,
-   *  `resize`, `resizeBy`, `matchSize`, `align`, `distribute`, `tidy`,
+   *  `resize`, `resizeBy`, `matchSize`, `rotate`, `align`, `distribute`, `tidy`,
    *  `tidySelection`, `autoLayout`, `autoLayoutSelection`), how many bends
    *  it took off lines that stayed joined to the same ends, when any. Read
    *  only. */
@@ -546,6 +548,20 @@ function describe(n: Naming, doc: DiagramDoc): StepName {
   }
   if (command === 'setLabelAt') {
     out.value = typeof a.at === 'number' ? a.at : null;
+    return out;
+  }
+  // A card moved within its column keeps its group and takes another turn.
+  if (
+    command === 'setGroup' &&
+    ids.length > 0 &&
+    ids.every(id => {
+      const was = lookup(n.before, id)?.el;
+      return (
+        was !== undefined && el(id)?.group === (was as unknown as Rec).group
+      );
+    })
+  ) {
+    out.value = 'reordered';
     return out;
   }
   for (const k of VALUE_KEYS) {

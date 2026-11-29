@@ -93,6 +93,13 @@ export const EXAMPLES: Record<string, ExampleEntry> = {
     runs: 'in the browser',
     try: 'The dashed line is each node’s box. On the diamond, the ellipse and the cylinder its corners lie outside the shape, and the centred label stays inside.',
   },
+  'content-inner': {
+    title: 'Content placed inside the shape',
+    live: true,
+    files: ['content-inner.tsx'],
+    runs: 'in the browser',
+    try: 'Each card is placed on the area inside its shape, which the renderer is told as state.inner, and its dashed edge stays inside the outline. Press The whole box to see the same card fill the node’s box and run over the diamond and the ellipse.',
+  },
   'content-kinds': {
     title: 'Each kind of node drawn its own way',
     live: true,
@@ -245,6 +252,13 @@ export const EXAMPLES: Record<string, ExampleEntry> = {
     doc: 'checkout.drawsmith.json',
     runs: 'in the browser',
   },
+  'make-room': {
+    title: 'Room below a step that grows',
+    live: true,
+    files: ['make-room.tsx'],
+    runs: 'in the browser',
+    try: 'Double click the first step, add two lines with Shift and Enter, then press Enter. The steps below move down and the note beside them stays.',
+  },
   'dom-editor': {
     title: 'An editor with no framework',
     live: true,
@@ -266,6 +280,13 @@ export const EXAMPLES: Record<string, ExampleEntry> = {
     files: ['new-node-request.tsx'],
     doc: 'checkout.drawsmith.json',
     runs: 'in the browser',
+  },
+  'workflow-package': {
+    title: 'Step kinds, rules and a run',
+    live: true,
+    files: ['workflow-package.tsx', 'workflow-package-frame.tsx'],
+    runs: 'in the browser',
+    try: 'Press Run: the trigger hands on 250, the condition sends it by yes, and the marks follow the run. Delete the line into Small and press Run again to see what the rules find.',
   },
   'workflow-builder': {
     title: 'The workflow builder',
@@ -363,6 +384,14 @@ export const EXAMPLES: Record<string, ExampleEntry> = {
     doc: 'lines.drawsmith.json',
     runs: 'in the browser',
   },
+  'turned-nodes': {
+    title: 'Turned nodes',
+    live: true,
+    files: ['turned-nodes.tsx'],
+    doc: 'turned-nodes.drawsmith.json',
+    runs: 'in the browser',
+    try: 'Select a node and drag the round handle off its top right corner. Hold Shift to turn in steps of 15 degrees. Press Escape while dragging to put it back.',
+  },
   'own-shape': {
     title: 'A shape of your own',
     live: true,
@@ -422,6 +451,20 @@ export const EXAMPLES: Record<string, ExampleEntry> = {
     live: true,
     files: ['context-menu.tsx'],
     runs: 'in the browser',
+  },
+  'side-by-side': {
+    title: 'A mind map beside a flowchart',
+    live: true,
+    files: ['side-by-side.tsx'],
+    runs: 'in the browser',
+    try: 'Hover the map and drag it by the chip above its corner, or select a topic and press Tab to add one. The steps beside it stay where they are.',
+  },
+  'kanban-board': {
+    title: 'A kanban board read from Mermaid and edited',
+    live: true,
+    files: ['kanban-board.tsx'],
+    runs: 'in the browser',
+    try: 'Drag a card to another place in its column, or into another column, and watch the Mermaid below follow.',
   },
   autosave: {
     title: 'A document kept and saved by the page',

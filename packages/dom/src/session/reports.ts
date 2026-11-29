@@ -244,7 +244,7 @@ export function createReports(deps: ReportsDeps): Reports {
   ): boolean {
     const t = input.target;
     if (doubleListeners.size === 0 || t.kind !== 'empty') return false;
-    if (input.tool !== 'select' || !deps.picture()?.editable) return false;
+    if (input.tool !== 'select' || !deps.picture()) return false;
     const request: DoubleClickRequest = {
       client: input.client,
       at: input.at,

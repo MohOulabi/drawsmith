@@ -6,6 +6,7 @@
  * for a line's labels, an edge. Positions are relative to the parent
  * vertex, so they are made absolute here.
  */
+import { normalAngle } from '../geometry/angle';
 import { coerceDoc, isUsableLink, LIMITS } from '../index';
 import type {
   ArrowHead,
@@ -23,6 +24,7 @@ import type {
   Side,
 } from '../model/types';
 import { htmlToText } from './labels';
+import type { DrawioFont } from './start';
 import {
   isOn,
   parseStyle,
@@ -121,9 +123,12 @@ class PageReader {
   formatting = false;
   clamped = false;
   readonly w: WarningList;
+  /** The fonts the page names, filled as cells are read. */
+  readonly fonts: DrawioFont[];
 
-  constructor(w: WarningList, root: XmlElement) {
+  constructor(w: WarningList, root: XmlElement, fonts: DrawioFont[] = []) {
     this.w = w;
+    this.fonts = fonts;
     this.collect(root);
   }
 
@@ -264,7 +269,9 @@ class PageReader {
       this.w.add(
         'invalid-value',
         `${named(c)}: ${name}="${v.slice(0, 20)}" is not a number; 0 is used.`,
-        c.raw
+        c.raw,
+        'warning',
+        { given: `${name}=${v.slice(0, 20)}` }
       );
       return 0;
     }
@@ -372,11 +379,16 @@ export interface ReadPageOptions {
  * Reads one page's `mxGraphModel` into a document. Never throws for any
  * input it can be given; the caller guards it anyway.
  */
-export function readPage(model: XmlElement, w: WarningList): DiagramDoc {
+export function readPage(
+  model: XmlElement,
+  w: WarningList,
+  fonts: DrawioFont[] = []
+): DiagramDoc {
   const rootEl = childNamed(model, 'root');
   const r = new PageReader(
     w,
-    rootEl ?? { name: 'root', attrs: new Map(), children: [], text: '' }
+    rootEl ?? { name: 'root', attrs: new Map(), children: [], text: '' },
+    fonts
   );
   r.findCycles();
 
@@ -402,7 +414,8 @@ export function readPage(model: XmlElement, w: WarningList): DiagramDoc {
           ', '
         )}${layers.length > 5 ? ', …' : ''}); they are read as one, in order.`,
       undefined,
-      'info'
+      'info',
+      { count: layers.length }
     );
 
   for (const c of r.cells) {
@@ -656,7 +669,9 @@ function color(r: PageReader, c: Cell, key: string): ReadColor {
     r.w.add(
       'invalid-value',
       `${named(c)}: ${key}=${(value ?? '').slice(0, 30)} is not a colour Drawsmith reads; the default is used.`,
-      c.raw
+      c.raw,
+      'warning',
+      { given: `${key}=${(value ?? '').slice(0, 30)}` }
     );
   return read;
 }
@@ -669,13 +684,19 @@ function droppedStyle(c: Cell, kind: 'node' | 'group' | 'edge'): string[] {
   if (fontStyle & 2) out.push('italic');
   if (fontStyle & 4) out.push('underline');
   if (fontStyle & 8) out.push('strikethrough');
-  if (isOn(s, 'shadow')) out.push('shadow');
+  // A node and a frame cast the document's shadow (`looks`); a line has
+  // none.
+  if (kind === 'edge' && isOn(s, 'shadow')) out.push('shadow');
   if (isOn(s, 'glass')) out.push('glass');
   if (isOn(s, 'sketch')) out.push('the sketched look');
   const gradient = readColor(s.values.get('gradientColor'));
   if (gradient && gradient !== 'none') out.push('the gradient');
   if (kind !== 'edge') {
-    if ((readNumber(s.values.get('rotation')) ?? 0) % 360 !== 0)
+    // A node keeps its rotation as its angle (`angleOf`); a group cannot turn.
+    if (
+      kind === 'group' &&
+      (readNumber(s.values.get('rotation')) ?? 0) % 360 !== 0
+    )
       out.push('the rotation');
     if (isOn(s, 'flipH') || isOn(s, 'flipV')) out.push('the flip');
     const direction = s.values.get('direction');
@@ -693,21 +714,91 @@ function droppedStyle(c: Cell, kind: 'node' | 'group' | 'edge'): string[] {
   return out;
 }
 
+/** The style key each thing `droppedStyle` and its callers name is
+ *  written with, for a host that says the warning in its own words. */
+const DROPPED_KEYS: Readonly<Record<string, string>> = {
+  italic: 'fontStyle',
+  underline: 'fontStyle',
+  strikethrough: 'fontStyle',
+  shadow: 'shadow',
+  glass: 'glass',
+  'the sketched look': 'sketch',
+  'the gradient': 'gradientColor',
+  'the rotation': 'rotation',
+  'the flip': 'flipH',
+  'the dashed outline': 'dashed',
+  'the label placed outside the shape': 'labelPosition',
+  'the animation': 'flowAnimation',
+  'the fill opacity': 'fillOpacity',
+  'the outline opacity': 'strokeOpacity',
+  'the title running down the side': 'horizontal',
+  'the title band fill': 'fillColor',
+  'the hidden line': 'strokeColor',
+};
+
+function droppedKey(what: string): string {
+  if (what.startsWith('direction=')) return 'direction';
+  if (what.startsWith('shape=')) return 'shape';
+  if (what.startsWith('the font ')) return 'fontFamily';
+  return DROPPED_KEYS[what] ?? what;
+}
+
 function reportDropped(r: PageReader, c: Cell, list: string[]): void {
   if (list.length === 0) return;
   r.w.add(
     'style-dropped',
     `${named(c)}: ${list.join(', ')} ${list.length === 1 ? 'is' : 'are'} not carried.`,
-    c.raw
+    c.raw,
+    'warning',
+    { given: [...new Set(list.map(droppedKey))].join(', ') }
   );
 }
 
-/** Opacity from 0 to 100 for a part: the style's own key for it, times
- *  `opacity`. */
+/** Opacity from 0 to 100 for one colour of a cell, by the style's own
+ *  key for it. The whole cell's `opacity` is the element's own
+ *  (`looks`). */
 function opacityOf(s: Style, key: string): number {
-  const all = readNumber(s.values.get('opacity')) ?? 100;
   const own = readNumber(s.values.get(key)) ?? 100;
-  return Math.max(0, Math.min(100, (all * own) / 100));
+  return Math.max(0, Math.min(100, own));
+}
+
+/** The shadow draw.io's `shadow=1` is read as: the first the default
+ *  theme has and the editor's shadow choice offers after none. draw.io
+ *  has one shadow, whose colour, offset and blur keys are not read. */
+export const DRAWIO_SHADOW = 'low';
+
+/** The whole cell's look: its `opacity` as the element's, and for a node
+ *  or a frame its `shadow`. */
+function looks(
+  s: Style,
+  into: { opacity?: number; shadow?: string },
+  shadow: boolean
+): void {
+  const opacity = readNumber(s.values.get('opacity'));
+  if (opacity !== undefined && opacity < 100)
+    into.opacity = Math.round(Math.max(0, opacity)) / 100;
+  if (shadow && isOn(s, 'shadow')) into.shadow = DRAWIO_SHADOW;
+}
+
+/** draw.io's label inset, as a node's padding: `spacing` (2 when it is
+ *  not written) on every side, and each side's own key added to it. A
+ *  node with none of the keys keeps the document's inset. */
+function paddingOf(s: Style): NodeStyle['padding'] {
+  const sides = ['Top', 'Right', 'Bottom', 'Left'].map(side =>
+    readNumber(s.values.get(`spacing${side}`))
+  );
+  const all = readNumber(s.values.get('spacing'));
+  if (all === undefined && sides.every(v => v === undefined)) return undefined;
+  const inset = (v: number): number => Math.max(0, Math.min(LIMITS.inset, v));
+  const base = all ?? 2;
+  if (sides.every(v => v === undefined)) return inset(base);
+  const [t, r, b, l] = sides.map(v => inset(base + (v ?? 0))) as [
+    number,
+    number,
+    number,
+    number,
+  ];
+  return { t, r, b, l };
 }
 
 /** The text fields node, frame and line styles share. */
@@ -736,10 +827,50 @@ function textStyle(
   if ((readNumber(s.values.get('fontStyle')) ?? 0) & 1) out.fontWeight = 700;
   const family = s.values.get('fontFamily');
   if (family && family.toLowerCase() !== 'helvetica') {
-    if (/^[\p{L}\p{N}"'][\p{L}\p{M}\p{N} ,'"._&+#@-]{0,127}$/u.test(family))
+    if (/^[\p{L}\p{N}"'][\p{L}\p{M}\p{N} ,'"._&+#@-]{0,127}$/u.test(family)) {
       out.font = family;
-    else dropped.push(`the font ${family.slice(0, 30)}`);
+      askedFor(r, c, family);
+    } else dropped.push(`the font ${family.slice(0, 30)}`);
   }
+}
+
+/** A font source as draw.io writes it, percent-encoded or not, when it is
+ *  an http or https address a link may be. */
+function fontSource(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  let text = value.trim();
+  if (/^https?%3A/i.test(text))
+    try {
+      text = decodeURIComponent(text);
+    } catch {
+      return undefined;
+    }
+  return /^https?:\/\//i.test(text) && isUsableLink(text) ? text : undefined;
+}
+
+/** Notes a font a cell names, once for each family, with the first
+ *  source the file gives for it. */
+function askedFor(r: PageReader, c: Cell, family: string): void {
+  const given = c.style.values.get('fontSource');
+  const source = fontSource(given);
+  if (given && source === undefined)
+    r.w.add(
+      'unsafe-link',
+      `${named(c)}: the source of the font ${family.slice(0, 30)} is not an http or https address, so it was left out.`,
+      c.raw,
+      'info'
+    );
+  const known = r.fonts.find(f => f.family === family);
+  if (!known) {
+    r.fonts.push({
+      family,
+      ...(source === undefined ? {} : { source }),
+      count: 1,
+    });
+    return;
+  }
+  known.count++;
+  if (known.source === undefined && source !== undefined) known.source = source;
 }
 
 /** The style of a node's box: fill, outline, text. */
@@ -775,6 +906,9 @@ function boxStyle(
   if (align === 'left' || align === 'right') style.align = align;
   const valign = s.values.get('verticalAlign');
   if (valign === 'top' || valign === 'bottom') style.valign = valign;
+  const padding = paddingOf(s);
+  if (padding !== undefined) style.padding = padding;
+  looks(s, style, true);
   return style;
 }
 
@@ -836,12 +970,20 @@ function wrapperFeatures(r: PageReader, c: Cell): void {
     );
 }
 
+/** draw.io's `rotation`, degrees clockwise about the middle of the box
+ *  before turning, as the document's own `angle`: the same measure. */
+function readAngle(c: Cell, node: DiagramNode): void {
+  const angle = normalAngle(readNumber(c.style.values.get('rotation')) ?? 0);
+  if (angle !== 0) node.angle = angle;
+}
+
 function readNode(r: PageReader, c: Cell): DiagramNode {
   const node: DiagramNode = { id: c.id };
   const dropped = droppedStyle(c, 'node');
   const label = limitText(r, c, c.label);
   if (label) node.label = label;
   const b = setBox(r, c, node);
+  readAngle(c, node);
   if (c.role === 'box') {
     if (isOn(c.style, 'rounded')) node.shape = 'round';
     const rows = rowsOf(r, c);
@@ -850,6 +992,7 @@ function readNode(r: PageReader, c: Cell): DiagramNode {
     // A box's title and rows are placed by the box itself.
     delete style.align;
     delete style.valign;
+    delete style.padding;
     const fill = color(r, c, 'swimlaneFillColor');
     if (fill && fill !== 'none' && fill !== 'invalid') style.fill = fill;
     if (Object.keys(style).length > 0) node.style = style;
@@ -865,7 +1008,9 @@ function readNode(r: PageReader, c: Cell): DiagramNode {
     r.w.add(
       'unknown-shape',
       `${named(c)}: draw.io's shape ${name} is not one Drawsmith has; it is drawn as a rectangle.`,
-      c.raw
+      c.raw,
+      'warning',
+      { given: name }
     );
   else if (to === 'image')
     r.w.add(
@@ -877,7 +1022,9 @@ function readNode(r: PageReader, c: Cell): DiagramNode {
     r.w.add(
       'approximate-shape',
       `${named(c)}: draw.io's ${name} is drawn as the nearest built-in, ${to}${to === 'icon' ? ' with the actor icon (drawn by the icon set in use, else only the label)' : ''}.`,
-      c.raw
+      c.raw,
+      'warning',
+      { given: name, drawnAs: to }
     );
   const text = to === 'text';
   if (to === 'icon') {
@@ -967,7 +1114,9 @@ function readGroup(r: PageReader, c: Cell): DiagramGroup {
     r.w.add(
       'approximate-container',
       `${named(c)}: it holds other shapes, so its ${name} is drawn as a frame.`,
-      c.raw
+      c.raw,
+      'warning',
+      { given: name }
     );
   if (to === 'frame' && c.style.values.get('horizontal') === '0')
     dropped.push('the title running down the side');
@@ -998,6 +1147,7 @@ function readGroup(r: PageReader, c: Cell): DiagramGroup {
   const text: TextStyle = {};
   textStyle(r, c, text, dropped);
   Object.assign(style, text);
+  looks(c.style, style, true);
   if (Object.keys(style).length > 0) group.style = style;
   reportDropped(r, c, dropped);
   wrapperFeatures(r, c);
@@ -1024,7 +1174,9 @@ function headOf(
     r.w.add(
       'approximate-head',
       `${named(c)}: the arrowhead ${value.slice(0, 30)} is not one Drawsmith has; the default is drawn.`,
-      c.raw
+      c.raw,
+      'warning',
+      { given: value.slice(0, 30) }
     );
     return undefined;
   }
@@ -1032,7 +1184,9 @@ function headOf(
     r.w.add(
       'approximate-head',
       `${named(c)}: the arrowhead ${row.drawio} is drawn as the nearest built-in, ${filled ? row.filled : row.hollow}.`,
-      c.raw
+      c.raw,
+      'warning',
+      { given: row.drawio, drawnAs: filled ? row.filled : row.hollow }
     );
   return filled ? row.filled : row.hollow;
 }
@@ -1077,7 +1231,9 @@ function fixedPoint(
     r.w.add(
       'style-dropped',
       `${named(c)}: the offset of its ${which}'s connection point is not carried.`,
-      c.raw
+      c.raw,
+      'warning',
+      { given: `${prefix}Dx, ${prefix}Dy` }
     );
   return found;
 }
@@ -1114,7 +1270,9 @@ function edgeLabels(
       r.w.add(
         'labels-joined',
         `${named(c)}: ${list.length} labels sit at its ${key === 'middle' ? 'middle' : key === 'from' ? 'start' : 'end'}; they are joined into one.`,
-        c.raw
+        c.raw,
+        'warning',
+        { count: list.length }
       );
     out[key] = limitText(r, c, list.join('\n'));
   }
@@ -1194,7 +1352,9 @@ function readEdge(
       r.w.add(
         'approximate-routing',
         `${named(c)}: draw.io's ${edgeStyle.slice(0, 40)} is drawn as the nearest routing, ${edge.routing}.`,
-        c.raw
+        c.raw,
+        'warning',
+        { given: edgeStyle.slice(0, 40), drawnAs: edge.routing }
       );
   }
   const toHead = headOf(r, c, 'end');
@@ -1223,6 +1383,7 @@ function readEdge(
   if (width !== undefined && width > 0)
     style.strokeWidth = Math.min(LIMITS.strokeWidth, width);
   textStyle(r, c, style, dropped);
+  looks(s, style, false);
   if (Object.keys(style).length > 0) edge.style = style;
   reportDropped(r, c, dropped);
   if (c.wrapper?.attrs.get('link'))

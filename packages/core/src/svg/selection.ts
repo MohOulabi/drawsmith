@@ -5,6 +5,7 @@
  * after the scene is built. An entry of its own, so a page that draws
  * whole diagrams never loads it.
  */
+import { rotatedBounds } from '../geometry/angle';
 import type { Geometry, Rect } from '../geometry/types';
 import type { DiagramDoc, Id } from '../model/types';
 import {
@@ -12,7 +13,7 @@ import {
   type Extent,
   elementExtent,
   emptyExtent,
-  IDENTITY,
+  rotationMatrix,
 } from './extent';
 import type { Scene, SceneElement, SceneItem, ScenePath } from './scene/types';
 
@@ -102,9 +103,11 @@ export function selectionScene(
   const geometry = options.geometry;
   const e = emptyExtent();
   for (const item of items) {
+    /* Measured as drawn: a turned node's elements through its turn. */
     const own = emptyExtent();
+    const m = rotationMatrix(item.rotation);
     for (const el of item.elements)
-      elementExtent(own, el, IDENTITY, geometry ? undefined : textExtent);
+      elementExtent(own, el, m, geometry ? undefined : textExtent);
     addPoint(e, own.x0, own.y0);
     addPoint(e, own.x1, own.y1);
     /* A shadow reaches past what casts it: as far as it is moved, and
@@ -125,7 +128,8 @@ export function selectionScene(
     }
   }
   if (geometry) {
-    for (const n of geometry.nodes) if (wanted.has(n.id)) addRect(e, n);
+    for (const n of geometry.nodes)
+      if (wanted.has(n.id)) addRect(e, rotatedBounds(n));
     for (const g of geometry.groups) if (wanted.has(g.id)) addRect(e, g);
     for (const p of geometry.edges)
       if (wanted.has(p.id)) {

@@ -2,7 +2,8 @@
    dialog does: beside the diagram, laid out on its own the way pasted
    Mermaid is, or in the diagram's place. */
 
-import type { DiagramDoc } from '@drawsmith/core';
+import type { DiagramDoc, Point } from '@drawsmith/core';
+import type { StepOptions } from '@drawsmith/core/edit';
 import {
   addBeside,
   type InsertContext,
@@ -19,12 +20,18 @@ export interface ImportDocValue {
    * Lays `doc` out on its own, keeping any positions it has, and adds it
    * beside the diagram, clear of everything there, as one undo step that
    * selects what it added. Ids are kept where the diagram does not use
-   * them.
+   * them. `options.step` names the undo step (a template's name, say);
+   * absent, it is named as a paste. `options.at`, a point on the canvas,
+   * puts the top left of what is added there instead, as a drop does.
    */
-  beside(doc: DiagramDoc): Promise<InsertResult>;
+  beside(
+    doc: DiagramDoc,
+    options?: StepOptions & { readonly at?: Point }
+  ): Promise<InsertResult>;
   /** Puts `doc` in place of the diagram as one undo step, laying it out
-   *  first when its nodes are not all placed. */
-  replace(doc: DiagramDoc): Promise<InsertResult>;
+   *  first when its nodes are not all placed. `options.step` names the
+   *  step, as for `beside`. */
+  replace(doc: DiagramDoc, options?: StepOptions): Promise<InsertResult>;
 }
 
 /** Adding a document beside the diagram, or replacing the diagram with
@@ -41,11 +48,11 @@ export function useImportDoc(): ImportDocValue {
       ...(editor ? { visibleRect: () => editor.viewport.visibleRect() } : {}),
     };
     return {
-      beside: doc =>
-        addBeside(store, doc, context).then(
+      beside: (doc, options) =>
+        addBeside(store, doc, context, options).then(
           out => out ?? { status: 'error', message: '' }
         ),
-      replace: doc => replaceDoc(store, doc, context),
+      replace: (doc, options) => replaceDoc(store, doc, context, options),
     };
   }, [store, shapes, labels, theme, editor]);
 }

@@ -2,13 +2,15 @@
 // the diagram, laid out on its own the way pasted Mermaid is, or put in the
 // diagram's place. Each is one undo step.
 
-import type { DiagramDoc, Rect } from '@drawsmith/core';
+import type { DiagramDoc, Point, Rect } from '@drawsmith/core';
 import {
   type ApplyResult,
   type DiagramStore,
   type Op,
   paste,
+  type StepOptions,
 } from '@drawsmith/core/edit';
+import { asEdited } from '../session/as-region';
 import { placeBeside } from './fragment';
 import { type LayoutContext, layOut } from './mermaid';
 
@@ -62,36 +64,52 @@ export function addedCounts(
 
 /**
  * Lays `doc` out on its own (keeping any positions it has) and adds it
- * beside the diagram in `store`, 80 units to the right with tops level
+ * beside the diagram in `store`, a mind map or a sequence diagram as one
+ * region (`asRegion`) whose message indices count past the diagram's, 80 units to the right with tops level
  * (left in a right-to-left diagram), as one undo step that selects what it
  * added. Ids are kept where the diagram does not use them. Resolves to
  * null when `context.live` says the work is no longer wanted once layout
  * is done, and when the store's policy is read-only, which nothing a person
- * does changes.
+ * does changes. `options.step` names the undo step; absent, it is named as
+ * the paste it is ("Pasted 4 elements"). `options.at`, a point on the
+ * canvas, puts the top left of what is added there instead, as a drop
+ * does.
  */
 export async function addBeside(
   store: DiagramStore,
   doc: DiagramDoc,
-  context: InsertContext = {}
+  context: InsertContext = {},
+  options: StepOptions & { readonly at?: Point } = {}
 ): Promise<InsertResult | null> {
   if (readOnly(store)) return null;
-  const laid = await layOut(doc, context);
+  // A mind map or a sequence diagram arrives as one region, so it goes
+  // beside anything and the canvas round it stays free.
+  const laid = await layOut(asEdited(doc, store.getState()).doc, context);
   if (context.live && !context.live()) return null;
   if (readOnly(store)) return null;
   if (typeof laid === 'string') return { status: 'error', message: laid };
   const before = store.getState().doc;
   const { nodes, edges, groups = [], icons } = laid.doc;
-  const offset = placeBeside(
-    laid.box,
-    laid.extent(before),
-    before.direction,
-    context.visibleRect?.() ?? null
+  const offset = options.at
+    ? {
+        x: Math.round(options.at.x - laid.box.x),
+        y: Math.round(options.at.y - laid.box.y),
+      }
+    : placeBeside(
+        laid.box,
+        await laid.extent(before),
+        before.direction,
+        context.visibleRect?.() ?? null
+      );
+  const out = store.run(
+    paste,
+    {
+      elements: { nodes, edges, groups, ...(icons ? { icons } : {}) },
+      offset,
+      keepIds: true,
+    },
+    options.step ? { step: options.step } : {}
   );
-  const out = store.run(paste, {
-    elements: { nodes, edges, groups, ...(icons ? { icons } : {}) },
-    offset,
-    keepIds: true,
-  });
   if (!out.ok) return { status: 'error', message: refusal(out) };
   return { status: 'ok', ...addedCounts(store.getState().doc, before) };
 }
@@ -130,11 +148,14 @@ const DOC_FIELDS = [
  * and its elements are added with their ids. A document whose nodes are not
  * all placed is laid out first. While the store's policy is read-only it
  * changes nothing and resolves to an error whose message is `read-only`.
+ * `options.step` names the undo step; absent, it is named as the paste
+ * that adds the elements.
  */
 export async function replaceDoc(
   store: DiagramStore,
   doc: DiagramDoc,
-  context: InsertContext = {}
+  context: InsertContext = {},
+  options: StepOptions = {}
 ): Promise<InsertResult> {
   if (readOnly(store)) return READ_ONLY;
   let next = doc;
@@ -176,7 +197,7 @@ export async function replaceDoc(
     });
     if (!out.ok) failed = refusal(out);
     store.clearSelection();
-  });
+  }, options);
   if (failed) return { status: 'error', message: failed };
   const after = store.getState().doc;
   return {

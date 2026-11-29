@@ -1,0 +1,42 @@
+@startuml
+interface PaymentGateway<<remote>> {
+  +authorise(amount : Money) : AuthResult
+  +capture(auth : AuthResult)
+  +refund(payment : Payment, amount : Money)
+}
+abstract class BaseGateway {
+  #client : HttpClient
+  #retry(times : int)
+}
+class StripeGateway
+class TapGateway
+class MoyasarGateway
+annotation Audited
+struct Money {
+  amount : long
+  currency : String
+}
+class Payment {
+  +id : String
+  +status : PaymentStatus
+}
+enum PaymentStatus {
+  PENDING
+  CAPTURED
+  REFUNDED
+  FAILED
+}
+exception GatewayError
+
+PaymentGateway <|.. BaseGateway
+BaseGateway <|-- StripeGateway
+BaseGateway <|-- TapGateway
+BaseGateway <|-- MoyasarGateway
+BaseGateway ..> GatewayError : throws
+Payment *-- Money
+Payment --> PaymentStatus
+StripeGateway -[#DarkGreen]-> Payment
+TapGateway x-- Audited
+MoyasarGateway +-- Money
+StripeGateway .. TapGateway
+@enduml

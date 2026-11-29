@@ -3,12 +3,14 @@
 
 import {
   type DiagramDoc,
+  type HostLayouts,
   type Id,
   PALETTE_KEYS,
   type PaletteKey,
 } from '@drawsmith/core';
 import {
   type ApplyResult,
+  editingOf,
   lookup,
   type RunOptions,
   type StoreState,
@@ -18,6 +20,7 @@ import {
 } from '@drawsmith/core/edit';
 import {
   DEFAULT_THEME,
+  lockedBy,
   shadowLooks,
   type TextRole,
   type Theme,
@@ -94,7 +97,7 @@ const STYLE_KEYS = {
  *  frame alone, a group that is not drawn through what it holds, without
  *  locked elements, which it leaves alone. */
 function styled(doc: DiagramDoc, selection: readonly Id[]): Id[] {
-  return styleReach(doc, selection, id => lookup(doc, id)?.el.locked === true);
+  return styleReach(doc, selection, id => lockedBy(doc, id) !== undefined);
 }
 
 function same(a: unknown, b: unknown): boolean {
@@ -103,8 +106,14 @@ function same(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-/** The style values of `ids` in `doc`. */
-export function styleOf(doc: DiagramDoc, ids: readonly Id[]): StyleValues {
+/** The style values of `ids` in `doc`. A line's arrowheads are left out
+ *  where the diagram draws none (`editingOf(doc, id, host).ends`: a
+ *  mind map), read with the host's layouts when `host` is given. */
+export function styleOf(
+  doc: DiagramDoc,
+  ids: readonly Id[],
+  host?: HostLayouts
+): StyleValues {
   const out: Record<string, unknown> = {};
   const take = (key: string, value: unknown) => {
     const v = value ?? null;
@@ -130,8 +139,10 @@ export function styleOf(doc: DiagramDoc, ids: readonly Id[]): StyleValues {
     } else if (found.kind === 'edge') {
       const message = el.variant === 'message';
       if (!message) take('routing', el.routing);
-      take('fromHead', el.fromHead);
-      take('toHead', el.toHead);
+      if (editingOf(doc, id, host).ends) {
+        take('fromHead', el.fromHead);
+        take('toHead', el.toHead);
+      }
       take('dash', el.dash);
       if (message) take('messageType', el.messageType);
     }
@@ -147,7 +158,7 @@ export interface StyleSlice {
 
 export function selectStyle(state: StoreState): StyleSlice {
   const ids = styled(state.doc, state.selection);
-  return { values: styleOf(state.doc, ids), count: ids.length };
+  return { values: styleOf(state.doc, ids, state), count: ids.length };
 }
 
 function sameSlice(a: StyleSlice, b: StyleSlice): boolean {

@@ -7,7 +7,9 @@
      frame is fitted round where its members now are, as the editor's Auto
      layout does; a fresh layout fits it so, and the document drawn again
      shows the same frame. A group holding no node keeps its bounds, which
-     a fresh layout draws it at.
+     a fresh layout draws it at. A group with `stack` keeps its bounds too,
+     which say only where it stands, and the nodes it holds get no
+     position, since their places are always the stack's.
    - `arranged` (some nodes had positions): only the nodes the layout keeper
      placed; nodes with positions never move.
    - `positions` (every visible node had one): nothing; it is laid out
@@ -87,7 +89,23 @@ function holdingNodes(doc: DiagramDoc): Set<string> {
       at = parent.get(at), d++
     )
       out.add(at);
+  // A stacking group's bounds say where it stands, whatever it holds.
+  for (const g of doc.groups ?? [])
+    if (g.layout?.name === 'stack') out.delete(g.id);
   return out;
+}
+
+/** The nodes a stack holds directly, other than backdrops:
+ *  their places are the stack's, so none is written. */
+function stackMembers(doc: DiagramDoc): Set<string> {
+  const stacks = new Set(
+    (doc.groups ?? []).filter(g => g.layout?.name === 'stack').map(g => g.id)
+  );
+  return new Set(
+    doc.nodes
+      .filter(n => n.group !== undefined && stacks.has(n.group) && !n.backdrop)
+      .map(n => n.id)
+  );
 }
 
 /** Takes the bounds off the named groups of a document. */
@@ -272,8 +290,9 @@ async function layoutOne(
       code: 'not-positioned',
       message: `A ${laid.method === 'sequence' ? 'sequence diagram' : laid.method === 'tree' ? 'tree' : 'mind map'} is laid out the same way every time, so no positions are written.`,
     });
+  const members = stackMembers(doc);
   const places: Place[] = laid.geometry.nodes
-    .filter(b => !ids || ids.has(b.id))
+    .filter(b => (!ids || ids.has(b.id)) && !members.has(b.id))
     .map(b => ({ id: b.id, x: Math.round(b.x), y: Math.round(b.y) }));
   const unbound =
     laid.method === 'layered' ? holdingNodes(doc) : new Set<string>();

@@ -309,6 +309,13 @@ describe('the rules', () => {
       'Edit label of the line from Orders to C'
     );
     expect(fieldName(DOC, 'g')).toBe('Edit title of Group');
+    const map: DiagramDoc = {
+      version: 1,
+      groups: [{ id: 'region:1', frame: false, layout: { name: 'radial' } }],
+      nodes: [{ id: 'r', label: 'Root', group: 'region:1' }],
+      edges: [],
+    };
+    expect(fieldName(map, 'region:1')).toBe('Edit title of Mind map');
   });
 
   it('leaves keys typed into a text field to the field, but Escape', () => {
@@ -355,6 +362,41 @@ describe('starting', () => {
     expect(editor.field(press('Escape'))).toBe('handled');
     expect(field(editor)).toBeNull();
     expect(drawnText(editor, 'a', 'node')).toEqual(['Orders']);
+  });
+
+  it("turns the field over a turned node's label with the node, about its middle", async () => {
+    const { store, editor } = await open({
+      ...DOC,
+      nodes: DOC.nodes.map(n => (n.id === 'a' ? { ...n, angle: 30 } : n)),
+    });
+    store.select(['a']);
+    dblclick(center(editor, 'a'));
+    const b = editor.getGeometry()?.nodes.find(n => n.id === 'a');
+    const f = field(editor);
+    expect(f?.angle).toBe(30);
+    expect(f?.origin).toEqual({
+      x: (b?.x ?? 0) + (b?.w ?? 0) / 2,
+      y: (b?.y ?? 0) + (b?.h ?? 0) / 2,
+    });
+    // Laid out in the node's own frame: the field of the same node
+    // upright, but for the turn.
+    editor.field(press('Escape'));
+    const upright = await open();
+    upright.store.select(['a']);
+    dblclick(center(upright.editor, 'a'));
+    const { angle: _a, origin: _o, ...own } = f as TextField;
+    expect(field(upright.editor)).toEqual({
+      ...own,
+      serial: expect.any(Number),
+    });
+  });
+
+  it('opens the field of an upright node unturned', async () => {
+    const { store, editor } = await open();
+    store.select(['a']);
+    dblclick(center(editor, 'a'));
+    expect(field(editor)).not.toHaveProperty('angle');
+    expect(field(editor)).not.toHaveProperty('origin');
   });
 
   it('enters an undrawn group first, and edits its member after', async () => {

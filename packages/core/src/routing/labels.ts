@@ -94,6 +94,10 @@ export interface MiddleLabel {
 const GAP = 3;
 /** How far a label slides along its line between tries. */
 const STEP = 6;
+/** At most this many tries each way from a stretch's starting spot: on a
+ *  longer stretch the tries spread out, so the work grows with how many
+ *  stretches there are, not with how long they are. */
+const TRIES = 256;
 /** How far off its line a label may go, in steps of `STEP`. */
 const MAX_OFF = 16;
 /** Off-line spots this many steps out or fewer count as beside the line. */
@@ -109,27 +113,64 @@ interface Seg {
   buses?: readonly string[];
 }
 
-/* A grid of boxes and segments, so each try looks only at what is near. */
+/* A grid of boxes and segments, so each try looks only at what is near.
+   An item too wide to file cell by cell is kept in a list beside the
+   grid, and a box wider than everything filed reads the items instead of
+   its cells, so the work grows with how many items there are and never
+   with how far apart they lie. */
 interface Grid<T> {
   add(box: Rect, item: T): void;
   near(box: Rect): Set<T>;
 }
 
+/** An item touching more cells than this goes in the list beside the
+ *  grid. */
+const WIDE = 256;
+
+/** The cells a box touches, as inclusive ranges of cell numbers. */
+interface Span {
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+}
+
+function spanOf(r: Rect): Span {
+  return {
+    x0: Math.floor(r.x / CELL),
+    x1: Math.floor((r.x + r.w) / CELL),
+    y0: Math.floor(r.y / CELL),
+    y1: Math.floor((r.y + r.h) / CELL),
+  };
+}
+
+function cellsOf(s: Span): number {
+  return (s.x1 - s.x0 + 1) * (s.y1 - s.y0 + 1);
+}
+
+function meet(a: Span, b: Span): boolean {
+  return a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1;
+}
+
 function grid<T>(): Grid<T> {
   const cells = new Map<string, T[]>();
-  const keys = (r: Rect) => {
+  const entries: { item: T; s: Span }[] = [];
+  const wide: { item: T; s: Span }[] = [];
+  const keys = (s: Span) => {
     const out: string[] = [];
-    const x0 = Math.floor(r.x / CELL);
-    const x1 = Math.floor((r.x + r.w) / CELL);
-    const y0 = Math.floor(r.y / CELL);
-    const y1 = Math.floor((r.y + r.h) / CELL);
-    for (let x = x0; x <= x1; x++)
-      for (let y = y0; y <= y1; y++) out.push(`${x},${y}`);
+    for (let x = s.x0; x <= s.x1; x++)
+      for (let y = s.y0; y <= s.y1; y++) out.push(`${x},${y}`);
     return out;
   };
   return {
     add(box, item) {
-      for (const k of keys(box)) {
+      const s = spanOf(box);
+      entries.push({ item, s });
+      if (!(cellsOf(s) <= WIDE)) {
+        wide.push({ item, s });
+        return;
+      }
+      for (const k of keys(s)) {
         const list = cells.get(k);
         if (list) list.push(item);
         else cells.set(k, [item]);
@@ -137,8 +178,15 @@ function grid<T>(): Grid<T> {
     },
     near(box) {
       const out = new Set<T>();
-      for (const k of keys(box))
+      const q = spanOf(box);
+      if (!(q.x0 <= q.x1 && q.y0 <= q.y1)) return out;
+      if (!(cellsOf(q) <= entries.length)) {
+        for (const e of entries) if (meet(e.s, q)) out.add(e.item);
+        return out;
+      }
+      for (const k of keys(q))
         for (const item of cells.get(k) ?? []) out.add(item);
+      for (const e of wide) if (meet(e.s, q)) out.add(e.item);
       return out;
     },
   };
@@ -228,6 +276,13 @@ function distanceAlong(points: Point[], p: Point): number | undefined {
 /** Spots inside the router's slots, best first: the first slot along the
  *  route from its source end for a branch, else the middle of the longest
  *  slot; then sliding along each slot in steps. */
+/** The step between tries from `start` within `lo` to `hi`: `STEP`, or
+ *  wider where that would take more than `TRIES` tries each way. */
+function stepOver(start: number, lo: number, hi: number): number {
+  const reach = Math.max(start - lo, hi - start);
+  return reach > STEP * TRIES ? reach / TRIES : STEP;
+}
+
 function slotSpots(points: Point[], label: MiddleLabel): Point[] {
   if (!label.slots || label.slots.length === 0) return [];
   const slots = label.slots.map((s, i) => {
@@ -243,10 +298,11 @@ function slotSpots(points: Point[], label: MiddleLabel): Point[] {
     const ux = s.d > 0 ? (s.b.x - s.a.x) / s.d : 0;
     const uy = s.d > 0 ? (s.b.y - s.a.y) / s.d : 0;
     const start = label.nearStart ? 0 : s.d / 2;
+    const step = stepOver(start, 0, s.d);
     const ts = [start];
-    for (let k = 1; start - k * STEP >= 0 || start + k * STEP <= s.d; k++) {
-      if (start + k * STEP <= s.d) ts.push(start + k * STEP);
-      if (start - k * STEP >= 0) ts.push(start - k * STEP);
+    for (let k = 1; start - k * step >= 0 || start + k * step <= s.d; k++) {
+      if (start + k * step <= s.d) ts.push(start + k * step);
+      if (start - k * step >= 0) ts.push(start - k * step);
     }
     for (const t of ts) out.push({ x: s.a.x + ux * t, y: s.a.y + uy * t });
   }
@@ -296,10 +352,11 @@ function spots(
     const hi = Math.max(s.d - along - GAP, s.d / 2);
     const start = label.nearStart ? lo : s.d / 2;
     const at = (t: number): Point => ({ x: s.a.x + ux * t, y: s.a.y + uy * t });
+    const step = stepOver(start, lo, hi);
     const ts: number[] = [start];
-    for (let k = 1; start - k * STEP >= lo || start + k * STEP <= hi; k++) {
-      if (start + k * STEP <= hi) ts.push(start + k * STEP);
-      if (start - k * STEP >= lo) ts.push(start - k * STEP);
+    for (let k = 1; start - k * step >= lo || start + k * step <= hi; k++) {
+      if (start + k * step <= hi) ts.push(start + k * step);
+      if (start - k * step >= lo) ts.push(start - k * step);
     }
     for (const t of ts) {
       const p = at(t);

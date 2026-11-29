@@ -1,14 +1,16 @@
 /**
  * A document as a Mermaid kanban board, the reverse of how the import reads
- * one: each top-level group is a column, written with the document's first
- * member of it as its header and the others as its cards in the order the
- * hidden lines chain them (else the order of the nodes). A node with no
- * group is a column of its own. A card's label gives its text, then its
- * ticket on a second line and `@name` on a last one; its colour, when it is
- * one of the four priority colours, gives its priority; a link that every
- * ticket shares the shape of is written as `ticketBaseUrl` in the front
- * matter. What a board has no place for is reported and left out.
+ * one. A board is a top-level group that stacks across, and each group it
+ * holds is a column, in `groups` order; any other top-level group is a
+ * column too. A column's title is its name, and the nodes in it, at any
+ * depth, are its cards in `nodes` order. A node in no column is a column
+ * of its own. A card's label gives its text, then its ticket on a second
+ * line and `@name` on a last one; its colour, when it is one of the four
+ * priority colours, gives its priority; a link that every ticket shares
+ * the shape of is written as `ticketBaseUrl` in the front matter. What a
+ * board has no place for is reported and left out.
  */
+import { isStack } from '../../model/stack';
 import type {
   DiagramDoc,
   DiagramGroup,
@@ -28,8 +30,14 @@ import {
    that the writer shares no module with it; the round trip tests hold the
    two equal. */
 
-/** How wide every header and card is. */
+/** How wide every card is. */
 const CARD_WIDTH = 240;
+
+/** The id of the group that holds a board's columns. */
+const BOARD_ID = 'board';
+
+/** Space between one column of a board and the next. */
+const BOARD_GAP = 32;
 
 /** The card colour for each priority, as the palette names it. */
 const PRIORITIES: Record<string, PaletteKey> = {
@@ -39,7 +47,8 @@ const PRIORITIES: Record<string, PaletteKey> = {
   'very low': 'slate',
 };
 
-/** The id of the frame of the column at `index`. */
+/** The id of the frame of the column at `index` that has no id of its
+ *  own. */
 const columnId = (index: number): string => `column:${index}`;
 
 /** Priority words by palette key. */
@@ -97,41 +106,68 @@ function parts(label: string): {
 }
 
 export function writeKanban(doc: DiagramDoc, notes: Notes): string {
-  if (doc.layout !== undefined && doc.layout !== 'tree')
-    notes.dropped('The layout name');
+  if (doc.layout !== undefined) notes.dropped('The layout name');
   if (doc.background !== undefined) notes.dropped('The background colour');
   if (doc.oneSided === true) notes.dropped('Branches on one side');
   if (doc.meta !== undefined) notes.dropped('Host data (meta)');
-  if (doc.direction !== undefined) notes.dropped('A board direction');
-  const byId = new Map(doc.nodes.map(n => [n.id, n]));
+  // Mermaid's kanban has no direction and its reader reads every board
+  // left to right; a board's own direction only says which side it is
+  // read from, so writing one as a kanban board loses nothing of it.
+  if (doc.direction !== undefined) notes.droppedShown('A board direction');
   const groups = new Map((doc.groups ?? []).map(g => [g.id, g]));
+  const isBoard = (g: DiagramGroup): boolean =>
+    (g.group === undefined || !groups.has(g.group)) &&
+    isStack(g) &&
+    g.layout?.axis === 'across';
 
-  // Each node's column: the outermost group it is in.
-  const top = (g: string | undefined): DiagramGroup | undefined => {
-    let at = g === undefined ? undefined : groups.get(g);
-    for (let i = 0; at?.group !== undefined && i < groups.size; i++) {
-      const up = groups.get(at.group);
-      if (!up) break;
-      at = up;
-    }
-    return at;
-  };
+  // The columns: the groups a board holds, and every other top-level group.
   const columns: { group?: DiagramGroup; members: DiagramNode[] }[] = [];
   const byGroup = new Map<string, (typeof columns)[number]>();
   for (const g of doc.groups ?? []) {
-    groupFields(g, notes, ['name']);
-    if (g.style !== undefined) notes.dropped('A column frame style', g.id);
-    if (g.group !== undefined) notes.dropped('A group inside a group', g.id);
-    else {
-      const c = { group: g, members: [] as DiagramNode[] };
-      byGroup.set(g.id, c);
-      columns.push(c);
+    const parent = g.group === undefined ? undefined : groups.get(g.group);
+    if (isBoard(g)) {
+      groupFields(g, notes, ['layout', 'frame']);
+      if (g.frame !== false) notes.dropped('A frame round the board', g.id);
+      if (g.label !== undefined) notes.dropped('A board title', g.id);
+      if (g.style !== undefined) notes.dropped('A board style', g.id);
+      if ((g.layout?.gap ?? 16) !== BOARD_GAP)
+        notes.dropped('A space between columns', g.id);
+      if (g.id !== BOARD_ID) notes.renumbered('boards', g.id, BOARD_ID);
+      continue;
     }
+    if (parent && !isBoard(parent)) {
+      notes.dropped('A group inside a column', g.id);
+      continue;
+    }
+    groupFields(g, notes, [
+      'name',
+      'group',
+      ...(isStack(g) ? (['layout'] as const) : []),
+    ]);
+    if (g.style !== undefined) notes.dropped('A column frame style', g.id);
+    const stack = isStack(g) ? g.layout : undefined;
+    if (stack?.axis === 'across')
+      notes.dropped('A column of cards side by side', g.id);
+    if (stack?.gap !== undefined && stack.gap !== 16)
+      notes.dropped('A space between cards', g.id);
+    const c = { group: g, members: [] as DiagramNode[] };
+    byGroup.set(g.id, c);
+    columns.push(c);
   }
+
+  // Each node's column: the nearest group round it that is one.
+  const columnOf = (n: DiagramNode): (typeof columns)[number] | undefined => {
+    let at = n.group;
+    for (let i = 0; at !== undefined && i <= groups.size; i++) {
+      const c = byGroup.get(at);
+      if (c) return c;
+      at = groups.get(at)?.group;
+    }
+    return undefined;
+  };
   const strays: DiagramNode[] = [];
   for (const n of doc.nodes) {
-    const g = top(n.group);
-    const c = g && byGroup.get(g.id);
+    const c = columnOf(n);
     if (c) c.members.push(n);
     else strays.push(n);
   }
@@ -140,30 +176,10 @@ export function writeKanban(doc: DiagramDoc, notes: Notes): string {
     columns.push({ members: [n] });
   }
 
-  // The chain lines order a column's members; any other line is lost.
-  const next = new Map<string, string>();
-  const chained = new Set<string>();
   for (const e of doc.edges) {
     edgeFields(e, notes);
-    const a = byId.get(e.from);
-    const b = byId.get(e.to);
-    const sameColumn =
-      a &&
-      b &&
-      top(a.group)?.id !== undefined &&
-      top(a.group)?.id === top(b.group)?.id;
-    if (
-      e.hidden === true &&
-      sameColumn &&
-      !next.has(e.from) &&
-      !chained.has(e.to)
-    ) {
-      next.set(e.from, e.to);
-      chained.add(e.to);
-    } else
-      notes.dropped('A line (a board has none but its column order)', e.id);
-    if (e.hidden !== true && e.label !== undefined)
-      notes.dropped('A line label', e.id);
+    notes.dropped('A line (a board has none)', e.id);
+    if (e.label !== undefined) notes.dropped('A line label', e.id);
   }
 
   // Cards with a ticket, to know whether the links can be one base.
@@ -173,7 +189,6 @@ export function writeKanban(doc: DiagramDoc, notes: Notes): string {
   let anyLink = 0;
   let index = 0;
   let columnNo = 0;
-  let link = 0;
   const body = new Lines();
   body.indent(1);
 
@@ -185,56 +200,37 @@ export function writeKanban(doc: DiagramDoc, notes: Notes): string {
   };
 
   for (const col of columns) {
-    // Order the members along their chain.
-    const members = col.members;
-    const seen = new Set<string>();
-    const ordered: DiagramNode[] = [];
-    const first = members.find(m => !chained.has(m.id));
-    for (
-      let m = first;
-      m && !seen.has(m.id);
-      m = byId.get(next.get(m.id) ?? '')
-    ) {
-      seen.add(m.id);
-      ordered.push(m);
-    }
-    for (const m of members) if (!seen.has(m.id)) ordered.push(m);
-
-    const header = ordered[0];
     const g = col.group;
-    if (g && g.id !== columnId(columnNo))
-      notes.renumbered('columns', g.id, columnId(columnNo));
-    columnNo++;
-    if (header) {
-      nodeFields(header, notes, ['label', 'shape', 'style', 'group', 'w']);
-      if (header.w !== undefined && header.w !== CARD_WIDTH)
-        notes.dropped('A size', header.id);
-      for (const k of ['link', 'icon', 'compartments', 'stereotype'] as const)
-        if (header[k] !== undefined)
-          notes.dropped(`A column header's "${k}"`, header.id);
-      if (
-        header.style !== undefined &&
-        !Object.keys(header.style).every(k => k === 'fontWeight')
-      )
-        notes.dropped('A column header style', header.id);
-      const label = header.label ?? '';
-      if (g?.name !== undefined && g.name !== label)
-        notes.dropped('A column name that differs from its header', g.id);
-      body.line(`${idText(header)}[${text(label)}]`);
-      index++;
-    } else {
-      const name = g?.name ?? g?.label ?? '';
-      if (g?.label !== undefined && g.label !== g.name)
-        notes.approx(
-          'A column frame title is written as the column header',
-          g.id
-        );
-      body.line(`[${text(name)}]`);
-      index++;
+    const stray = g ? undefined : col.members[0];
+    if (stray) {
+      // A node in no column stands for a column of its own.
+      nodeFields(stray, notes, ['label', 'w']);
+      if (stray.w !== undefined && stray.w !== CARD_WIDTH)
+        notes.dropped('A size', stray.id);
+      for (const k of [
+        'link',
+        'icon',
+        'compartments',
+        'stereotype',
+        'style',
+        'shape',
+      ] as const)
+        if (stray[k] !== undefined)
+          notes.dropped(`A column header's "${k}"`, stray.id);
     }
+    const id = g?.id ?? stray?.id ?? '';
+    const own = VALID_ID.test(id) && id !== BOARD_ID;
+    if (!own && id !== columnId(columnNo))
+      notes.renumbered('columns', id, columnId(columnNo));
+    const name = g ? (g.label ?? g.name ?? '') : (stray?.label ?? '');
+    if (g?.label !== undefined && g.name !== undefined && g.name !== g.label)
+      notes.dropped('A column name that differs from its title', g.id);
+    body.line(`${own ? id : ''}[${text(name)}]`);
+    columnNo++;
+    index++;
 
     body.indent(1);
-    for (const card of ordered.slice(1)) {
+    for (const card of g ? col.members : []) {
       nodeFields(card, notes, [
         'label',
         'shape',
@@ -247,7 +243,8 @@ export function writeKanban(doc: DiagramDoc, notes: Notes): string {
         notes.dropped('A size', card.id);
       for (const k of ['icon', 'compartments', 'stereotype'] as const)
         if (card[k] !== undefined) notes.dropped(`A card's "${k}"`, card.id);
-      if (card.shape !== undefined)
+      // A card is a box, so a node added as one keeps nothing back.
+      if (card.shape !== undefined && card.shape !== 'rect')
         notes.dropped('A card shape (every card is a box)', card.id);
       let priority: string | undefined;
       const s = card.style;
@@ -286,10 +283,6 @@ export function writeKanban(doc: DiagramDoc, notes: Notes): string {
         `${id}[${text(p.text)}]${meta.length ? `@{ ${meta.join(', ')} }` : ''}`
       );
       index++;
-      const edge = doc.edges.find(e => e.to === card.id && e.hidden === true);
-      if (edge && edge.id !== `link:${link}`)
-        notes.renumbered('lines between cards', edge.id, `link:${link}`);
-      link++;
     }
     body.indent(-1);
   }

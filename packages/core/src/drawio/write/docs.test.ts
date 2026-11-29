@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+import type { DiagramDoc } from '../../model/types';
+import { here, readText } from '../../schema/test-files';
+import { DRAWIO_WRITE_WARNING_CODES, toDrawio } from '.';
+import { writtenHeadsTable, writtenShapesTable } from './docs-tables';
+
+/** The guide, the docs site's page site/content/docs/packages/core/drawio-write.mdx. */
+const PAGE = readText(
+  here('../../../../site/content/docs/packages/core/drawio-write.mdx')
+);
+
+/** The lines of this file between `// docs:<name>` and `// docs:end`,
+ *  their common indent taken off, as the guide quotes them. */
+function quoted(name: string): string {
+  const source = readText(here('../drawio/write/docs.test.ts'));
+  const start = source.indexOf(`// docs:${name}\n`);
+  const end = source.indexOf('// docs:end', start);
+  const lines = source
+    .slice(source.indexOf('\n', start) + 1, end)
+    .split('\n')
+    .filter((line, i, all) => i < all.length - 1 || line.trim() !== '');
+  const indent = Math.min(
+    ...lines.filter(l => l.trim()).map(l => /^ */.exec(l)?.[0].length ?? 0)
+  );
+  return lines.map(l => l.slice(indent)).join('\n');
+}
+
+describe('the guide to writing draw.io files', () => {
+  it('writes a file from code as the guide shows', async () => {
+    const doc: DiagramDoc = {
+      version: 1,
+      nodes: [
+        { id: 'cart', label: 'Cart' },
+        { id: 'pay', label: 'Paid?', shape: 'diamond' },
+      ],
+      edges: [{ id: 'go', from: 'cart', to: 'pay' }],
+    };
+    const said: string[] = [];
+    const saved: string[] = [];
+    const console = {
+      warn: (...words: string[]) => said.push(words.join(' ')),
+    };
+    const save = (name: string, text: string) => saved.push(name, text);
+    // docs:from-code
+    const result = await toDrawio(doc);
+    for (const w of result.warnings) console.warn(w.code, w.message);
+    save('diagram.drawio', result.text);
+    // docs:end
+    expect(saved[1]).toMatch(/^<mxfile /);
+    expect(said).toEqual([]);
+    expect(PAGE).toContain(quoted('from-code'));
+  });
+
+  it('has the shape and arrowhead tables the writer has', () => {
+    expect(PAGE).toContain(writtenShapesTable());
+    expect(PAGE).toContain(writtenHeadsTable());
+  });
+
+  it('lists every warning code, and no other', () => {
+    const listed = [...PAGE.matchAll(/^\| `([a-z-]+)` \| [A-Z]/gm)].map(
+      m => m[1]
+    );
+    expect(listed).toEqual([...DRAWIO_WRITE_WARNING_CODES]);
+  });
+});

@@ -16,7 +16,8 @@
 // frame title and a node in a sequence diagram or a mind map push nothing
 // while they are typed: the field shows the text where it is drawn, and
 // the text is written when the edit ends, as one command, after which the
-// diagram is drawn again from the document.
+// diagram is drawn again from the document. A member of a stack is
+// written that way too, so the stack moves what follows it.
 //
 // The text tool places text elements (nodes of the `text` shape): a click
 // on empty canvas adds one with its first line where the pointer is and
@@ -34,6 +35,7 @@ import type {
   DiagramGroup,
   DiagramNode,
   Id,
+  NodeBox,
   Point,
 } from '@drawsmith/core';
 import {
@@ -43,21 +45,29 @@ import {
   lookup,
   type NodeContent,
   patch,
-  placesByPosition,
   relabel,
 } from '@drawsmith/core/edit';
 import {
   DEFAULT_THEME,
+  isSeated,
+  isTurned,
+  lockedBy,
   measure,
+  normalAngle,
+  ownElements,
+  resizedAbout,
   type Scene,
   type SceneElement,
   type SceneText,
   type TextBlock,
 } from '@drawsmith/core/svg';
 import { typesCharacter } from '../../keys/chord';
-import { DEFAULT_LABELS, type Labels } from '../../labels';
+import { DEFAULT_LABELS, type Labels, regionWords } from '../../labels';
 import type { FieldEvent, FieldReply, TextField } from '../field';
+import { REGION_CHIP } from '../overlay';
 import type { Picture } from '../picture';
+import { addInRegion } from './region-place';
+import { gapAt } from './stack';
 import type {
   GestureContext,
   LiveEdit,
@@ -185,7 +195,13 @@ export function fieldName(
   labels: Labels = DEFAULT_LABELS
 ): string {
   const found = lookup(doc, id);
-  if (found?.kind === 'group') return labels.editTitle(nameOf(doc, id));
+  // A region with no name of its own is named by what it is: Mind map.
+  if (found?.kind === 'group')
+    return labels.editTitle(
+      found.el.layout && found.el.layout.name !== 'stack'
+        ? regionWords(found.el, labels)
+        : nameOf(doc, id)
+    );
   const e = found?.el as DiagramEdge;
   return found?.kind === 'edge' && !e.label?.trim()
     ? labels.editLineLabel(nameOf(doc, e.from), nameOf(doc, e.to))
@@ -203,12 +219,14 @@ export function editablePart(
   id: Id
 ): { kind: Kind; part: Part } | null {
   const found = lookup(doc, id);
-  if (!found || found.el.locked) return null;
+  if (!found || lockedBy(doc, id) !== undefined) return null;
   if (found.kind === 'node')
     return picture.node(id) ? { kind: 'node', part: 'node' } : null;
   if (found.kind === 'edge')
     return picture.edge(id) ? { kind: 'edge', part: 'edge-label' } : null;
-  return picture.group(id) && !(found.el as DiagramGroup).collapsed
+  // A region is named on its chip, as a frame by its title.
+  return (picture.group(id) || picture.region(id)) &&
+    !(found.el as DiagramGroup).collapsed
     ? { kind: 'group', part: 'frame-title' }
     : null;
 }
@@ -295,8 +313,9 @@ export interface TextGesture extends SessionGesture {
   open(id: Id, typed?: string): boolean;
   /** Adds `node` with its top-left at `at` inside a live edit and opens
    *  its field once it is drawn; see the comment at the top. The new
-   *  node's id, or null when nothing was added. */
-  add(node: NodeContent, at: Point): Id | null;
+   *  node's id, or null when nothing was added. Into a group with
+   *  `stack` it takes turn `index` there and no place. */
+  add(node: NodeContent, at: Point, index?: number): Id | null;
   /** Whether a typed character would start editing now: the one
    *  selected node's text, or the first topic of an empty mind map. */
   types(): boolean;
@@ -410,6 +429,8 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
     const at = o.at;
     if (o.kind !== 'group')
       return { ...at, block: b, top: at.top + (at.block.h - b.h) / 2 };
+    // A region's name is typed where its chip is.
+    if (p.region(o.id)) return { ...at, block: b };
     const box = p.group(o.id);
     if (!box) return null;
     const inset = DEFAULT_THEME.frame.titleInset;
@@ -457,7 +478,20 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
     let align: Align = 'center';
     const box = p.box(id);
     const path = p.edge(id);
-    if (kind === 'group' && box) {
+    const region = kind === 'group' ? p.region(id) : undefined;
+    if (region) {
+      // Over the region's chip, above its top leading corner.
+      const zoom = ctx.view.zoom();
+      const rtl =
+        ctx.element.ownerDocument.defaultView?.getComputedStyle(ctx.element)
+          .direction === 'rtl';
+      const pad = REGION_CHIP.pad / zoom;
+      c = {
+        x: rtl ? region.x + region.w - pad : region.x + pad,
+        y: region.y - (REGION_CHIP.gap + REGION_CHIP.h / 2) / zoom,
+      };
+      align = rtl ? 'right' : 'left';
+    } else if (kind === 'group' && box) {
       const inset = DEFAULT_THEME.frame.titleInset;
       c = { x: box.x + inset, y: box.y + Math.round(inset * 0.6) + b.h / 2 };
       align = 'left';
@@ -504,6 +538,13 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
       background:
         o.kind === 'node' ? null : (o.backing ?? 'var(--drawsmith-bg)'),
     });
+    // A turned node's label is laid out in its own frame and drawn turned
+    // about the middle of its box: so is the field over it.
+    const box = o.kind === 'node' ? p.node(o.id) : undefined;
+    if (box && isTurned(box)) {
+      field.angle = normalAngle(box.angle as number);
+      field.origin = { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+    }
     record = { key, scene: p.scene, field };
     return field;
   }
@@ -539,8 +580,11 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
     const d = drawn(p, id, can.part, block) ?? unwritten(p, el, can.kind);
     const b = block ?? blockOf({ id, ...can, value: '', edit: null }, p);
     if (!b) return false;
-    const frame = p.scene.items.find(it => it.id === id && it.part === 'frame')
-      ?.elements[0];
+    const framed = p.scene.items.find(
+      it => it.id === id && it.part === 'frame'
+    );
+    // Its own first element, past the copies that draw its shadow.
+    const frame = framed && ownElements(framed.elements)[0];
     const o: Open = {
       id,
       ...can,
@@ -549,7 +593,15 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
       value: typed ?? original,
       serial: ++serial,
       name: fieldName(st.doc, id, ctx.labels()),
-      edit: node ? (given.edit ?? ctx.edit()) : null,
+      // A stack member grows by layout, which moves what follows it, and a
+      // region member by its region's rule: its text is written when the
+      // edit ends and the stack or region seated again.
+      // One just added is typed into the edit it was added in, and the
+      // stack is seated when that edit ends.
+      edit:
+        node && (given.edit || !isSeated(st.doc, id))
+          ? (given.edit ?? ctx.edit())
+          : null,
       fixedH: node?.w !== undefined && node.h !== undefined ? node.h : null,
       at: d?.at ?? fresh(p, id, can.kind, b),
       backing: d?.backing ?? (frame?.type === 'path' ? frame.fill : null),
@@ -575,6 +627,14 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
     );
   }
 
+  /** Ends the edit `id` was added in, keeping it; a stack or region
+   *  member is then seated from the document, which a live edit does not
+   *  do. */
+  function commitAdded(edit: LiveEdit, id: Id): void {
+    edit.commit();
+    if (isSeated(doc(), id)) ctx.drawFromDocument();
+  }
+
   /** Gives the pointer back to select after the text tool's edit. */
   function toolBack(back: boolean): void {
     if (back && ctx.tool() === TEXT_TOOL) ctx.setTool('select');
@@ -588,20 +648,25 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
     waiting = null;
     if (w.edit.open) {
       if (emptyText(w.id)) w.edit.cancel();
-      else w.edit.commit();
+      else commitAdded(w.edit, w.id);
     }
     toolBack(w.toolBack);
   }
 
   /** Adds `node` with its top-left at `at`, inside a live edit its field
    *  will grow it in, and opens the field once the picture draws it. */
-  function add(node: NodeContent, at: Point, back = false): Id | null {
+  function add(
+    node: NodeContent,
+    at: Point,
+    back = false,
+    index?: number
+  ): Id | null {
     finish(true);
     letGo();
     const edit = ctx.edit();
     if (!edit) return null;
     const before = doc();
-    edit.run(addNode, { node, at });
+    edit.run(addNode, { node, at, ...(index === undefined ? {} : { index }) });
     const id = ctx.store.getState().selection[0];
     if (doc() === before || id === undefined || !lookup(doc(), id)) {
       edit.cancel();
@@ -621,9 +686,10 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
     return t.id;
   }
 
-  /** A click with the text tool: on something drawn, edits its text; on
-   *  empty canvas or a frame's body, places a text element whose first
-   *  line is where the pointer is, in that frame. */
+  /** A click with the text tool: on something drawn, edits its text;
+   *  inside a region whose rule places its members, adds what that rule
+   *  makes there; on empty canvas or a frame's body, places a text
+   *  element whose first line is where the pointer is, in that frame. */
   function click(input: PressInput): void {
     const back = !input.shift;
     const id = textOf(input.target);
@@ -631,11 +697,15 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
       start(id, null, { toolBack: back });
       return;
     }
-    if (
-      !ctx.allows('editText') ||
-      !placesByPosition(doc(), ctx.store.getState())
-    )
+    if (!ctx.allows('editText')) return;
+    // Inside a mind map, a sequence diagram or a host's layout it is what
+    // that rule makes of it, its text field opened once it is drawn.
+    const made = addInRegion(ctx.store, ctx.picture(), {}, input.at);
+    if (made !== undefined) {
+      if (made !== null) ctx.text.nameAdded(made);
+      toolBack(back);
       return;
+    }
     // Where the words of a one-line text element start, from its corner:
     // the field's caret is then where the pointer was.
     const one = ctx.measureNode({ id: '', shape: TEXT_SHAPE, label: 'x' });
@@ -643,10 +713,21 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
     const pad = one ? Math.max(0, (h - one.text.label.h) / 2) : 0;
     const t = input.target;
     const frame = t.kind === 'empty' ? t.frame : undefined;
+    // In a stack it takes the turn under the pointer and no place.
+    const p = ctx.picture();
+    const found = frame === undefined ? undefined : lookup(doc(), frame);
+    const gap =
+      p &&
+      frame !== undefined &&
+      found?.kind === 'group' &&
+      found.el.layout?.name === 'stack'
+        ? gapAt(p, doc(), frame, input.at)
+        : null;
     add(
       { shape: TEXT_SHAPE, ...(frame === undefined ? {} : { group: frame }) },
       { x: Math.round(input.at.x - pad), y: Math.round(input.at.y - h / 2) },
-      back
+      back,
+      gap?.index
     );
   }
 
@@ -654,6 +735,7 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
   function write(o: Open): void {
     const edit = o.edit;
     if (!edit?.open) return;
+    const drawn = ctx.picture()?.node(o.id);
     edit.run(relabel, { id: o.id, label: o.value });
     const node = lookup(doc(), o.id)?.el as DiagramNode | undefined;
     if (o.fixedH !== null && node) {
@@ -669,8 +751,31 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
           : Math.ceil(Math.max(o.fixedH, need?.size.h ?? 0));
       if (need && h !== node.h) edit.run(patch, { id: o.id, set: { h } });
     }
+    if (drawn?.angle) holdTurned(edit, o.id, drawn);
     ctx.drawNow();
     ctx.schedule();
+  }
+
+  /** A turned node that grew as it was typed into keeps its own top left
+   *  corner where it is drawn, as an upright one keeps its place, so it
+   *  never creeps across the page: its place is written again for its
+   *  new size (`resizedAbout`). `drawn` is its box before the text
+   *  changed. */
+  function holdTurned(edit: LiveEdit, id: Id, drawn: NodeBox): void {
+    const node = lookup(doc(), id)?.el as DiagramNode | undefined;
+    if (node?.x === undefined || node.y === undefined) return;
+    const size = ctx.measureNode(node)?.size;
+    const w = node.w ?? size?.w;
+    const h = node.h ?? size?.h;
+    if (w === undefined || h === undefined) return;
+    if (w === drawn.w && h === drawn.h) return;
+    const from = { x: node.x, y: node.y, w: drawn.w, h: drawn.h };
+    const now = resizedAbout(
+      { ...from, angle: drawn.angle },
+      { x: 0, y: 0, w, h }
+    );
+    if (now.x !== node.x || now.y !== node.y)
+      edit.run(patch, { id, set: { x: now.x, y: now.y } });
   }
 
   /** Ends the edit, keeping the text or not. */
@@ -685,7 +790,7 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
       // a text element left with no words goes, leaving no step.
       const gone = emptyText(o.id, o.value);
       if (gone) o.edit.cancel();
-      else o.edit.commit();
+      else commitAdded(o.edit, o.id);
       ctx.announce(gone ? l.fieldCanceled : l.fieldSaved);
       toolBack(o.toolBack);
       ctx.changed();
@@ -772,12 +877,12 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
 
   return {
     open: (id, typed) => start(id, typed ?? null),
-    add: (node, at) => add(node, at),
+    add: (node, at, index) => add(node, at, false, index),
     types() {
       const st = ctx.store.getState();
       if (
         st.doc.nodes.length === 0 &&
-        editingOf(st.doc, st).model === 'mindmap'
+        editingOf(st.doc, null, st).model === 'mindmap'
       )
         return true;
       const sel = st.selection;

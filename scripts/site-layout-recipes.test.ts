@@ -240,11 +240,16 @@ describe('the dagre layout of the docs', () => {
 
   it('is edited as a plain diagram is', () => {
     expect(
-      editingOf(graph(FIVE, SHOP), {
+      editingOf(graph(FIVE, SHOP), null, {
         layouts: [engine],
         defaultLayout: 'custom:dagre',
       })
-    ).toEqual({ byPosition: true, model: 'custom:dagre', bends: true });
+    ).toEqual({
+      byPosition: true,
+      model: 'custom:dagre',
+      bends: true,
+      ends: true,
+    });
   });
 });
 
@@ -395,11 +400,16 @@ describe('the d3-hierarchy layout of the docs', () => {
 
   it('tells an editor that it sets every place and draws every line', () => {
     expect(
-      editingOf(graph(PEOPLE, TEAM), {
+      editingOf(graph(PEOPLE, TEAM), null, {
         layouts: [engine],
         defaultLayout: 'custom:tidy-tree',
       })
-    ).toEqual({ byPosition: false, model: 'custom:tidy-tree', bends: false });
+    ).toEqual({
+      byPosition: false,
+      model: 'custom:tidy-tree',
+      bends: false,
+      ends: true,
+    });
   });
 });
 
@@ -489,11 +499,16 @@ describe('the ELK layout of the docs', () => {
 
   it('is edited as a plain diagram is', () => {
     expect(
-      editingOf(graph(MACHINES, NET), {
+      editingOf(graph(MACHINES, NET), null, {
         layouts: [stress],
         defaultLayout: 'custom:elk',
       })
-    ).toEqual({ byPosition: true, model: 'custom:elk', bends: true });
+    ).toEqual({
+      byPosition: true,
+      model: 'custom:elk',
+      bends: true,
+      ends: true,
+    });
   });
 });
 
@@ -560,10 +575,15 @@ describe('the d3-force layout of the docs', () => {
 
   it('is edited as a plain diagram is', () => {
     expect(
-      editingOf(graph(FIRST, KNOWS), {
+      editingOf(graph(FIRST, KNOWS), null, {
         layouts: [engine],
         defaultLayout: 'custom:force',
       })
-    ).toEqual({ byPosition: true, model: 'custom:force', bends: true });
+    ).toEqual({
+      byPosition: true,
+      model: 'custom:force',
+      bends: true,
+      ends: true,
+    });
   });
 });

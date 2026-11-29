@@ -110,22 +110,70 @@ export function outlineHit(
 const CELL = 256;
 const cell = (v: number): number => Math.floor(v / CELL);
 
+/** A box that touches more cells than this is kept in a list beside the
+ *  grid, so filing it costs one entry however far it reaches. */
+const WIDE = 256;
+
+/** The cells a box touches, as inclusive ranges of cell numbers. */
+interface Span {
+  i0: number;
+  i1: number;
+  j0: number;
+  j1: number;
+}
+
+function spanOf(b: Box): Span {
+  return {
+    i0: cell(b.x),
+    i1: cell(b.x + b.w),
+    j0: cell(b.y),
+    j1: cell(b.y + b.h),
+  };
+}
+
+/** How many cells a span touches. */
+function cellsOf(s: Span): number {
+  return (s.i1 - s.i0 + 1) * (s.j1 - s.j0 + 1);
+}
+
+/** Whether two spans share a cell. */
+function meet(a: Span, b: Span): boolean {
+  return a.i0 <= b.i1 && b.i0 <= a.i1 && a.j0 <= b.j1 && b.j0 <= a.j1;
+}
+
+/** One cell's key. Exact for cell numbers within a million either way,
+ *  which is far beyond any coordinate a document may hold. */
+const key = (i: number, j: number): number =>
+  i * 4_294_967_296 + j + 2_147_483_648;
+
 /** A bucket grid of numbered boxes: "what is near here" without a scan of
- *  everything. Boxes are filed under every cell they touch. */
+ *  everything. Boxes are filed under every cell they touch, except boxes
+ *  too wide for that, which are kept in a list beside the grid. A query
+ *  wider than everything filed reads the entries instead of its cells.
+ *  Either way the work grows with how many boxes there are, never with
+ *  how far apart they lie, and a number is found exactly when a cell it
+ *  touches is one the query touches. */
 export class Buckets {
   private cells = new Map<number, number[]>();
+  /** Every entry with the cells it touches, wide or not. */
+  private entries: { n: number; s: Span }[] = [];
+  private wide: { n: number; s: Span }[] = [];
   private seen: Uint32Array = new Uint32Array(64);
   private stamp = 0;
 
-  private each(b: Box, f: (k: number) => void): void {
-    const i1 = cell(b.x + b.w);
-    const j1 = cell(b.y + b.h);
-    for (let i = cell(b.x); i <= i1; i++)
-      for (let j = cell(b.y); j <= j1; j++) f((i + 32768) * 65536 + j + 32768);
+  private each(s: Span, f: (k: number) => void): void {
+    for (let i = s.i0; i <= s.i1; i++)
+      for (let j = s.j0; j <= s.j1; j++) f(key(i, j));
   }
 
   add(n: number, b: Box): void {
-    this.each(b, k => {
+    const s = spanOf(b);
+    this.entries.push({ n, s });
+    if (!(cellsOf(s) <= WIDE)) {
+      this.wide.push({ n, s });
+      return;
+    }
+    this.each(s, k => {
       const c = this.cells.get(k);
       if (c) c.push(n);
       else this.cells.set(k, [n]);
@@ -133,10 +181,24 @@ export class Buckets {
   }
 
   remove(n: number, b: Box): void {
-    this.each(b, k => {
+    const s = spanOf(b);
+    const same = (e: { n: number; s: Span }) =>
+      e.n === n &&
+      e.s.i0 === s.i0 &&
+      e.s.i1 === s.i1 &&
+      e.s.j0 === s.j0 &&
+      e.s.j1 === s.j1;
+    const at = this.entries.findIndex(same);
+    if (at >= 0) this.entries.splice(at, 1);
+    if (!(cellsOf(s) <= WIDE)) {
+      const w = this.wide.findIndex(same);
+      if (w >= 0) this.wide.splice(w, 1);
+      return;
+    }
+    this.each(s, k => {
       const c = this.cells.get(k);
-      const at = c ? c.indexOf(n) : -1;
-      if (c && at >= 0) c.splice(at, 1);
+      const i = c ? c.indexOf(n) : -1;
+      if (c && i >= 0) c.splice(i, 1);
     });
   }
 
@@ -147,18 +209,27 @@ export class Buckets {
       this.seen.fill(0);
       this.stamp = 1;
     }
-    this.each(b, k => {
-      for (const n of this.cells.get(k) ?? []) {
-        if (n >= this.seen.length) {
-          const grown = new Uint32Array(Math.max(n + 1, this.seen.length * 2));
-          grown.set(this.seen);
-          this.seen = grown;
-        }
-        if (this.seen[n] === this.stamp) continue;
-        this.seen[n] = this.stamp;
-        out.push(n);
+    const take = (n: number) => {
+      if (n >= this.seen.length) {
+        const grown = new Uint32Array(Math.max(n + 1, this.seen.length * 2));
+        grown.set(this.seen);
+        this.seen = grown;
       }
-    });
+      if (this.seen[n] === this.stamp) return;
+      this.seen[n] = this.stamp;
+      out.push(n);
+    };
+    const q = spanOf(b);
+    // A box with a coordinate that is not a number touches no cell.
+    if (!(q.i0 <= q.i1 && q.j0 <= q.j1)) return out;
+    if (!(cellsOf(q) <= this.entries.length)) {
+      for (const e of this.entries) if (meet(e.s, q)) take(e.n);
+    } else {
+      this.each(q, k => {
+        for (const n of this.cells.get(k) ?? []) take(n);
+      });
+      for (const e of this.wide) if (meet(e.s, q)) take(e.n);
+    }
     return out.sort((a, b) => a - b);
   }
 }

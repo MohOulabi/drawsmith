@@ -1,6 +1,7 @@
 /**
  * A document to Mermaid text.
  */
+
 import type { DiagramDoc } from '../../model/types';
 import type { DrawingOptions } from '../../svg/drawing-options';
 import { fitsArchitecture, writeArchitecture } from './architecture';
@@ -92,12 +93,33 @@ const NO_CLASSES: ReadonlySet<MermaidWriteType> = new Set([
   'kanban',
 ]);
 
-/** The type a document is written as when the caller names none. */
+/** The ids of the nodes held by a group whose own rule places them (a
+ *  region, any `layout` but a stack), at any depth. */
+function regionMembers(doc: DiagramDoc): Set<string> {
+  const groups = doc.groups ?? [];
+  const parent = new Map(groups.map(g => [g.id, g]));
+  const ruled = (id: string | undefined): boolean => {
+    for (let g = id === undefined ? undefined : parent.get(id); g; ) {
+      if (g.layout && g.layout.name !== 'stack') return true;
+      g = g.group === undefined ? undefined : parent.get(g.group);
+    }
+    return false;
+  };
+  return new Set(doc.nodes.filter(n => ruled(n.group)).map(n => n.id));
+}
+
+/** The type a document is written as when the caller names none. A
+ *  sequence region beside other things does not make the canvas a
+ *  sequence diagram: its lifelines and messages are left out of the
+ *  choice, so such a canvas is written whole, as a flowchart. */
 function chooseType(doc: DiagramDoc, notes: Notes): MermaidWriteType {
   const kind = doc.kind ?? 'free';
+  const held = (doc.groups ?? []).length > 0 ? regionMembers(doc) : undefined;
   const sequence =
-    doc.nodes.some(n => n.shape === 'lifeline') ||
-    doc.edges.some(e => e.variant === 'message');
+    doc.nodes.some(n => n.shape === 'lifeline' && !held?.has(n.id)) ||
+    doc.edges.some(
+      e => e.variant === 'message' && !(held?.has(e.from) && held?.has(e.to))
+    );
   if (kind === 'sequence') return 'sequence';
   if ((kind === 'free' || kind === 'flowchart') && isTimelineDoc(doc))
     return 'timeline';
@@ -128,6 +150,103 @@ function readType(doc: DiagramDoc): MermaidWriteType | undefined {
     Object.hasOwn(WRITERS, type)
     ? (type as MermaidWriteType)
     : undefined;
+}
+
+/** The Mermaid type a region's rule draws, for the rules that are one. */
+const RULE_TYPES: Readonly<Record<string, 'mindmap' | 'sequence'>> = {
+  radial: 'mindmap',
+  sequence: 'sequence',
+};
+
+/**
+ * The part of `doc` written when the caller names no type: the one region
+ * of a canvas that holds a mind map or a sequence diagram, as that diagram
+ * on its own, when nothing else is drawn or the document was read from
+ * that type, so a diagram opened in an editor is written back as what it
+ * was; with the ids of what lies outside it, which the text leaves out.
+ * Undefined where the whole document is written.
+ */
+function regionScope(
+  doc: DiagramDoc
+): { doc: DiagramDoc; outside: string[] } | undefined {
+  // What is not a document is left to the whole write, which says so.
+  if (
+    typeof doc !== 'object' ||
+    doc === null ||
+    !Array.isArray(doc.groups) ||
+    !Array.isArray(doc.nodes) ||
+    !Array.isArray(doc.edges)
+  )
+    return undefined;
+  try {
+    return scopeOf(doc);
+  } catch {
+    return undefined;
+  }
+}
+
+function scopeOf(
+  doc: DiagramDoc
+): { doc: DiagramDoc; outside: string[] } | undefined {
+  const groups = doc.groups ?? [];
+  const ruled = groups.filter(g => g.layout);
+  const group = ruled.length === 1 ? ruled[0] : undefined;
+  const type = group?.layout ? RULE_TYPES[group.layout.name] : undefined;
+  if (!group || !type || group.group !== undefined) return undefined;
+  // The groups inside the region, at any depth.
+  const inside = new Set([group.id]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const g of groups)
+      if (!inside.has(g.id) && g.group !== undefined && inside.has(g.group)) {
+        inside.add(g.id);
+        grew = true;
+      }
+  }
+  const held = (id: string | undefined): boolean =>
+    id !== undefined && inside.has(id);
+  const loose = <T extends { group?: string }>(el: T): T => {
+    if (el.group !== group.id) return el;
+    const { group: _g, ...rest } = el;
+    return rest as T;
+  };
+  const nodes = doc.nodes.filter(n => held(n.group));
+  const ends = new Set([...nodes.map(n => n.id), ...inside]);
+  const edges = doc.edges.filter(e => ends.has(e.from) && ends.has(e.to));
+  const outside: string[] = [];
+  for (const n of doc.nodes) if (!held(n.group)) outside.push(n.id);
+  for (const g of groups) if (!inside.has(g.id)) outside.push(g.id);
+  for (const e of doc.edges) {
+    if (ends.has(e.from) && ends.has(e.to)) continue;
+    // A message outside would shift the indices the region's notes and
+    // fragments count by: the whole document is written instead.
+    if (e.variant === 'message') return undefined;
+    outside.push(e.id);
+  }
+  if (outside.length > 0 && readType(doc) !== type) return undefined;
+  const {
+    kind: _k,
+    layout: _l,
+    direction: _d,
+    oneSided: _o,
+    groups: _g,
+    nodes: _n,
+    edges: _e,
+    ...fields
+  } = doc;
+  const scoped: DiagramDoc = {
+    ...fields,
+    kind: type,
+    nodes: nodes.map(loose),
+    edges,
+  };
+  const direction = group.layout?.direction ?? doc.direction;
+  if (direction) scoped.direction = direction;
+  if (group.layout?.oneSided !== undefined)
+    scoped.oneSided = group.layout.oneSided;
+  const within = groups.filter(g => g !== group && inside.has(g.id));
+  if (within.length > 0) scoped.groups = within.map(loose);
+  return { doc: scoped, outside };
 }
 
 /** One write: the text, and what it left out. */
@@ -215,6 +334,11 @@ function write(
  *   with one `stand-in` warning per shape saying what of its nodes is not
  *   carried, and, in every type that has classes, with a class that
  *   carries the shape's name, so `fromMermaid` gives the shape back.
+ * - A document that is one mind map or sequence diagram on a free canvas
+ *   (a region, as an editor makes of one) is written as that diagram when
+ *   nothing else is drawn, or when the document was read from that type;
+ *   then whatever lies outside the region is left out with one `skipped`
+ *   warning.
  * - The same document always gives the same text.
  */
 export function toMermaid(
@@ -225,6 +349,18 @@ export function toMermaid(
     options.type !== undefined && Object.hasOwn(WRITERS, options.type)
       ? options.type
       : undefined;
+  const scope = asked === undefined ? regionScope(doc) : undefined;
+  if (scope) {
+    const out = write(scope.doc, options, undefined, false);
+    const first = scope.outside[0];
+    if (first !== undefined)
+      out.warnings.push({
+        code: 'skipped',
+        message: `Only the ${out.type === 'mindmap' ? 'mind map' : 'sequence diagram'} is written: ${scope.outside.length === 1 ? `"${first}", which lies outside it, is not written` : `${scope.outside.length} elements outside it, the first "${first}", are not written`}.`,
+        id: first,
+      });
+    return { type: out.type, text: out.text, warnings: out.warnings };
+  }
   let out = write(doc, options, asked, asked !== undefined);
   const read = asked === undefined ? readType(doc) : undefined;
   if (read !== undefined && read !== out.type) {

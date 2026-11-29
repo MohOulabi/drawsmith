@@ -7,7 +7,8 @@
 // lands at the copied elements' own places, without the offset.
 //
 // Pasted text is untrusted: it only ever goes through `coerceDoc` (inside
-// `readElements`) or `loadMermaid`, and never into the page.
+// `readElements`), `loadMermaid`, `loadPlantUML` or `fromDrawio`, and never
+// into the page.
 
 import {
   coerceDoc,
@@ -67,8 +68,14 @@ export interface ClipboardResult {
    *  layout gave nothing. Nothing changed unless it is `ok`. */
   readonly status: 'ok' | 'unsupported' | 'too-large' | 'error';
   /** What the clipboard held: our own form, a document or fragment as JSON
-   *  text, Mermaid, a draw.io diagram, or something else. */
-  readonly format: 'drawsmith' | 'json' | 'mermaid' | 'drawio' | 'other';
+   *  text, Mermaid, a draw.io diagram, PlantUML, or something else. */
+  readonly format:
+    | 'drawsmith'
+    | 'json'
+    | 'mermaid'
+    | 'drawio'
+    | 'plantuml'
+    | 'other';
   /** Elements copied, removed by a cut, or added by a paste. */
   readonly nodes: number;
   readonly edges: number;
@@ -76,7 +83,8 @@ export interface ClipboardResult {
   readonly groups: number;
   readonly frames: number;
   readonly warnings: readonly ClipboardWarning[];
-  /** For `unsupported` the Mermaid keyword; for `error`, why. */
+  /** For `unsupported` the Mermaid keyword or the PlantUML type; for
+   *  `error`, why. */
   readonly detail?: string | undefined;
   /** What it did in words, from the editor's labels: `2 nodes pasted.` */
   readonly message: string;
@@ -89,6 +97,11 @@ type Source = ClipboardResult['format'];
  *  dispatched, before the reader is loaded. */
 const DRAWIO =
   /^\s*(<\?xml[^>]*>\s*)?(<mxfile[\s>]|<mxGraphModel[\s>/]|<diagram[\s>]|%3C(mxfile|mxGraphModel)(%20|%3E))/i;
+
+/** A line that starts a PlantUML diagram (`@startuml`, `@startmindmap`),
+ *  anywhere in the text, as a chat reply holds it. Decided while the
+ *  event is being dispatched, before the reader is loaded. */
+const PLANTUML = /^[ \t]*@start[a-z]+\b/im;
 
 /** How many of each kind a result reports. */
 interface Counted {
@@ -135,7 +148,7 @@ function result(
  * Gives `element` the clipboard of the document in `store`: copy and cut
  * write the selection, and paste adds what the clipboard holds (our own
  * form, a Drawsmith document or fragment as JSON text, a draw.io diagram,
- * or Mermaid text) as one undo step and selects it. A paste of anything else is left alone, and
+ * PlantUML, or Mermaid text) as one undo step and selects it. A paste of anything else is left alone, and
  * an event's default is prevented only when it was handled. Returns a
  * function that removes every listener.
  */
@@ -295,6 +308,11 @@ export function attachClipboard(
       later(pasteDrawio(plain), 'drawio');
       return;
     }
+    if (PLANTUML.test(plain)) {
+      event.preventDefault();
+      later(pastePlantUML(plain), 'plantuml');
+      return;
+    }
     const kind = mermaidKind(plain);
     if (typeof kind === 'string')
       report(result('paste', 'unsupported', 'mermaid', undefined, [], kind));
@@ -316,6 +334,27 @@ export function attachClipboard(
             'paste',
             'error',
             'mermaid',
+            undefined,
+            [],
+            (context.labels?.() ?? DEFAULT_LABELS).pasteNoDiagram
+          )
+    );
+  }
+
+  /** Reads pasted PlantUML, loading the reader for its type only now, and
+   *  adds it beside the diagram. */
+  async function pastePlantUML(text: string): Promise<void> {
+    const { loadPlantUML } = await import('@drawsmith/core/plantuml/load');
+    const read = await loadPlantUML(text);
+    if (read.status === 'ok')
+      return beside(read.doc, 'plantuml', read.warnings);
+    report(
+      read.status === 'unsupported'
+        ? result('paste', 'unsupported', 'plantuml', undefined, [], read.type)
+        : result(
+            'paste',
+            'error',
+            'plantuml',
             undefined,
             [],
             (context.labels?.() ?? DEFAULT_LABELS).pasteNoDiagram

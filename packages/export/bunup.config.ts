@@ -39,6 +39,28 @@ const server = {
   clean: false,
 };
 
+/* The PDF entry finds the bundled fonts beside itself through
+   `import.meta.url` too, in pages as on servers, so it is built for the
+   browser. In CommonJS, which only servers load, the constant the banner
+   sets from `__filename` stands in for it. */
+const PDF_URL = '__drawsmithPdfUrl';
+const pdfUrlInCjs: BunPlugin = {
+  name: 'pdf-url-in-cjs',
+  setup(build) {
+    build.config.define = {
+      ...build.config.define,
+      'import.meta.url': PDF_URL,
+    };
+  },
+};
+
+const pdf = {
+  entry: ['src/pdf/index.ts'],
+  sourceBase: './src',
+  target: 'browser' as const,
+  clean: false,
+};
+
 export default defineConfig([
   {
     name: 'pure',
@@ -54,6 +76,16 @@ export default defineConfig([
     /* bunup's own clean does not wait; see cleanDist. */
     clean: false,
     plugins: [cleanDist, noImportMetaInCjs],
+  },
+  /* PDF, built on its own so none of its code is shared with the
+     entries that do not load it. */
+  { name: 'pdf-esm', ...pdf, format: ['esm'] },
+  {
+    name: 'pdf-cjs',
+    ...pdf,
+    format: ['cjs'],
+    plugins: [pdfUrlInCjs],
+    banner: `const ${PDF_URL} = typeof __filename === 'string' ? require('node:url').pathToFileURL(__filename).href : undefined;`,
   },
   /* The server entry, which reads files and loads resvg's native binding,
      is built for Node, once for each module format. */

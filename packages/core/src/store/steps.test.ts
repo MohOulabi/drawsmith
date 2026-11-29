@@ -44,6 +44,27 @@ describe('the steps of a history', () => {
     ]);
   });
 
+  it('says when setGroup only gave a card another turn in its column', () => {
+    const store = createDiagramStore({
+      doc: doc({
+        nodes: [
+          { id: 'a', label: 'A', group: 'todo' },
+          { id: 'b', label: 'B', group: 'todo' },
+        ],
+        groups: [
+          { id: 'todo', label: 'To do', layout: { name: 'stack' } },
+          { id: 'done', label: 'Done', layout: { name: 'stack' } },
+        ],
+      }),
+    });
+    store.run(C.setGroup, { ids: ['b'], group: 'todo', index: 0 });
+    store.run(C.setGroup, { ids: ['a'], group: 'done' });
+    expect(names(store)).toEqual([
+      { command: 'setGroup', ids: ['a'], names: ['A'] },
+      { command: 'setGroup', ids: ['b'], names: ['B'], value: 'reordered' },
+    ]);
+  });
+
   it('says when a reconnect only moved an end along its side', () => {
     const store = createDiagramStore({
       doc: {

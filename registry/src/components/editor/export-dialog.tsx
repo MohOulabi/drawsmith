@@ -24,7 +24,11 @@ import {
 import * as React from 'react';
 import { FieldProblem } from '@/components/editor/fields';
 import { useFocusBack } from '@/components/editor/focus-back';
-import { type EditorLabels, useEditorLabels } from '@/components/editor/labels';
+import {
+  type EditorLabels,
+  type ExportNote,
+  useEditorLabels,
+} from '@/components/editor/labels';
 import { CopyIcon } from '@/components/icons/copy';
 import { ExportIcon } from '@/components/icons/export';
 import { Button } from '@/components/ui/button';
@@ -176,8 +180,8 @@ export const DEFAULT_EXPORT_CHOICES: ExportChoices = {
  */
 export type ExportGrade = 'whole' | 'nearest' | 'own';
 
-/** One way to export. A host passes more (PNG, from the export package's
- *  `pngExporter`, has this shape). */
+/** One way to export. A host passes more (PNG and PDF, from the export
+ *  package's `pngExporter` and `pdfExporter`, have this shape). */
 export interface Exporter {
   /** Unique among the exporters. */
   readonly id: string;
@@ -347,6 +351,31 @@ export function largestFittingScale(
 const MOST_STAND_INS = 3;
 const MOST_SHAPE_NAMES = 6;
 
+/** A writer's warning in the dictionary's words when it has an entry
+ *  for the code, else in the writer's own. */
+export function exportNoteLine(
+  w: {
+    code: string;
+    message: string;
+    id?: string;
+    given?: string;
+    drawnAs?: string;
+  },
+  format: ExportNote['format'],
+  words: Pick<EditorLabels, 'exportWarningCodes'>,
+  shapeName: (name: string) => string = name => name
+): string {
+  const say = words.exportWarningCodes[w.code];
+  if (!say) return w.message;
+  return `${say({
+    format,
+    code: w.code,
+    ...(w.id === undefined ? {} : { id: w.id }),
+    ...(w.given === undefined ? {} : { given: shapeName(w.given) }),
+    ...(w.drawnAs === undefined ? {} : { drawnAs: shapeName(w.drawnAs) }),
+  })}.`;
+}
+
 /** What Mermaid's writer said, in the dialog's words: the `stand-in`
  *  warnings, one per host shape, gathered into at most one line for each
  *  kind of loss over every shape together (the nodes drawn as built-in
@@ -360,7 +389,9 @@ export function mermaidLosses(
   shapeName: (name: string) => string
 ): string[] {
   const losses = warnings.flatMap(w => (w.hostShape ? [w.hostShape] : []));
-  const others = warnings.filter(w => !w.hostShape).map(w => w.message);
+  const others = warnings
+    .filter(w => !w.hostShape)
+    .map(w => exportNoteLine(w, 'mermaid', words, shapeName));
   if (!losses.length) return others;
   const sum = (f: (l: (typeof losses)[number]) => number): number =>
     losses.reduce((n, l) => n + f(l), 0);
@@ -414,7 +445,9 @@ export const EXPORT_MERMAID_TYPES: readonly MermaidWriteType[] = [
 /** The exporters every editor has: Drawsmith JSON, Mermaid (its writer
  *  loaded only when chosen, each host shape written as its stand-in, the
  *  type an input of its own that starts at the type the writer would
- *  choose) and SVG of the dialog's picture, in the colours, with the ground and the
+ *  choose), draw.io (its writer loaded only when chosen, laid out as the
+ *  canvas is, each host shape written as its stand-in) and SVG of the
+ *  dialog's picture, in the colours, with the ground and the
  *  live states chosen. `shapeName` gives a shape's name in the editor's
  *  words for what Mermaid loses; absent, the name as written. */
 export function defaultExporters(
@@ -465,6 +498,29 @@ export function defaultExporters(
         return {
           content: out.text,
           warnings: mermaidLosses(out.warnings, words, shapeName),
+        };
+      },
+    },
+    {
+      id: 'drawio',
+      label: words.formatDrawio,
+      extension: 'drawio',
+      type: 'application/vnd.jgraph.mxfile',
+      grade: 'nearest',
+      // Laid out as the canvas lays it out, with the canvas's theme and
+      // fonts, each host shape written as its stand-in.
+      create: async ({ doc, shapes, session }) => {
+        const { toDrawio } = await import('@drawsmith/core/drawio/write');
+        const out = await toDrawio(doc, {
+          ...(shapes ? { shapes } : {}),
+          ...(session?.theme ? { theme: session.theme } : {}),
+          ...(session?.fontSet ? { fontSet: session.fontSet } : {}),
+        });
+        return {
+          content: out.text,
+          warnings: out.warnings.map(w =>
+            exportNoteLine(w, 'drawio', words, shapeName)
+          ),
         };
       },
     },
@@ -1196,7 +1252,7 @@ export interface ExportDialogProps {
 }
 
 /**
- * The export dialog: choose an exporter (Drawsmith JSON, Mermaid, SVG and
+ * The export dialog: choose an exporter (Drawsmith JSON, Mermaid, draw.io, SVG and
  * whatever a host adds), the whole diagram or the selection, and for a
  * picture the ground, the colours, the size and the live states, and
  * whatever inputs the exporter declares for itself; see a
@@ -1204,7 +1260,8 @@ export interface ExportDialogProps {
  * keep; then download it or copy its text. The choices, and what was
  * chosen for each exporter's inputs, are kept while the dialog stays
  * mounted, so a second export starts from the first.
- * Mermaid's writer is loaded only when Mermaid is chosen.
+ * Mermaid's writer is loaded only when Mermaid is chosen, and draw.io's
+ * only when draw.io is.
  */
 export function ExportDialog({
   open,

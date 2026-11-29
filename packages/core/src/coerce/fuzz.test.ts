@@ -87,6 +87,7 @@ describe('fuzz', { timeout: 60_000 }, () => {
                 backdrops: true,
                 folds: true,
                 opacity: true,
+                stacks: true,
               })
         )
       );

@@ -5,7 +5,7 @@ packages: ['@drawsmith/core', '@drawsmith/react']
 runs: Browsers, Node, Bun and workers
 ---
 
-Drawsmith reads a diagram, lays it out and draws it. It draws flowcharts, sequence, class, ER, state, requirement and C4 diagrams, user journeys, mind maps, timelines, kanban boards, org charts and network diagrams. Its input is Mermaid text, as people and models already write it, or the product's own JSON document, which keeps colours, shapes and every position a person gives.
+Drawsmith reads a diagram, lays it out and draws it. It draws flowcharts, sequence, class, ER, state, requirement and C4 diagrams, user journeys, mind maps, timelines, kanban boards, org charts and network diagrams. Its input is Mermaid text, as people and models already write it, or the product's own JSON document, which keeps colours, shapes and every position a person gives. PlantUML text and draw.io files are read into that document too, and a document can be written out as Mermaid or as a draw.io file ([What you can open and save](/docs/start/formats)).
 
 The engine has no React and no DOM. It runs in a browser, in Node, in Bun and in a worker, and the same input gives the same SVG in each. The React package puts it on a page and lets people edit it.
 
@@ -44,7 +44,7 @@ Layout runs in a Web Worker in a browser and in the same thread on a server. Col
 
 | Package | What it does |
 | --- | --- |
-| [@drawsmith/core](/docs/packages/core) | The engine: the document, Mermaid and draw.io, layout, routing, themes and the SVG string. No React and no DOM. |
+| [@drawsmith/core](/docs/packages/core) | The engine: the document, Mermaid and draw.io in and out, PlantUML in, layout, routing, themes and the SVG string. No React and no DOM. |
 | [@drawsmith/react](/docs/packages/react) | `Diagram`, the viewer, and drawing on a React server. |
 | [@drawsmith/react/edit](/docs/packages/react-edit) | The editing surface and the hooks every control is built from. |
 | [The ready-made editor](/docs/packages/editor) | A whole editor, copied into your project from a registry. |

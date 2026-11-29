@@ -1,16 +1,24 @@
 'use client';
 
 import { coerceDoc, type DiagramDoc } from '@drawsmith/core';
+import type { DrawioFont, DrawioWarning } from '@drawsmith/core/drawio';
 import {
   MAX_PASTE_CHARS,
   useAbilities,
   useImportDoc,
+  useLabels,
   useViewport,
 } from '@drawsmith/react/edit';
 import * as React from 'react';
 import { FieldProblem } from '@/components/editor/fields';
-import { useFocusBack } from '@/components/editor/focus-back';
-import { useEditorLabels } from '@/components/editor/labels';
+import { useFocusAfterAction } from '@/components/editor/focus-back';
+import {
+  type EditorLabels,
+  type ImportNote,
+  type ImportRepeated,
+  type ImportSubject,
+  useEditorLabels,
+} from '@/components/editor/labels';
 import { ImportIcon } from '@/components/icons/import';
 import { Button } from '@/components/ui/button';
 import {
@@ -24,21 +32,205 @@ import {
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 
+/** One thing the importer changed or left out. */
+export interface ImportWarning {
+  /** The importer's sentence, whole. */
+  readonly text: string;
+  /** What warnings of one kind share, by which the dialog shows them as
+   *  one line: the sentence without its subject and full stop. Absent:
+   *  shown alone. */
+  readonly kind?: string;
+  /** What it is about. Present with `kind`. */
+  readonly subject?: ImportSubject;
+  /** Whether that is a shape, a line of the diagram, either, or a line
+   *  of the text. Present with `kind`. */
+  readonly of?: ImportRepeated['of'];
+  /** Its code and values, for the dictionary's own sentence
+   *  (`importWarningCodes`). */
+  readonly note?: ImportNote;
+}
+
+/** The codes of the draw.io reader that are about a line. */
+const DRAWIO_LINE_CODES: ReadonlySet<string> = new Set([
+  'free-end',
+  'approximate-head',
+  'approximate-routing',
+  'connection-point-dropped',
+  'end-moved',
+  'labels-joined',
+]);
+
+/** A draw.io warning, with what it is about read from its sentence: the
+ *  reader starts each one about a cell with the cell's label and id, or
+ *  its id alone. */
+function drawioWarning(w: DrawioWarning, doc: DiagramDoc): ImportWarning {
+  const note: ImportNote = {
+    format: 'drawio',
+    code: w.code,
+    ...(w.given === undefined ? {} : { given: w.given }),
+    ...(w.drawnAs === undefined ? {} : { drawnAs: w.drawnAs }),
+    ...(w.count === undefined ? {} : { count: w.count }),
+    ...(w.page === undefined ? {} : { page: w.page }),
+  };
+  const named = /^"([\s\S]+?)" \(cell [^)]*\): ([\s\S]+)$/.exec(w.message);
+  const bare = named ? null : /^Cell ([^:]+): ([\s\S]+)$/.exec(w.message);
+  const found = named ?? bare;
+  if (!found || w.id === undefined) return { text: w.message, note };
+  const id = w.id;
+  const of: ImportRepeated['of'] =
+    DRAWIO_LINE_CODES.has(w.code) || doc.edges.some(e => e.id === id)
+      ? 'line'
+      : doc.nodes.some(n => n.id === id) ||
+          (doc.groups ?? []).some(g => g.id === id)
+        ? 'shape'
+        : 'element';
+  return {
+    text: w.message,
+    kind: `${w.code} ${sentence(found[2] as string)}`,
+    subject: named
+      ? { name: found[1] as string }
+      : { cell: found[1] as string },
+    of,
+    note,
+  };
+}
+
+/** A warning of a text reader, which says where in the text it is. */
+function textWarning(
+  w: {
+    code: string;
+    message: string;
+    line: number;
+    column: number;
+    count?: number;
+  },
+  format: 'mermaid' | 'plantuml'
+): ImportWarning {
+  return {
+    text: `${w.line}:${w.column} ${w.message}`,
+    kind: `${w.code} ${sentence(w.message)}`,
+    subject: { line: w.line },
+    of: 'text',
+    note: {
+      format,
+      code: w.code,
+      ...(w.count === undefined ? {} : { count: w.count }),
+    },
+  };
+}
+
+/** A warning in the dictionary's words, when it has an entry for the
+ *  code: its line and what it shares with warnings of its kind. A shape
+ *  drawn instead is named in the editor's words. */
+function inWords(
+  w: ImportWarning,
+  words: Pick<EditorLabels, 'importWarningCodes' | 'importWarningAbout'>,
+  shapeName: (name: string) => string
+): ImportWarning {
+  const note = w.note;
+  const say = note && words.importWarningCodes[note.code];
+  if (!note || !say) return w;
+  const shaped =
+    note.drawnAs !== undefined &&
+    (note.code === 'approximate-shape' || note.code === 'approximate-container')
+      ? { ...note, drawnAs: shapeName(note.drawnAs) }
+      : note;
+  const said = say(shaped);
+  return {
+    ...w,
+    text: w.subject ? words.importWarningAbout(w.subject, said) : `${said}.`,
+    ...(w.kind === undefined ? {} : { kind: `${note.code} ${said}` }),
+  };
+}
+
+/** A sentence without its last full stop. */
+function sentence(text: string): string {
+  return text.replace(/\.$/, '');
+}
+
+/** How many names a line for repeated warnings gives before it counts the
+ *  rest. */
+const NAMES_SHOWN = 3;
+
+/**
+ * The dialog's lines for `warnings`: one for each warning, except that
+ * warnings of one kind about two things or more are one line, in `words`,
+ * with their count and the first few names, where the first of them
+ * stood.
+ */
+export function importWarningLines(
+  given: readonly ImportWarning[],
+  words: Pick<
+    EditorLabels,
+    'importRepeated' | 'importWarningCodes' | 'importWarningAbout'
+  >,
+  shapeName: (name: string) => string = name => name
+): string[] {
+  const warnings = given.map(w => inWords(w, words, shapeName));
+  const groups = new Map<string, ImportWarning[]>();
+  for (const w of warnings)
+    if (w.kind !== undefined) {
+      const list = groups.get(w.kind);
+      if (list) list.push(w);
+      else groups.set(w.kind, [w]);
+    }
+  const out: string[] = [];
+  for (const w of warnings) {
+    const list = w.kind === undefined ? undefined : groups.get(w.kind);
+    if (!list || list.length < 2) {
+      out.push(w.text);
+      continue;
+    }
+    if (list[0] !== w) continue;
+    const subjects: ImportSubject[] = [];
+    const seen = new Set<string>();
+    for (const x of list) {
+      const key = JSON.stringify(x.subject);
+      if (x.subject && !seen.has(key)) {
+        seen.add(key);
+        subjects.push(x.subject);
+      }
+    }
+    const ofs = new Set(list.map(x => x.of));
+    const [one] = ofs;
+    out.push(
+      words.importRepeated({
+        of: ofs.size === 1 && one ? one : 'element',
+        count: list.length,
+        kind: (w.kind as string).slice((w.kind as string).indexOf(' ') + 1),
+        subjects: subjects.slice(0, NAMES_SHOWN),
+        more: Math.max(0, subjects.length - NAMES_SHOWN),
+      })
+    );
+  }
+  return out;
+}
+
 /** What a text was read as. */
 export type ReadImportResult =
   | {
       readonly status: 'ok';
       /** How it was written. */
-      readonly format: 'mermaid' | 'json' | 'drawio';
-      /** The diagram's type: the Mermaid type read, or the document's
-       *  `kind` (`free` when it has none). */
+      readonly format: 'mermaid' | 'json' | 'drawio' | 'plantuml';
+      /** The diagram's type: the Mermaid or PlantUML type read, or the
+       *  document's `kind` (`free` when it has none). */
       readonly kind: string;
       readonly doc: DiagramDoc;
-      /** What the importer changed or left out, in its own words. */
-      readonly warnings: readonly string[];
+      /** What the importer changed or left out, one for each thing, in
+       *  its own words. */
+      readonly warnings: readonly ImportWarning[];
+      /** For a draw.io file: the fonts it asks for, as the reader lists
+       *  them. Never fetched. */
+      readonly fonts?: readonly DrawioFont[];
     }
-  /** Mermaid of a type that cannot be drawn; `keyword` as written. */
-  | { readonly status: 'unsupported'; readonly keyword: string }
+  /** Mermaid of a type that cannot be drawn, `keyword` as written; or,
+   *  with `format: 'plantuml'`, PlantUML of a type that is not read, with
+   *  the type as `keyword`. */
+  | {
+      readonly status: 'unsupported';
+      readonly keyword: string;
+      readonly format?: 'plantuml';
+    }
   /** XML that is not a draw.io diagram; `root` is its first element. */
   | { readonly status: 'other-xml'; readonly root: string }
   /** No diagram in it. */
@@ -51,9 +243,10 @@ export type ReadImportResult =
 /**
  * Reads text as Drawsmith JSON (when it starts with `{`), as a draw.io
  * diagram (when it starts with `<`, or with `%3C` as draw.io copies it),
- * or as Mermaid, found inside prose or a fence as a chat reply holds it;
- * the draw.io reader, and Mermaid's reader for the type in hand, are
- * loaded only then. Never throws.
+ * as PlantUML (when a line starts with `@start`), or as Mermaid, found
+ * inside prose or a fence as a chat reply holds it; the draw.io reader,
+ * and the PlantUML or Mermaid reader for the type in hand, are loaded
+ * only then. Never throws.
  */
 export async function readImport(text: string): Promise<ReadImportResult> {
   if (text.length > MAX_PASTE_CHARS) return { status: 'too-large' };
@@ -74,7 +267,10 @@ export async function readImport(text: string): Promise<ReadImportResult> {
       format: 'json',
       kind: doc.kind ?? 'free',
       doc,
-      warnings: notes.map(n => n.message),
+      warnings: notes.map(n => ({
+        text: n.message,
+        note: { format: 'json', code: n.code, path: n.path },
+      })),
     };
   }
   if (/^(<|%3C)/i.test(trimmed)) {
@@ -91,7 +287,24 @@ export async function readImport(text: string): Promise<ReadImportResult> {
       doc: read.doc,
       warnings: read.warnings
         .filter(w => w.severity === 'warning')
-        .map(w => w.message),
+        .map(w => drawioWarning(w, read.doc)),
+      fonts: read.fonts,
+    };
+  }
+  if (/^[ \t]*@start[a-z]+\b/im.test(text)) {
+    const { loadPlantUML } = await import('@drawsmith/core/plantuml/load');
+    const read = await loadPlantUML(text);
+    if (read.status === 'unsupported')
+      return { status: 'unsupported', keyword: read.type, format: 'plantuml' };
+    if (read.status !== 'ok') return { status: 'empty' };
+    return {
+      status: 'ok',
+      format: 'plantuml',
+      kind: read.type,
+      doc: read.doc,
+      warnings: read.warnings
+        .filter(w => w.severity === 'warning')
+        .map(w => textWarning(w, 'plantuml')),
     };
   }
   const { loadMermaid } = await import('@drawsmith/core/mermaid/load');
@@ -106,17 +319,49 @@ export async function readImport(text: string): Promise<ReadImportResult> {
     doc: read.doc,
     warnings: read.warnings
       .filter(w => w.severity === 'warning')
-      .map(w => `${w.line}:${w.column} ${w.message}`),
+      .map(w => textWarning(w, 'mermaid')),
   };
+}
+
+/** A sample whose width differs between most faces. */
+const FONT_SAMPLE = 'mmmmmmmmmmlli1WQ@#';
+
+/**
+ * Whether this page can draw `family`: a face of it the page loaded, or
+ * one the system has, which draws the sample at another width than each
+ * generic family does alone. Asks nothing of the network.
+ */
+export function pageHasFont(family: string): boolean {
+  if (typeof document === 'undefined') return true;
+  const want = family.replace(/^["']|["']$/g, '').toLowerCase();
+  let loaded = false;
+  document.fonts.forEach(face => {
+    if (
+      face.status === 'loaded' &&
+      face.family.replace(/^["']|["']$/g, '').toLowerCase() === want
+    )
+      loaded = true;
+  });
+  if (loaded) return true;
+  const context = document.createElement('canvas').getContext('2d');
+  if (!context) return true;
+  const quoted = `"${want.replace(/"/g, '')}"`;
+  return ['monospace', 'serif', 'sans-serif'].some(base => {
+    context.font = `40px ${base}`;
+    const alone = context.measureText(FONT_SAMPLE).width;
+    context.font = `40px ${quoted}, ${base}`;
+    return context.measureText(FONT_SAMPLE).width !== alone;
+  });
 }
 
 /** Files the chooser offers. */
 const ACCEPT =
-  '.mmd,.mermaid,.md,.txt,.json,.drawio,.xml,text/plain,text/markdown,application/json,application/xml,text/xml';
+  '.mmd,.mermaid,.puml,.plantuml,.pu,.md,.txt,.json,.drawio,.xml,text/plain,text/markdown,application/json,application/xml,text/xml';
 
 /** The body of the dialog, made each time it opens. */
 function ImportBody({ onDone }: { onDone(): void }): React.JSX.Element {
   const words = useEditorLabels();
+  const labels = useLabels();
   const bring = useImportDoc();
   const view = useViewport();
   // A read-only editor brings nothing in, so neither choice is offered.
@@ -160,6 +405,15 @@ function ImportBody({ onDone }: { onDone(): void }): React.JSX.Element {
   };
 
   const found = reading?.status === 'ok' ? reading : null;
+  // The fonts a file asks for that this page cannot draw, said once; the
+  // dialog never loads one.
+  const missingFonts = React.useMemo(
+    () =>
+      (found?.fonts ?? [])
+        .map(f => f.family)
+        .filter(family => !pageHasFont(family)),
+    [found]
+  );
   const go = (how: 'replace' | 'beside') => {
     if (!found || busy) return;
     setBusy(true);
@@ -191,7 +445,10 @@ function ImportBody({ onDone }: { onDone(): void }): React.JSX.Element {
       edges: reading.doc.edges.length,
     });
   else if (reading?.status === 'unsupported')
-    problem = words.importUnsupported(reading.keyword);
+    problem =
+      reading.format === 'plantuml'
+        ? words.importUnsupportedPlantUML(reading.keyword)
+        : words.importUnsupported(reading.keyword);
   else if (reading?.status === 'other-xml')
     problem = words.importOtherXml(reading.root);
   else if (reading?.status === 'invalid') problem = words.importInvalid;
@@ -286,18 +543,25 @@ function ImportBody({ onDone }: { onDone(): void }): React.JSX.Element {
         ) : null}
         {problem ? <FieldProblem id={`${id}-problem`} text={problem} /> : null}
       </div>
+      {missingFonts.length > 0 ? (
+        <p data-slot='import-fonts' className='text-meta text-ink-soft'>
+          {words.importFontsMissing(missingFonts)}
+        </p>
+      ) : null}
       {found && found.warnings.length > 0 ? (
         <div className='grid gap-1' data-slot='import-warnings'>
           <h3 className='text-meta font-[650] text-ink'>
             {words.importWarnings}
           </h3>
           <ul className='m-0 grid max-h-32 list-none gap-1 overflow-y-auto p-0'>
-            {found.warnings.map((w, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: warnings may repeat and never move
-              <li key={i}>
-                <FieldProblem id={`${id}-w-${i}`} text={w} />
-              </li>
-            ))}
+            {importWarningLines(found.warnings, words, labels.shape).map(
+              (w, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: warnings may repeat and never move
+                <li key={i}>
+                  <FieldProblem id={`${id}-w-${i}`} text={w} />
+                </li>
+              )
+            )}
           </ul>
         </div>
       ) : null}
@@ -338,8 +602,9 @@ export interface ImportDialogProps {
 }
 
 /**
- * The import dialog: paste Mermaid, Drawsmith JSON or a draw.io diagram,
- * drop a file on the field, or choose one (a `.drawio` file among them).
+ * The import dialog: paste Mermaid, PlantUML, Drawsmith JSON or a draw.io
+ * diagram, drop a file on the field, or choose one (a `.drawio` or `.puml`
+ * file among them).
  * It says what it found (the kind of diagram, how many nodes and edges,
  * and what the importer changed or left out, in ink), then replaces the diagram or adds the new one beside it, laid out
  * on its own and clear of what is there; each is one undo step.
@@ -350,20 +615,27 @@ export function ImportDialog({
   className,
 }: ImportDialogProps): React.JSX.Element {
   const words = useEditorLabels();
-  const focusBack = useFocusBack();
+  const focus = useFocusAfterAction();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         data-dialog='import'
         closeLabel={words.close}
-        onCloseAutoFocus={focusBack}
+        onCloseAutoFocus={focus.onCloseAutoFocus}
         className={cn('max-w-lg', className)}
       >
         <DialogHeader>
           <DialogTitle>{words.importTitle}</DialogTitle>
           <DialogDescription>{words.importDescription}</DialogDescription>
         </DialogHeader>
-        {open ? <ImportBody onDone={() => onOpenChange(false)} /> : null}
+        {open ? (
+          <ImportBody
+            onDone={() => {
+              focus.acted();
+              onOpenChange(false);
+            }}
+          />
+        ) : null}
       </DialogContent>
     </Dialog>
   );

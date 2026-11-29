@@ -1,0 +1,42 @@
+@startuml
+hide footbox
+box "Customer device" #LightYellow
+  actor Customer
+  participant Browser
+end box
+box "Identity" #LightBlue
+  participant "Sign-in Service" as Auth
+  database Users
+end box
+participant "SMS Gateway" as Sms
+
+Customer -> Browser : open /sign-in
+Browser -> Auth : POST /session (email, password)
+activate Auth
+Auth -> Users : find by email
+Users --> Auth : user record
+group Second factor [user has a phone on file]
+  Auth -> Sms ** : send code 482 913
+  Sms -> Customer : text message
+  Customer -> Browser : enter code
+  Browser -> Auth : POST /session/verify
+end
+critical code checked
+  Auth -> Auth : compare code and expiry
+end
+par
+  Auth -> Users : record sign-in
+else
+  Auth -> Sms !! : close the code session
+end
+break too many attempts
+  Auth --> Browser : 429 locked for 15 minutes
+end
+Auth --> Browser : session cookie
+deactivate Auth
+note over Browser, Auth
+  The cookie is HttpOnly and SameSite=Lax.
+  It lasts thirty days.
+end note
+ref over Customer, Browser : remembered device flow
+@enduml

@@ -17,6 +17,7 @@ import type {
   EDGE_VARIANTS,
   FONT_KEYS,
   FONT_WEIGHTS,
+  GROUP_LAYOUTS,
   ICON_PLACES,
   LAYOUTS,
   LOOP_SIDES,
@@ -25,6 +26,7 @@ import type {
   PALETTE_KEYS,
   ROUTINGS,
   SIDES,
+  STACK_AXES,
   VALIGNS,
 } from './constants';
 
@@ -38,6 +40,11 @@ export type BuiltinLayout = (typeof LAYOUTS)[number];
 /** A layout algorithm: built-in, or `custom:<name>` for one of the host's
  *  own, given as `layouts`. */
 export type LayoutName = BuiltinLayout | `custom:${string}`;
+/** A rule a group lays its members out by: built-in, or `custom:<name>`
+ *  for one of the host's own layouts, given as `layouts`. */
+export type GroupLayoutName =
+  | (typeof GROUP_LAYOUTS)[number]
+  | `custom:${string}`;
 /** A shape from the built-in catalogue. */
 export type BuiltinShape = (typeof BUILTIN_SHAPES)[number];
 /** A node shape: built-in, or `custom:<name>` for one of the host's own,
@@ -86,6 +93,8 @@ export type EdgeVariant = (typeof EDGE_VARIANTS)[number];
 export type MessageType = (typeof MESSAGE_TYPES)[number];
 /** The side a self-loop bows out to. */
 export type LoopSide = (typeof LOOP_SIDES)[number];
+/** The way a stacking group places its members. */
+export type StackAxis = (typeof STACK_AXES)[number];
 /** The side of its lifeline a sequence note sits on. */
 export type NoteSide = (typeof NOTE_SIDES)[number];
 /**
@@ -357,7 +366,8 @@ export interface DiagramNode {
   shape?: ShapeName;
   /** Left edge in canvas units. Set together with `y`, or neither. Absent:
    *  layout places the node. Written by layout or by the editor when the node
-   *  is moved. */
+   *  is moved. Ignored, with `y`, for a node a group with `stack` holds,
+   *  which the stack places. */
   x?: number;
   /** Top edge in canvas units. Set together with `x`, or neither. */
   y?: number;
@@ -367,6 +377,14 @@ export interface DiagramNode {
   /** Height in canvas units, greater than 0. Absent: fitted to the content, at
    *  least the shape's default height. */
   h?: number;
+  /** How far the node is turned, in degrees clockwise as drawn, about the
+   *  centre of its box (`x + w / 2`, `y + h / 2`); `x`, `y`, `w` and `h`
+   *  stay the box before turning. From 0 up to but not 360. Its label,
+   *  icon and inner parts turn with it. Ignored for a member of a stack, a
+   *  fork or join bar, and in documents that place their own nodes
+   *  (sequence diagrams, mind maps and other radial layouts, trees).
+   *  Absent: 0. */
+  angle?: number;
   /** Id of the innermost group this node belongs to. A node is in at most one
    *  group; nesting is expressed by the group's own `group`. Absent: in no
    *  group. */
@@ -396,8 +414,9 @@ export interface DiagramNode {
    *  shown again. Absent: false. */
   hidden?: boolean;
   /** Locked: the editor does not move, resize, restyle or delete the node
-   *  through direct manipulation until it is unlocked. Ops and host code are
-   *  not restricted by it. Absent: false. */
+   *  through direct manipulation until it is unlocked. A node inside a
+   *  locked group is locked too, whatever it says itself. Ops
+   *  and host code are not restricted by it. Absent: false. */
   locked?: boolean;
   /** A backdrop: drawn beneath the edges, with the frames, so edges pass
    *  over it. It is never in an edge's way, layout leaves it where it is
@@ -569,8 +588,10 @@ export interface DiagramEdge {
    *  false. */
   hidden?: boolean;
   /** Locked: the editor does not reconnect, bend, restyle or delete the edge
-   *  through direct manipulation until it is unlocked. Ops and host code are
-   *  not restricted by it. Absent: false. */
+   *  through direct manipulation until it is unlocked. A line is locked by
+   *  its own field, and also by a locked region that draws it (a mind
+   *  map's branch, a sequence diagram's message), never by locked ends.
+   *  Ops and host code are not restricted by it. Absent: false. */
   locked?: boolean;
   /** Messages only: what kind of message. Sets the default `toHead` and
    *  `dash`. Absent: `sync`. */
@@ -611,11 +632,13 @@ export interface DiagramGroup {
    *  members are not affected. Absent: false. */
   hidden?: boolean;
   /** Locked: the editor does not move, resize, restyle, ungroup or delete the
-   *  group as a unit, or move or resize its frame, through direct
-   *  manipulation until it is unlocked; a drag that would carry the whole
-   *  group is refused. Members are locked only if they say so themselves: an
-   *  unlocked member can still be selected inside the group and moved on its
-   *  own. Ops and host code are not restricted by it. Absent: false. */
+   *  group, or move or resize its frame, through direct manipulation until
+   *  it is unlocked. The lock reaches everything the group holds, at any
+   *  depth: each member is refused as a locked node is, and
+   *  nothing is added to the group, dragged into it or out of it, or put in
+   *  another order in it. Members can still be selected, and a member's own
+   *  `locked` is kept, so unlocking the group leaves locked only what says
+   *  so itself. Ops and host code are not restricted by it. Absent: false. */
   locked?: boolean;
   /** Left edge of the frame in canvas units. `x`, `y`, `w` and `h` come
    *  together or not at all. Absent: the frame is fitted around its members.
@@ -630,10 +653,54 @@ export interface DiagramGroup {
   h?: number;
   /** How the frame looks. Absent: the theme's default look. */
   style?: GroupStyle;
+  /** The rule that lays out what the group holds, which makes the group a
+   *  region: an area of the canvas whose members (its nodes and the plain
+   *  groups in it, at any depth, short of a group with a rule of its own)
+   *  are placed by that rule, while everything outside it is placed as the
+   *  document's rule says. A rule that seats its members (`radial`,
+   *  `sequence`, `stack`, a host's layout that sets every place itself)
+   *  gives each member its seat and ignores any `x` and `y` it has; the
+   *  group's own `x` and `y` are then where the rule's own drawing starts
+   *  (for a mind map, the centre of its root), not the corner of its box.
+   *  A backdrop is never a member of a region that seats. A `stack`
+   *  places the members it holds directly one after another in a column
+   *  or a row: its nodes in `nodes` order, then its groups in `groups`
+   *  order, hidden nodes taking no room and a plain group in it moving as
+   *  one block with everything in it; its stored bounds say only where it
+   *  stands, by `x` and `y`, and its size always follows its members.
+   *  Absent: a plain group, whose members are placed as the document's
+   *  rule says. */
+  layout?: GroupLayout;
   /** A display name for lists such as the element list. Absent: the label. */
   name?: string;
   /** Host data. Absent: none. */
   meta?: Meta;
+}
+
+/**
+ * How a group lays out what it holds (`DiagramGroup.layout`). The fields
+ * beside the name say what the document's own fields of the same names
+ * say for the whole document.
+ */
+export interface GroupLayout {
+  /** The rule: one of `GROUP_LAYOUTS`, or `custom:<name>` for a host's
+   *  own. Required. A reader that does not know the name keeps the whole
+   *  layout under `meta` and treats the group as a plain group. */
+  name: GroupLayoutName;
+  /** Flow direction inside the region. Absent: the document's
+   *  `direction`, so turning the document's direction turns every region
+   *  that names none. */
+  direction?: Direction;
+  /** `radial` only: every branch grows to one side of the root, as the
+   *  document's `oneSided` says. Absent: false. */
+  oneSided?: boolean;
+  /** `stack` only: `down` places members in a column, top to bottom;
+   *  `across` in a row, left to right, or right to left when the
+   *  direction is `RL`. Absent: `down`. */
+  axis?: StackAxis;
+  /** `stack` only: space between one member and the next, in canvas
+   *  units. Absent: 16. */
+  gap?: number;
 }
 
 /**
@@ -728,14 +795,15 @@ export interface DiagramDoc {
 
 /**
  * Where a document was read from: the notation's name (`mermaid`,
- * `drawio`), for a notation with several diagram types the type
+ * `plantuml`, `drawio`), for a notation with several diagram types the type
  * (`timeline`), and where a type is written in several forms, which one
  * (the header of a C4 diagram). Each is a short word a reader gives, so a
  * newer reader's word is kept by a release that does not know it. Code
  * that meets a name, type or variant it does not know treats it as absent.
  */
 export interface Notation {
-  /** The notation: `mermaid`, `drawio`, or a host reader's own word. */
+  /** The notation: `mermaid`, `plantuml`, `drawio`, or a host reader's own
+   *  word. */
   name: string;
   /** The diagram type within the notation. For Mermaid it is one of the
    *  types the Mermaid writer names, such as `flowchart`, `timeline` or

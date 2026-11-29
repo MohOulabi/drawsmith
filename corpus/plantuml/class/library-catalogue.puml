@@ -1,0 +1,62 @@
+@startuml
+title Library catalogue
+left to right direction
+skinparam classBackgroundColor #F7FBFF
+skinparam classBorderColor #2F6FAD
+
+package "Catalogue" as cat {
+  abstract class Item {
+    #id : UUID
+    #title : String
+    {abstract} +loanPeriod() : Duration
+  }
+  class Book extends Item {
+    +isbn : String
+    +pages : int
+    +loanPeriod() : Duration
+  }
+  class Dvd extends Item {
+    +runtime : Duration
+    +loanPeriod() : Duration
+  }
+  enum Format {
+    HARDBACK
+    PAPERBACK
+    EBOOK
+  }
+}
+
+package Lending {
+  interface Loanable {
+    +lend(member : Member) : Loan
+    +giveBack(loan : Loan)
+  }
+  class Loan {
+    -due : LocalDate
+    -returned : LocalDate
+    --
+    +isOverdue() : boolean
+    {static} +MAX_RENEWALS : int
+  }
+  class Member <<Entity>> #FFF3E0 {
+    +name : String
+    +email : String
+  }
+}
+
+class "Late fee policy" as FeePolicy <T> {
+  +feeFor(days : int) : T
+}
+
+Book ..|> Loanable
+Dvd ..|> Loanable
+Book "1" o-- "0..1" Format : printed as >
+Member "1" *-- "0..*" Loan : holds
+Loan "*" --> "1" Item : of
+Loan ..> FeePolicy : uses
+Member : +card() : MemberCard
+
+note right of Loan : A loan can be renewed\ntwice at most.
+note "Members are created at the desk" as N1
+N1 .. Member
+@enduml

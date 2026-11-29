@@ -38,6 +38,7 @@ import {
   setWaypoints,
 } from '@drawsmith/core/edit';
 import { endRuns, fixedEndNear, routingOf } from '@drawsmith/core/routing/edit';
+import { lockedBy } from '@drawsmith/core/svg';
 import {
   createSnap,
   type SnapBox,
@@ -377,12 +378,17 @@ export function bendable(
   selection: readonly Id[],
   host?: HostLayouts
 ): { edge: DiagramEdge; points: Point[] } | null {
-  if (!picture?.editable || selection.length !== 1) return null;
-  if (!editingOf(doc, host).bends) return null;
+  if (!picture || selection.length !== 1) return null;
   const found = lookup(doc, selection[0] as Id);
   if (found?.kind !== 'edge') return null;
+  if (!editingOf(doc, found.el.id, host).bends) return null;
   const e = found.el;
-  if (e.locked || e.hidden || e.variant === 'message' || e.from === e.to)
+  if (
+    lockedBy(doc, e.id) !== undefined ||
+    e.hidden ||
+    e.variant === 'message' ||
+    e.from === e.to
+  )
     return null;
   const path = picture.edge(e.id);
   if (!path || !picture.box(e.from) || !picture.box(e.to)) return null;
@@ -598,7 +604,14 @@ export const createWaypoints: GestureFactory = ctx => {
     const node = lookup(doc(), end === 'from' ? e.el.from : e.el.to);
     if (!side || node?.kind !== 'node') return null;
     // The place on that side in line with the slid end, where every
-    // drawer will draw it: on the outline square to the side.
+    // drawer will draw it: on the outline square to the side. A turned
+    // node's sides are its own: the own side and place drawn nearest the
+    // end.
+    const turned = ctx.picture()?.node(node.el.id);
+    if (turned?.angle) {
+      const near = fixedEndNear(ctx.shapes, node.el, turned, p, Infinity);
+      return near ? { side: near.side, at: near.at } : null;
+    }
     const place = fixedEndNear(ctx.shapes, node.el, box, p, Infinity, {
       side,
     });

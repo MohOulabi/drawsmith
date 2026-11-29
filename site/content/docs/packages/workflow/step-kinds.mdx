@@ -1,0 +1,107 @@
+---
+title: Step kinds
+description: Describe each kind of step as data with defineStepKinds, its ins and outs, the types they carry, its settings and your own data, and get back a shape for each kind and the questions you ask about a step.
+packages: ['@drawsmith/workflow']
+runs: Everywhere
+---
+
+A step is a node whose shape is a step kind. `defineStepKinds` takes the kinds as an object, by name, and gives back the shapes, the connection rule, the rules and a few functions that answer questions about a step. Call it once and keep the result: every list it makes is checked once.
+
+```ts
+import { defineStepKinds } from '@drawsmith/workflow';
+
+const kinds = defineStepKinds({
+  trigger: { outs: [{ name: 'next', maxEdges: 1 }] },
+  check: {
+    ins: [{ name: 'in' }],
+    outs: [
+      { name: 'yes', maxEdges: 1, required: true },
+      { name: 'no', maxEdges: 1, required: true },
+    ],
+    settings: { min: 100 },
+    data: { icon: 'branch' },
+  },
+  end: { ins: [{ name: 'in' }] },
+});
+```
+
+## Ins and outs
+
+An in is a port a line arrives at, and an out is one a line leaves by. Each has a `name`, under the rule every port follows: 1 to 64 letters, digits, `_`, `.` or `-`, and never a side's name (`top`, `right`, `bottom`, `left`) or `auto`. A step with no ins is a start, and one with no outs is a final step.
+
+| Field | On | Means |
+| --- | --- | --- |
+| `accepts` | an in | The types it takes, one or a list. Absent, it takes any. |
+| `type` | an out | The type it gives. Absent, it fits any in. |
+| `maxEdges` | both | Most lines it holds. Absent, there is no limit. |
+| `required` | both | A line must be there, or the rules report the port. |
+| `at` | both | Where it sits along its side, from 0 to 1. Absent, the ports are spread evenly. |
+
+Types are plain words that you choose. An out with `type: 'table'` may not go to an in with `accepts: 'rows'`, and either one without its field fits anything.
+
+## Which way the flow runs
+
+`direction` puts ins on the side the flow comes from and outs on the side it goes to: left and right for `LR`, the default, mirrored for `RL`, top and bottom for `TB`, and mirrored again for `BT`. Give the direction the document is drawn in, and make one set of kinds for each direction you draw.
+
+```ts
+const pipeline = defineStepKinds(PIPELINE_KINDS, { direction: 'TB', loops: 'none' });
+```
+
+## Settings and your own data
+
+`settings` are a kind's defaults. A step keeps its own under `meta.settings`, and `kinds.settingsOf(node)` gives the defaults with the step's own over them. A step that sets nothing has the defaults, so a new step writes none. Settings are JSON: strings, numbers, booleans, lists and objects. A kind's defaults may be written `as const`, and what `settingsOf` gives is core's `JsonValue` by name (`StepSettings`), so it goes into a node's `meta` as it is:
+
+```ts
+store.run(patch, { id, set: { meta: { settings: { ...kinds.settingsOf(node), min: 50 } } } });
+```
+
+`data` is yours and never read by the package: an icon, the fields an inspector shows, a summary. It comes back typed in `kinds.byName`, and in a run's calls as `data`.
+
+```ts
+kinds.byName.check.data.icon; // 'branch', typed
+kinds.settingsOf(step).min; // the step's own, or 100
+```
+
+## How each kind is drawn
+
+`shape` is a shape definition without its name and ports: its size, outline, parts, label box and `standIn`. What it leaves out is core's rectangle's. The kind's shape is `custom:<kind>`, and its ports are made from the ins and outs. Give `kinds.pack.shapes` to the editor, the viewer and every export as `shapes`, or spread `kinds.pack` into them.
+
+With `namespace`, the shapes are `custom:<namespace>/<kind>`, so two sets of kinds never share a name.
+
+## Ports worked out per step
+
+`ins` and `outs` may be a function of the step's node and its settings, for a kind whose ports depend on what the step is set to. A question in a chatbot's dialogue has one way out for each reply it offers:
+
+```ts
+question: {
+  ins: [{ name: 'in' }],
+  outs: (node, settings) => [
+    ...(settings.replies as { id: string }[]).map(r => ({
+      name: r.id,
+      maxEdges: 1,
+      required: true,
+    })),
+    { name: 'fallback' },
+  ],
+  settings: { replies: [] },
+},
+```
+
+A port worked out this way whose name breaks the rule, or repeats one before it, is left out. A fixed port with such a name makes `defineStepKinds` throw, with one error that names every problem.
+
+## Questions about a step
+
+- `kinds.kindOf(node)` is the step's kind, or undefined for a node that is not a step.
+- `kinds.portsOf(node)` is its ins and outs, each with its place `at`.
+- `kinds.newStep(kind, fields)` is a new step's node without its id: the shape, the size, the kind's name as its label, then `fields`.
+- `kinds.freePorts(doc, id)` is the ports with room for another line.
+- `kinds.labelOf(kind, port)` is the words for a kind or a port.
+
+## Words
+
+`labels` gives the words, merged over the English ones (`WORKFLOW_LABELS`) part by part: `kinds` and `ports` name your kinds and ports (a port by `<kind>.<port>`, then by `<port>`), and `refusals` and `findings` are sentences ([Connections](/docs/packages/workflow/connections), [Rules](/docs/packages/workflow/rules)). For a page in another language, make one set of kinds per language, once each. The ready-made editor has the sentences in Arabic as `workflow-labels-ar`.
+
+## What it does not do
+
+- It does not read the flow's direction from the document. Give the same direction the document has.
+- Settings are not typed per kind. `data` is.

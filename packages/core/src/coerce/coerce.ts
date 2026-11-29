@@ -262,6 +262,23 @@ function edgeShorthand(raw: unknown, f: Field): unknown {
   return raw;
 }
 
+/** A group written with `stack` (`{ axis, gap }`), as a stack was once
+ *  written, read as the stack rule `layout: { name: 'stack', axis, gap }`,
+ *  with a note. Beside a `layout` of its own, `stack` is left to be kept
+ *  as a field this release does not know. */
+function stackAsLayout(raw: Rec, path: PropertyKey[], copy: JsonCopy): Rec {
+  if (!Object.hasOwn(raw, 'stack') || raw.layout !== undefined) return raw;
+  const { stack, ...rest } = raw;
+  const { name: _n, ...way } = isRec(stack) ? stack : {};
+  note(
+    copy.notes,
+    [...path, 'stack'],
+    'converted',
+    'Read "stack" as the stack rule, "layout": { "name": "stack" }.'
+  );
+  return { ...rest, layout: { name: 'stack', ...way } };
+}
+
 /** Reads one node, group or edge. */
 function element(
   kind: Kind,
@@ -284,8 +301,9 @@ function element(
     );
     return undefined;
   }
+  if (kind === 'group') raw = stackAsLayout(raw, path, copy);
   const { spec, aliases, style } = KINDS[kind];
-  const out = fields(normalize(raw, f, aliases, style), spec, f);
+  const out = fields(normalize(raw as Rec, f, aliases, style), spec, f);
   if (kind === 'node' && (out.x === undefined) !== (out.y === undefined)) {
     note(
       copy.notes,

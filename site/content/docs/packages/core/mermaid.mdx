@@ -19,7 +19,7 @@ Mermaid is how most people and models write diagrams, so it is the first way in.
 | `mindmap` | A mind map | By indentation, with shapes from brackets ([Mind maps](/docs/packages/core/mind-maps)). |
 | `timeline` | A timeline, drawn as a tree | Time periods with their events, in sections with colours of their own ([Timelines](/docs/packages/core/timelines)). |
 | `journey` | A user journey, drawn as a tree | Sections over their tasks, each task a card with its score and actors, coloured by the score ([User journeys](/docs/packages/core/journeys)). |
-| `kanban` | Columns of cards, drawn as a tree | Each column a frame with a header and its cards, a priority as a colour, a ticket and an assignee as lines of text ([Kanban boards](/docs/packages/core/kanban-boards)). |
+| `kanban` | Columns of cards that stack them | Each column a frame titled with its name that stacks its cards, the columns stacked side by side, a priority as a colour, a ticket and an assignee as lines of text. Cards can be dragged, added and reordered, and are written back in their new order ([Kanban boards](/docs/packages/core/kanban-boards)). |
 | `architecture-beta` | A network diagram | Groups, services with icons, junctions and edges. |
 | `requirementDiagram` | A diagram of boxes | Requirements and elements with their fields, relations labelled with their verb ([Requirement diagrams](/docs/packages/core/requirement-diagrams)). |
 | `C4Context`, `C4Container`, `C4Component`, `C4Dynamic`, `C4Deployment` | A document laid out in layers | Persons, systems, containers and components, boundaries and deployment nodes as frames, every relation form ([C4 diagrams](/docs/packages/core/c4)). |
@@ -63,9 +63,9 @@ Every warning's code is listed in [Warnings](/docs/packages/core/warnings#codes-
 
 ## From the command line
 
-`drawsmith convert` turns Mermaid files into documents and back, printing what each side cannot hold ([The command line](/docs/packages/cli)).
+`drawsmith convert` turns Mermaid files into documents and back, printing what each side cannot hold, and writes them as draw.io files with `--to drawio` ([convert](/docs/packages/cli/convert)).
 
 ## Where to go next
 
 - [Diagrams from a model](/docs/use-cases/from-a-model) reads Mermaid as it streams.
-- [Open draw.io files](/docs/packages/core/drawio) is the other way in.
+- [Open PlantUML](/docs/packages/core/plantuml) and [Open draw.io files](/docs/packages/core/drawio) are the other ways in, and [Write draw.io files](/docs/packages/core/drawio-write) the other way out ([What you can open and save](/docs/start/formats)).

@@ -92,10 +92,11 @@ describe('the grid layout of the docs', () => {
   });
 
   it('says what an editor may offer', () => {
-    expect(editingOf(steps('a', 'b'), OPTIONS)).toEqual({
+    expect(editingOf(steps('a', 'b'), null, OPTIONS)).toEqual({
       byPosition: false,
       model: 'custom:grid',
       bends: false,
+      ends: true,
     });
   });
 });

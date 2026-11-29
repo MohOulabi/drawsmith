@@ -9,7 +9,7 @@ runs: Node 22 or later, or Bun
 drawsmith render 'docs/**/*.mmd' --out docs/img --colors light,dark
 ```
 
-Inputs are Mermaid (`.mmd`, `.mermaid`) and documents (`.json`, `.drawsmith.json`), and `-` reads standard input and writes standard output. `flow.mmd` gives `flow.svg`, or `flow.light.svg` and `flow.dark.svg` for two modes.
+Inputs are Mermaid (`.mmd`, `.mermaid`) and documents (`.json`, `.drawsmith.json`), and `-` reads standard input and writes standard output. `flow.mmd` gives `flow.svg`, or `flow.light.svg` and `flow.dark.svg` for two modes. A PlantUML or draw.io file is refused with `convert-first`: turn it into a document with [convert](/docs/packages/cli/convert) and draw that.
 
 <ReadmeTable file='packages/cli/README.md' after='### `drawsmith render <files...>`' />
 

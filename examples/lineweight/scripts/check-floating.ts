@@ -295,6 +295,57 @@ try {
   );
   await picture('bar-several');
 
+  // A turned node: the bar keeps clear of the box it is drawn in and of
+  // its rotate handle.
+  await evaluate(
+    `${STORE}.apply([{ op: 'update', id: 'ship', set: { angle: 45 } }])`
+  );
+  await need(
+    `${SESSION}.getGeometry()?.nodes.find(n => n.id === 'ship')?.angle === 45`,
+    3000
+  );
+  await page.select('ship');
+  await Bun.sleep(300);
+  const turned = await evaluate<{
+    top: number;
+    bottom: number;
+    handle: number | null;
+  }>(`(() => {
+    const s = ${SESSION};
+    const o = s.getOverlay();
+    const it = o.selection.find(x => x.id === 'ship');
+    const b = it.box, a = (it.angle || 0) * Math.PI / 180;
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    let top = Infinity, bottom = -Infinity;
+    for (const [x, y] of [[b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]]) {
+      const py = s.viewport.toClient(cx, cy + (x - cx) * Math.sin(a) + (y - cy) * Math.cos(a)).y;
+      top = Math.min(top, py);
+      bottom = Math.max(bottom, py);
+    }
+    const h = o.rotate ? s.viewport.toClient(o.rotate.x, o.rotate.y).y : null;
+    return { top, bottom, handle: h };
+  })()`);
+  const turnedBar = await bar();
+  check(
+    'over a turned node the bar keeps clear of its drawn corners and its rotate handle',
+    turnedBar.shown &&
+      !!turnedBar.box &&
+      ((turnedBar.box.bottom <= turned.top - 28 &&
+        (turned.handle === null ||
+          turnedBar.box.bottom <= turned.handle - 5)) ||
+        (turnedBar.box.top >= turned.bottom + 28 &&
+          (turned.handle === null || turnedBar.box.top >= turned.handle + 5))),
+    JSON.stringify({ bar: turnedBar.box, turned })
+  );
+  await picture('bar-turned');
+  await evaluate(
+    `${STORE}.apply([{ op: 'update', id: 'ship', unset: ['angle'] }])`
+  );
+  await need(
+    `!('angle' in ${SESSION}.getGeometry().nodes.find(n => n.id === 'ship'))`,
+    3000
+  );
+
   console.log('\n-- each action, one undo step each');
   await page.select('ship');
   let steps = await undoSteps();

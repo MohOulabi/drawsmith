@@ -19,6 +19,20 @@ export interface DrawioOptions {
   page?: number | string;
 }
 
+/** A font a draw.io file asks for: a family its shapes and lines name,
+ *  and where the file says to get it. Nothing is ever fetched: a host that
+ *  wants the font loads it itself, from a source it chooses to trust. */
+export interface DrawioFont {
+  /** The family as the file names it (`Recursive`). */
+  family: string;
+  /** Where the file says the font comes from, when it says (draw.io's
+   *  `fontSource`, such as a Google Fonts stylesheet). Only an `http` or
+   *  `https` address that passes the check links pass is kept. */
+  source?: string;
+  /** How many shapes, groups and lines use it. */
+  count: number;
+}
+
 /** One page of a draw.io file. */
 export interface DrawioPage {
   /** Its place among the file's pages, from 0. */
@@ -40,6 +54,10 @@ export interface DrawioImported {
   page: DrawioPage;
   /** Every page of the file, in order. */
   pages: DrawioPage[];
+  /** The fonts the page's shapes, groups and lines name, each family
+   *  once, in the order met, with the source the file gives; empty when
+   *  they name none but draw.io's default. Never fetched. */
+  fonts: DrawioFont[];
 }
 
 /** XML that is not a draw.io diagram, such as a shape library or another
@@ -146,6 +164,7 @@ function start(text: string, options: DrawioOptions, w: WarningList): Started {
     warnings: w.done(),
     page,
     pages,
+    fonts: [],
   });
   if (pageEls.length === 0) return { done: empty({ index: 0, name: '' }) };
 
@@ -162,7 +181,10 @@ function start(text: string, options: DrawioOptions, w: WarningList): Started {
     else
       w.add(
         'page-not-found',
-        `The file has no page ${typeof wanted === 'number' ? wanted : `named "${wanted.slice(0, 60)}"`}; the first page was read.`
+        `The file has no page ${typeof wanted === 'number' ? wanted : `named "${wanted.slice(0, 60)}"`}; the first page was read.`,
+        undefined,
+        'warning',
+        { page: String(wanted).slice(0, 60) }
       );
   }
   const page = pages[index] as DrawioPage;
@@ -175,17 +197,18 @@ function start(text: string, options: DrawioOptions, w: WarningList): Started {
         .map(p => `"${p.name}"`)
         .join(
           ', '
-        )}${others.length > 8 ? ` and ${others.length - 8} more` : ''} ${others.length === 1 ? 'was' : 'were'} not.`
+        )}${others.length > 8 ? ` and ${others.length - 8} more` : ''} ${others.length === 1 ? 'was' : 'were'} not.`,
+      undefined,
+      'warning',
+      { count: pages.length, page: page.name }
     );
   }
   const pageEl = pageEls[index] as XmlElement;
-  const finishWith = (model: XmlElement): DrawioImported => ({
-    status: 'ok',
-    doc: readPage(model, w),
-    warnings: w.done(),
-    page,
-    pages,
-  });
+  const finishWith = (model: XmlElement): DrawioImported => {
+    const fonts: DrawioFont[] = [];
+    const doc = readPage(model, w, fonts);
+    return { status: 'ok', doc, warnings: w.done(), page, pages, fonts };
+  };
   if (pageEl.name === 'mxGraphModel') return { done: finishWith(pageEl) };
   const model = childNamed(pageEl, 'mxGraphModel');
   if (model) return { done: finishWith(model) };
@@ -198,7 +221,10 @@ function start(text: string, options: DrawioOptions, w: WarningList): Started {
         const unreadable = (reason: string): DrawioImported => {
           w.add(
             'page-unreadable',
-            `The page "${page.name}" is compressed and could not be read: ${reason}.`
+            `The page "${page.name}" is compressed and could not be read: ${reason}.`,
+            undefined,
+            'warning',
+            { page: page.name }
           );
           return empty(page);
         };
@@ -207,7 +233,10 @@ function start(text: string, options: DrawioOptions, w: WarningList): Started {
         if (!inner.complete)
           w.add(
             'malformed-xml',
-            `The page "${page.name}" ends early or its tags do not match; what could be read was read.`
+            `The page "${page.name}" ends early or its tags do not match; what could be read was read.`,
+            undefined,
+            'warning',
+            { page: page.name }
           );
         if (inner.root?.name !== 'mxGraphModel')
           return unreadable('it does not hold a diagram');

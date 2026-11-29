@@ -31,7 +31,7 @@ A node's `link` is written as an `<a href>` round the node, directly inside its 
 
 ## Shadows
 
-An element with `style.shadow` is written with `data-drawsmith-shadow`, the shadow's name, and a `filter` that points at a `<filter>` in a `<defs>` at the top of the same SVG. Elements drawn alike share one filter. The filter's colour is the shadow's variable with the light colour as its fallback, so the SVG follows the page's mode when it is placed inline and still draws on its own. A drawing that uses no shadow has no `<defs>` and no filter. Shadows come through flattening, which writes each one with the older filter primitives every renderer knows, and a PNG keeps them.
+An element with `style.shadow` is written with `data-drawsmith-shadow`, the shadow's name, on its group. The shadow is drawn inside that group, first, so it lies under everything else the element draws. It is a group with the class `drawsmith-shadow-copies` that holds a few faint copies of the element's outline, moved by the shadow's offset and each grown a little more than the last. There is no filter, so the picture costs a browser little to pan, zoom and export. Only the outline casts. Words, icons and the lines inside a shape do not. The copies are painted in the shadow's variable with the light colour as its fallback, so the SVG follows the page's mode when it is placed inline and still draws on its own. A drawing that uses no shadow is written as it was before shadows existed. Shadows come through flattening as they are, and a PNG keeps them.
 
 ## What it does not do
 

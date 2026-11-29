@@ -5,10 +5,16 @@
 // inside an entered group the child holding it); these functions only
 // decide when to ask it.
 
-import type { DiagramDoc, Id, Point } from '@drawsmith/core';
+import type { DiagramDoc, DiagramGroup, Id, Point } from '@drawsmith/core';
 import type { ElementRef } from '@drawsmith/core/diagram-index';
 import { ancestors, childrenOf, lookup, unitOf } from '@drawsmith/core/edit';
-import { countKinds, DEFAULT_LABELS, type Labels } from '../labels';
+import { regionOf, seatsMembers, stackOf } from '@drawsmith/core/svg';
+import {
+  countKinds,
+  DEFAULT_LABELS,
+  type Labels,
+  regionWords,
+} from '../labels';
 
 /** How far a mouse or pen moves before a press becomes a drag, in
  *  screen pixels, so a click stays a click. */
@@ -50,10 +56,74 @@ export type SelectionChange =
 const NONE: SelectionChange = { type: 'none' };
 
 /**
+ * The selected whole round `id` that a press on `id` carries: a selected
+ * region round it (a group whose rule places its members, as a mind map
+ * or a sequence diagram on a free canvas), else the outermost stack
+ * holding `id`, when that stack is not drawn (a board round its columns),
+ * no stack holds it, and `selection` holds it. Neither has a body of its
+ * own to press, so a drag on any member of it moves it by its corner or
+ * origin, as the arrow keys do. With it not selected a press on a member
+ * is that member's own.
+ */
+export function selectedBoardRound(
+  doc: DiagramDoc,
+  selection: readonly Id[],
+  id: Id
+): Id | undefined {
+  if (selection.length > 0)
+    for (const g of ancestors(doc, id)) {
+      const found = lookup(doc, g);
+      if (
+        found?.kind === 'group' &&
+        found.el.layout !== undefined &&
+        found.el.layout.name !== 'stack' &&
+        selection.includes(g)
+      )
+        return g;
+    }
+  let top = stackOf(doc, id);
+  if (!top) return undefined;
+  for (let up = stackOf(doc, top.id); up; up = stackOf(doc, up.id)) top = up;
+  return top.frame === false && selection.includes(top.id) ? top.id : undefined;
+}
+
+/** The ids of `ids` with each of `regions` (groups whose rule places
+ *  their members) in place of what lies in it: a selection rectangle
+ *  that wholly holds a region selects the region, not its members, and
+ *  not a line with an end in it either, which goes with its ends.
+ *  @internal */
+export function withRegions(
+  doc: DiagramDoc,
+  ids: readonly Id[],
+  regions: readonly Id[]
+): Id[] {
+  if (regions.length === 0) return ids.slice();
+  const taken = new Set(regions);
+  const within = (id: Id): boolean =>
+    taken.has(id) ||
+    ancestors(doc, id).some(a => taken.has(a)) ||
+    taken.has(regionOf(doc, id)?.id ?? '');
+  const out = ids.filter(id => {
+    if (within(id)) return false;
+    const found = lookup(doc, id);
+    return !(
+      found?.kind === 'edge' &&
+      (within(found.el.from) || within(found.el.to))
+    );
+  });
+  return [
+    ...out,
+    ...regions.filter(r => !ancestors(doc, r).some(a => taken.has(a))),
+  ];
+}
+
+/**
  * A press going down. On an element that is not selected, it is selected
  * at once (with Shift, added), so a drag that follows moves it; on one
  * already selected nothing changes yet, so dragging moves the whole
- * selection and a click without moving picks it out on release.
+ * selection and a click without moving picks it out on release. A press on
+ * a column or a card of a selected board is on the board
+ * (`selectedBoardRound`).
  */
 export function pressDown(
   doc: DiagramDoc,
@@ -64,7 +134,8 @@ export function pressDown(
 ): { press: Press; change: SelectionChange } {
   if (hit === undefined || !lookup(doc, hit))
     return { press: { on: 'empty', shift }, change: NONE };
-  const unit = unitOf(doc, hit, entered);
+  const unit =
+    selectedBoardRound(doc, selection, hit) ?? unitOf(doc, hit, entered);
   const wasSelected = selection.includes(unit);
   const press: Press = { on: 'element', unit, wasSelected, shift };
   if (wasSelected) return { press, change: NONE };
@@ -147,9 +218,11 @@ function wholly(
 
 /** The selection in words, for a screen reader: "2 nodes selected",
  *  "1 node and 1 edge selected", "Nothing selected", one group that is
- *  not drawn as one thing ("Group of 4 elements selected"), and inside an
- *  entered group, the group first ("Inside a group of 4 elements: 1 node
- *  selected"), or as `labels` says it. */
+ *  not drawn as one thing ("Group of 4 elements selected"), a region by
+ *  what it is ("Mind map selected"), what lies in one region with the
+ *  region's words ("Topic one, in Mind map", "2 nodes selected, in Mind
+ *  map"), and inside an entered group, the group first ("Inside a group
+ *  of 4 elements: 1 node selected"), or as `labels` says it. */
 export function describeSelection(
   doc: DiagramDoc,
   selection: readonly Id[],
@@ -157,17 +230,45 @@ export function describeSelection(
   entered: Id | null = null
 ): string {
   const only = selection.length === 1 ? lookup(doc, selection[0] as Id) : null;
+  const rule = only?.kind === 'group' ? only.el.layout?.name : undefined;
   const said =
-    only?.kind === 'group' && only.el.frame === false
-      ? labels.groupSelected(childrenOf(doc, only.el.id).length)
-      : labels.selection(
-          countKinds(selection, id => {
-            const found = lookup(doc, id);
-            if (found?.kind !== 'group') return found?.kind;
-            return found.el.frame === false ? 'group' : 'frame';
-          })
-        );
+    rule !== undefined && rule !== 'stack' && only?.kind === 'group'
+      ? labels.regionSelected(regionWords(only.el, labels))
+      : only?.kind === 'group' && only.el.frame === false
+        ? labels.groupSelected(childrenOf(doc, only.el.id).length)
+        : labels.selection(
+            countKinds(selection, id => {
+              const found = lookup(doc, id);
+              if (found?.kind !== 'group') return found?.kind;
+              return found.el.frame === false ? 'group' : 'frame';
+            })
+          );
+  const region = regionRound(doc, selection);
+  if (region) {
+    const name =
+      selection.length === 1 && only?.kind === 'node'
+        ? (only.el.name ?? only.el.label ?? only.el.id).replace(/\s+/g, ' ')
+        : said;
+    // Entering a region is said by its words, not as entering a group.
+    return labels.inRegion(name, regionWords(region, labels));
+  }
   return entered !== null && lookup(doc, entered)
     ? labels.groupEntered(childrenOf(doc, entered).length, said)
     : said;
+}
+
+/** The region whose rule seats its members that everything in
+ *  `selection` lies in, at any depth, short of the region itself. */
+function regionRound(
+  doc: DiagramDoc,
+  selection: readonly Id[]
+): DiagramGroup | undefined {
+  let found: DiagramGroup | undefined;
+  for (const id of selection) {
+    let r = regionOf(doc, id);
+    while (r && !seatsMembers(r.layout?.name)) r = regionOf(doc, r.id);
+    if (!r || (found && r !== found)) return undefined;
+    found = r;
+  }
+  return found;
 }

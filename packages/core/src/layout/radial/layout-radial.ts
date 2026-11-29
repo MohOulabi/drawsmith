@@ -37,8 +37,8 @@ import type {
 import { radialShape } from '../../model/tree-doc';
 import type { DiagramDoc, DiagramEdge, Id, Point } from '../../model/types';
 import type { LayoutEngine } from '../../parts/layouts';
+import { branchBetween, branchCurve, trimInside } from '../../routing/branch';
 import { clipEnds, outlinesFor } from '../../routing/clip-ends';
-import { insideOutline, type OutlinePolygon } from '../../shapes/outline';
 import type { ShapeRegistry } from '../../shapes/registry';
 import {
   FRAME_PADDING,
@@ -560,27 +560,6 @@ function placeSubtree(
   }
 }
 
-/** Where along a branch's curve its points are taken: closer together
- *  at the ends, so the line the scene draws through them leaves and
- *  arrives along the curve's own direction there. */
-const SAMPLES = [0, 0.08, 0.25, 0.5, 0.75, 0.92, 1];
-
-/** Points on the cubic Bézier curve from `a` to `d` with control points
- *  `b` and `c`. */
-function sampleCubic(a: Point, b: Point, c: Point, d: Point): Point[] {
-  return SAMPLES.map(t => {
-    const u = 1 - t;
-    const k0 = u * u * u;
-    const k1 = 3 * u * u * t;
-    const k2 = 3 * u * t * t;
-    const k3 = t * t * t;
-    return {
-      x: k0 * a.x + k1 * b.x + k2 * c.x + k3 * d.x,
-      y: k0 * a.y + k1 * b.y + k2 * c.y + k3 * d.y,
-    };
-  });
-}
-
 /**
  * The points of the edge into `id` (box `box`) from `parent`, facing right,
  * and its label's box. The points lie on a curve that leaves the parent on
@@ -619,15 +598,14 @@ function edgeInto(
   const start = fromRoot
     ? { x: pb.x + pb.w / 2, y: pb.y + pb.h / 2 }
     : { x: pb.x + pb.w, y: pb.y + pb.h / 2 };
+  if (!lb)
+    return {
+      points: branchBetween(pb, box, fromRoot, ctx.p.underline.has(id), true),
+    };
   // Where the curve is level with the child, before the straight run in.
-  const run = lb ? end.x - lb.x + LABEL_PAD / 2 : 0;
+  const run = end.x - lb.x + LABEL_PAD / 2;
   const level = { x: end.x - run, y: end.y };
-  const dx = level.x - start.x;
-  const c1 = fromRoot
-    ? { x: start.x + dx / 2, y: start.y + (level.y - start.y) / 2 }
-    : { x: start.x + dx / 2, y: start.y };
-  const c2 = { x: level.x - dx / 2, y: level.y };
-  const points = sampleCubic(start, c1, c2, level);
+  const points = branchCurve(start, level, fromRoot);
   if (run > 0) points.push(end);
   return lb ? { points, label: lb } : { points };
 }
@@ -702,29 +680,6 @@ function extraPoints(
   return [
     { x: a.x + a.w / 2, y: a.y + a.h / 2 },
     { x: b.x + b.w / 2, y: b.y + b.h / 2 },
-  ];
-}
-
-/**
- * `points` without the points next to each end that fall inside that end's
- * outline, so the end is moved onto the outline along the part of the line
- * that crosses it. The ends themselves stay, and so do at least two points.
- */
-function trimInside(
-  points: Point[],
-  from: OutlinePolygon[] | undefined,
-  to: OutlinePolygon[] | undefined
-): Point[] {
-  let a = 0;
-  let b = points.length - 1;
-  if (from)
-    while (a + 1 < b && insideOutline(from, points[a + 1] as Point)) a++;
-  if (to) while (b - 1 > a && insideOutline(to, points[b - 1] as Point)) b--;
-  if (a === 0 && b === points.length - 1) return points;
-  return [
-    points[0] as Point,
-    ...points.slice(a + 1, b),
-    points[points.length - 1] as Point,
   ];
 }
 

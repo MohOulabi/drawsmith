@@ -1,0 +1,29 @@
+Sure! Here is the sequence diagram for the webhook retry flow:
+
+```plantuml
+@startuml
+!include <C4/C4_Container>
+!theme cerulean
+skinparam participantBackgroundColor #FFF6E0
+skinparam participantBorderColor #C77700
+skinparam monochrome true
+skinparam sequence {
+  ArrowColor DeepSkyBlue
+  LifeLineBorderColor blue
+}
+participant Stripe
+participant "Webhook Receiver" as WR
+participant Worker
+[-> WR : health check
+Stripe -> WR : POST /hooks invoice.paid
+WR -[#green]> Worker : enqueue job
+Worker -> Worker : verify signature
+This line explains what happens next and is not PlantUML.
+Worker -> WR : ack
+WR -->> Stripe : 200 OK
+|||
+Worker ->x Stripe : retry rejected
+@enduml
+```
+
+Let me know if you want the failure path too.

@@ -16,19 +16,33 @@
 // a finger will drive it as a mouse does. `add` places a node in the
 // middle of what is in view, for a key or a host button.
 
-import type { DiagramNode, Id, Point, Rect } from '@drawsmith/core';
-import { addNode } from '@drawsmith/core/edit';
-import { visibility } from '@drawsmith/core/svg';
+import type { DiagramDoc, DiagramNode, Id, Point, Rect } from '@drawsmith/core';
+import { addNode, lookup } from '@drawsmith/core/edit';
+import {
+  lockedBy,
+  normalAngle,
+  rotatedBounds,
+  stackOf,
+  visibility,
+} from '@drawsmith/core/svg';
 import { createSnap, type SnapGuide, type Snapper } from '../../snap';
 import { type NodeSpec, specSize } from '../node-spec';
 import type { Ghost, Outline } from '../overlay';
 import type { Picture } from '../picture';
 import { pastThreshold } from '../selection';
 import { frameUnder } from './drop';
+import { addInRegion } from './region-place';
 import { guideList, shownGuides, snapOptions, stillBoxes } from './snapping';
+import { type Gap, gapAt, membersOf } from './stack';
 import type { GestureContext, SessionGesture } from './types';
 
 /** The tool a press is read with while a node is armed. */
+/** The drawn frames a new node may join: a locked frame takes nothing
+ *  in, so a node let go over one lands beside it, as a moved node does. */
+function takers(doc: DiagramDoc, frames: Iterable<Id>): Id[] {
+  return [...frames].filter(id => lockedBy(doc, id) === undefined);
+}
+
 export const PLACE_TOOL = 'place';
 
 /** Where and how `PlaceControls.add` adds a node. */
@@ -79,7 +93,12 @@ export const TOUCH_LIFT = 48;
 
 interface Aim {
   ghost: Ghost;
+  /** Where the pointer is, which the ghost is centred on before it
+   *  snaps. */
+  point: Point;
   frame: Id | undefined;
+  /** The node's turn in `frame` when it stacks. */
+  gap: Gap | null;
 }
 
 interface DragIn {
@@ -141,12 +160,15 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
   /** Where `spec` would land with the pointer at `at`. */
   function aimAt(spec: NodeSpec, at: Point, exactly: boolean): Aim {
     const { w, h } = sizeOf(spec);
+    const angle = normalAngle(spec.angle ?? 0);
     let x = at.x - w / 2;
     let y = at.y - h / 2;
     let next = NO_GUIDES;
     const picture = ctx.picture();
     if (picture && !exactly) {
-      const r = snapper(picture).move([{ x, y, w, h }], 0, 0, {
+      // A turned node snaps by the box it will be drawn in.
+      const drawn = rotatedBounds({ x, y, w, h, angle });
+      const r = snapper(picture).move([drawn], 0, 0, {
         ...ctx.snapping(),
         zoom: ctx.view.zoom(),
       });
@@ -160,8 +182,10 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
     const vis = picture ? visibility(picture.doc, ctx.store.getState()) : null;
     const frame =
       picture && vis && !exactly
-        ? frameUnder(picture, vis.frames, vis.depth, at)
+        ? frameUnder(picture, takers(picture.doc, vis.frames), vis.depth, at)
         : undefined;
+    const gap =
+      picture && frame !== undefined ? stackGap(picture, frame, at) : null;
     const d = ctx.shapes
       .get(spec.shape)
       .outline(w, h, { id: '', ...spec } as DiagramNode);
@@ -172,10 +196,20 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
       old.box.x === box.x &&
       old.box.y === box.y &&
       old.box.w === w &&
-      old.box.h === h
+      old.box.h === h &&
+      (old.angle ?? 0) === angle
         ? old
-        : { box, d };
-    return { ghost, frame };
+        : { box, d, ...(angle !== 0 ? { angle } : {}) };
+    return { ghost, point: at, frame, gap };
+  }
+
+  /** The turn a node let go of at `at` takes in `frame`, when it stacks. */
+  function stackGap(picture: Picture, frame: Id, at: Point): Gap | null {
+    const doc = picture.doc;
+    const found = lookup(doc, frame);
+    return found?.kind === 'group' && found.el.layout?.name === 'stack'
+      ? gapAt(picture, doc, frame, at)
+      : null;
   }
 
   function show(next: Aim | null): void {
@@ -184,23 +218,45 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
     ctx.changed();
   }
 
-  /** Adds `spec` with its top-left at `at`, in `frame`; with `field`,
-   *  inside the live edit its text field then grows it in. */
+  /** Adds `spec` let go at `point` as the region under it makes it
+   *  (`addInRegion`); with `field`, its text field opens once it is
+   *  drawn. Undefined where the node is taken where it is put. */
+  function commitByModel(
+    spec: NodeSpec,
+    point: Point,
+    field: boolean
+  ): Id | null | undefined {
+    const { w: _w, h: _h, ...content } = spec;
+    const id = addInRegion(ctx.store, ctx.picture(), content, point);
+    if (id && field) ctx.text.nameAdded(id);
+    return id;
+  }
+
+  /** Adds `spec` with its top-left at `at`, in `frame` (at turn `index`
+   *  when it stacks, with no place); with `field`, inside the live edit
+   *  its text field then grows it in. In a mind map or a sequence diagram
+   *  it is added as the diagram's own (`commitByModel`), by `point`, where
+   *  it was let go. */
   function commit(
     spec: NodeSpec,
     at: Point,
     frame?: Id,
-    field = false
+    field = false,
+    index?: number,
+    point: Point = at
   ): Id | null {
     const node = { ...spec, ...(frame === undefined ? {} : { group: frame }) };
-    let id: Id | null;
-    if (field) id = ctx.text.addWithField(node, at);
-    else {
-      const out = ctx.store.run(addNode, { node, at });
-      id =
-        out.ok && out.changed
-          ? (ctx.store.getState().selection[0] ?? null)
-          : null;
+    const turn = index === undefined ? {} : { index };
+    let id = commitByModel(spec, point, field);
+    if (id === undefined) {
+      if (field) id = ctx.text.addWithField(node, at, index);
+      else {
+        const out = ctx.store.run(addNode, { node, at, ...turn });
+        id =
+          out.ok && out.changed
+            ? (ctx.store.getState().selection[0] ?? null)
+            : null;
+      }
     }
     if (id === null) return null;
     const l = ctx.labels();
@@ -222,6 +278,23 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
       clientY >= r.top &&
       clientY <= r.bottom
     );
+  }
+
+  /** With one stack, or one node in a stack, selected: that stack, and
+   *  the turn after the node, or after its last member. */
+  function selectedTurn(): { frame: Id; index: number | undefined } | null {
+    const st = ctx.store.getState();
+    if (st.selection.length !== 1) return null;
+    const id = st.selection[0] as Id;
+    const found = lookup(st.doc, id);
+    if (found?.kind === 'group' && found.el.layout?.name === 'stack')
+      return { frame: id, index: undefined };
+    const stack = found?.kind === 'node' ? stackOf(st.doc, id) : undefined;
+    if (!stack) return null;
+    return {
+      frame: stack.id,
+      index: membersOf(st.doc, stack.id).indexOf(id) + 1,
+    };
   }
 
   const controls: PlaceControls = {
@@ -296,7 +369,14 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
           stopDrag();
           if (a) {
             ctx.element.focus({ preventScroll: true });
-            commit(d.spec, a.ghost.box, a.frame, d.field);
+            commit(
+              d.spec,
+              a.ghost.box,
+              a.frame,
+              d.field,
+              a.gap?.index,
+              a.point
+            );
           }
         },
         { signal }
@@ -335,11 +415,26 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
         picture && options.at
           ? visibility(picture.doc, ctx.store.getState())
           : null;
-      const frame =
+      let frame =
         picture && vis && options.at
-          ? frameUnder(picture, vis.frames, vis.depth, options.at)
+          ? frameUnder(
+              picture,
+              takers(picture.doc, vis.frames),
+              vis.depth,
+              options.at
+            )
           : undefined;
-      const id = commit(spec, at, frame, options.field === true);
+      let index =
+        picture && frame !== undefined && options.at
+          ? stackGap(picture, frame, options.at)?.index
+          : undefined;
+      if (!options.at) {
+        // In the middle of the view, unless a stack or one of its members
+        // is selected: then into that stack, after the member or last.
+        const after = selectedTurn();
+        if (after) ({ frame, index } = after);
+      }
+      const id = commit(spec, at, frame, options.field === true, index, middle);
       if (id !== null) ctx.element.focus({ preventScroll: true });
       return id;
     },
@@ -376,7 +471,7 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
         armed = null;
         ctx.setTool('select');
       }
-      commit(spec, a.ghost.box, a.frame);
+      commit(spec, a.ghost.box, a.frame, false, a.gap?.index, a.point);
     },
     cancel() {
       if (!pressing) return;
@@ -427,6 +522,7 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
         ghost: aim.ghost,
         ...(guides.shown.length > 0 ? { guides: guides.shown } : {}),
         ...(drop ? { drop } : {}),
+        ...(aim.gap ? { insert: aim.gap.line } : {}),
       };
     },
   };

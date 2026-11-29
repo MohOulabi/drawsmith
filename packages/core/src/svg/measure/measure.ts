@@ -33,6 +33,7 @@ import {
   type ReadGlyph,
 } from '../icons';
 import { visibility } from '../visibility';
+import { angleNotes } from './angle-notes';
 import {
   contentBox,
   fitsOutline,
@@ -229,6 +230,7 @@ export interface MeasureOptions {
  * @internal
  */
 export const LABEL_BELOW: ReadonlySet<string> = new Set([
+  'initial',
   'final',
   'bar',
   'or',
@@ -384,13 +386,17 @@ function fitLabel(
   };
   const lh = roundPx(font.size * lineHeight);
   const stH = stereotype?.h ?? 0;
-  const grow = (t: TextBlock): Size => {
+  const needOf = (t: TextBlock): Size => {
     const need = stack(stereotype, t);
     if (icon) {
       // The words' room is never narrower or shorter than the glyph needs.
       if (icon.place === 'above') need.w = Math.max(need.w, icon.size);
       else need.h = Math.max(need.h, icon.size);
     }
+    return need;
+  };
+  const grow = (t: TextBlock): Size => {
+    const need = needOf(t);
     const fitFrom = (from: Size, sides: { w: boolean; h: boolean }): Size =>
       growToFit((w, h) => content(w, h, need.h), need, from, sides);
     if (!fitsOutline(def) || !free.w || !free.h) return fitFrom(start, free);
@@ -435,12 +441,73 @@ function fitLabel(
     const most = free.h
       ? Number.POSITIVE_INFINITY
       : Math.max(1, Math.floor((base.h - stH + 0.01) / lh));
+    /* Inside a curved or slanted outline of fixed width and free height,
+       the room a block of n lines has depends on how tall the box grows
+       round it, so the room is read at that height and never at the
+       starting one, where a block taller than the box has none. For each
+       number of lines, heights from the least that holds them are tried
+       until the lines fit across, and the shortest box wins. */
+    const fixedWidth = (): Fitted | undefined => {
+      let best: Fitted | undefined;
+      /* Where no wrap fits at any height, the most lines whose widest room
+         still holds the widest word, at the least height giving that room:
+         the caller cuts the rest. */
+      let spare: { n: number; h: number; room: number } | undefined;
+      for (let n = 1; n <= 64; n++) {
+        const words = stH + n * lh;
+        const least = growToFit(
+          (w, h) => content(w, h, words),
+          { w: 0, h: words },
+          start,
+          { w: false, h: true }
+        ).h;
+        if (best && least >= best.size.h) break;
+        for (let k = 0; k <= 16; k++) {
+          const h = Math.ceil(least * (1 + k * 0.125));
+          if (best && h >= best.size.h) break;
+          const room = content(start.w, h, words).w;
+          if (
+            !best &&
+            room >= widestWord &&
+            (!spare ||
+              n > spare.n ||
+              (n === spare.n && room > spare.room + 0.5))
+          )
+            spare = { n, h, room };
+          /* A room narrower than a word would break it. */
+          if (room < widestWord) continue;
+          const t = text(ctx, label, room, font, lineHeight);
+          if (t.lines.length > n) continue;
+          const need = needOf(t);
+          const size = growToFit(
+            (w, hh) => content(w, hh, need.h),
+            need,
+            { w: start.w, h },
+            { w: false, h: true }
+          );
+          if (holds(content(size.w, size.h, need.h), need)) {
+            if (!best || size.h < best.size.h) best = { size, label: t };
+            break;
+          }
+        }
+      }
+      if (best || !spare) return best;
+      const cut = text(ctx, label, spare.room, font, lineHeight);
+      return { size: { w: start.w, h: spare.h }, label: cut };
+    };
     let t = text(ctx, label, Math.max(1, base.w), font, lineHeight);
+    if (fitsOutline(def) && free.h) {
+      const shaped = fixedWidth();
+      if (shaped) return shaped;
+    }
     if (fitsOutline(def)) {
       const room = (n: number): number =>
         Math.max(1, content(start.w, start.h, stH + n * lh).w);
       let fitted = false;
       for (let n = 1; n <= Math.min(most, 64) && !fitted; n++) {
+        /* A block with no room at all fits nowhere, however many lines
+           its words are broken into. */
+        if (room(n) <= 1) continue;
         t = text(ctx, label, room(n), font, lineHeight);
         fitted = t.lines.length <= n;
       }
@@ -1139,6 +1206,13 @@ export function measure(given: DiagramDoc, options: MeasureOptions): Measured {
       w: Math.ceil(b.w),
       h: Math.ceil(b.h),
     });
+    if (m.text.shape === 'fragment' && m.text.label.lines.some(l => l !== ''))
+      ns.tab = {
+        w: Math.ceil(
+          m.text.label.w + 2 * theme.sequence.tabPadX + theme.sequence.tabCut
+        ),
+        h: theme.sequence.tabHeight,
+      };
     if (m.text.guard) ns.guard = room(m.text.guard);
     if (m.text.branches) ns.sections = m.text.branches.map(room);
     nodeSizes.push(ns);
@@ -1192,6 +1266,7 @@ export function measure(given: DiagramDoc, options: MeasureOptions): Measured {
       ],
       ctx.theme
     ),
+    ...angleNotes(doc, shown),
     ...notDrawnNotes(doc, NOT_DRAWN)
   );
   return {

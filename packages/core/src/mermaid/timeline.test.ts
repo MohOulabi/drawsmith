@@ -353,7 +353,7 @@ describe('timelines edited as trees', () => {
   );
 
   it('is edited as a tree whose layout places everything', () => {
-    expect(editingOf(doc)).toMatchObject({ byPosition: true });
+    expect(editingOf(doc, null)).toMatchObject({ byPosition: true });
   });
 
   it('adds an event under a period and a period beside one, in the same colour', () => {

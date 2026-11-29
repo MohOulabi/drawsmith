@@ -30,6 +30,7 @@
    more. Everything is counted on rounded geometry with whole numbers, so
    the choice is the same in every engine. */
 
+import { withBounds } from '../geometry/angle';
 import { overlaps } from '../geometry/rect';
 import type { EdgePath, NodeBox, Rect } from '../geometry/types';
 import { backdropIds } from '../model/backdrop';
@@ -149,8 +150,10 @@ export function scoreRoutes(doc: DiagramDoc, g: ScoredGeometry): RouteScore {
   // Lines and labels may lie on a backdrop: it is never counted against
   // them.
   const backdrops = backdropIds(doc);
-  const nodes =
-    backdrops.size === 0 ? g.nodes : g.nodes.filter(n => !backdrops.has(n.id));
+  // A turned node is counted by the box it is drawn in.
+  const nodes = (
+    backdrops.size === 0 ? g.nodes : g.nodes.filter(n => !backdrops.has(n.id))
+  ).map(withBounds);
   const nodeById = new Map(nodes.map(n => [n.id, n]));
   let throughNodes = 0;
   let nearFrames = 0;

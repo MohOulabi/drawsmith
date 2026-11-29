@@ -12,7 +12,10 @@ import {
   useDiagramStore,
   useEditorSession,
   useElementList,
+  useIcons,
   useKeymap,
+  useLabels,
+  useNode,
   useRunCommand,
   useSelection,
   useShapes,
@@ -20,13 +23,15 @@ import {
 } from '@drawsmith/react/edit';
 import { Direction } from 'radix-ui';
 import * as React from 'react';
+import { lockedWithName } from '@/components/editor/arrange';
 import {
   ElementFindField,
   type ElementFindMoves,
   type ParentMap,
   useElementFind,
 } from '@/components/editor/element-find';
-import { composing } from '@/components/editor/fields';
+import { composing, useRead } from '@/components/editor/fields';
+import { IconPicture } from '@/components/editor/icon-picker';
 import { type EditorLabels, useEditorLabels } from '@/components/editor/labels';
 import { ShapePreview } from '@/components/editor/shape-preview';
 import { ChevronIcon } from '@/components/icons/chevron';
@@ -34,6 +39,7 @@ import { EyeIcon } from '@/components/icons/eye';
 import { EyeOffIcon } from '@/components/icons/eye-off';
 import { FrameIcon } from '@/components/icons/frame';
 import { LockIcon } from '@/components/icons/lock';
+import { TextIcon } from '@/components/icons/text';
 import { UnlockIcon } from '@/components/icons/unlock';
 import { cn } from '@/lib/utils';
 
@@ -54,6 +60,9 @@ interface Row {
   readonly item: ElementListItem;
   readonly depth: number;
   readonly parent: Id | null;
+  /** Whether it is a member of a stack, listed in the stack's order, so
+   *  a row above it is a turn before it rather than in front of it. */
+  readonly member: boolean;
   /** How many rows share its parent, and its place among them. */
   readonly size: number;
   readonly pos: number;
@@ -91,7 +100,8 @@ function flatten(
     list: readonly ElementListItem[],
     depth: number,
     parent: Id | null,
-    shown: boolean
+    shown: boolean,
+    given = false
   ) => {
     let n = list.length;
     if (keep) {
@@ -99,9 +109,10 @@ function flatten(
       for (const item of list) if (keep.has(item.id)) n++;
     }
     let pos = 0;
-    // The hook lists back to front; the list shows the front first.
-    for (let i = list.length - 1; i >= 0; i--) {
-      const item = list[i] as ElementListItem;
+    // The hook lists back to front; the list shows the front first. A
+    // stack's members are listed in stack order, first member first.
+    for (let k = 0; k < list.length; k++) {
+      const item = list[given ? k : list.length - 1 - k] as ElementListItem;
       total++;
       const kept = keep === null || keep.has(item.id);
       const open = !closed.has(item.id);
@@ -111,9 +122,24 @@ function flatten(
           ? item.children.length > 0
           : item.children.some(c => keep.has(c.id));
       if (shown && kept)
-        rows.push({ item, depth, parent, size: n, pos, open, branch });
+        rows.push({
+          item,
+          depth,
+          parent,
+          size: n,
+          pos,
+          open,
+          branch,
+          member: given && !item.backdrop,
+        });
       if (item.children.length > 0)
-        walk(item.children, depth + 1, item.id, shown && kept && open);
+        walk(
+          item.children,
+          depth + 1,
+          item.id,
+          shown && kept && open,
+          item.stack
+        );
     }
   };
   walk(items, 0, null, true);
@@ -197,6 +223,9 @@ interface RowProps {
   match: ElementMatch | null;
   active: boolean;
   renaming: boolean;
+  /** The name of the group whose lock holds it still, or null when none
+   *  round it is locked. */
+  lockedWith: string | null;
   controls: RowControls;
 }
 
@@ -217,12 +246,66 @@ function sameRow(a: RowProps, b: RowProps): boolean {
     a.match === b.match &&
     a.active === b.active &&
     a.renaming === b.renaming &&
+    a.lockedWith === b.lockedWith &&
     a.controls === b.controls
   );
 }
 
+/** Shapes a palette leaves out, which a list still draws from their own
+ *  previews. */
+const DIAGRAM_SHAPES: readonly string[] = ['fragment'];
+
+/** A lifeline: its head over the dashed line it stands on. */
+function LifelineGlyph(): React.JSX.Element {
+  return (
+    <svg
+      viewBox='0 0 16 16'
+      width={16}
+      height={16}
+      aria-hidden='true'
+      data-glyph='lifeline'
+      fill='none'
+      stroke='currentColor'
+      strokeWidth={1.4}
+    >
+      <rect x='3' y='1.5' width='10' height='5' rx='1' />
+      <path d='M8 6.5V15' strokeDasharray='1.8 1.6' />
+    </svg>
+  );
+}
+
+/** A node with no picture of its own: a plain box with a dot in it. */
+function NodeGlyph(): React.JSX.Element {
+  return (
+    <svg
+      viewBox='0 0 16 16'
+      width={16}
+      height={16}
+      aria-hidden='true'
+      data-glyph='node'
+      fill='none'
+      stroke='currentColor'
+      strokeWidth={1.4}
+    >
+      <rect x='2.5' y='2.5' width='11' height='11' rx='2' />
+      <circle cx='8' cy='8' r='1.6' fill='currentColor' stroke='none' />
+    </svg>
+  );
+}
+
+/** A node that is its icon: the icon it names, as the canvas draws it,
+ *  or the plain node mark while it names none the editor has. */
+function NodeIcon({ id }: { id: Id }): React.JSX.Element {
+  const icons = useIcons();
+  const name = useNode(id)?.icon;
+  const glyph = name ? icons.glyph(name) : undefined;
+  return glyph ? <IconPicture glyph={glyph} size={16} /> : <NodeGlyph />;
+}
+
 /** The element's own small picture: a node's shape, drawn from the node
- *  it is; a line for an edge; a frame's glyph. */
+ *  it is (a lifeline as its head over its dashed line, a text element as
+ *  a letter, a node that is its icon as that icon, and any shape with no
+ *  picture as a plain node mark); a line for an edge; a frame's glyph. */
 function Picture({
   item,
   shapes,
@@ -231,8 +314,12 @@ function Picture({
   shapes: ReadonlyMap<string, ShapeOption>;
 }): React.JSX.Element {
   if (item.kind === 'node') {
+    if (item.shape === 'lifeline') return <LifelineGlyph />;
+    if (item.shape === 'text') return <TextIcon size={16} data-glyph='text' />;
+    if (item.shape === 'icon') return <NodeIcon id={item.id} />;
     const shape = shapes.get(item.shape ?? 'rect');
     if (shape) return <ShapePreview shape={shape} size={16} />;
+    return <NodeGlyph />;
   }
   if (item.kind === 'group' && item.frame) return <FrameIcon size={16} />;
   // A group that is not drawn: a dashed outline round nothing.
@@ -258,6 +345,7 @@ function Picture({
       width={16}
       height={16}
       aria-hidden='true'
+      data-glyph='line'
       fill='none'
       stroke='currentColor'
       strokeWidth={1.4}
@@ -290,7 +378,8 @@ const ElementRow = React.memo(function ElementRow(
     name: 'hidden' | 'locked',
     pressed: boolean,
     icon: React.ReactNode,
-    act: () => void
+    act: () => void,
+    note?: string
   ) => (
     <button
       type='button'
@@ -298,13 +387,15 @@ const ElementRow = React.memo(function ElementRow(
       data-slot='element-toggle'
       data-toggle={name}
       data-state={pressed ? 'on' : 'off'}
+      data-through={note === undefined ? undefined : ''}
       aria-label={words[name]}
       aria-pressed={pressed}
+      title={note}
       disabled={!c.editable}
       className={cn(
         'grid size-6 cursor-pointer place-items-center rounded-soft text-ink-soft outline-none',
         'hover:text-hand-ink aria-pressed:text-ink',
-        'opacity-0 group-hover/row:opacity-100 group-data-[active]/row:opacity-100 aria-pressed:opacity-100'
+        'opacity-0 group-hover/row:opacity-100 group-data-[active]/row:opacity-100 aria-pressed:opacity-100 data-through:opacity-100'
       )}
       // The tree keeps focus, so its keys go on working.
       onMouseDown={e => e.preventDefault()}
@@ -413,11 +504,20 @@ const ElementRow = React.memo(function ElementRow(
         item.hidden ? <EyeOffIcon size={16} /> : <EyeIcon size={16} />,
         () => c.list().setHidden(item.id)
       )}
+      {/* Locked with a group round it, it shows the lock and says which
+          group in its title; a press still sets only its own lock. */}
       {toggle(
         'locked',
         item.locked,
-        item.locked ? <LockIcon size={16} /> : <UnlockIcon size={16} />,
-        () => c.list().setLocked(item.id, !item.locked)
+        item.locked || props.lockedWith !== null ? (
+          <LockIcon size={16} />
+        ) : (
+          <UnlockIcon size={16} />
+        ),
+        () => c.list().setLocked(item.id, !item.locked),
+        props.lockedWith === null || item.locked
+          ? undefined
+          : words.lockedWith(props.lockedWith)
       )}
     </div>
   );
@@ -579,13 +679,18 @@ export function ElementList({
   const { ids } = useSelection();
   const store = useDiagramStore();
   const session = useEditorSession();
+  // A row held still by a locked group round it names that group; asked
+  // only for the rows drawn, each a lookup.
+  const doc = useRead(s => s.doc);
+  const labels = useLabels();
   const { keymap } = useKeymap();
   const commands = useRunCommand();
   const dir = Direction.useDirection();
   const all = useShapes();
+  const kinds = useShapes(DIAGRAM_SHAPES);
   const shapes = React.useMemo(
-    () => new Map(all.map(s => [s.name as string, s])),
-    [all]
+    () => new Map([...all, ...kinds].map(s => [s.name as string, s])),
+    [all, kinds]
   );
   const [closed, setClosed] = React.useState<ReadonlySet<Id>>(() => new Set());
   const [active, setActive] = React.useState<Id | null>(null);
@@ -867,7 +972,9 @@ export function ElementList({
     let handled = true;
     if ((key === 'ArrowUp' || key === 'ArrowDown') && e.altKey) {
       if (row && !can.readOnly) {
-        list.reorderByOne(row.item.id, key === 'ArrowUp' ? 'up' : 'down');
+        // Up is towards the front, or for a stack's member a turn before.
+        const up = (key === 'ArrowUp') !== row.member;
+        list.reorderByOne(row.item.id, up ? 'up' : 'down');
         want.current = row.item.id;
       }
     } else if (key === 'ArrowDown') go(at + 1);
@@ -1057,6 +1164,7 @@ export function ElementList({
                 match={keep ? (matchOf.get(row.item.id) ?? null) : null}
                 active={row.item.id === active}
                 renaming={row.item.id === renaming}
+                lockedWith={lockedWithName(doc, row.item.id, labels)}
                 controls={controls}
               />
             ))}

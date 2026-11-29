@@ -228,6 +228,7 @@ describe('command registry', () => {
     relabel: 'needs the text: the inline text editor will start it',
     renameGroup: 'needs the name: the element list or the text editor',
     resize: 'needs a box: a pointer gesture',
+    rotate: 'needs an angle: the rotate handle',
     resizeSelection:
       'needs a box to scale to: the handles round several selected',
     reorderElement: 'needs two ids: a drag in the element list',
@@ -241,6 +242,14 @@ describe('command registry', () => {
     setGrid: 'a document setting with a value: a panel',
     setLayout: 'a document setting with a value: a panel',
     setMessageY: 'needs a message and a y: a pointer gesture',
+    addMessage:
+      'needs two lifelines and a place in time: a drag between lifelines, or Alt+C with two lifelines selected',
+    moveMessage:
+      'needs a place in time: a drag on the line, or Up and Down with the message selected',
+    moveLane:
+      'needs a place among the lanes: a drag on the lane, or Move lane earlier and later in its context menu',
+    moveLifeline:
+      'needs a place among the lifelines: a drag on the header, or Left and Right with the lifeline selected',
     setLabelAt:
       'needs a place along a line: dragging the label; giving it back is the inspector, the context menu and the command palette',
     styleSelection: 'needs a style: a picker',
@@ -248,6 +257,8 @@ describe('command registry', () => {
       'no editor has a convention for it, and every free chord near the arrange keys is a browser or system one; the context menu and the command palette offer it',
     setFrame:
       'turns a group into a frame or back, which no editor binds a key to; the inspector, the context menu and the command palette offer it',
+    setStack:
+      'needs a way to stack and a gap, which no editor binds a key to: the inspector offers it',
     matchSize:
       'no chord for it is common to the tools people know: the context menu and the command palette offer it',
     reverseEdge:

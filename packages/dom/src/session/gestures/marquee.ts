@@ -6,7 +6,9 @@
 // it can be unlocked; so does a press on a drawn frame's body, where no
 // member is: a click selects the frame, and a drag draws the rectangle,
 // so the frame's members can be boxed. Once the frame is selected, a
-// press on its body is the move gesture's, which comes first.
+// press on its body is the move gesture's, which comes first. A region (a
+// mind map or a sequence diagram on a free canvas) wholly inside the
+// rectangle is selected whole.
 
 import type { Point, Rect } from '@drawsmith/core';
 import {
@@ -15,6 +17,7 @@ import {
   pressClick,
   pressDown,
   type SelectionChange,
+  withRegions,
 } from '../selection';
 import type { GestureFactory } from './types';
 
@@ -96,7 +99,7 @@ export const createMarquee: GestureFactory = ctx => {
         ctx.hits.index()?.inRect(r, { mode: touching ? 'touch' : 'inside' }) ??
         [];
       const pic = ctx.picture();
-      const ids = marqueeSelection(
+      const units = marqueeSelection(
         st.doc,
         found,
         st.entered,
@@ -105,6 +108,19 @@ export const createMarquee: GestureFactory = ctx => {
         id => !!(pic?.node(id) ?? pic?.group(id)),
         touching
       );
+      // A region wholly inside is selected whole, not its members.
+      const regions = touching
+        ? []
+        : (pic?.geometry.regions ?? [])
+            .filter(
+              b =>
+                b.x >= r.x &&
+                b.y >= r.y &&
+                b.x + b.w <= r.x + r.w &&
+                b.y + b.h <= r.y + r.h
+            )
+            .map(b => b.id);
+      const ids = withRegions(st.doc, units, regions);
       ctx.select({ type: 'set', ids });
       ctx.changed();
     },

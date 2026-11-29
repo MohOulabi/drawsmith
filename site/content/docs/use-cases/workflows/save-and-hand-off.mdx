@@ -9,13 +9,13 @@ What the editor holds is the workflow: steps are nodes, lines are edges, and eac
 
 ## Load it safely
 
-A file from disk, a server or a model goes through `coerceDoc`, which repairs anything it can into a valid document and keeps what it does not know under `meta`, so a file from a newer release survives being opened and saved by an older one ([What stays stable](/docs/start/compatibility)). The example's command line runner reads a saved file this way:
+A file from disk, a server or a model goes through `coerceDoc`, which repairs anything it can into a valid document and keeps what it does not know under `meta`, so a file from a newer release survives being opened and saved by an older one ([What stays stable](/docs/start/compatibility)). The example's command line runner reads a saved file this way, and plays it with the page's own kinds and handlers:
 
-<Source file='examples/workflow/scripts/run.ts' from='const doc = coerceDoc(json).doc;' to='}).done;' />
+<Source file='examples/workflow/scripts/run.ts' from='const doc = coerceDoc(json).doc;' to='^process.exit' />
 
 ## Run it on a server and stream the state back
 
-Send the file to your server, run it there with the runner and real handlers, or with your engine, and send each event back to the page as it happens. The events are plain JSON, and the page turns each into marks as it does for its own runs ([Show a run live](/docs/use-cases/workflows/live-run)). Above, `onEvent` prints each event. On a server it would send it down a socket or a stream instead.
+Send the file to your server, run it there with the runner and real handlers, or with your engine, and send each event back to the page as it happens. The events are plain JSON, and the page turns each into marks as it does for its own runs ([Show a run live](/docs/use-cases/workflows/live-run)). The script prints each event's line of the log. On a server, `onEvent` would send the event down a socket or a stream instead ([Run a flow](/docs/packages/workflow/run#events)).
 
 ## Translate it for a workflow engine
 
@@ -27,7 +27,7 @@ A loop in the drawing is a loop in the machine and needs nothing more. The same 
 
 ## What it does not do
 
-- The library does not run workflows in production. Retries, saving a run so it survives a restart, schedules, secrets and time limits are an engine's work.
+- The packages do not run workflows in production. Retries, saving a run so it survives a restart, schedules, secrets and time limits are an engine's work.
 - The translation is one way. A machine written by an engine is not read back into a drawing.
 
 The whole example is on GitHub: [examples/workflow](https://github.com/MohOulabi/drawsmith/tree/main/examples/workflow).

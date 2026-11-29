@@ -4,6 +4,7 @@
 
 import type { Id, Point } from '@drawsmith/core';
 import type { DiagramStore } from '@drawsmith/core/edit';
+import { cosSin } from '@drawsmith/core/svg';
 import type { ViewportController } from '@drawsmith/dom';
 import type {
   PointerInput,
@@ -63,11 +64,16 @@ export function touchHandleAt(
   const out = half - HANDLE_INSIDE / zoom;
   let best: Target | null = null;
   let far = Number.POSITIVE_INFINITY;
-  const consider = (x: number, y: number, ox = 0, oy = 0): void => {
-    if (
-      Math.abs(at.x - x - ox * out) > half ||
-      Math.abs(at.y - y - oy * out) > half
-    )
+  const consider = (x: number, y: number, ox = 0, oy = 0, angle = 0): void => {
+    // A turned handle's area is turned with it: the finger is read in
+    // the handle's own frame.
+    let px = at.x - x;
+    let py = at.y - y;
+    if (angle !== 0) {
+      const [c, s] = cosSin(angle);
+      [px, py] = [c * px + s * py, -s * px + c * py];
+    }
+    if (Math.abs(px - ox * out) > half || Math.abs(py - oy * out) > half)
       return;
     const d = (at.x - x) ** 2 + (at.y - y) ** 2;
     if (d >= far) return;
@@ -81,11 +87,13 @@ export function touchHandleAt(
       h.x,
       h.y,
       h.handle.includes('e') ? 1 : h.handle.includes('w') ? -1 : 0,
-      h.handle.includes('s') ? 1 : h.handle.includes('n') ? -1 : 0
+      h.handle.includes('s') ? 1 : h.handle.includes('n') ? -1 : 0,
+      h.angle
     );
   for (const m of overlay.connect?.ports ?? []) consider(m.x, m.y);
   for (const m of overlay.connect?.ends ?? []) consider(m.x, m.y);
   for (const m of overlay.bends) consider(m.x, m.y);
+  if (overlay.rotate) consider(overlay.rotate.x, overlay.rotate.y);
   return best;
 }
 

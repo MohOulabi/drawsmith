@@ -6,7 +6,9 @@
 // stored here and a change to layout does not fail this check. Then the
 // built server entry (dist/node, so build first) draws a dozen of them to
 // PNG in Node and in Bun, twice each, and the PNG bytes must be the same
-// every time.
+// every time. Last, one bundle of the PDF writer writes a PDF of every
+// corpus diagram and golden sample in Node, in Bun and in headless
+// Chrome, and every engine must give the same bytes.
 //
 //   bun scripts/determinism.ts
 //
@@ -19,6 +21,7 @@ import { svgOf } from '../src/flatten/test-corpus.ts';
 import { findChrome, openChrome } from './lib/chrome.ts';
 import type { FlattenInput, FlattenRun } from './lib/flatten-run.ts';
 import { allScenes } from './lib/inputs.ts';
+import type { PdfInput, PdfRun } from './lib/pdf-run.ts';
 
 const HERE = import.meta.dir;
 const OUT = join(HERE, '..', '.check');
@@ -162,4 +165,104 @@ if (pngFailed) {
 }
 console.log(
   `PNG determinism passed: ${pngInputs.length} PNGs, the same bytes twice each in ${firstPng.engine} and ${pngRuns[2]?.engine}`
+);
+
+const pdfInputs: PdfInput[] = (await allScenes()).flatMap(
+  ({ name, scene }, i) =>
+    [
+      { colors: 'light' as const },
+      ...(i % 3 === 0 ? [{ colors: 'dark' as const, background: false }] : []),
+    ].map(options => ({ name, svg: svgOf(scene), options }))
+);
+const pdfInputsFile = join(OUT, 'pdf-inputs.json');
+writeFileSync(pdfInputsFile, JSON.stringify(pdfInputs));
+const pdfBuilt = await Bun.build({
+  entrypoints: [join(HERE, 'lib', 'pdf-run.ts')],
+  format: 'esm',
+  target: 'browser',
+  external: ['harfbuzzjs'],
+});
+if (!pdfBuilt.success) throw new Error(pdfBuilt.logs.join('\n'));
+const pdfCode = (await pdfBuilt.outputs[0]?.text()) ?? '';
+const pdfBundle = join(OUT, 'pdf-run.js');
+writeFileSync(pdfBundle, pdfCode);
+const FONT_DIR = join(HERE, '..', 'dist', 'fonts');
+const HB_DIR = join(HERE, '..', 'node_modules', 'harfbuzzjs', 'dist');
+
+interface PdfEngineRun extends PdfRun {
+  engine: string;
+}
+
+function pdfEngine(cmd: string): PdfEngineRun {
+  const r = spawnSync(
+    cmd,
+    [join(HERE, 'lib', 'pdf-run.mjs'), pdfBundle, pdfInputsFile, FONT_DIR],
+    { encoding: 'utf8', maxBuffer: 1 << 26 }
+  );
+  if (r.status !== 0) throw new Error(`${cmd} failed: ${r.stderr || r.error}`);
+  return JSON.parse(r.stdout);
+}
+
+const pdfRuns: PdfEngineRun[] = [pdfEngine('node'), pdfEngine('bun')];
+if (chromePath) {
+  const server = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    fetch(req) {
+      const path = new URL(req.url).pathname;
+      if (path === '/pdf-run.js')
+        return new Response(pdfCode, {
+          headers: { 'content-type': 'text/javascript' },
+        });
+      if (path === '/inputs.json') return new Response(Bun.file(pdfInputsFile));
+      if (path.startsWith('/fonts/'))
+        return new Response(Bun.file(join(FONT_DIR, path.slice(7))));
+      if (path.startsWith('/hb/'))
+        return new Response(Bun.file(join(HB_DIR, path.slice(4))), {
+          headers: {
+            'content-type': path.endsWith('.wasm')
+              ? 'application/wasm'
+              : 'text/javascript',
+          },
+        });
+      return new Response(
+        '<!doctype html><title>pdf</title><script type="importmap">{"imports":{"harfbuzzjs":"/hb/index.mjs"}}</script>',
+        { headers: { 'content-type': 'text/html' } }
+      );
+    },
+  });
+  const chrome = await openChrome(chromePath);
+  try {
+    const origin = `http://127.0.0.1:${server.port}`;
+    await chrome.cdp.send('Page.enable');
+    await chrome.cdp.send('Page.navigate', { url: `${origin}/` });
+    await Bun.sleep(300);
+    const r = await chrome.cdp.evaluate<PdfRun>(
+      `(async () => { const m = await import('${origin}/pdf-run.js'); const i = await (await fetch('${origin}/inputs.json')).json(); return m.runPdf(i, '${origin}/fonts/'); })()`
+    );
+    pdfRuns.push({ engine: chrome.version, ...r });
+  } finally {
+    await chrome.close();
+    server.stop(true);
+  }
+} else
+  console.log('Chrome not found (set CHROME_PATH): PDF Chrome leg SKIPPED');
+
+const firstPdf = pdfRuns[0] as PdfEngineRun;
+let pdfFailed = false;
+for (const r of pdfRuns.slice(1))
+  r.perInput.forEach((h, i) => {
+    if (h !== firstPdf.perInput[i]) {
+      pdfFailed = true;
+      console.error(
+        `${r.engine} wrote other PDF bytes than ${firstPdf.engine} for ${pdfInputs[i]?.name} (${JSON.stringify(pdfInputs[i]?.options)})`
+      );
+    }
+  });
+if (pdfFailed) {
+  console.error('PDF determinism FAILED');
+  process.exit(1);
+}
+console.log(
+  `PDF determinism passed: ${pdfInputs.length} PDFs, ${firstPdf.bytes} bytes, the same in ${pdfRuns.map(r => r.engine).join(', ')}`
 );

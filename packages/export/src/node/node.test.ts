@@ -14,7 +14,7 @@ import { Resvg } from '@resvg/resvg-js';
 import { describe, expect, it } from 'vitest';
 import { flattenSvg } from '../flatten/flatten';
 import { corpusScenes, svgOf } from '../flatten/test-corpus';
-import { fontFamilies } from '../png/font-names';
+import { fontFamilies } from '../fonts/names';
 import {
   bundledFontDir,
   bundledFontFiles,

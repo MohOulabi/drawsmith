@@ -1,6 +1,7 @@
 'use client';
 
-import type { PaletteKey } from '@drawsmith/core';
+import type { DiagramDoc, PaletteKey } from '@drawsmith/core';
+import { lanesOf } from '@drawsmith/core/edit';
 import {
   ariaKeys,
   type ContextMenuRequest,
@@ -25,9 +26,12 @@ import {
 import { Direction } from 'radix-ui';
 import * as React from 'react';
 import {
+  ARRANGING,
   FRAME_CALLS,
   ORDER_CALLS,
   TREE_CALLS,
+  useArrangeRefusal,
+  useFitToContents,
 } from '@/components/editor/arrange';
 import { useEditorLabels } from '@/components/editor/labels';
 import { PIGMENTS } from '@/components/swatch-picker';
@@ -63,16 +67,28 @@ function CommandRow({
   label?: string;
 }): React.JSX.Element {
   const value = useCommand(command, args);
+  const refusal = useArrangeRefusal();
+  const whyId = React.useId();
+  // A rearranging row turned off because nothing is placed by hand says
+  // so, as a template that cannot go beside the diagram does.
+  const why = !value.enabled && ARRANGING.has(command) ? refusal : null;
   return (
     <ContextMenuItem
       data-command={command}
       disabled={!value.enabled}
       aria-keyshortcuts={value.shortcut?.aria}
+      aria-describedby={why ? whyId : undefined}
+      title={why ?? undefined}
       onSelect={() => value.run()}
     >
       {label ?? value.label}
       {value.shortcut ? (
         <ContextMenuShortcut>{value.shortcut.label}</ContextMenuShortcut>
+      ) : null}
+      {why ? (
+        <span id={whyId} hidden>
+          {why}
+        </span>
       ) : null}
     </ContextMenuItem>
   );
@@ -257,8 +273,30 @@ function GroupRows({
       {registered.has('setCollapsed') && frames ? (
         <CommandRow command='setCollapsed' />
       ) : null}
+      <FitToContentsRow selection={selection} />
       {registered.has('ungroup') ? <CommandRow command='ungroup' /> : null}
     </>
+  );
+}
+
+/** Fit to contents for the selected frames that keep bounds of their
+ *  own, left out when none does. */
+function FitToContentsRow({
+  selection,
+}: {
+  selection: readonly string[];
+}): React.JSX.Element | null {
+  const words = useEditorLabels();
+  const fit = useFitToContents(selection);
+  if (fit.frames.length === 0) return null;
+  return (
+    <ContextMenuItem
+      data-action='fit-to-contents'
+      disabled={!fit.enabled}
+      onSelect={fit.run}
+    >
+      {words.fitToContents}
+    </ContextMenuItem>
   );
 }
 
@@ -308,6 +346,74 @@ function TreeRows(): React.JSX.Element | null {
   );
 }
 
+/** The order of the lanes `id` is one of as they are read: top to
+ *  bottom, or for columns left to right, or right to left in a document
+ *  that reads that way. Empty when `id` is not a swimlane. */
+function laneOrder(doc: DiagramDoc, id: string): string[] {
+  const set = lanesOf(doc, id);
+  if (!set) return [];
+  const ids = set.lanes.map(l => l.id);
+  return set.axis === 'across' && doc.direction === 'RL' ? ids.reverse() : ids;
+}
+
+/** For one swimlane: adding a lane after it, and moving it one place
+ *  earlier or later among its lanes. Adding is `frameSelection`, which
+ *  adds a lane where one lane is selected, as it adds a column to a
+ *  board. */
+function LaneRows({
+  selection,
+}: {
+  selection: readonly string[];
+}): React.JSX.Element | null {
+  const words = useEditorLabels();
+  const { doc } = useDoc();
+  const registered = new Set(useCommands().map(c => c.name));
+  const id = selection.length === 1 ? (selection[0] as string) : undefined;
+  const order = id === undefined ? [] : laneOrder(doc, id);
+  if (id === undefined || order.length === 0) return null;
+  const at = order.indexOf(id);
+  return (
+    <>
+      {registered.has('frameSelection') ? (
+        <CommandRow command='frameSelection' label={words.addLane} />
+      ) : null}
+      {registered.has('moveLane') ? (
+        <>
+          <CommandRow
+            command='moveLane'
+            args={{ id, index: at - 1 }}
+            label={words.laneEarlier}
+          />
+          <CommandRow
+            command='moveLane'
+            args={{ id, index: at + 1 }}
+            label={words.laneLater}
+          />
+        </>
+      ) : null}
+      <ContextMenuSeparator />
+    </>
+  );
+}
+
+/** On the canvas of a document with swimlanes: a lane added after the
+ *  last of the first set, read in order. */
+function CanvasLaneRow(): React.JSX.Element | null {
+  const words = useEditorLabels();
+  const { doc } = useDoc();
+  const registered = new Set(useCommands().map(c => c.name));
+  const first = (doc.groups ?? []).find(g => lanesOf(doc, g.id));
+  const last = first ? laneOrder(doc, first.id).at(-1) : undefined;
+  if (!last || !registered.has('frameSelection')) return null;
+  return (
+    <CommandRow
+      command='frameSelection'
+      args={{ ids: [last] }}
+      label={words.addLane}
+    />
+  );
+}
+
 /** "Clear bends", only for a line that has bends. */
 function BendsRow({ id }: { id: string }): React.JSX.Element | null {
   const edge = useEdge(id);
@@ -335,11 +441,11 @@ function LabelPlaceRow({ id }: { id: string }): React.JSX.Element | null {
 function EndsRow(): React.JSX.Element | null {
   const words = useEditorLabels();
   const ends = useEdgeEnds();
-  if (
-    !ends.id ||
-    (ends.from?.setting === 'automatic' && ends.to?.setting === 'automatic')
-  )
-    return null;
+  // An end the diagram sets no side for (a mind map's) is null, and has
+  // nothing to give back.
+  const automatic = (end: typeof ends.from) =>
+    (end?.setting ?? 'automatic') === 'automatic';
+  if (!ends.id || (automatic(ends.from) && automatic(ends.to))) return null;
   return (
     <ContextMenuItem
       data-action='giveEndsBack'
@@ -433,6 +539,7 @@ function Rows({ request }: { request: ContextMenuRequest }): React.JSX.Element {
       <CommandRow key={name} command={name} args={args} />
     ) : null;
   const subject = useSubject(request);
+  const { doc } = useDoc();
   if (readOnly)
     return <ReadOnlyRows subject={subject} selection={request.selection} />;
   if (subject === 'canvas')
@@ -446,6 +553,7 @@ function Rows({ request }: { request: ContextMenuRequest }): React.JSX.Element {
         {row('tidy')}
         {row('autoLayout')}
         {row('toggleGrid')}
+        <CanvasLaneRow />
       </>
     );
   if (subject === 'edge') {
@@ -472,9 +580,11 @@ function Rows({ request }: { request: ContextMenuRequest }): React.JSX.Element {
       </>
     );
   }
+  const lane = laneOrder(doc, request.selection[0] ?? '');
   return (
     <>
       <TreeRows />
+      <LaneRows selection={request.selection} />
       <ClipboardRows />
       {row('duplicate')}
       <ContextMenuSeparator />
@@ -486,7 +596,9 @@ function Rows({ request }: { request: ContextMenuRequest }): React.JSX.Element {
       <ActionRow action='copyStyle' />
       <ActionRow action='pasteStyle' />
       {row('group')}
-      {row('frameSelection')}
+      {lane.length > 0 && request.selection.length === 1
+        ? null
+        : row('frameSelection')}
       <GroupRows selection={request.selection} />
       {row('setLocked')}
       <ContextMenuSeparator />

@@ -33,13 +33,7 @@ describe('state diagrams', () => {
       notation: { name: 'mermaid', type: 'state' },
       kind: 'state',
       nodes: [
-        {
-          id: 'start:',
-          shape: 'circle',
-          w: 20,
-          h: 20,
-          style: { color: 'slate', fill: 'slate' },
-        },
+        { id: 'start:', shape: 'initial', w: 20, h: 20 },
         { id: 'Still', label: 'Still', shape: 'round' },
         { id: 'Moving', label: 'Moving', shape: 'round' },
         { id: 'end:', shape: 'final', w: 24, h: 24 },
@@ -131,7 +125,7 @@ describe('state diagrams', () => {
       ].join('\n')
     );
     expect(
-      r.doc.nodes.filter(n => n.shape === 'circle').map(n => n.id)
+      r.doc.nodes.filter(n => n.shape === 'initial').map(n => n.id)
     ).toEqual(['start:Active', 'start:Active:1', 'start:Active:2']);
     expect(r.doc.groups).toHaveLength(1);
     expect(codes(r)).toEqual(['unsupported-feature']);

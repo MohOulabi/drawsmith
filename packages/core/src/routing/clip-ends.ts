@@ -17,12 +17,12 @@
 import type { Rect } from '../geometry/types';
 import type { DiagramNode, Id, Point } from '../model/types';
 import {
-  flattenPath,
   insideOutline,
   lineCrossings,
   type OutlinePolygon,
   outlineBounds,
 } from '../shapes/outline';
+import { type OutlineCache, placedOutline } from '../shapes/placed';
 import type { ShapeRegistry } from '../shapes/registry';
 
 /** The outline of a node placed at `box`, in canvas units, or undefined for
@@ -35,25 +35,17 @@ export function outlinesFor(
   nodes: Map<Id, DiagramNode>,
   shapes: ShapeRegistry
 ): OutlineOf {
-  const cache = new Map<string, OutlinePolygon[]>();
+  const cache: OutlineCache = new Map();
   return (id, box) => {
     const node = nodes.get(id);
     if (!node) return undefined;
-    let d: string;
+    let polys: OutlinePolygon[];
     try {
-      d = shapes.get(node.shape).outline(box.w, box.h, node);
+      polys = placedOutline(shapes.get(node.shape), node, box, cache);
     } catch {
       return undefined;
     }
-    let local = cache.get(d);
-    if (!local) {
-      local = flattenPath(d);
-      cache.set(d, local);
-    }
-    if (local.length === 0) return undefined;
-    return local.map(poly =>
-      poly.map(p => ({ x: p.x + box.x, y: p.y + box.y }))
-    );
+    return polys.length === 0 ? undefined : polys;
   };
 }
 

@@ -15,6 +15,7 @@ import {
   formatKeys,
   type KeyBinding,
   type NodeSpec,
+  useAbilities,
   useDiagramStore,
   useDoubleClick,
   useEditorSession,
@@ -25,7 +26,10 @@ import {
 } from '@drawsmith/react/edit';
 import * as React from 'react';
 import { BarButton } from '@/components/editor/bar-button';
-import { CommandPalette } from '@/components/editor/command-palette';
+import {
+  CommandPalette,
+  type PaletteEntry,
+} from '@/components/editor/command-palette';
 import { EditorContextMenu } from '@/components/editor/context-menu';
 import { EditorToolbar } from '@/components/editor/document-bar';
 import {
@@ -51,6 +55,11 @@ import {
 } from '@/components/editor/labels';
 import { NodePicker } from '@/components/editor/node-picker';
 import { SelectionBar } from '@/components/editor/selection-bar';
+import {
+  type EditorTemplate,
+  EmptyCanvas,
+  TemplateDialog,
+} from '@/components/editor/template-dialog';
 import { ToolRail } from '@/components/editor/tool-rail';
 import { ZoomControl } from '@/components/editor/zoom-control';
 import { PanelIcon } from '@/components/icons/panel';
@@ -180,6 +189,11 @@ export interface EditorShellProps extends Omit<EditorRootProps, 'children'> {
   onImport?: () => void;
   /** An import control in place of the bar's button; false for none. */
   importButton?: React.ReactNode;
+  /** The starting points the template dialog offers, opened from the
+   *  bar's button, from the command palette and from an empty canvas.
+   *  Absent or empty: no dialog, and none of the three. The registry's
+   *  `Editor` gives its default list unless told otherwise. */
+  templates?: readonly EditorTemplate[];
   /** The host's one main action, at the bar's end. */
   primaryAction?: React.ReactNode;
   /** A host's own controls, inside the same `EditorRoot`. */
@@ -402,6 +416,8 @@ function Frame(props: EditorShellProps): React.JSX.Element {
   const [paletteOpen, setPaletteOpen] = React.useState(false);
   const [exportOpen, setExportOpen] = React.useState(false);
   const [importOpen, setImportOpen] = React.useState(false);
+  const [templatesOpen, setTemplatesOpen] = React.useState(false);
+  const templates = props.templates?.length ? props.templates : null;
   // The shell's own dialogs, unless the host opens its own or puts its
   // own control in the bar.
   const ownExport =
@@ -647,10 +663,31 @@ function Frame(props: EditorShellProps): React.JSX.Element {
     <ToolRail
       end={hasLists ? sideToggle('lists', 'beside') : undefined}
       items={props.railItems}
+      {...(templates
+        ? { templates, onTemplates: () => setTemplatesOpen(true) }
+        : {})}
     />
   ));
+  const { readOnly } = useAbilities();
+  const templateEntries = React.useCallback(
+    (defaults: readonly PaletteEntry[]): readonly PaletteEntry[] => [
+      ...defaults,
+      {
+        id: 'templates',
+        label: words.templates,
+        group: 'edit',
+        enabled: !readOnly,
+        run: () => setTemplatesOpen(true),
+      },
+    ],
+    [words, readOnly]
+  );
   const palette = slotOf(props.commandPalette, () => (
-    <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+    <CommandPalette
+      open={paletteOpen}
+      onOpenChange={setPaletteOpen}
+      {...(templates ? { entries: templateEntries } : {})}
+    />
   ));
   const toolbar = slotOf(props.toolbar, () => (
     <EditorToolbar
@@ -670,6 +707,7 @@ function Frame(props: EditorShellProps): React.JSX.Element {
         : {})}
       onExport={ownExport ? () => setExportOpen(true) : props.onExport}
       exportButton={props.exportButton === false ? null : props.exportButton}
+      {...(templates ? { onTemplates: () => setTemplatesOpen(true) } : {})}
       onImport={ownImport ? () => setImportOpen(true) : props.onImport}
       importButton={props.importButton === false ? null : props.importButton}
       primaryAction={props.primaryAction}
@@ -780,6 +818,9 @@ function Frame(props: EditorShellProps): React.JSX.Element {
                   : {})}
                 {...(props.nodeSize ? { nodeSize: props.nodeSize } : {})}
               />
+              {templates && !textShown ? (
+                <EmptyCanvas onTemplates={() => setTemplatesOpen(true)} />
+              ) : null}
               {zoom !== null ? (
                 <div
                   data-slot='editor-corner'
@@ -847,6 +888,13 @@ function Frame(props: EditorShellProps): React.JSX.Element {
           {ownImport ? (
             <ImportDialog open={importOpen} onOpenChange={setImportOpen} />
           ) : null}
+          {templates ? (
+            <TemplateDialog
+              open={templatesOpen}
+              onOpenChange={setTemplatesOpen}
+              templates={templates}
+            />
+          ) : null}
           {optional(props.selectionBar, () => (
             <SelectionBar />
           ))}
@@ -905,9 +953,11 @@ function rootPropsOf(props: EditorShellProps): EditorRootProps {
 /**
  * The whole editor in the host's box, as Lineweight draws it: a slot for
  * the host's own header; the document bar (name and state, undo and redo,
- * arrange, the text switch, the command palette's button, import, export
- * and the host's main action), whose import and export open the shell's
- * own dialogs unless the host gives its own; the tool rail with the
+ * arrange, the text switch, the command palette's button, a new diagram
+ * from a template when `templates` are given, import, export and the
+ * host's main action), whose import and export open the shell's own
+ * dialogs unless the host gives its own; an empty canvas offers the
+ * templates too; the tool rail with the
  * shapes on the inline-start side; the canvas, with the zoom control and a
  * minimap slot in its corners; a column beside the rail for lists and one
  * on the inline-end side for panels. It wraps `EditorRoot` and `Canvas` and passes through

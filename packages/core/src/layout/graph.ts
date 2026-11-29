@@ -4,6 +4,7 @@
    what only shapes the layout, and what is left out. */
 
 import type { EdgeLabelSizes, Size, Sizes } from '../geometry/types';
+import { anglesOf } from '../model/angle';
 import { foldedInto } from '../model/tree-doc';
 import type {
   DiagramDoc,
@@ -12,6 +13,7 @@ import type {
   DiagramNode,
   Id,
 } from '../model/types';
+import type { HostLayouts } from '../parts/layouts';
 import type { ShapeRegistry } from '../shapes/registry';
 import { type LayoutNote, layoutNote } from './notes';
 
@@ -55,6 +57,20 @@ export interface Prepared {
   /** Nodes drawn as their text on a line with no box (a mind map's
    *  leaves): a branch arrives at the line's near end. */
   underline: Set<Id>;
+  /** How far each turned visible node is turned (`angleOf`); a node that
+   *  is not turned is absent. */
+  angles: Map<Id, number>;
+}
+
+/** `box` with the angle its node is turned by in `p`, which every place
+ *  that makes a node's box stamps on it before routing; the box itself
+ *  when the node is not turned. */
+export function turned<T extends { id: Id }>(
+  p: Pick<Prepared, 'angles'>,
+  box: T
+): T & { angle?: number } {
+  const angle = p.angles.get(box.id);
+  return angle === undefined ? box : { ...box, angle };
 }
 
 /** Whether a document is a sequence diagram, which layered layout cannot
@@ -89,12 +105,14 @@ function sizeOf(n: DiagramNode, shapes: ShapeRegistry): Size {
   return { w: n.w ?? d.w, h: n.h ?? d.h };
 }
 
-/** Prepares a document for layout. Notes go into `notes`. */
+/** Prepares a document for layout. Notes go into `notes`. `host` gives the
+ *  host's layouts, which decide whether a node may be turned. */
 export function prepare(
   doc: DiagramDoc,
   sizes: Sizes,
   shapes: ShapeRegistry,
-  notes: LayoutNote[]
+  notes: LayoutNote[],
+  host?: HostLayouts
 ): Prepared {
   const given = new Map(sizes.nodes.map(s => [s.id, s]));
   // What a folded branch hides is not laid out, and a line to it ends on
@@ -196,5 +214,6 @@ export function prepare(
     ends,
     order: new Map(doc.nodes.map((n, i) => [n.id, i])),
     underline: new Set(sizes.nodes.filter(s => s.underline).map(s => s.id)),
+    angles: anglesOf(doc, nodes, host),
   };
 }

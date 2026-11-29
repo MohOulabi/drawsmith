@@ -2,9 +2,13 @@
    distributing. They stand for direct manipulation, so locked elements are
    left where they are. */
 
+import { normalAngle, resizedAbout, rotatedBounds } from '../geometry/angle';
 import type { MovedBox } from '../geometry/bends';
 import type { Rect } from '../geometry/types';
+import { angleOf, mayTurn } from '../model/angle';
 import { editingOf } from '../model/editing';
+import { seatsMembers } from '../model/region';
+import { isSeated, isStack, stackOf } from '../model/stack';
 import type { DiagramDoc, Id, Point } from '../model/types';
 import type { Op } from '../ops/types';
 import { bendOps } from './bends';
@@ -23,15 +27,36 @@ import type { Command, CommandContext, CommandResult } from './types';
 const NOTHING: CommandResult = { ops: [] };
 
 /** The nodes and groups among `ids` that a drag may carry: not edges, not
- *  locked, not a group that holds something locked, not a node without a
- *  position. */
+ *  locked, not a group that holds something locked, not a member of a
+ *  stack or of a region whose rule seats its members (`isSeated`), whose
+ *  place is the rule's, not a node without a position, and
+ *  not a group with no position of its own that holds no node with one
+ *  (where the layout places everything), unless it is a stack that no
+ *  stack holds, whose corner is its own, or a region whose rule places its
+ *  members and that stores its origin. */
 function movable(ctx: CommandContext, ids: readonly Id[]): Id[] {
   return ids.filter(id => {
     const found = lookup(ctx.doc, id);
-    if (!found || found.kind === 'edge') return false;
+    if (!found || found.kind === 'edge' || isSeated(ctx.doc, id)) return false;
+    // A region that places its members moves by its origin, as it stores
+    // one once drawn.
+    if (found.kind === 'group' && seatsMembers(found.el.layout?.name))
+      return (
+        found.el.x !== undefined &&
+        !withDescendants(ctx.doc, [id]).some(d => isLocked(ctx, d))
+      );
     if (found.kind === 'node')
       return found.el.x !== undefined && !isLocked(ctx, id);
-    return !withDescendants(ctx.doc, [id]).some(d => isLocked(ctx, d));
+    const held = withDescendants(ctx.doc, [id]);
+    if (held.some(d => isLocked(ctx, d))) return false;
+    return (
+      found.el.x !== undefined ||
+      isStack(found.el) ||
+      held.some(d => {
+        const el = lookup(ctx.doc, d);
+        return el?.kind === 'node' && el.el.x !== undefined;
+      })
+    );
   });
 }
 
@@ -49,7 +74,22 @@ function carried(doc: DiagramDoc, ids: readonly Id[]): Set<Id> {
   return moved;
 }
 
-/** Each of `ids` with its box before and after it moves by `by`. */
+/** The box element `id` is drawn in on the page: a turned node's bounds,
+ *  else its box as drawn. */
+function drawnBounds(
+  ctx: CommandContext,
+  boxes: DrawnBoxes | undefined,
+  id: Id
+): Rect | undefined {
+  const box = boxOf(ctx.doc, boxes, id);
+  const found = lookup(ctx.doc, id);
+  if (!box || found?.kind !== 'node') return box;
+  const angle = angleOf(ctx.doc, found.el, ctx);
+  return angle === 0 ? box : rotatedBounds({ ...box, angle });
+}
+
+/** Each of `ids` with the box it is drawn in before and after it moves by
+ *  `by`. */
 function shifted(
   ctx: CommandContext,
   ids: Iterable<Id>,
@@ -58,7 +98,7 @@ function shifted(
 ): Map<Id, MovedBox> {
   const out = new Map<Id, MovedBox>();
   for (const id of ids) {
-    const was = boxOf(ctx.doc, boxes, id);
+    const was = drawnBounds(ctx, boxes, id);
     if (was)
       out.set(id, { was, now: { ...was, x: was.x + by.x, y: was.y + by.y } });
   }
@@ -81,7 +121,11 @@ export interface MoveArgs extends TargetArgs, DrawnBoxesArgs {
  * both ends moved is carried whole; one with a single moved end keeps its
  * bends but those it would now turn back at, or that the moved box covers.
  * A line at a node with no box (neither drawn nor whole in the document)
- * keeps its bends.
+ * keeps its bends. A stack that no stack holds moves by its corner alone,
+ * its members going with it as it seats them; one without bounds yet is
+ * first given the box it is drawn at. A region whose rule places its
+ * members (a mind map, a sequence diagram), and that no such region holds,
+ * moves by its stored origin alone, and what it holds goes with it.
  */
 export const moveBy: Command<MoveArgs> = (ctx, args) => {
   const ids = movable(ctx, targets(ctx, args.ids));
@@ -90,9 +134,42 @@ export const moveBy: Command<MoveArgs> = (ctx, args) => {
   const step = grid && grid.style !== 'none' ? grid.size : 1;
   const by = { x: args.by.x * step, y: args.by.y * step };
   const moved = shifted(ctx, carried(ctx.doc, ids), by, args.boxes);
-  return {
-    ops: [{ op: 'move', ids, by }, ...bendOps(ctx, moved, args.boxes)],
-  };
+  const ops: Op[] = [];
+  const rest: Id[] = [];
+  for (const id of ids) {
+    const found = lookup(ctx.doc, id);
+    const el = found?.kind === 'group' ? found.el : undefined;
+    if (el && seatsMembers(el.layout?.name)) {
+      // A region whose rule places its members moves by its origin alone:
+      // what it holds has no place of its own and follows it.
+      if (el.x !== undefined && el.y !== undefined)
+        ops.push({
+          op: 'update',
+          id,
+          set: { x: el.x + by.x, y: el.y + by.y },
+        });
+      continue;
+    }
+    if (!isStack(el) || el?.x !== undefined) {
+      rest.push(id);
+      continue;
+    }
+    const b = boxOf(ctx.doc, args.boxes, id);
+    if (!b) continue;
+    // A stack drawn where layout seated it takes that box as its bounds.
+    ops.push({
+      op: 'update',
+      id,
+      set: {
+        x: Math.round(b.x) + by.x,
+        y: Math.round(b.y) + by.y,
+        w: Math.round(b.w),
+        h: Math.round(b.h),
+      },
+    });
+  }
+  if (rest.length > 0) ops.unshift({ op: 'move', ids: rest, by });
+  return { ops: [...ops, ...bendOps(ctx, moved, args.boxes)] };
 };
 
 /** Arguments of `resize`. */
@@ -105,18 +182,138 @@ export interface ResizeArgs extends DrawnBoxesArgs {
 
 /** Gives a node or a group frame a new box. The node's lines keep their
  *  bends but those they would now turn back at, or that the new box
- *  covers. */
+ *  covers. A stack and its members are sized and placed by the stack,
+ *  and left as they are, and so is everything in a diagram whose layout
+ *  sets every place itself (`editingOf(doc, id).byPosition` false), where a
+ *  box written would move a topic out of its map or be drawn nowhere. */
 export const resize: Command<ResizeArgs> = (ctx, args) => {
   const { id, box } = args;
   const found = lookup(ctx.doc, id);
   if (!found || found.kind === 'edge' || isLocked(ctx, id)) return NOTHING;
+  if (!editingOf(ctx.doc, id, ctx).byPosition) return NOTHING;
+  if (stackOf(ctx.doc, id) || (found.kind === 'group' && isStack(found.el)))
+    return NOTHING;
   const { x, y, w, h } = box;
   const ops: Op[] = [{ op: 'update', id, set: { x, y, w, h } }];
   const was = boxOf(ctx.doc, args.boxes, id);
-  if (found.kind === 'node' && was)
-    ops.push(...bendOps(ctx, new Map([[id, { was, now: box }]]), args.boxes));
+  if (found.kind === 'node' && was) {
+    // A turned node's lines meet the box it is drawn in.
+    const angle = angleOf(ctx.doc, found.el, ctx);
+    const moved: MovedBox = {
+      was: rotatedBounds({ ...was, angle }),
+      now: rotatedBounds({ ...box, angle }),
+    };
+    ops.push(...bendOps(ctx, new Map([[id, moved]]), args.boxes));
+  }
   return { ops };
 };
+
+/** Arguments of `rotate`. */
+export interface RotateArgs extends TargetArgs, DrawnBoxesArgs {
+  /** The angle to give each node, in degrees clockwise about the centre of
+   *  its own box; brought into 0 up to but not 360, and 0 takes the
+   *  field away. */
+  angle: number;
+  /** False keeps each place as it is, even on a quarter turn, as a turn
+   *  still being dragged does until it is let go. Absent: true. */
+  whole?: boolean;
+}
+
+/**
+ * Turns each target node to `angle` about the centre of its box, keeping
+ * its box before turning. A node left on a quarter turn has its place
+ * shifted so that the box it is drawn in starts on whole units (unless
+ * `whole` is false), and a node given a quarter turn and turned back
+ * stands where it stood. Locked nodes, members of
+ * a stack, fork and join bars and every node of a diagram that places its
+ * own nodes (`mayTurn`) are left as they are. A line at a turned node
+ * loses the bends the box it is drawn in now covers.
+ */
+export const rotate: Command<RotateArgs> = (ctx, args) => {
+  if (!Number.isFinite(args.angle)) return NOTHING;
+  const angle = normalAngle(args.angle);
+  const ops: Op[] = [];
+  const moved = new Map<Id, MovedBox>();
+  for (const id of targets(ctx, args.ids)) {
+    const found = lookup(ctx.doc, id);
+    if (found?.kind !== 'node' || isLocked(ctx, id)) continue;
+    const el = found.el;
+    if (!mayTurn(ctx.doc, el, ctx)) continue;
+    const before = el.angle === undefined ? 0 : normalAngle(el.angle);
+    const box = boxOf(ctx.doc, args.boxes, id);
+    let shift: Point = { x: 0, y: 0 };
+    if (
+      args.whole !== false &&
+      box &&
+      el.x !== undefined &&
+      el.y !== undefined &&
+      angle % 90 === 0
+    ) {
+      const b = rotatedBounds({ ...box, angle });
+      // A half unit rounds up while the box lies across and down while it
+      // stands upright, so a quarter turn and back puts it where it was.
+      const whole =
+        angle % 180 === 0 ? (v: number) => Math.ceil(v - 0.5) : Math.round;
+      shift = { x: whole(b.x) - b.x, y: whole(b.y) - b.y };
+    }
+    if (angle === before && shift.x === 0 && shift.y === 0) continue;
+    const set: Record<string, number> = {};
+    if (angle !== 0) set.angle = angle;
+    if (shift.x !== 0 || shift.y !== 0) {
+      set.x = round2((el.x as number) + shift.x);
+      set.y = round2((el.y as number) + shift.y);
+    }
+    ops.push({
+      op: 'update',
+      id,
+      set,
+      ...(angle === 0 && el.angle !== undefined ? { unset: ['angle'] } : {}),
+    });
+    if (box) {
+      const now = { ...box, x: box.x + shift.x, y: box.y + shift.y };
+      moved.set(id, {
+        was: rotatedBounds({ ...box, angle: before }),
+        now: rotatedBounds({ ...now, angle }),
+      });
+    }
+  }
+  if (ops.length === 0) return NOTHING;
+  return { ops: [...ops, ...bendOps(ctx, moved, args.boxes)] };
+};
+
+/* `n` to 0.01, as places off whole units are kept. */
+function round2(n: number): number {
+  return Math.round(n * 100) / 100 + 0;
+}
+
+/**
+ * Notes node `id`, drawn in `was`, taking the size `w` by `h` and keeping
+ * its top left corner: in `moved` for its bends, and for a turned node in
+ * `set` as the place that keeps its own top left corner where it is drawn
+ * (`resizedAbout`), so that it never creeps across the page.
+ */
+function sized(
+  ctx: CommandContext,
+  id: Id,
+  was: Rect | undefined,
+  w: number,
+  h: number,
+  set: Record<string, number>,
+  moved: Map<Id, MovedBox>
+): void {
+  if (!was) return;
+  const found = lookup(ctx.doc, id);
+  const angle = found?.kind === 'node' ? angleOf(ctx.doc, found.el, ctx) : 0;
+  if (angle === 0) {
+    moved.set(id, { was, now: { ...was, w, h } });
+    return;
+  }
+  const from = { ...was, angle };
+  const now = resizedAbout(from, { x: 0, y: 0, w, h });
+  set.x = now.x;
+  set.y = now.y;
+  moved.set(id, { was: rotatedBounds(from), now: rotatedBounds(now) });
+}
 
 /** Arguments of `resizeBy`. */
 export interface ResizeByArgs extends TargetArgs, DrawnBoxesArgs {
@@ -132,9 +329,11 @@ export interface ResizeByArgs extends TargetArgs, DrawnBoxesArgs {
 
 /**
  * Makes the selected nodes wider or taller (or narrower and shorter) by
- * `by`, keeping their top-left corners, as Mod with an arrow key does: a
- * run of presses is one undo step in the editor. Nodes already at their
- * least size in a direction stay so; locked nodes stay as they are.
+ * `by`, keeping their top-left corners (a turned node its own top left
+ * corner, where it is drawn), as Mod with an arrow key does: a run of
+ * presses is one undo step in the editor. Nodes already at their
+ * least size in a direction stay so; locked nodes and members of a stack
+ * stay as they are.
  */
 export const resizeBy: Command<ResizeByArgs> = (ctx, args) => {
   const grid = args.grid ? editorGrid(ctx.doc) : null;
@@ -143,7 +342,8 @@ export const resizeBy: Command<ResizeByArgs> = (ctx, args) => {
   const moved = new Map<Id, MovedBox>();
   for (const id of targets(ctx, args.ids)) {
     const found = lookup(ctx.doc, id);
-    if (found?.kind !== 'node' || isLocked(ctx, id)) continue;
+    if (found?.kind !== 'node' || isLocked(ctx, id) || isSeated(ctx.doc, id))
+      continue;
     const el = found.el;
     const box = args.boxes?.[id];
     const was = boxOf(ctx.doc, args.boxes, id);
@@ -161,8 +361,8 @@ export const resizeBy: Command<ResizeByArgs> = (ctx, args) => {
       set.x = box.x;
       set.y = box.y;
     }
+    sized(ctx, id, was, w, h, set, moved);
     ops.push({ op: 'update', id, set });
-    if (was) moved.set(id, { was, now: { ...was, w, h } });
   }
   if (ops.length === 0) return NOTHING;
   return { ops: [...ops, ...bendOps(ctx, moved, args.boxes)] };
@@ -176,8 +376,9 @@ export interface MatchSizeArgs extends TargetArgs, DrawnBoxesArgs {
 
 /**
  * Gives every selected node the width, the height or both of the first
- * selected node, keeping its top-left corner. Locked nodes stay as they
- * are.
+ * selected node, keeping its top-left corner (a turned node its own top
+ * left corner, where it is drawn). Locked nodes and members of a stack
+ * stay as they are.
  */
 export const matchSize: Command<MatchSizeArgs> = (ctx, args) => {
   const nodes = targets(ctx, args.ids).filter(
@@ -197,7 +398,7 @@ export const matchSize: Command<MatchSizeArgs> = (ctx, args) => {
   const ops: Op[] = [];
   const moved = new Map<Id, MovedBox>();
   for (const id of nodes.slice(1)) {
-    if (isLocked(ctx, id)) continue;
+    if (isLocked(ctx, id) || isSeated(ctx.doc, id)) continue;
     const now = sizeOf(id);
     if (!now) continue;
     const w = which === 'height' ? now.w : to.w;
@@ -214,9 +415,8 @@ export const matchSize: Command<MatchSizeArgs> = (ctx, args) => {
       set.x = box.x;
       set.y = box.y;
     }
+    sized(ctx, id, boxOf(ctx.doc, args.boxes, id), w, h, set, moved);
     ops.push({ op: 'update', id, set });
-    const was = boxOf(ctx.doc, args.boxes, id);
-    if (was) moved.set(id, { was, now: { ...was, w, h } });
   }
   if (ops.length === 0) return NOTHING;
   return { ops: [...ops, ...bendOps(ctx, moved, args.boxes)] };
@@ -243,7 +443,7 @@ export const setWaypoints: Command<WaypointsArgs> = (ctx, args) => {
     return found.el.waypoints === undefined
       ? NOTHING
       : { ops: [{ op: 'update', id: args.id, unset: ['waypoints'] }] };
-  if (!editingOf(ctx.doc, ctx).bends) return NOTHING;
+  if (!editingOf(ctx.doc, args.id, ctx).bends) return NOTHING;
   const waypoints = list.map(p => ({ x: p.x, y: p.y }));
   return { ops: [{ op: 'update', id: args.id, set: { waypoints } }] };
 };
@@ -334,7 +534,7 @@ export const setLabelAt: Command<LabelAtArgs> = (ctx, args) => {
       ? NOTHING
       : { ops: [{ op: 'update', id: args.id, unset }] };
   }
-  if (!Number.isFinite(args.at) || !editingOf(ctx.doc, ctx).bends)
+  if (!Number.isFinite(args.at) || !editingOf(ctx.doc, args.id, ctx).bends)
     return NOTHING;
   const at = Math.max(0, Math.min(1, args.at));
   const offset =
@@ -377,12 +577,14 @@ export const setMessageY: Command<MessageYArgs> = (ctx, { id, y }) => {
 /** Arguments of `align` and `distribute`. */
 export interface ArrangeArgs extends TargetArgs, DrawnBoxesArgs {}
 
-/** The movable units among the targets, with their boxes. */
+/** The movable units among the targets, with their boxes: a member of a
+ *  stack is not one. */
 function boxed(ctx: CommandContext, args: ArrangeArgs): [Id, Rect][] {
   const out: [Id, Rect][] = [];
   for (const id of targets(ctx, args.ids)) {
     const found = lookup(ctx.doc, id);
     if (!found || found.kind === 'edge' || isLocked(ctx, id)) continue;
+    if (isSeated(ctx.doc, id)) continue;
     if (
       found.kind === 'group' &&
       withDescendants(ctx.doc, childrenOf(ctx.doc, id)).some(d =>
@@ -390,7 +592,8 @@ function boxed(ctx: CommandContext, args: ArrangeArgs): [Id, Rect][] {
       )
     )
       continue;
-    const box = boxOf(ctx.doc, args.boxes, id);
+    // A turned node is lined up by the box it is drawn in.
+    const box = drawnBounds(ctx, args.boxes, id);
     if (box) out.push([id, box]);
   }
   return out;
@@ -411,10 +614,19 @@ function place(
     for (const [m, change] of shifted(ctx, carried(ctx.doc, [id]), by, boxes))
       moved.set(m, change);
     const found = lookup(ctx.doc, id);
-    // A node placed by layout has no position to move from; give it one.
-    if (found?.kind === 'node' && found.el.x === undefined)
-      ops.push({ op: 'update', id, set: { x: to.x, y: to.y } });
-    else ops.push({ op: 'move', ids: [id], by });
+    // A node placed by layout has no position to move from; give it one,
+    // its own corner moved as far as the box it is drawn in.
+    if (found?.kind === 'node' && found.el.x === undefined) {
+      const own = boxOf(ctx.doc, boxes, id);
+      const turned = own && angleOf(ctx.doc, found.el, ctx) !== 0;
+      ops.push({
+        op: 'update',
+        id,
+        set: turned
+          ? { x: round2(own.x + by.x), y: round2(own.y + by.y) }
+          : { x: to.x, y: to.y },
+      });
+    } else ops.push({ op: 'move', ids: [id], by });
   }
   return { ops: [...ops, ...bendOps(ctx, moved, boxes)] };
 }
@@ -438,8 +650,9 @@ function average(xs: number[]): number {
   return xs.reduce((a, b) => a + b, 0) / xs.length;
 }
 
-/** Lines up two or more nodes and groups on a side or a centre line. Centres
- *  are rounded to whole units. */
+/** Lines up two or more nodes and groups on a side or a centre line, a
+ *  turned node by the box it is drawn in. Centres are rounded to whole
+ *  units. */
 export const align: Command<AlignArgs> = (ctx, args) => {
   const units = boxed(ctx, args);
   if (units.length < 2) return NOTHING;
@@ -483,7 +696,8 @@ export interface DistributeArgs extends ArrangeArgs {
 }
 
 /** Spaces three or more nodes and groups so their centres are evenly apart
- *  between the outermost two, rounded to whole units. */
+ *  between the outermost two, rounded to whole units, a turned node by the
+ *  box it is drawn in. */
 export const distribute: Command<DistributeArgs> = (ctx, args) => {
   const units = boxed(ctx, args);
   if (units.length < 3) return NOTHING;

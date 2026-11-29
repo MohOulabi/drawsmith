@@ -1,9 +1,13 @@
 /* Commands on the document's own fields, and on class and entity rows. */
 
+import { directionsOf } from '../model/editing';
 import { layoutOf } from '../model/layout-of';
+import { regionOf } from '../model/region';
+import { isStack } from '../model/stack';
 import type {
   Color,
   DiagramDoc,
+  DiagramGroup,
   Direction,
   Id,
   JsonValue,
@@ -11,7 +15,7 @@ import type {
   Meta,
 } from '../model/types';
 import type { Op } from '../ops/types';
-import { lookup } from './model';
+import { isLocked, lookup } from './model';
 import type { Command, CommandResult } from './types';
 
 const NOTHING: CommandResult = { ops: [] };
@@ -51,10 +55,50 @@ export interface DirectionArgs {
   direction: Direction;
 }
 
-/** Sets the flow direction. Laying the diagram out again is separate work:
- *  `autoLayout` with a direction does both in one step. */
-export const setDirection: Command<DirectionArgs> = (ctx, args) =>
-  field(ctx.doc.direction, 'direction', args.direction, 'TB');
+/** Sets the flow direction: of the selected region (a group with a
+ *  `layout` of its own, selected, or round everything selected), else of
+ *  the diagram. Laying the diagram out again is separate work:
+ *  `autoLayout` with a direction does both in one step. Does nothing for a
+ *  direction the layout does not draw (`directionsOf`): a mind map or a
+ *  sequence diagram reads only left to right or mirrored. */
+export const setDirection: Command<DirectionArgs> = (ctx, args) => {
+  const region = selectedRegion(ctx.doc, ctx.selection);
+  const { offered, current } = directionsOf(ctx.doc, region?.id ?? null, ctx);
+  if (!offered.includes(args.direction)) return NOTHING;
+  if (!region?.layout)
+    return field(ctx.doc.direction, 'direction', args.direction, 'TB');
+  if (current === args.direction) return NOTHING;
+  return {
+    ops: [
+      {
+        op: 'update',
+        id: region.id,
+        set: { layout: { ...region.layout, direction: args.direction } },
+      },
+    ],
+  };
+};
+
+/** The region the selection names: one group with a `layout` of its own
+ *  selected, or the one that holds every selected element. */
+function selectedRegion(
+  doc: DiagramDoc,
+  selection: readonly Id[]
+): DiagramGroup | undefined {
+  const first = selection[0];
+  if (first === undefined) return undefined;
+  const one = selection.length === 1 ? lookup(doc, first) : undefined;
+  if (one?.kind === 'group' && one.el.layout && !isStack(one.el)) return one.el;
+  // A stack's way is its axis: a stack is no region a direction is set on.
+  const around = (id: Id) => {
+    const g = regionOf(doc, id);
+    return g?.layout && !isStack(g) ? g : undefined;
+  };
+  const region = around(first);
+  return region && selection.every(id => around(id) === region)
+    ? region
+    : undefined;
+}
 
 /** Arguments of `setLayout`. */
 export interface LayoutArgs {
@@ -218,7 +262,8 @@ function rows(
   edit: (sections: string[][]) => number | false
 ): CommandResult {
   const found = lookup(ctx.doc, args.id);
-  if (found?.kind !== 'node') return NOTHING;
+  // A locked node's rows are its words, kept as its label is.
+  if (found?.kind !== 'node' || isLocked(ctx, args.id)) return NOTHING;
   const sections = (found.el.compartments ?? []).map(rs => [...rs]);
   const grow = edit(sections);
   if (grow === false) return NOTHING;

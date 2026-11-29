@@ -6,6 +6,8 @@
       "limitKb": 25,
       "source": "The document types, coerceDoc and the shape registry, held under 25 kB as the small entry every page loads, with no font table and no zod.",
       "mustNotLoad": [
+        "@drawsmith/core/plantuml",
+        "@drawsmith/core/plantuml/load",
         "@drawsmith/core/text/faces/*",
         "@drawsmith/core/diagram-index",
         "@drawsmith/core/font-set",
@@ -16,17 +18,17 @@
     },
     {
       "entry": "@drawsmith/core/diagram-index",
-      "limitKb": 10,
-      "source": "Hit testing, selection by rectangle and culling over a flatbush index, which only a page that hit tests or culls loads; 9.6 kB measured, so 10 kB."
+      "limitKb": 12.5,
+      "source": "Hit testing, selection by rectangle and culling over a flatbush index, which only a page that hit tests or culls loads; 9.6 kB measured, so 10 kB. Raised to 11 kB at 10.47 kB measured: a turned node is hit on its turned outline and indexed by its bounds, through the one outline function (`shapes/placed.ts`) and the turning arithmetic of `geometry/angle.ts`. Raised to 12.5 kB at 12.07 kB measured: folded branches and a mind map's topics are read per region (`foldedInto`, `mindRoles`), through the plan of which region places each element and the document each region's rule is run on (`model/region.ts`, `model/region-doc.ts`)."
     },
     {
       "entry": "@drawsmith/core/edit",
-      "limitKb": 44.5,
-      "source": "Everything that changes a document (ops, the store, history and the commands), which only an editing page loads; 42.2 kB measured, so 42.5 kB. Raised to 43 kB at 42.8 kB measured: the store holds what the host says about layout and every command answers for the layout a document is drawn with. Raised again for the icons a document carries: reading them in ops as coerceDoc does, the command that keeps a glyph once and takes out unused ones, and bringing them along with copied nodes, 1.3 kB more, so 44.5 kB."
+      "limitKb": 56,
+      "source": "Everything that changes a document (ops, the store, history and the commands), which only an editing page loads; 42.2 kB measured, so 42.5 kB. Raised to 43 kB at 42.8 kB measured: the store holds what the host says about layout and every command answers for the layout a document is drawn with. Raised again for the icons a document carries: reading them in ops as coerceDoc does, the command that keeps a glyph once and takes out unused ones, and bringing them along with copied nodes, 1.3 kB more, so 44.5 kB. Raised to 45 kB at 44.82 kB measured: a kanban board is read once for the editor (its cards keep the places its layout gives, a deleted card's neighbours are joined in the column's chain, and Select all leaves the chain lines out). Raised to 46 kB at 45.52 kB measured: setGroup gives members of a stacking group their turn and takes or gives their places, and the commands that place, size and paint things leave stack members alone. Lowered to 45.5 kB at 45.24 kB measured: the board's chain joining and the Select all filter are gone. Raised to 46.5 kB at 46.08 kB measured: setStack makes a group stack its members in the order they are drawn, or stop and give them back their places. Raised to 47 kB at 46.62 kB measured: directionsOf and placesByHand answer which directions a layout draws and whether any node is placed by hand, an arrow key moves stack members a turn, and addNode puts a lifeline at its turn. Raised to 48 kB at 47.73 kB measured: the rotate command turns nodes about their centres, with the turning arithmetic it rounds a quarter turn's bounds by and the one answer to which nodes may turn. Raised to 49.5 kB at 48.90 kB measured: `asRegion` makes a whole-document mind map or sequence diagram one region on a free canvas, through the plan of which region places each element. Raised to 50 kB at 49.66 kB measured, with turned nodes and regions both in. Raised to 51 kB at 50.83 kB measured: how a document is edited is asked of each element, by the region that places it (`editingOf` and `directionsOf` with an element, `modelOf` for a selection, `isSeated`), and the tree commands read the tree of the topic's own region. Raised to 51.5 kB at 51.05 kB measured: a lifeline added into a sequence region takes its turn among that region's lifelines, and pasted message indices count past the messages the document has. Raised to 52 kB at 51.89 kB measured: a lock on a group reaches everything it holds (`lockedBy`, read once per document), and the commands that add, group, reorder, paste and connect refuse to change what a locked group holds. Raised to 52.5 kB at 52.05 kB measured: which region holds an element is answered by the plan of the document last read when only the nodes' own fields changed (`membersOf`), so a move beside many regions reads none of them again. Raised to 53 kB at 52.58 kB measured: a sequence diagram is edited by its order, with a message added between two lifelines at a place in time, a message moved in time and a lifeline moved among the lifelines (`addMessage`, `moveMessage`, `moveLifeline`, `sequenceOf`). Raised to 56 kB at 55.45 kB measured: templated diagrams are built on by hand, with swimlanes found, added, copied, closed up and moved as lanes (`lanesOf`, `moveLane`), a tree built from its connection points and its roots side by side (`treePlan`), a deleted node's children kept in the tree, and a connected copy that keeps its node's kind."
     },
     {
       "entry": "@drawsmith/core/layout",
-      "limitKb": 10.5,
+      "limitKb": 15.5,
       "external": [
         "elkjs",
         "@drawsmith/core/routing",
@@ -34,16 +36,73 @@
         "@drawsmith/core/internal/layout/layered",
         "@drawsmith/core/internal/layout/sequence",
         "@drawsmith/core/internal/layout/radial",
-        "@drawsmith/core/internal/layout/tree"
+        "@drawsmith/core/internal/layout/tree",
+        "@drawsmith/core/internal/layout/regions"
       ],
-      "source": "The layout entry without elkjs and without the parts it loads on demand (routing, the keeper and the layered, sequence, radial and tree layouts); 9.3 kB measured, so 9.5 kB. Raised to 10.5 kB at 10.4 kB measured: a host's layout engine is now run on a built-in's terms here (its own routes checked and given label boxes, its notes, the drawing before, and the host's default layout), which the radial layout goes through too.",
+      "source": "The layout entry without elkjs and without the parts it loads on demand (routing, the keeper and the layered, sequence, radial and tree layouts); 9.3 kB measured, so 9.5 kB. Raised to 10.5 kB at 10.4 kB measured: a host's layout engine is now run on a built-in's terms here (its own routes checked and given label boxes, its notes, the drawing before, and the host's default layout), which the radial layout goes through too. Raised to 11 kB at 10.56 kB measured: a kanban board is told apart here and sent to the board layout. The ends on a fork or join bar add about 0.02 kB, within it. Raised to 12 kB at 11.87 kB measured: a drawing from positions seats the members of groups that stack them (`layout/stacks.ts`, about 1.3 kB), and every other layout says once that it did not. Raised to 13 kB at 12.67 kB measured: every box layout makes carries its node's angle where the node may turn (`angleOf`, `model/angle.ts`), and the bounds take in a turned box through `cosSin`'s fixed polynomials (`geometry/angle.ts`, about 0.75 kB with its written-out coefficients). Raised to 14.5 kB at 14.39 kB measured: folded branches and a mind map's topics are read per region (`foldedInto`, `mindRoles`), through the plan of which region places each element and the document each region's rule is run on (`model/region.ts`, `model/region-doc.ts`). Raised to 15 kB at 14.52 kB measured: a document with a region whose rule seats its members is told apart here and sent to the region layout, which loads on demand (`@drawsmith/core/internal/layout/regions`), and the geometry carries each region's box. Raised to 15.5 kB once turned nodes and regions were both in: 15.01 kB measured.",
       "mustNotBundle": ["elkjs"]
     },
     {
       "entry": "@drawsmith/core/drawio",
-      "limitKb": 12.5,
+      "limitKb": 13,
       "external": ["@drawsmith/core"],
-      "source": "Reading draw.io files, loaded only by a page that opens one and never by the main, viewer or editing entries; 12.1 kB measured, so 12.5 kB."
+      "source": "Reading draw.io files, loaded only by a page that opens one and never by the main, viewer or editing entries; 12.1 kB measured, so 12.5 kB. 12.67 kB measured once its warnings carry the values a host needs to say them in its own language, so 13 kB. 12.88 kB measured once its result lists the fonts a file asks for, within 13 kB."
+    },
+    {
+      "entry": "@drawsmith/core/plantuml",
+      "limitKb": 33.5,
+      "source": "fromPlantUML with every type's reader, for servers and the command line, and never loaded by the main, viewer or editing entries; 33.06 kB measured, so 33.5 kB."
+    },
+    {
+      "entry": "@drawsmith/core/plantuml/load",
+      "limitKb": 7,
+      "external": [
+        "@drawsmith/core/internal/plantuml/read/activity",
+        "@drawsmith/core/internal/plantuml/read/boxes",
+        "@drawsmith/core/internal/plantuml/read/class",
+        "@drawsmith/core/internal/plantuml/read/er",
+        "@drawsmith/core/internal/plantuml/read/sequence",
+        "@drawsmith/core/internal/plantuml/read/state",
+        "@drawsmith/core/internal/plantuml/read/tree"
+      ],
+      "source": "loadPlantUML, the front end a page reads PlantUML through, its readers loaded on demand and left out here; 6.71 kB measured, so 7 kB.",
+      "mustNotLoad": ["@drawsmith/core/internal/plantuml/read/*"],
+      "mayLoadCommon": true
+    },
+    {
+      "entry": "@drawsmith/core/internal/plantuml/read/activity",
+      "limitKb": 8,
+      "source": "The PlantUML activity diagram reader that loadPlantUML loads on demand, with the line walking and colours every reader shares; 7.62 kB measured, so 8 kB."
+    },
+    {
+      "entry": "@drawsmith/core/internal/plantuml/read/boxes",
+      "limitKb": 9,
+      "source": "The PlantUML component, deployment and use case reader that loadPlantUML loads on demand, with the line walking and colours every reader shares; 8.48 kB measured, so 9 kB."
+    },
+    {
+      "entry": "@drawsmith/core/internal/plantuml/read/class",
+      "limitKb": 12.5,
+      "source": "The PlantUML class diagram reader that loadPlantUML loads on demand, with the line walking and colours every reader shares; 11.96 kB measured, so 12.5 kB."
+    },
+    {
+      "entry": "@drawsmith/core/internal/plantuml/read/er",
+      "limitKb": 10,
+      "source": "The PlantUML entity relationship reader that loadPlantUML loads on demand, with the line walking and colours every reader shares; 9.58 kB measured, so 10 kB."
+    },
+    {
+      "entry": "@drawsmith/core/internal/plantuml/read/sequence",
+      "limitKb": 11.5,
+      "source": "The PlantUML sequence diagram reader that loadPlantUML loads on demand, with the line walking and colours every reader shares; 11.20 kB measured, so 11.5 kB."
+    },
+    {
+      "entry": "@drawsmith/core/internal/plantuml/read/state",
+      "limitKb": 11,
+      "source": "The PlantUML state diagram reader that loadPlantUML loads on demand, with the line walking and colours every reader shares; 10.54 kB measured, so 11 kB."
+    },
+    {
+      "entry": "@drawsmith/core/internal/plantuml/read/tree",
+      "limitKb": 8.5,
+      "source": "The PlantUML mind map and work breakdown reader that loadPlantUML loads on demand, with the line walking and colours every reader shares; 8.00 kB measured, so 8.5 kB."
     },
     {
       "entry": "@drawsmith/core/mermaid",
@@ -133,54 +192,60 @@
     },
     {
       "entry": "@drawsmith/core/mermaid/write",
-      "limitKb": 23,
-      "source": "toMermaid, its own entry so a page that only reads Mermaid never loads it; 15.5 kB measured, so 16 kB. Writing requirement diagrams, timelines and C4 diagrams took it to 20.04 kB, so 20.5 kB. Writing kanban boards took it to 21.54 kB, so 22 kB. Writing user journeys and kanban boards together took it to 22.26 kB, so 22.5 kB. Writing a document back as the type it was read from, unless the type chosen for it keeps more, and a C4 diagram under the header it had, took it to 22.58 kB, so 23 kB.",
+      "limitKb": 23.5,
+      "source": "toMermaid, its own entry so a page that only reads Mermaid never loads it; 15.5 kB measured, so 16 kB. Writing requirement diagrams, timelines and C4 diagrams took it to 20.04 kB, so 20.5 kB. Writing kanban boards took it to 21.54 kB, so 22 kB. Writing user journeys and kanban boards together took it to 22.26 kB, so 22.5 kB. Writing a document back as the type it was read from, unless the type chosen for it keeps more, and a C4 diagram under the header it had, took it to 22.58 kB, so 23 kB. Writing a mind map or a sequence diagram on a free canvas as its own type, with what lies beside it left out, took it to 23.14 kB, so 23.5 kB.",
       "mustNotLoad": ["@drawsmith/core/mermaid"]
     },
     {
       "entry": "@drawsmith/core/routing",
-      "limitKb": 39.5,
-      "source": "A document's edges routed over placed boxes (the edge router, outlines, the label placer and the plain line), loaded on demand by layout; 39.2 kB measured, so 39.5 kB."
+      "limitKb": 45,
+      "source": "A document's edges routed over placed boxes (the edge router, outlines, the label placer and the plain line), loaded on demand by layout; 39.2 kB measured, so 39.5 kB. Raised at 40.14 kB measured, when a fork or join bar's lines were spread along its long sides, so 40.5 kB. Raised to 41 kB at 40.76 kB measured: outlines are placed through the one function that also turns a turned box's outline (`shapes/placed.ts`, with `geometry/angle.ts`). Raised to 41.5 kB at 41.04 kB measured: a turned node is routed by its bounds with its box before turning kept beside it for the outline. Raised to 42 kB at 41.65 kB measured, with a mind map's branch curve and turned outlines both in. Raised to 43.5 kB at 43.23 kB measured: folded branches and a mind map's topics are read per region (`foldedInto`, `mindRoles`), through the plan of which region places each element and the document each region's rule is run on (`model/region.ts`, `model/region-doc.ts`). Raised to 45 kB at 44.40 kB measured, with turned nodes and regions both in."
     },
     {
       "entry": "@drawsmith/core/routing/edit",
-      "limitKb": 42,
-      "source": "The router kept for an editing session, with everything routing holds, which only an editing page loads; 41.3 kB measured, so 41.5 kB. Raised at 41.53 kB measured, when the built-in shapes began to say which of them draw no icon, so 42 kB."
+      "limitKb": 47.5,
+      "source": "The router kept for an editing session, with everything routing holds, which only an editing page loads; 41.3 kB measured, so 41.5 kB. Raised at 41.53 kB measured, when the built-in shapes began to say which of them draw no icon, so 42 kB. Raised at 42.32 kB measured, when a fork or join bar's lines were spread along its long sides, so 42.5 kB. Raised to 43 kB at 42.93 kB measured: outlines are placed through the one function that also turns a turned box's outline (`shapes/placed.ts`, with `geometry/angle.ts`). Raised to 43.5 kB at 43.28 kB measured: a turned node is routed by its bounds with its box before turning kept beside it for the outline, and a box change carries an angle. Raised to 44.5 kB at 43.89 kB measured, with a mind map's branch curve and turned outlines both in. Raised to 46 kB at 45.46 kB measured: folded branches and a mind map's topics are read per region (`foldedInto`, `mindRoles`), through the plan of which region places each element and the document each region's rule is run on (`model/region.ts`, `model/region-doc.ts`). Raised to 47.5 kB at 46.73 kB measured, with turned nodes and regions both in."
     },
     {
       "entry": "@drawsmith/core/internal/layout/arranged",
-      "limitKb": 9.5,
-      "source": "The layout keeper and its wiring to documents, loaded on demand for documents where only some nodes have a place; 9.1 kB measured, so 9.5 kB.",
+      "limitKb": 13,
+      "source": "The layout keeper and its wiring to documents, loaded on demand for documents where only some nodes have a place; 9.1 kB measured, so 9.5 kB. Raised to 10.5 kB at 10.41 kB measured: every box layout makes carries its node's angle where the node may turn (`angleOf`, `model/angle.ts`), and the bounds take in a turned box through `cosSin`'s fixed polynomials (`geometry/angle.ts`, about 0.75 kB with its written-out coefficients). Raised to 11 kB at 10.59 kB measured: whether a node may turn also asks how a host's layout is edited (`editingOf`), so a layout that places its own nodes draws none turned. Raised to 12.5 kB at 12.12 kB measured: folded branches and a mind map's topics are read per region (`foldedInto`, `mindRoles`), through the plan of which region places each element and the document each region's rule is run on (`model/region.ts`, `model/region-doc.ts`). Raised to 13 kB once turned nodes and regions were both in: 12.56 kB measured.",
       "external": ["@drawsmith/core/routing"]
     },
     {
       "entry": "@drawsmith/core/internal/layout/layered",
-      "limitKb": 21,
+      "limitKb": 25.5,
       "external": ["elkjs", "@drawsmith/core/routing"],
       "mustNotBundle": ["elkjs"],
-      "source": "The layered layout beside ELK (never bundled), loaded on demand for documents laid out afresh; 20.2 kB measured, so 20.5 kB. Raised at 20.52 kB measured, when the built-in shapes began to say which of them draw no icon, so 21 kB."
+      "source": "The layered layout beside ELK (never bundled), loaded on demand for documents laid out afresh; 20.2 kB measured, so 20.5 kB. Raised at 20.52 kB measured, when the built-in shapes began to say which of them draw no icon, so 21 kB. Raised at 21.04 kB measured, when a fork or join bar's lines were spread along its long sides, so 21.5 kB. Raised to 22.5 kB at 22.10 kB measured: every box layout makes carries its node's angle where the node may turn (`angleOf`, `model/angle.ts`), and the bounds take in a turned box through `cosSin`'s fixed polynomials (`geometry/angle.ts`, about 0.75 kB with its written-out coefficients). Raised to 24 kB at 23.81 kB measured: folded branches and a mind map's topics are read per region (`foldedInto`, `mindRoles`), through the plan of which region places each element and the document each region's rule is run on (`model/region.ts`, `model/region-doc.ts`). Raised to 25 kB at 24.61 kB measured, with turned nodes and regions both in. Raised to 25.5 kB once turned nodes and regions were both in: 25.03 kB measured."
     },
     {
       "entry": "@drawsmith/core/internal/layout/sequence",
-      "limitKb": 16,
-      "source": "The sequence layout, loaded on demand for sequence documents; 15.6 kB measured, so 16 kB."
+      "limitKb": 20.5,
+      "source": "The sequence layout, loaded on demand for sequence documents; 15.6 kB measured, so 16 kB. Raised at 16.10 kB measured, when a fork or join bar's lines were spread along its long sides, so 16.5 kB. Raised to 17 kB at 16.74 kB measured: every box layout makes carries its node's angle where the node may turn (`angleOf`, `model/angle.ts`), and the bounds take in a turned box through `cosSin`'s fixed polynomials (`geometry/angle.ts`, about 0.75 kB with its written-out coefficients). Raised to 18.5 kB at 18.36 kB measured: folded branches and a mind map's topics are read per region (`foldedInto`, `mindRoles`), through the plan of which region places each element and the document each region's rule is run on (`model/region.ts`, `model/region-doc.ts`). Raised to 19.5 kB at 19.00 kB measured, with turned nodes and regions both in. Raised to 20.5 kB at 19.87 kB measured: a message label is placed on the widest stretch of its line no activation bar crosses, the lifelines are spaced so one such stretch holds it, and a fragment's tab is given room clear of the bars (`clearStretch` and `tabClear` in `layout-sequence.ts`)."
     },
     {
       "entry": "@drawsmith/core/internal/layout/radial",
-      "limitKb": 9,
-      "source": "The radial layout, loaded on demand for mind maps and radial documents; 7.3 kB measured, so 8 kB. Raised to 9 kB at 8.7 kB measured: it is a layout engine on the terms a host's own has, so it reads the document for itself from the sizes it is given instead of being handed that reading."
+      "limitKb": 12,
+      "source": "The radial layout, loaded on demand for mind maps and radial documents; 7.3 kB measured, so 8 kB. Raised to 9 kB at 8.7 kB measured: it is a layout engine on the terms a host's own has, so it reads the document for itself from the sizes it is given instead of being handed that reading. Raised to 9.5 kB at 9.06 kB measured: every box layout makes carries its node's angle where the node may turn (`angleOf`, `model/angle.ts`), and the bounds take in a turned box through `cosSin`'s fixed polynomials (`geometry/angle.ts`, about 0.75 kB with its written-out coefficients). Raised to 10 kB at 9.66 kB measured: the outline of every node is placed through the one function that also turns a turned box's outline (`shapes/placed.ts`). Raised to 10.5 kB at 10.01 kB measured: whether a node may turn also asks how a host's layout is edited (`editingOf`), so a layout that places its own nodes draws none turned. Raised to 12 kB at 11.52 kB measured: folded branches and a mind map's topics are read per region (`foldedInto`, `mindRoles`), through the plan of which region places each element and the document each region's rule is run on (`model/region.ts`, `model/region-doc.ts`)."
+    },
+    {
+      "entry": "@drawsmith/core/internal/layout/regions",
+      "limitKb": 6.5,
+      "external": ["@drawsmith/core/routing"],
+      "source": "The layout of a document with regions whose rule seats their members (a mind map, a sequence diagram or a host's layout beside anything else), loaded on demand for such documents only: each region laid out by its own rule in its own frame and placed as one box; 5.12 kB measured with the regions laid out and placed, so 5.5 kB. Raised to 6 kB at 5.66 kB measured: the lines that cross a region's edge are routed once more over the final boxes, with a sequence region's body in their way (`layout/crossing.ts`). Raised to 6.5 kB at 6.27 kB measured: a stack inside a tree or a mind map is seated through the same recursion, and a region whose members, lines and sizes are unchanged keeps its last layout."
     },
     {
       "entry": "@drawsmith/core/internal/layout/tree",
-      "limitKb": 9.5,
+      "limitKb": 11.5,
       "external": ["@drawsmith/core/routing"],
-      "source": "The tree layout, loaded on demand for tree documents and org charts that are forests; 9.2 kB measured, so 9.5 kB."
+      "source": "The tree layout, loaded on demand for tree documents and org charts that are forests; 9.2 kB measured, so 9.5 kB. Raised to 10.5 kB at 10.04 kB measured: it also holds the board layout, which stacks each column of a kanban board on its own, and the board's reading of its columns. Lowered to 9.5 kB at 9.31 kB measured: a board is a document of stacks now, seated by the drawing from positions, so the board layout is gone. Raised to 10 kB at 9.95 kB measured: the outline of every node is placed through the one function that also turns a turned box's outline (`shapes/placed.ts`), which brings the turning arithmetic of `geometry/angle.ts`. Raised to 11 kB at 10.74 kB measured: how a line is drawn when it does not say, and which nodes are backdrops, are asked per region, through the plan of which region places each element (`model/region.ts`). Raised to 11.5 kB once turned nodes and regions were both in: 11.01 kB measured."
     },
     {
       "entry": "@drawsmith/core/svg",
-      "limitKb": 35.5,
+      "limitKb": 42,
       "mustNotBundle": ["flatbush"],
-      "source": "Sizing, the scene, the SVG string renderer and the theme with the shapes they draw, font tables not counted; 30.2 kB measured with the note for an icon that is not drawn and the joining of packs, so 30.5 kB. Raised for the icons a document carries, which sizing draws with before any set it is given, and for an icon and its label placed as one block above or beside each other by the node's alignment; 31.0 kB measured, so 31.5 kB. Raised for a node's link and an element's opacity in the scene: what an item's group carries said once for every writer, with the one link guard, and the builder mixing a faded frame, band or backdrop into the backings over it; 31.67 kB measured, so 32 kB. Raised for shadows: the theme's, resolved once and written as variables, the filters every writer of items asks for, and the box round what an item draws, read from its paths with curves and arcs at their furthest points, which sizes a shadow's filter so it is never cut (2.6 kB of the rise, shared with the picture of a selection), then `style.shadow` read by the builder with the note for a name the theme does not draw; 35.13 kB measured, so 35.5 kB.",
+      "source": "Sizing, the scene, the SVG string renderer and the theme with the shapes they draw, font tables not counted; 30.2 kB measured with the note for an icon that is not drawn and the joining of packs, so 30.5 kB. Raised for the icons a document carries, which sizing draws with before any set it is given, and for an icon and its label placed as one block above or beside each other by the node's alignment; 31.0 kB measured, so 31.5 kB. Raised for a node's link and an element's opacity in the scene: what an item's group carries said once for every writer, with the one link guard, and the builder mixing a faded frame, band or backdrop into the backings over it; 31.67 kB measured, so 32 kB. Raised for shadows: the theme's, resolved once and written as variables, the filters every writer of items asks for, and the box round what an item draws, read from its paths with curves and arcs at their furthest points, which sizes a shadow's filter so it is never cut (2.6 kB of the rise, shared with the picture of a selection), then `style.shadow` read by the builder with the note for a name the theme does not draw; 35.13 kB measured, so 35.5 kB. Shadows were then drawn by the builder as copies of the outline, and the filters, their ids and their room went; 35.49 kB measured, within 35.5 kB. Raised to 36 kB at 35.68 kB measured: the copies are solved for the fainter of a shadow's two colours, with the fill making up the inside the grown copies leave out, on top of the stacking groups. Raised to 37 kB at 36.89 kB measured: a turned node is drawn as it is unturned inside one turned group (`SceneItem.rotation`, `itemRotation`), with the drawing's extent taken through `cosSin`'s fixed polynomials, and sizing says once where an angle is not drawn (`angle-not-drawn`). Raised to 37.5 kB at 37.08 kB measured: a backdrop's outline is placed through the one function that also turns it (`shapes/placed.ts`). Raised to 38 kB at 37.56 kB measured, with a mind map's branch curve and turned outlines both in. Raised to 39 kB at 38.77 kB measured: `regionOf` and the plan of which region places each element (`model/region.ts`), read once per document. Raised to 40 kB at 39.61 kB measured: folded branches and a mind map's topics are read per region (`foldedInto`, `mindRoles`), through the plan of which region places each element and the document each region's rule is run on (`model/region.ts`, `model/region-doc.ts`). Raised to 40.5 kB at 40.00 kB measured: a mind map region is coloured and drawn in a mind map's look on its own, a line is curved or not by the rule of the region that owns it (`model/routing-of.ts`, now the one copy), a stem runs to its region's bottom, and backdrops and sequence diagrams are told apart for the canvas's own members. Raised to 41 kB at 40.52 kB measured: whether a node may turn is asked of the rule of the region that places it, so a free node beside a mind map turns and its topics do not. Raised to 41.5 kB at 41.04 kB measured: a picture holding one mind map or sequence region alone is titled as that diagram (`soleRegion`), and each mind map region keeps its branch colours and tree while nothing in it changes. Raised to 42 kB at 41.53 kB measured: a mind map branch's shape is worked out once for the same widths and points, items drawn alone that no group holds read no mind map look, and membership is read through `membersOf`.",
       "mustNotLoad": [
         "@drawsmith/core/text/faces/*",
         "@drawsmith/core/font-set",
@@ -194,9 +259,15 @@
       "mustNotBundle": ["zod", "flatbush", "elkjs"]
     },
     {
+      "entry": "@drawsmith/core/make-room",
+      "limitKb": 2,
+      "external": ["@drawsmith/core"],
+      "source": "What moves down when an edit makes a node taller, reading the document through the drawing and editing entries by name, which only an editor that makes room loads; 1.38 kB measured, so 1.5 kB. Raised to 2 kB at 1.74 kB measured: a stack or region that grows makes room on each side it grew on, each way worked out as if it were down on turned boxes, and a frame of its own size grows on any side."
+    },
+    {
       "entry": "@drawsmith/core/svg/selection",
-      "limitKb": 3,
-      "source": "The scene of part of a diagram for exporting a selection, reading only the scene's records; 2.4 kB measured, so 3 kB."
+      "limitKb": 3.5,
+      "source": "The scene of part of a diagram for exporting a selection, reading only the scene's records; 2.4 kB measured, so 3 kB. Raised to 3.5 kB when a turned node came to be measured through its turn, with the exact turning arithmetic: 3.22 kB measured."
     },
     {
       "entry": "@drawsmith/core/render",
@@ -272,25 +343,41 @@
     },
     {
       "entry": "@drawsmith/export",
-      "limitKb": 10,
-      "mustNotBundle": ["@resvg/resvg-js", "@resvg/resvg-wasm"],
-      "source": "The SVG flattener, the export package's main entry; 9.1 kB measured, so 9.5 kB. Raised for writing a drop shadow as the older filter primitives, which a strict renderer draws in the right colour, and for the theme's shadow colours; 9.73 kB measured, so 10 kB."
+      "limitKb": 9.5,
+      "mustNotBundle": [
+        "@resvg/resvg-js",
+        "@resvg/resvg-wasm",
+        "bidi-js",
+        "fflate",
+        "harfbuzzjs"
+      ],
+      "source": "The SVG flattener, the export package's main entry; 9.1 kB measured, so 9.5 kB. Raised for writing a drop shadow as the older filter primitives, which a strict renderer draws in the right colour, and for the theme's shadow colours; 9.73 kB measured, so 10 kB. Lowered when shadows became copies of the outline and that rewrite went; 9.42 kB measured, so 9.5 kB."
     },
     {
       "entry": "@drawsmith/export/node",
       "limitKb": 11,
       "external": ["@drawsmith/core", "@resvg/resvg-js"],
+      "mustNotBundle": ["bidi-js", "fflate", "harfbuzzjs"],
       "source": "PNG on a server over resvg's native binding, the fonts beside it not counted; 9.5 kB measured, so 11 kB."
     },
     {
       "entry": "@drawsmith/export/wasm",
       "limitKb": 11.5,
+      "mustNotBundle": ["bidi-js", "fflate", "harfbuzzjs"],
       "source": "PNG in workers and edge runtimes over @resvg/resvg-wasm, an optional peer left out here; 10.4 kB measured, so 11 kB. Raised with the flattener it holds, for drop shadows as the older filter primitives; 11.08 kB measured, so 11.5 kB."
     },
     {
       "entry": "@drawsmith/export/browser",
       "limitKb": 15,
+      "mustNotBundle": ["bidi-js", "fflate", "harfbuzzjs"],
       "source": "PNG in a page drawn by the browser's own canvas, with the exporter an editor's dialog takes; 13.4 kB measured, so 15 kB."
+    },
+    {
+      "entry": "@drawsmith/export/pdf",
+      "limitKb": 35,
+      "external": ["@drawsmith/core", "harfbuzzjs"],
+      "mustNotBundle": ["@resvg/resvg-js", "@resvg/resvg-wasm"],
+      "source": "PDF in pages, workers, Node and Bun: the flattener, the PDF writer with its font cutter and text layout, and bidi-js (5.7 kB) and fflate's zlib (4.4 kB) bundled in; core and harfbuzzjs, an optional peer it loads for text, left out. 33.54 kB measured, so 35 kB."
     },
     {
       "entry": "@drawsmith/react",
@@ -298,6 +385,8 @@
       "external": ["@drawsmith/core", "@drawsmith/react/internal/content"],
       "source": "The viewer on top of core, held under 40 kB as the path every page that shows a diagram loads; 21.9 kB measured, with the main entry of @drawsmith/dom (the viewport and the mark store) counted in, as a viewing page loads it.",
       "mustNotLoad": [
+        "@drawsmith/core/plantuml",
+        "@drawsmith/core/plantuml/load",
         "@drawsmith/dom/edit",
         "@drawsmith/core/font-set",
         "@drawsmith/core/text/build",
@@ -313,21 +402,31 @@
     },
     {
       "entry": "@drawsmith/dom/edit",
-      "limitKb": 63.5,
+      "limitKb": 77.5,
       "external": ["@drawsmith/core", "@drawsmith/dom"],
-      "source": "The editing session with no framework (the session, the keys, the clipboard, the labels, the element tree and snapping) on top of core and the main entry. It was measured inside @drawsmith/react/edit while it shipped there, where the two took 80.7 kB of 82 kB; 62.1 kB measured on its own, so 63.5 kB.",
+      "source": "The editing session with no framework (the session, the keys, the clipboard, the labels, the element tree and snapping) on top of core and the main entry. It was measured inside @drawsmith/react/edit while it shipped there, where the two took 80.7 kB of 82 kB; 62.1 kB measured on its own, so 63.5 kB. Dragging the members of stacks, with its ghost and gap line, took it to 64.20 kB, so 65 kB. Raised to 65.5 kB at 65.17 kB measured: a stack that no stack holds moves by its corner, the picture carrying what it seats, and dragged onto a row of stacks it joins it. Raised to 66 kB at 65.59 kB measured: a board that is selected moves whole by a drag on any of its columns or cards. Raised to 66.5 kB at 66.12 kB measured: a shape placed in a mind map or a sequence diagram joins it as a topic or a participant, arrow keys move stack members a turn, and a new untitled column has its title opened. Raised to 68.5 kB at 67.87 kB measured: the handle that turns a node, with its cursor drawn as an inline picture, its pull to quarter turns and its readout, and the picture rebuilding a node whose angle changed. Raised to 69.5 kB at 68.88 kB measured: a turned node's handles turn with it and resize it along its own sides, with cursors chosen by the way each faces, and typing into it keeps its corner where it is drawn. Raised to 70.5 kB at 69.94 kB measured: a document with regions on a free canvas is drawn with only the regions' own lines from layout and the rest routed from the picture shown, writes each region's origin and size on load, and keeps the lines regions draw out of the editing router. Raised to 71 kB at 70.51 kB measured: the picture carries a region moved by its origin with its members, its box and its own lines, and undoing such a move takes the path a moved node's does. Raised to 71.5 kB at 71.11 kB measured: a mind map or sequence diagram opened in the editor becomes one region on a free canvas in the load, and a shape placed or typed inside a region becomes what its rule makes of it. Raised to 73 kB at 72.45 kB measured: a region shows in the overlay with a chip that selects, moves and names it, a selected region moves by a drag on any member, Escape from a member and a rectangle round it select it, and the selection's words say what it is. Raised to 73.5 kB at 73.03 kB measured: a kanban board added beside a diagram is given the box it is drawn in, so it lands beside it, and a region with no name is named by what it is in its title field. Raised to 74 kB at 73.57 kB measured: a level of the keyboard walk is read by the diagram its members belong to, stepping out of a region reaches the canvas, and the selection's words name the region it lies in. Raised to 76.5 kB at 76.39 kB measured: a sequence diagram's own gesture draws a message from a lifeline's stem, moves a selected message's ends, and moves a message in time or a lifeline sideways by a drag, with arrow keys for the last two, the step said in words. Raised to 77.5 kB at 77.26 kB measured: a swimlane dragged by its title moves among its lanes, with its ghost and edge line, and Left and Right move a selected message's ends by key, said in words.",
       "mustNotLoad": [
+        "@drawsmith/core/plantuml",
+        "@drawsmith/core/plantuml/load",
         "@drawsmith/core/font-set",
         "@drawsmith/core/text/build",
         "@drawsmith/core/drawio"
       ]
     },
     {
+      "entry": "@drawsmith/dom/make-room",
+      "limitKb": 2,
+      "external": ["@drawsmith/core", "@drawsmith/dom"],
+      "source": "The extension that makes room below a node that grew, which only an editor given it loads; @drawsmith/dom/edit carries only the context it listens through (`onShown`, 0.08 kB). 1.37 kB measured, so 1.5 kB. Raised to 2 kB at 1.94 kB measured: it finds the outermost stacks and regions an edit made larger, and counts the bounds the session writes on them as part of that edit."
+    },
+    {
       "entry": "@drawsmith/react/edit",
-      "limitKb": 21,
+      "limitKb": 22,
       "external": ["@drawsmith/core", "@drawsmith/dom", "@drawsmith/react"],
-      "source": "The canvas, the editing hooks and the parts on top of core, @drawsmith/dom and the main entry. The session they draw is measured as @drawsmith/dom/edit since it became a package of its own; 20.3 kB measured, so 21 kB. The two entries are gzipped apart, so together they measure 1.7 kB more than the 80.7 kB they measured as one file, with nothing added.",
+      "source": "The canvas, the editing hooks and the parts on top of core, @drawsmith/dom and the main entry. The session they draw is measured as @drawsmith/dom/edit since it became a package of its own; 20.3 kB measured, so 21 kB. The two entries are gzipped apart, so together they measure 1.7 kB more than the 80.7 kB they measured as one file, with nothing added. Raised to 21.5 kB at 21.13 kB measured: the canvas draws a turned node turned in a large scene, its outline turned with it, the rotate handle with its line to the corner, and the readout kept clear of the node. Raised to 22 kB at 21.62 kB measured: the canvas draws a region's hairline and its chip, with its words or, far out, a grip.",
       "mustNotLoad": [
+        "@drawsmith/core/plantuml",
+        "@drawsmith/core/plantuml/load",
         "@drawsmith/core/font-set",
         "@drawsmith/core/text/build",
         "@drawsmith/core/drawio"
@@ -346,10 +445,39 @@
       "source": "A host's own React content in nodes and on labels, loaded on demand by the main entry; 3.0 kB measured, so 3 kB. Raised for fitting a shadow to an item drawn without its words or without anything showing; 3.09 kB measured, so 3.5 kB."
     },
     {
+      "entry": "@drawsmith/workflow",
+      "limitKb": 4,
+      "external": ["@drawsmith/core"],
+      "source": "Step kinds, the connection rule, the rules and their words on top of core, which an editor and a server running a flow both load; 3.62 kB measured, so 4 kB. 3.84 kB measured once sides are read by the way the flow runs.",
+      "mustNotLoad": ["@drawsmith/core/edit", "@drawsmith/core/svg"]
+    },
+    {
+      "entry": "@drawsmith/workflow/run",
+      "limitKb": 2,
+      "external": ["@drawsmith/core", "@drawsmith/workflow"],
+      "source": "The runner, its marks and their styles on top of core and the main entry, which it reaches by name; 1.76 kB measured, so 2 kB.",
+      "mustNotLoad": [
+        "@drawsmith/core/edit",
+        "@drawsmith/core/svg",
+        "@drawsmith/workflow/edit"
+      ]
+    },
+    {
+      "entry": "@drawsmith/workflow/edit",
+      "limitKb": 1,
+      "external": ["@drawsmith/core", "@drawsmith/workflow"],
+      "source": "The delete that keeps the flow joined, on top of core's editing entry, which only an editor that turns it on loads; 0.73 kB measured, so 1 kB."
+    },
+    {
+      "entry": "@drawsmith/workflow/run.css",
+      "limitKb": 0.3,
+      "source": "The motion of a flowing line, plain CSS; 0.23 kB measured, so 0.3 kB."
+    },
+    {
       "entry": "@drawsmith/cli",
-      "limitKb": 19.5,
+      "limitKb": 20.5,
       "external": ["@drawsmith/core", "@drawsmith/icons"],
-      "source": "The drawsmith command, measured with every command bundled in, which loads core's entries by name only when a command needs them, and the built-in icons, a dependency of their own with their own budget, the same way; 18.2 kB measured, so 18.5 kB. With --pack on the four commands (the loader, joining packs to what code gives, and its help for each command) 19.09 kB measured, so 19.5 kB."
+      "source": "The drawsmith command, measured with every command bundled in, which loads core's entries by name only when a command needs them, and the built-in icons, a dependency of their own with their own budget, the same way; 18.2 kB measured, so 18.5 kB. With --pack on the four commands (the loader, joining packs to what code gives, and its help for each command) 19.09 kB measured, so 19.5 kB. Raised to 20 kB at 19.64 kB measured: convert reads PlantUML through fromPlantUML, takes --from to say what every input holds, and its help says so. Raised to 20.5 kB once render writes PDF beside convert reading PlantUML and writing draw.io: 20.25 kB measured."
     },
     {
       "entry": "@drawsmith/cli/font",
@@ -362,9 +490,9 @@
     {
       "module": "router",
       "folder": "packages/core/src/router",
-      "limitKb": 17.5,
+      "limitKb": 18,
       "warnKb": 10,
-      "source": "The self-contained edge router, with a 10 kB target it is above; 17.3 kB measured, so 17.5 kB."
+      "source": "The self-contained edge router, with a 10 kB target it is above; 17.3 kB measured, so 17.5 kB. 17.74 kB measured once its grid keeps boxes that reach very far in a list beside it, so the search costs what the number of boxes costs and not what the distance between them costs, so 18 kB."
     },
     {
       "module": "arrange",

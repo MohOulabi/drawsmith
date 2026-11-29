@@ -29,6 +29,7 @@
 
    Only addition, subtraction, multiplication and division are used. */
 
+import { type Rotated, rotatedBounds } from '../../geometry/angle';
 import type {
   EdgePath,
   Geometry,
@@ -51,7 +52,12 @@ import { FRAME_PADDING } from '../../routing/frames';
 import { routingOf } from '../../routing/routing-of';
 import { DEFAULT_STROKE, headsOf } from '../../shapes/heads';
 import type { ShapeRegistry } from '../../shapes/registry';
-import { frameInsets, frameMinWidth, type Prepared } from '../graph';
+import {
+  frameInsets,
+  frameMinWidth,
+  type Prepared,
+  turned as withAngle,
+} from '../graph';
 import { type LayoutNote, layoutNote } from '../notes';
 import { fitFrames } from '../positioned';
 import type { Forest } from '../radial/tree';
@@ -145,7 +151,8 @@ export interface PlacedTree {
   edges: EdgePath[];
   /** Every other drawn edge, in document order, still to be routed. */
   extras: DiagramEdge[];
-  /** The box of every node and group. */
+  /** The box of every node and group; for a turned node, the box round it
+   *  as drawn. */
   boxes: Map<Id, Rect>;
 }
 
@@ -231,7 +238,14 @@ export function placeTree(
   const forest = readTree(p);
   const dir: Direction = doc.direction ?? 'TB';
   const turned = dir === 'LR' || dir === 'RL';
-  const size = (id: Id) => p.nodeSize.get(id) as Size;
+  // A turned node takes the room of the box round it as drawn.
+  const size = (id: Id): Size => {
+    const s = p.nodeSize.get(id) as Size;
+    const angle = p.angles.get(id);
+    if (angle === undefined) return s;
+    const b = rotatedBounds({ x: 0, y: 0, w: s.w, h: s.h, angle });
+    return { w: b.w, h: b.h };
+  };
   const across = (s: Size) => (turned ? s.h : s.w);
   const down = (s: Size) => (turned ? s.w : s.h);
   const labelInto = (id: Id): Size | undefined => {
@@ -323,7 +337,8 @@ export function placeTree(
   /* Where each tree was drawn, facing down, when it grows. */
   const was = new Map<Id, Flat>();
   for (const b of o.previous?.nodes ?? [])
-    if (p.nodeSize.has(b.id)) was.set(b.id, flat(b, dir));
+    if (p.nodeSize.has(b.id))
+      was.set(b.id, flat(b.angle ? rotatedBounds(b as Rotated) : b, dir));
   const kept = was.size > 0;
   const prevTop: (number | undefined)[] = new Array(deepest + 1).fill(
     undefined
@@ -584,10 +599,23 @@ export function placeTree(
 
   const boxes = new Map<Id, Rect>();
   for (const [id, f] of flats) boxes.set(id, unflat(f, dir));
-  const nodes: NodeBox[] = p.nodes.map(nd => ({
-    id: nd.id,
-    ...(boxes.get(nd.id) as Rect),
-  }));
+  // A turned node's own box stands in the middle of the room it took.
+  const own = new Map<Id, NodeBox>();
+  const nodes: NodeBox[] = p.nodes.map(nd => {
+    const room = boxes.get(nd.id) as Rect;
+    const s = p.nodeSize.get(nd.id) as Size;
+    const box = p.angles.has(nd.id)
+      ? withAngle(p, {
+          id: nd.id,
+          x: room.x + (room.w - s.w) / 2,
+          y: room.y + (room.h - s.h) / 2,
+          w: s.w,
+          h: s.h,
+        })
+      : { id: nd.id, ...room };
+    own.set(nd.id, box);
+    return box;
+  });
   const unbound = p.groups.map(({ x: _x, y: _y, w: _w, h: _h, ...g }) => g);
   const groups = fitFrames({ ...p, groups: unbound }, boxes, notes);
 
@@ -596,11 +624,15 @@ export function placeTree(
   const outlines = outlinesFor(nodeById, shapes);
   // Every line ends in the middle of a side of its node's box, which is on
   // the outline already for these shapes: they need no clipping, which
-  // would flatten each node's outline for nothing.
-  const outlineOf = (id: Id, box: Rect) =>
-    ON_SIDES.has(nodeById.get(id)?.shape ?? 'rect')
+  // would flatten each node's outline for nothing. A turned node's lines
+  // end on its turned outline.
+  const outlineOf = (id: Id) => {
+    const box = own.get(id) as NodeBox;
+    return box.angle === undefined &&
+      ON_SIDES.has(nodeById.get(id)?.shape ?? 'rect')
       ? undefined
       : outlines(id, box);
+  };
   const edges: EdgePath[] = [];
   const extras: DiagramEdge[] = [];
   for (const e of p.edges) {
@@ -681,11 +713,9 @@ export function placeTree(
       }
     }
     const pts = tidyPoints(flatPts).map(q => unflatPoint(q, dir));
-    const from = boxes.get(e.from) as Rect;
-    const to = boxes.get(e.to) as Rect;
     const path: EdgePath = {
       id: e.id,
-      points: clipEnds(pts, outlineOf(e.from, from), outlineOf(e.to, to)),
+      points: clipEnds(pts, outlineOf(e.from), outlineOf(e.to)),
     };
     const ls = p.labels.get(e.id);
     if (ls?.label) {

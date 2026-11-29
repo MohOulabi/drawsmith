@@ -20,6 +20,7 @@ import {
   EDGE_VARIANTS,
   FONT_KEYS,
   FONT_WEIGHTS,
+  GROUP_LAYOUTS,
   ICON_PLACES,
   LAYOUTS,
   LIMITS,
@@ -30,6 +31,7 @@ import {
   ROUTINGS,
   SCHEMA_VERSION,
   SIDES,
+  STACK_AXES,
   VALIGNS,
 } from '../model/constants';
 import type {
@@ -42,6 +44,8 @@ import type {
   DocIcon,
   EdgeStyle,
   FontName,
+  GroupLayout,
+  GroupLayoutName,
   GroupStyle,
   IconPath,
   LayoutName,
@@ -247,6 +251,7 @@ export const NodeSchema: z.ZodMiniType<DiagramNode> = z.strictObject({
   y: z.optional(coordinate),
   w: z.optional(size),
   h: z.optional(size),
+  angle: z.optional(z.number().check(z.gte(0), z.lt(360))),
   group: z.optional(IdSchema),
   style: z.optional(NodeStyleSchema),
   icon: z.optional(icon),
@@ -299,6 +304,26 @@ export const EdgeSchema: z.ZodMiniType<DiagramEdge> = z.strictObject({
   meta: z.optional(MetaSchema),
 });
 
+export const GroupLayoutNameSchema: z.ZodMiniType<GroupLayoutName> = z.union(
+  [
+    z.enum(GROUP_LAYOUTS),
+    z
+      .string()
+      .check(
+        z.regex(CUSTOM_NAME_RE, { error: 'invalid-layout' })
+      ) as unknown as z.ZodMiniType<`custom:${string}`>,
+  ],
+  { error: 'invalid-layout' }
+);
+
+export const GroupLayoutSchema: z.ZodMiniType<GroupLayout> = z.strictObject({
+  name: GroupLayoutNameSchema,
+  direction: z.optional(z.enum(DIRECTIONS)),
+  oneSided: z.optional(z.boolean()),
+  axis: z.optional(z.enum(STACK_AXES)),
+  gap: z.optional(inset),
+});
+
 export const GroupSchema: z.ZodMiniType<DiagramGroup> = z.strictObject({
   id: IdSchema,
   label: z.optional(text),
@@ -312,6 +337,7 @@ export const GroupSchema: z.ZodMiniType<DiagramGroup> = z.strictObject({
   w: z.optional(size),
   h: z.optional(size),
   style: z.optional(GroupStyleSchema),
+  layout: z.optional(GroupLayoutSchema),
   name: z.optional(text),
   meta: z.optional(MetaSchema),
 });

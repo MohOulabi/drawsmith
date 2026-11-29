@@ -1,12 +1,13 @@
 # @drawsmith/export
 
-PNG pictures of Drawsmith diagrams: on a server, in a worker or edge runtime, and in a web page. Each place has an entry of its own, and all three draw through the SVG flattener, which is the main entry.
+PNG pictures of Drawsmith diagrams on a server, in a worker or edge runtime and in a web page, and PDF documents with real text in all of those places. Each PNG place has an entry of its own, PDF has one entry for every place, and all of them draw through the SVG flattener, which is the main entry.
 
 | Entry | Where | Draws with | What you install |
 | --- | --- | --- | --- |
 | `@drawsmith/export/node` | Node and Bun servers, build steps, command-line tools | resvg's native binding | `@drawsmith/export` (it brings `@resvg/resvg-js` and the binary for your platform) |
 | `@drawsmith/export/wasm` | Cloudflare Workers, Vercel Edge, Deno, anywhere without native binaries | resvg compiled to WebAssembly | `@drawsmith/export` and `@resvg/resvg-wasm@2.6.2` |
 | `@drawsmith/export/browser` | a web page | the browser's own canvas | `@drawsmith/export` |
+| `@drawsmith/export/pdf` | pages, workers, Node and Bun | a PDF writer of its own, with text set by HarfBuzz | `@drawsmith/export` and `harfbuzzjs` |
 | `@drawsmith/export` | anywhere | nothing: SVG in, SVG out | `@drawsmith/export` |
 
 Importing the flattener, the main entry, never loads resvg or a font. The server entry loads resvg's binding the first time it draws, not when it is imported.
@@ -45,6 +46,20 @@ Options:
 | `systemFonts` | Also register the fonts installed on the machine, after all the others. Off by default, because the PNG then depends on what the machine has installed. | `false` |
 
 The bundled fonts are files in the package's `dist/fonts`. `bundledFontDir()` and `bundledFontFiles()` give their paths, and they are exported as `@drawsmith/export/fonts/<file>`.
+
+## PDF
+
+```ts
+import { renderDiagramPdf } from '@drawsmith/export/pdf';
+import { writeFile } from 'node:fs/promises';
+
+const result = await renderDiagramPdf('flowchart LR\n  A --> B', {
+  paper: { size: 'a4' },
+});
+if (result.status === 'ok') await writeFile('diagram.pdf', result.pdf);
+```
+
+`renderDiagramPdf` gives what `renderDiagramPng` gives, with `pdf` in place of `png` and the page's size in points; `renderPdf(svg, options)` writes an SVG you already have and gives `{ pdf, width, height, warnings }`. Shapes are vectors, and the text is set in the bundled fonts (or yours, given as `fallbackFonts` or a font set's files), cut down to the letters used, so it can be searched and copied. Arabic is joined and ordered by HarfBuzz and the Unicode bidirectional algorithm. `harfbuzzjs` is an optional peer loaded on the first PDF with text; without it the PDF functions say to install it. `paper` is `fit` (the diagram's own size) or `{ size: 'a4' | 'letter' | 'a3', orientation, margin }`. `pdfExporter()` puts PDF in the ready-made editor's export dialog, with a paper row of its own. The same input gives the same bytes in Node, Bun and Chrome.
 
 ## PNG in a worker or at the edge
 

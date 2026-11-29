@@ -1,0 +1,27 @@
+@startuml
+title Parcel locker door
+[*] --> Locked
+state Locked #FDECEA
+Locked : entry / light off
+Locked --> Unlocking : code entered
+state "Checking the code" as Unlocking {
+  [*] --> Lookup
+  Lookup --> Verdict
+  state Verdict <<choice>>
+  Verdict --> [*] : valid
+  Verdict --> Rejected : invalid
+  Rejected : beep three times
+}
+Unlocking --> Open : valid
+Unlocking --> Locked : rejected
+Open --> Closed : door shut
+Open -> Alarm : open over 2 minutes
+Alarm --> Closed : door shut
+Closed --> Locked
+Locked --> [*] : locker retired
+note right of Alarm : a courier is called\nafter five minutes
+note left of Locked
+  The default state after
+  a power cut.
+end note
+@enduml

@@ -22,36 +22,41 @@ export function failed(
 }
 
 /** An input's text and kind, or the report that says why there is none. */
-export type Source<K extends InputKind = Exclude<InputKind, 'drawio'>> =
-  | { ok: true; text: string; kind: K }
-  | { ok: false; report: FileReport };
+export type Source<
+  K extends InputKind = Exclude<InputKind, 'drawio' | 'plantuml'>,
+> = { ok: true; text: string; kind: K } | { ok: false; report: FileReport };
 
 /** Reads an input that a command draws or checks: Mermaid or a document.
- *  A draw.io file is refused with a word on how to convert it. */
+ *  A draw.io file or PlantUML is refused with a word on how to convert
+ *  it. */
 export async function readSource(input: Input, io: CliIo): Promise<Source> {
   const source = await readAnySource(input, io);
-  if (!source.ok || source.kind !== 'drawio') return source as Source;
+  if (!source.ok || (source.kind !== 'drawio' && source.kind !== 'plantuml'))
+    return source as Source;
+  const what = source.kind === 'drawio' ? 'draw.io files are' : 'PlantUML is';
   return {
     ok: false,
     report: failed(input, [
       {
         severity: 'error',
         code: 'convert-first',
-        message:
-          'draw.io files are read by convert: drawsmith convert <file> --to json writes the document.',
+        message: `${what} read by convert: drawsmith convert <file> --to json writes the document.`,
       },
     ]),
   };
 }
 
-/** Reads an input of any kind. Standard input is JSON when it starts with
- *  `{`, a draw.io file when it starts with `<` (or draw.io's clipboard
- *  text, `%3C`), and Mermaid otherwise. */
+/** Reads an input of any kind. `from` says what it holds; else its name
+ *  does; else standard input, or a file whose name says nothing, is JSON
+ *  when it starts with `{`, a draw.io file when it starts with `<` (or
+ *  draw.io's clipboard text, `%3C`), PlantUML when a line starts with
+ *  `@start`, and Mermaid otherwise. */
 export async function readAnySource(
   input: Input,
-  io: CliIo
+  io: CliIo,
+  from?: InputKind
 ): Promise<Source<InputKind>> {
-  if (input.path && !input.kind)
+  if (input.path && !input.kind && !from)
     return {
       ok: false,
       report: failed(input, [
@@ -59,7 +64,9 @@ export async function readAnySource(
           severity: 'error',
           code: 'unknown-kind',
           message:
-            'Drawsmith reads Mermaid (.mmd, .mermaid), documents (.json, .drawsmith.json) and draw.io files (.drawio, .xml); this name is none of them.',
+            'Drawsmith reads Mermaid (.mmd, .mermaid), documents (.json, ' +
+            '.drawsmith.json), draw.io files (.drawio, .drawio.xml, .xml) and ' +
+            'PlantUML (.puml, .plantuml, .pu). This name is none of them.',
         },
       ]),
     };
@@ -75,12 +82,15 @@ export async function readAnySource(
     };
   }
   const kind: InputKind =
+    from ??
     input.kind ??
     (/^\s*\{/.test(text)
       ? 'json'
       : /^\s*(<|%3C)/i.test(text)
         ? 'drawio'
-        : 'mermaid');
+        : /^\s*@start[a-z]/im.test(text)
+          ? 'plantuml'
+          : 'mermaid');
   return { ok: true, text, kind };
 }
 

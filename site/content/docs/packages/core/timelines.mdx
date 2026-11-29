@@ -73,7 +73,14 @@ It writes the title, then each section with its periods, and each period with it
 
 ## Editing
 
-A timeline is edited as a tree document. `addChild` adds an event under a period, or a period under a section, in the same colour, and `addSibling` adds a period beside a period of a section ([Mind maps](/docs/packages/core/mind-maps#editing-the-tree) lists the tree commands). The editor treats a timeline as it treats any document laid out as a tree: its nodes can be dragged, resized and connected as in a graph document, and the layout draws the lines itself. The keys that add subtopics belong to mind maps, so for a timeline the tree commands are run from your own controls.
+A timeline is edited as a tree document ([Mind maps](/docs/packages/core/mind-maps#editing-the-tree) lists the tree commands). Its periods are roots standing side by side, and each period's events hang one under another. In the editor:
+
+- **Add the next event.** Click a connection point above or below an event. The new event hangs under it on the same dashed line with no head, in the same shape and colour. Under an event that already has one below it, the new one goes next in the chain, and the events below it move down by one place.
+- **Add a period.** Choose **Add sibling** on a period, or click a connection point on the left or right side of a period or of one of its events. A new period goes in on that side with its first event, and the periods after it move along by one place. A timeline in Arabic reads from the right, so its next period goes to the left.
+- **Reorder periods.** Choose **Move up among siblings** or **Move down among siblings** on a period. The two periods swap places, each with its events.
+- **Delete an event in the middle.** The events below it hang under the event above it, so the chain stays whole.
+
+Each of these is one undo step. The keys that add subtopics belong to mind maps, so the menu and the connection points are the way here.
 
 ## Where to go next
 

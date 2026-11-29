@@ -5,9 +5,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   HOST_SHAPE_WORDS,
+  ROTATED_WORDS,
   SCENE_WORD_LOSSES,
 } from '../../../core/src/svg/scene-words.losses';
-import { hostShapes, sceneWords } from '../../../core/src/svg/test-docs';
+import {
+  hostShapes,
+  rotated,
+  sceneWords,
+} from '../../../core/src/svg/test-docs';
 import { TEST_SHAPE_SETS } from '../../../core/src/svg/test-shapes';
 import { drawDiagram } from '../diagram/draw';
 import { createFarBuilder } from '../diagram/far';
@@ -68,34 +73,27 @@ function walk(el: El, visit: (el: El) => void): void {
   for (const c of el.children) if (typeof c !== 'string') walk(c, visit);
 }
 
-/** A filter reference without what its writer puts in front of the
- *  filter's name, which is each drawing's own. */
-function bare(filter: string | undefined): string {
-  return (filter ?? '').replace(/#.*?-?shadow-/, '#shadow-');
-}
-
 /** The item groups of some markup, in the order written. */
 function itemGroups(markup: string, tagged = true): El[] {
   const out: El[] = [];
   walk(read(markup), el => {
-    const part = /^drawsmith-(?!shape$|icon$|far$)/.test(el.attrs.class ?? '');
+    const part = /^drawsmith-(?!shape$|icon$|far$|shadow-copies$)/.test(
+      el.attrs.class ?? ''
+    );
     if (
       el.tag === 'g' &&
       part &&
       (!tagged || 'data-drawsmith-kind' in el.attrs)
     )
-      out.push(
-        'filter' in el.attrs
-          ? { ...el, attrs: { ...el.attrs, filter: bare(el.attrs.filter) } }
-          : el
-      );
+      out.push(el);
   });
   return out;
 }
 
 /** `el` without the attributes named, without the elements of the tags
- *  and classes named, and with a link taken out from round what it holds when
- *  `unlink`. */
+ *  and classes named, with a link taken out from round what it holds when
+ *  `unlink`, and the group that turns an item taken out from round what it
+ *  holds when `unturn`. */
 function less(
   el: El,
   drop: {
@@ -103,6 +101,7 @@ function less(
     tags?: readonly string[];
     classes?: readonly string[];
     unlink?: boolean;
+    unturn?: boolean;
   }
 ): El {
   const attrs: Record<string, string> = {};
@@ -115,9 +114,19 @@ function less(
     else if (drop.classes?.includes(c.attrs.class ?? '')) continue;
     else if (drop.unlink && c.tag === 'a')
       children.push(...less(c, drop).children);
+    else if (drop.unturn && c.tag === 'g' && turns(c))
+      children.push(...less(c, drop).children);
     else children.push(less(c, drop));
   }
   return { tag: el.tag, attrs, children };
+}
+
+/** Whether `el` is the group that turns an item's elements. */
+function turns(el: El): boolean {
+  return (
+    Object.keys(el.attrs).length === 1 &&
+    /^rotate\(/.test(el.attrs.transform ?? '')
+  );
 }
 
 /* What a live view writes that the string does not, by design: the piece
@@ -139,6 +148,10 @@ function unlinked(output: keyof typeof SCENE_WORD_LOSSES): boolean {
   return SCENE_WORD_LOSSES[output].loses.includes('href');
 }
 
+function unturned(output: keyof typeof SCENE_WORD_LOSSES): boolean {
+  return SCENE_WORD_LOSSES[output].loses.includes('rotation');
+}
+
 function groupsOf(element: ReactElement, tagged = true): El[] {
   return itemGroups(renderToStaticMarkup(element), tagged);
 }
@@ -146,6 +159,10 @@ function groupsOf(element: ReactElement, tagged = true): El[] {
 describe('the scene words document, in every writer of items', () => {
   it('uses each word, so the comparison holds something', () => {
     const svg = renderSvg(scene, { colors: 'page' });
+    // The linked node is turned, inside its link.
+    expect(svg).toContain(
+      '<a href="https://example.com/docs?page=1&amp;tab=2"><g transform="rotate(30 115 68)">'
+    );
     expect(svg).toContain(
       '<a href="https://example.com/docs?page=1&amp;tab=2">'
     );
@@ -154,105 +171,30 @@ describe('the scene words document, in every writer of items', () => {
       svg.match(/<g class="drawsmith-[a-z]+" [^>]*opacity="0\.[45]">/g)
     ).toHaveLength(3);
     expect(svg.match(/<text [^>]*opacity="0\.5">/g)).toHaveLength(2);
-    // A shadow on a frame and on three nodes, one of them faded.
+    // A shadow on a frame and on two nodes, one of them faded, each drawn
+    // by copies of its outline first in its group; the icon that names
+    // one has no outline and casts none.
     expect(
       fromString.flatMap(g =>
-        'filter' in g.attrs
-          ? [[g.attrs['data-drawsmith-id'], g.attrs['data-drawsmith-shadow']]]
+        'data-drawsmith-shadow' in g.attrs
+          ? [
+              [
+                g.attrs['data-drawsmith-id'],
+                g.attrs['data-drawsmith-shadow'],
+                (g.children[0] as El | undefined)?.attrs[
+                  'data-drawsmith-shadow-copies'
+                ],
+              ],
+            ]
           : []
       )
     ).toEqual([
-      ['cast', 'high'],
-      ['low-faded', 'low'],
-      ['small', 'high'],
-      ['glyph', 'low'],
+      ['cast', 'high', 'high'],
+      ['low-faded', 'low', 'low'],
+      ['small', 'high', 'high'],
     ]);
+    expect(svg).not.toContain('filter');
     expect(fromString).toHaveLength(scene.items.length);
-  });
-
-  it('every writer writes the filter each shadowed item names, in its own svg', () => {
-    const shifted = (item: SceneItem): SceneItem => ({
-      ...item,
-      elements: [
-        { type: 'g', transform: 'translate(3 4)', children: item.elements },
-      ],
-    });
-    const moved: Scene = {
-      ...scene,
-      items: scene.items.map(i => (i.part === 'node' ? shifted(i) : i)),
-    };
-    const writers: [string, ReactElement][] = [
-      ['the viewer', <SceneSvg key='v' scene={scene} />],
-      [
-        'the canvas, small',
-        <svg key='s'>
-          <title>t</title>
-          <SceneItems scene={scene} group={MarkedGroup} withLinks={false} />
-        </svg>,
-      ],
-      [
-        'the canvas, small, with items shifted',
-        <svg key='ss'>
-          <title>t</title>
-          <SceneItems scene={moved} group={MarkedGroup} withLinks={false} />
-        </svg>,
-      ],
-      [
-        'the canvas, large',
-        <svg key='l'>
-          <title>t</title>
-          <CanvasItems scene={scene} shift={() => undefined} />
-        </svg>,
-      ],
-      [
-        'the canvas, large, with items moved',
-        <svg key='lm'>
-          <title>t</title>
-          <CanvasItems
-            scene={moved}
-            shift={item =>
-              item.part === 'node'
-                ? {
-                    base: scene.items.find(
-                      b => b.id === item.id && b.part === 'node'
-                    ) as SceneItem,
-                    x: 3,
-                    y: 4,
-                  }
-                : undefined
-            }
-          />
-        </svg>,
-      ],
-    ];
-    for (const [name, element] of writers) {
-      const seen = new Set<string>();
-      // Two drawings on one page: each resolves inside itself.
-      const markup = renderToStaticMarkup(
-        <div>
-          {element}
-          {element}
-        </div>
-      );
-      const svgs = [...markup.matchAll(/<svg[\s\S]*?<\/svg>/g)].map(m => m[0]);
-      expect(svgs, name).toHaveLength(2);
-      for (const one of svgs) {
-        const defined = [...one.matchAll(/<filter id="([^"]+)"/g)].map(
-          m => m[1] as string
-        );
-        const used = [...one.matchAll(/ filter="url\(#([^)"]+)\)"/g)].map(
-          m => m[1] as string
-        );
-        expect(used, name).toHaveLength(4);
-        for (const id of used) expect(defined, name).toContain(id);
-        for (const id of defined) {
-          expect(seen.has(id), `${name}: ${id} is on the page twice`).toBe(
-            false
-          );
-          seen.add(id);
-        }
-      }
-    }
   });
 
   it("SceneSvg writes the string's item groups", () => {
@@ -270,11 +212,15 @@ describe('the scene words document, in every writer of items', () => {
 
   it('the canvas writes them less the link, for a small scene and a large one', () => {
     expect(SCENE_WORD_LOSSES.canvas.loses).toEqual(['href']);
-    const want = fromString.map(g => less(g, { unlink: unlinked('canvas') }));
+    // A small scene is written by the viewer's items, which turn it.
+    const turned = fromString.map(g => less(g, { unlink: unlinked('canvas') }));
     const small = groupsOf(
       <SceneItems scene={scene} group={MarkedGroup} withLinks={false} />
     );
-    expect(small.map(g => less(g, { attrs: LIVE_ONLY }))).toEqual(want);
+    expect(small.map(g => less(g, { attrs: LIVE_ONLY }))).toEqual(turned);
+    const want = fromString.map(g =>
+      less(g, { unlink: unlinked('canvas'), unturn: unturned('canvas') })
+    );
     expect(small.some(g => 'style' in g.attrs)).toBe(false);
     const large = groupsOf(
       <CanvasItems scene={scene} shift={() => undefined} />
@@ -287,7 +233,7 @@ describe('the scene words document, in every writer of items', () => {
       <CanvasItems scene={scene} shift={item => ({ base: item, x: 3, y: 4 })} />
     );
     const want = fromString.map(g => {
-      const el = less(g, { unlink: true });
+      const el = less(g, { unlink: true, unturn: unturned('canvas') });
       return { ...el, attrs: { ...el.attrs, transform: 'translate(3 4)' } };
     });
     expect(moved.map(g => less(g, { attrs: LIVE_ONLY }))).toEqual(want);
@@ -303,11 +249,11 @@ describe('the scene words document, in every writer of items', () => {
       // From far away a shadow is switched off, and the merged drawing
       // has none.
       'data-drawsmith-shadow',
-      'filter',
     ],
     tags: ['text'],
-    classes: ['drawsmith-icon'],
+    classes: ['drawsmith-icon', 'drawsmith-shadow-copies'],
     unlink: true,
+    unturn: unturned('far'),
   };
 
   it('the far drawing writes items drawn alone less their tags, text and link', () => {
@@ -338,11 +284,22 @@ describe('the scene words document, in every writer of items', () => {
     builder.build(scene);
     const shifted: Scene = {
       ...scene,
+      // Moved as the editing session moves an item: its elements inside
+      // the move, and the point it turns about moved with them.
       items: scene.items.map(
         (item): SceneItem =>
           item.part === 'node'
             ? {
                 ...item,
+                ...(item.rotation
+                  ? {
+                      rotation: {
+                        ...item.rotation,
+                        x: item.rotation.x + 3,
+                        y: item.rotation.y + 4,
+                      },
+                    }
+                  : {}),
                 elements: [
                   {
                     type: 'g',
@@ -375,8 +332,12 @@ describe('the scene words document, in every writer of items', () => {
       undefined,
       undefined,
     ]);
-    // Shadowed or not, none is drawn with a filter from this far.
-    expect(moved.some(g => 'filter' in g.attrs)).toBe(false);
+    // Shadowed or not, none is drawn with its copies from this far.
+    expect(
+      moved.some(g =>
+        JSON.stringify(g).includes('data-drawsmith-shadow-copies')
+      )
+    ).toBe(false);
   });
 
   it("the far drawing keeps a faded item's pieces at its opacity when merged", () => {
@@ -473,5 +434,150 @@ describe('the host shapes document, in every writer of items', () => {
       ['path', 'var(--drawsmith-teal)', 'none', '0.125'],
       ['path', 'none', 'var(--drawsmith-teal)', '0.25'],
     ]);
+  });
+});
+
+/* Turned nodes, a shadow under each of the first row: every writer turns
+   the same items by the same angles, and moves the copies of each shadow
+   by the same offset, turned back so that the shadow falls down the
+   page. */
+describe('the turned nodes document, in every writer of items', () => {
+  let turnedScene: Scene;
+  let turnedString: El[];
+
+  beforeAll(async () => {
+    const sample = rotated();
+    const doc = coerceDoc(sample.doc).doc;
+    const drawn = await drawDiagram(
+      { doc },
+      { worker: false, shapes: TEST_SHAPE_SETS[sample.shapes as string] }
+    );
+    if (drawn?.status !== 'ok') throw new Error('not drawn');
+    turnedScene = drawn.scene;
+    turnedString = itemGroups(renderSvg(turnedScene, { colors: 'page' }));
+  });
+
+  /** The angle of each turn and the offset of each shadow's copies, in
+   *  the order written. */
+  function words(groups: El[]): { turns: string[]; offsets: string[] } {
+    const turnsOf: string[] = [];
+    const offsets: string[] = [];
+    for (const g of groups)
+      walk(g, el => {
+        const t = el.attrs.transform ?? '';
+        if (turns(el)) turnsOf.push(t.slice(7).split(' ')[0] as string);
+        else if ('data-drawsmith-shadow-copies' in el.attrs)
+          offsets.push(t.replace(/^translate\((.*)\)$/, '$1'));
+      });
+    return { turns: turnsOf, offsets };
+  }
+
+  it('turns each node that turns, and moves its shadow down the page', () => {
+    expect(SCENE_WORD_LOSSES.svg.loses).toEqual([]);
+    expect(words(turnedString)).toEqual({
+      turns: ROTATED_WORDS.turns,
+      offsets: ROTATED_WORDS.offsets,
+    });
+  });
+
+  it("SceneSvg and the canvas write the string's item groups", () => {
+    expect(SCENE_WORD_LOSSES.viewer.loses).toEqual([]);
+    expect(SCENE_WORD_LOSSES.canvas.loses).not.toContain('rotation');
+    const viewer = groupsOf(<SceneSvg scene={turnedScene} />);
+    expect(viewer.map(g => less(g, { attrs: LIVE_ONLY }))).toEqual(
+      turnedString
+    );
+    const small = groupsOf(
+      <SceneItems scene={turnedScene} group={MarkedGroup} withLinks={false} />
+    );
+    expect(small.map(g => less(g, { attrs: LIVE_ONLY }))).toEqual(turnedString);
+    const large = groupsOf(
+      <CanvasItems scene={turnedScene} shift={() => undefined} />
+    );
+    expect(large.map(g => less(g, { attrs: LIVE_ONLY }))).toEqual(turnedString);
+    expect(words(large)).toEqual({
+      turns: ROTATED_WORDS.turns,
+      offsets: ROTATED_WORDS.offsets,
+    });
+  });
+
+  it('the far drawing merges each turned outline turned', () => {
+    expect(SCENE_WORD_LOSSES.far.loses).not.toContain('rotation');
+    const markup = renderToStaticMarkup(
+      <FarItems drawing={createFarBuilder().build(turnedScene)} />
+    );
+    // The box round each subpath of the merged node paths.
+    const boxes: { x0: number; y0: number; x1: number; y1: number }[] = [];
+    walk(read(markup), el => {
+      if (el.tag !== 'path' || !el.attrs.d) return;
+      for (const sub of el.attrs.d.split(/(?=M)/)) {
+        const n = (sub.match(/-?[\d.]+/g) ?? []).map(Number);
+        if (n.length < 4) continue;
+        const xs = n.filter((_, i) => i % 2 === 0);
+        const ys = n.filter((_, i) => i % 2 === 1);
+        boxes.push({
+          x0: Math.min(...xs),
+          y0: Math.min(...ys),
+          x1: Math.max(...xs),
+          y1: Math.max(...ys),
+        });
+      }
+    });
+    const near = (
+      b: (typeof boxes)[number],
+      x0: number,
+      y0: number,
+      x1: number,
+      y1: number
+    ): boolean =>
+      Math.max(
+        Math.abs(b.x0 - x0),
+        Math.abs(b.y0 - y0),
+        Math.abs(b.x1 - x1),
+        Math.abs(b.y1 - y1)
+      ) <= 1;
+    // The node 140 by 56 at (440, 40), turned a quarter about (510, 68):
+    // standing upright, and never lying as it would unturned.
+    expect(boxes.some(b => near(b, 482, -2, 538, 138))).toBe(true);
+    expect(boxes.some(b => near(b, 440, 40, 580, 96))).toBe(false);
+    // The member of the stack that says 40 degrees lies as it is.
+    const first = turnedScene.items.find(
+      i => i.part === 'node' && i.id === 'first'
+    );
+    expect(first?.rotation).toBeUndefined();
+  });
+
+  it('the far drawing writes a turned item drawn alone, and one an editor moves, turned', () => {
+    const builder = createFarBuilder();
+    builder.build(turnedScene);
+    const quarter = turnedScene.items.find(
+      i => i.part === 'node' && i.id === 'quarter'
+    ) as SceneItem;
+    const turn = quarter.rotation as NonNullable<SceneItem['rotation']>;
+    // Changed since it was merged, so drawn alone: once in place, once
+    // moved by the editor as the session moves it.
+    const alone = { ...quarter, elements: [...quarter.elements] };
+    const moved: SceneItem = {
+      ...quarter,
+      rotation: { ...turn, x: turn.x + 3, y: turn.y + 4 },
+      elements: [
+        { type: 'g', transform: 'translate(3 4)', children: quarter.elements },
+      ],
+    };
+    for (const [item, want] of [
+      [alone, 'rotate(90 510 68)'],
+      [moved, 'rotate(90 510 68)'],
+    ] as const) {
+      const drawing = builder.build({
+        ...turnedScene,
+        items: turnedScene.items.map(i => (i === quarter ? item : i)),
+      });
+      const markup = renderToStaticMarkup(<FarItems drawing={drawing} />);
+      const turnsIn: string[] = [];
+      walk(read(markup), el => {
+        if (turns(el)) turnsIn.push(el.attrs.transform as string);
+      });
+      expect(turnsIn).toEqual([want]);
+    }
   });
 });

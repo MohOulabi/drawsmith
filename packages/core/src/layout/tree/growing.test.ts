@@ -20,7 +20,12 @@ const TREES = listFiles(CORPUS, '.json')
         DiagramDoc,
       ]
   )
-  .filter(([, d]) => d.layout === 'tree' || d.kind === 'org')
+  // A tree with a stack in it is held by the stack tests.
+  .filter(
+    ([, d]) =>
+      (d.layout === 'tree' || d.kind === 'org') &&
+      !(d.groups ?? []).some(g => g.layout)
+  )
   .map(
     ([name, d]) =>
       [

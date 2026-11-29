@@ -12,12 +12,14 @@
    document ids can be any string, and the suffixes for ports and labels
    must never collide with one. */
 
+import { rotatedBounds } from '../geometry/angle';
 import type {
   EdgePath,
   Geometry,
   GroupBox,
   NodeBox,
   Rect,
+  Size,
 } from '../geometry/types';
 import type { DiagramDoc, DiagramEdge, Id, Point, Side } from '../model';
 import { ENDS, type EndName, endOf } from '../model/ends';
@@ -39,7 +41,13 @@ import type {
 } from './elk-types';
 import { endOnFrame } from './frame-ends';
 import { type FreshFrames, pushed } from './fresh-frames';
-import { ancestry, frameInsets, frameMinWidth, type Prepared } from './graph';
+import {
+  ancestry,
+  frameInsets,
+  frameMinWidth,
+  type Prepared,
+  turned,
+} from './graph';
 
 const ELK_SIDE: Record<Side, string> = {
   top: 'NORTH',
@@ -133,7 +141,8 @@ export function buildElkGraph(
     const own = elkId.get(id) as string;
     const node = nodeById.get(id);
     if (!node) return own;
-    const side = portSide(shapes, node, port);
+    // A turned node's port faces the page side its own side turns to.
+    const side = portSide(shapes, node, port, p.angles.get(id));
     if (!side) return own;
     // A port of its own for each end, so the ends on a side share it
     // about its middle (see `PORT_OPTIONS`) rather than meeting at one
@@ -238,7 +247,7 @@ export function buildElkGraph(
     vertical ? `(${h}, ${w})` : `(${w}, ${h})`;
   const make = (id: Id): ElkGraph => {
     const own = elkId.get(id) as string;
-    const size = p.nodeSize.get(id);
+    const size = slotSize(p, id);
     if (size) {
       const list = ports.get(id);
       return {
@@ -276,6 +285,31 @@ export function buildElkGraph(
     edges,
   };
   return { graph, byElkId, edgeByElkId, reversed };
+}
+
+/** The room a node takes in the layout: its size, or for a turned node the
+ *  size of its bounds, the box round it as drawn. */
+function slotSize(p: Prepared, id: Id): Size | undefined {
+  const size = p.nodeSize.get(id);
+  const angle = p.angles.get(id);
+  if (!size || angle === undefined) return size;
+  const b = rotatedBounds({ x: 0, y: 0, w: size.w, h: size.h, angle });
+  return { w: b.w, h: b.h };
+}
+
+/** A node's own box with its angle, in the middle of the slot `slot` the
+ *  layout gave it; the slot itself for a node that is not turned. */
+function inSlot(p: Prepared, id: Id, slot: Rect): Rect & { angle?: number } {
+  const angle = p.angles.get(id);
+  const size = p.nodeSize.get(id);
+  if (angle === undefined || !size) return slot;
+  return {
+    x: slot.x + (slot.w - size.w) / 2,
+    y: slot.y + (slot.h - size.h) / 2,
+    w: size.w,
+    h: size.h,
+    angle,
+  };
 }
 
 /** The clearance the router keeps between what neighbouring ends draw:
@@ -344,7 +378,7 @@ function shareSides(
     for (const end of ENDS) {
       const node = endOf(e, end).id;
       const box = nodeBoxes.get(node);
-      const spec = box && hooks.end(e, end, box, outline(node));
+      const spec = box && hooks.end(e, end, box, outline(node), nodeBoxes);
       if (spec?.kind !== 'middle') continue;
       const p = (end === 'from' ? path.points[0] : path.points.at(-1)) as
         | Point
@@ -414,19 +448,23 @@ function shareSides(
 export interface ElkReadHooks {
   /** Fits the groups round ELK's node boxes, and may push nodes apart. */
   frames: (nodes: Map<Id, Rect>) => FreshFrames;
-  /** The route of an edge ELK gave none, from the boxes of every node and
-   *  group, drawn or not, its labels kept clear of `nodes`. */
+  /** The route of an edge ELK gave none, from the boxes of every node (a
+   *  turned node's box before turning, with its angle) and group, drawn or
+   *  not, its labels kept clear of `nodes`, the slots nodes take. */
   fallback: (
     edge: DiagramEdge,
     boxes: Map<Id, Rect>,
     nodes: readonly Rect[]
   ) => EdgePath | undefined;
-  /** How an end meets its node at `box` (`endSpec`). */
+  /** How an end meets its node at `box` (`endSpec`; a turned node's box
+   *  before turning, with its angle), with the boxes of every node, which
+   *  the ends on a bar are placed by. */
   end: (
     edge: DiagramEdge,
     which: EndName,
     box: Rect,
-    outline: OutlinePolygon[] | undefined
+    outline: OutlinePolygon[] | undefined,
+    boxes: ReadonlyMap<Id, Rect>
   ) => EndSpec;
   /** What an end draws across its line (its head), and the bus it rides,
    *  for ends that share the middle of a side. */
@@ -465,6 +503,11 @@ export function readElkGraph(
   };
   walk(laid);
   const fitted = hooks.frames(nodeBoxes);
+  /* ELK placed each node's slot, which for a turned node is its bounds:
+     its own box stands in the middle, turned, and its lines end on its
+     turned outline. */
+  const own = new Map<Id, Rect & { angle?: number }>();
+  for (const [id, slot] of nodeBoxes) own.set(id, inSlot(p, id, slot));
   const move = (q: ElkPoint): ElkPoint => {
     let { x, y } = q;
     for (const push of fitted.pushes)
@@ -473,7 +516,7 @@ export function readElkGraph(
     return { x, y };
   };
   const outline = (id: Id) => {
-    const node = nodeBoxes.get(id);
+    const node = own.get(id);
     return node && outlineOf(id, node);
   };
   const boxOf = (id: Id) => nodeBoxes.get(id) ?? fitted.boxes.get(id);
@@ -517,8 +560,8 @@ export function readElkGraph(
     // point, as an end on a group is moved onto its fitted frame.
     for (const end of ENDS) {
       const node = endOf(edge, end).id;
-      const box = nodeBoxes.get(node);
-      const spec = box && hooks.end(edge, end, box, outline(node));
+      const box = own.get(node);
+      const spec = box && hooks.end(edge, end, box, outline(node), own);
       if (spec?.kind === 'fixed')
         pts = moveEndTo(pts, end === 'from', spec.point);
     }
@@ -537,12 +580,15 @@ export function readElkGraph(
     }
     routes.set(id, path);
   }
-  shareSides(routes, edgeById, nodeBoxes, outline, hooks);
+  shareSides(routes, edgeById, own, outline, hooks);
 
   const nodes: NodeBox[] = [];
+  const slots: Rect[] = [];
   for (const n of p.nodes) {
-    const b = nodeBoxes.get(n.id);
-    if (b) nodes.push({ id: n.id, ...b });
+    const b = own.get(n.id);
+    if (b) nodes.push(turned(p, { id: n.id, ...b }));
+    const slot = nodeBoxes.get(n.id);
+    if (slot) slots.push(slot);
   }
   const ends: GroupBox[] = [];
   for (const g of p.groups) {
@@ -550,10 +596,10 @@ export function readElkGraph(
     if (b) ends.push({ id: g.id, ...b });
   }
   const edges: EdgePath[] = [];
-  const boxes = new Map([...nodeBoxes, ...fitted.boxes]);
+  const boxes = new Map<Id, Rect>([...own, ...fitted.boxes]);
   for (const e of p.edges) {
     if (e.hidden) continue;
-    const r = routes.get(e.id) ?? hooks.fallback(e, boxes, nodes);
+    const r = routes.get(e.id) ?? hooks.fallback(e, boxes, slots);
     if (r) edges.push(r);
   }
   return { nodes, groups: fitted.groups, edges, ends, broken };

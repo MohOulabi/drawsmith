@@ -1,0 +1,29 @@
+---
+title: Delete and join
+description: deleteAndJoin, a delete that keeps the flow joined. A step taken out of a chain leaves the steps either side connected, where the connection rule allows it, as one undo step. Opt in, and bind your delete keys to it.
+packages: ['@drawsmith/workflow']
+runs: In the editor
+---
+
+The editor's delete takes a step and its lines. `deleteAndJoin` from `@drawsmith/workflow/edit` does the same, and then joins the flow across each chain of deleted steps that have one line in and one line out: the line in keeps its source, its port, its look and its label, and takes the far end of the chain's last line.
+
+It joins only where the store's `canConnect` allows that line in the document as the delete leaves it, and where no such line is there already. So a table is never joined into an in that takes rows, and a loop is never closed where the kinds refuse one. Everything is one undo step, and the order steps were selected in changes nothing.
+
+## Turning it on
+
+It is opt-in. List it in `commands` with `needs: ['delete']`, so the delete switch governs it as it does the built-in delete, and point the keys that delete at it:
+
+<Source file='site/examples/workflow-adding.tsx' from='function bindings' to='^}' />
+
+```ts
+const COMMANDS = [
+  { name: DELETE_AND_JOIN, run: deleteAndJoin, label: 'Delete, keeping the flow joined', needs: ['delete'] },
+];
+```
+
+The entry loads `@drawsmith/core/edit` and the graph reader, and nothing of the step kinds or the runner.
+
+## What it does not do
+
+- A step with more than one line in or out is deleted as the editor deletes it, with its lines.
+- A line that was selected to go is never joined.

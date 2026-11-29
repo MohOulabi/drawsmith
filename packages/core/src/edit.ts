@@ -11,14 +11,25 @@ export {
   holds,
   unionAll,
 } from './geometry/rect';
+/** A whole-document mind map or sequence diagram as one region on a free
+ *  canvas, so anything can be added beside it. */
+export { asRegion } from './model/as-region';
 /** Whether a port names one of the four sides. @internal */
 export { isSide } from './model/constants';
 /** How a document is edited: whether places count, which diagram's own
- *  commands and keys apply, and whether bends can be set. */
+ *  commands and keys apply, whether bends can be set, whether a person
+ *  places any node, and which directions it is drawn in. */
+/** How many elements are edited at once: each region read once, and the
+ *  model that applies to a selection. @internal */
 export {
+  type DocDirections,
   type DocEditing,
+  directionsOf,
   type EditingModel,
   editingOf,
+  editingReader,
+  modelOf,
+  placesByHand,
 } from './model/editing';
 /** The layout a document is laid out with: its own, the host's default
  *  for it, or the engine's choice. A layout picker shows this. */

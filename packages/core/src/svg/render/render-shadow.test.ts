@@ -1,21 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { DiagramDoc } from '../../model/types';
 import { createTheme, DEFAULT_THEME } from '../../theme/theme';
-import { sceneShadow } from '../scene/shadow';
+import { castShadows, sceneShadow } from '../scene/shadow';
 import type { SceneTransform } from '../scene/transform';
 import type { Scene, SceneItem, SceneShadow } from '../scene/types';
 import { drawDoc } from '../test-setup';
 import { itemAttributes } from './item';
 import { renderSvg } from './render-svg';
 
-const LOW: SceneShadow = {
-  ...(sceneShadow(DEFAULT_THEME, 'low') as SceneShadow),
-  room: [-3, -2],
-};
-const HIGH: SceneShadow = {
-  ...(sceneShadow(DEFAULT_THEME, 'high') as SceneShadow),
-  room: [0, 2],
-};
+const LOW = sceneShadow(DEFAULT_THEME, 'low') as SceneShadow;
+const HIGH = sceneShadow(DEFAULT_THEME, 'high') as SceneShadow;
 
 function item(id: string, shadow?: SceneShadow, w = 120): SceneItem {
   return {
@@ -34,35 +28,23 @@ function item(id: string, shadow?: SceneShadow, w = 120): SceneItem {
   };
 }
 
+/** A scene of `items` with their shadows drawn, as the builder leaves it. */
 function scene(items: SceneItem[]): Scene {
   return {
     viewBox: { x: -20, y: -20, w: 160, h: 80 },
     title: 'T',
     description: 'D',
-    items,
-  };
-}
-
-/** Every filter reference in `svg`, and every filter id it defines. */
-function references(svg: string): { used: string[]; defined: string[] } {
-  return {
-    used: [...svg.matchAll(/ filter="url\(#([^)"]+)\)"/g)].map(
-      m => m[1] as string
-    ),
-    defined: [...svg.matchAll(/<filter id="([^"]+)"/g)].map(
-      m => m[1] as string
-    ),
+    items: castShadows(items, DEFAULT_THEME),
   };
 }
 
 describe("an item's shadow among its attributes", () => {
-  it('is its name, then the filter the writer made', () => {
-    expect(itemAttributes(item('a', LOW), 'p-shadow-low')).toEqual([
+  it('is its name, after the opacity', () => {
+    expect(itemAttributes(item('a', LOW))).toEqual([
       ['class', 'drawsmith-node'],
       ['data-drawsmith-kind', 'node'],
       ['data-drawsmith-id', 'a'],
       ['data-drawsmith-shadow', 'low'],
-      ['filter', 'url(#p-shadow-low)'],
     ]);
     expect(
       itemAttributes({ ...item('a', LOW), opacity: 0.5 }).map(([n]) => n)
@@ -75,12 +57,9 @@ describe("an item's shadow among its attributes", () => {
     ]);
   });
 
-  it('is nothing without a shadow, whatever filter is given', () => {
-    expect(itemAttributes(item('a'), 'p-shadow-low')).toEqual(
-      itemAttributes(item('a'))
-    );
+  it('is nothing without a shadow, or with a name that cannot be one', () => {
     expect(
-      itemAttributes(item('a', { ...LOW, name: 'a b' }), 'x').map(([n]) => n)
+      itemAttributes(item('a', { ...LOW, name: 'a b' })).map(([n]) => n)
     ).toEqual(['class', 'data-drawsmith-kind', 'data-drawsmith-id']);
   });
 });
@@ -89,24 +68,17 @@ describe('shadows in the SVG string', () => {
   const svg = renderSvg(
     scene([item('a', LOW), item('b', LOW), item('c', HIGH, 40), item('d')])
   );
-  const id = /id="(drawsmith-[0-9a-f]{8})"/.exec(svg)?.[1] as string;
 
-  it('writes one filter for each shadow and room, after the style', () => {
-    const { used, defined } = references(svg);
-    expect(defined).toHaveLength(2);
-    expect(used).toEqual([defined[0], defined[0], defined[1]]);
-    expect(defined[0]).toMatch(
-      new RegExp(`^${id}-shadow-low-3-4-[0-9a-f]{8}$`)
-    );
+  it('writes each as its group of copies, first in the item, with no filter', () => {
+    expect(svg).not.toContain('filter');
+    expect(svg).not.toContain('<defs');
     expect(svg).toContain(
-      `</style><defs><filter id="${defined[0]}" x="-0.125" y="-0.25" width="1.25" height="1.5">` +
-        '<feDropShadow dx="0" dy="1" stdDeviation="2" flood-color="var(--drawsmith-shadow-low,#19151438)" color-interpolation-filters="sRGB"/></filter>'
+      '<g class="drawsmith-node" data-drawsmith-kind="node" data-drawsmith-id="a" data-drawsmith-shadow="low"><g class="drawsmith-shadow-copies" data-drawsmith-shadow-copies="low" transform="translate(0 1)" pointer-events="none"><path d="M0 0H120V40H0Z" fill="var(--drawsmith-shadow-low,#19151438)" stroke="none" fill-opacity="'
     );
+    expect(svg.match(/data-drawsmith-shadow-copies="low"/g)).toHaveLength(2);
+    expect(svg.match(/data-drawsmith-shadow-copies="high"/g)).toHaveLength(1);
     expect(svg).toContain(
-      '<feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="var(--drawsmith-shadow-high,#1915142e)" color-interpolation-filters="sRGB"/></filter></defs><g class="drawsmith-node"'
-    );
-    expect(svg).toContain(
-      `<g class="drawsmith-node" data-drawsmith-kind="node" data-drawsmith-id="a" data-drawsmith-shadow="low" filter="url(#${defined[0]})"><path`
+      'fill="none" stroke="var(--drawsmith-shadow-high,#1915142e)" stroke-width="41" stroke-linejoin="round" stroke-opacity="'
     );
   });
 
@@ -133,24 +105,13 @@ describe('shadows in the SVG string', () => {
     expect(
       idOf(
         renderSvg(
-          scene([item('a', { ...LOW, blur: 5 }), items[1] as SceneItem])
+          scene([item('a', { ...LOW, blur: 6 }), items[1] as SceneItem])
         )
       )
     ).not.toBe(base);
-  });
-
-  it('is the hashed writing with the id put in front of each filter name', () => {
-    const items = [item('a', LOW), item('c', HIGH, 40)];
+    // Given its own id, the drawing is the same but for the id.
     const hashed = renderSvg(scene(items));
-    const own = /id="([^"]+)"/.exec(hashed)?.[1] as string;
-    // Given the same id as a prefix, the whole string is the same: the
-    // id is all that was put in after hashing.
-    expect(renderSvg(scene(items), { idPrefix: own })).toBe(hashed);
-    const twice = renderSvg(scene(items), { idPrefix: 'second' });
-    expect(references(twice).defined.every(d => d.startsWith('second-'))).toBe(
-      true
-    );
-    expect(twice.replaceAll('second', own)).toBe(hashed);
+    expect(renderSvg(scene(items), { idPrefix: base })).toBe(hashed);
   });
 
   it('writes nothing at all for a scene without a shadow', () => {
@@ -159,30 +120,6 @@ describe('shadows in the SVG string', () => {
     expect(plain).not.toContain('filter');
     expect(plain).not.toContain('--drawsmith-shadow');
     expect(plain).not.toContain('data-drawsmith-shadow');
-  });
-
-  it('writes no reference for a shadow it wrote no filter for', () => {
-    const { room: _, ...noRoom } = LOW;
-    const out = renderSvg(
-      scene([
-        item('a', noRoom),
-        item('b', { ...LOW, room: [9, 9] }),
-        item('c', { ...LOW, x: Number.NaN }),
-        { ...item('d', LOW), part: 'background', kind: 'background' },
-      ]),
-      { background: false }
-    );
-    expect(out).not.toContain('filter');
-    expect(out).not.toContain('<defs');
-    expect(out.match(/data-drawsmith-shadow="low"/g)).toHaveLength(3);
-  });
-
-  it('keeps a document that writes control characters apart from the ids', () => {
-    const odd = item('a\u0001', LOW);
-    const out = renderSvg(scene([odd]));
-    const { used, defined } = references(out);
-    expect(used).toEqual(defined);
-    expect(out).toContain('data-drawsmith-id="a\u0001"');
   });
 });
 
@@ -209,24 +146,20 @@ describe('a shadow a scene transform adds', () => {
     ),
   });
 
-  it('is given its room from what the item draws, and none on a line', () => {
+  it('is drawn from what the item draws as its outline, and taken off a line', () => {
     const { scene: built, svg } = drawDoc(DOC, {
       theme,
       transformScene,
       render: { theme },
     });
-    const rooms = built.items.map(i => [i.part, i.id, i.shadow?.room]);
-    // Reach 18 + 0.7 + 1 = 19.7: a quarter of 120 holds it and a quarter
-    // of 40 does not, so half; the small node needs two of its heights.
-    expect(rooms).toContainEqual(['node', 'a', [-2, -1]]);
-    expect(rooms).toContainEqual(['node', 'b', [-1, 1]]);
-    expect(rooms).toContainEqual(['edge', 'e', [-2, 1]]);
-    const { used, defined } = references(svg);
-    expect(used).toHaveLength(3);
-    expect(new Set(used)).toEqual(new Set(defined));
+    const cast = built.items.filter(i => i.shadow).map(i => [i.part, i.id]);
+    expect(cast).toEqual([
+      ['node', 'a'],
+      ['node', 'b'],
+    ]);
+    expect(svg.match(/data-drawsmith-shadow-copies="glow"/g)).toHaveLength(2);
+    expect(svg).not.toContain('filter');
     expect(svg).toContain('--drawsmith-shadow-glow:#3f6e9455;');
-    expect(svg).toContain(
-      'flood-color="var(--drawsmith-shadow-glow,#3f6e9455)"'
-    );
+    expect(svg).toContain('stroke="var(--drawsmith-shadow-glow,#3f6e9455)"');
   });
 });

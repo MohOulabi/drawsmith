@@ -316,3 +316,22 @@ describe('useStyleDefaults', () => {
     expect(result.current).not.toBe(before);
   });
 });
+
+describe('the arrowheads of a mind map line', () => {
+  it('are not offered, since a mind map draws none', () => {
+    const map = doc({
+      kind: 'mindmap',
+      nodes: [{ id: 'r' }, { id: 'c' }],
+      edges: [{ id: 'rc', from: 'r', to: 'c' }],
+    });
+    const { store, wrapper } = withStore(map);
+    const { result } = renderHook(() => useStyle(), { wrapper });
+    act(() => store.select(['rc']));
+    expect('fromHead' in result.current.values).toBe(false);
+    expect('toHead' in result.current.values).toBe(false);
+    // The same line in a flowchart has them.
+    act(() => store.load({ ...map, kind: 'flowchart' }));
+    act(() => store.select(['rc']));
+    expect('toHead' in result.current.values).toBe(true);
+  });
+});

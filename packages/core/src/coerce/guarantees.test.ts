@@ -10,6 +10,7 @@ import {
   EDGE,
   EDGE_STYLE,
   GROUP,
+  GROUP_LAYOUT,
   GROUP_STYLE,
   ICON_PATH,
   NODE,
@@ -29,12 +30,15 @@ const FIXTURES = listFiles(here('../schema/fixtures/valid'), '.json').map(
 const rand = mulberry32(20261112);
 const GENERATED = Array.from({ length: 1_500 }, () =>
   validDoc(rand, 12, {
+    angles: true,
     backdrops: true,
     folds: true,
     icons: true,
     notation: true,
     opacity: true,
+    regions: true,
     shadows: true,
+    stacks: true,
   })
 );
 
@@ -94,6 +98,7 @@ describe('a valid document comes back unchanged', { timeout: 60_000 }, () => {
       for (const g of doc.groups ?? []) {
         note('DiagramGroup', g);
         note('GroupStyle', g.style);
+        note('GroupLayout', g.layout);
       }
     }
     const missing = OBJECT_TYPES.flatMap(([type, keys]) =>
@@ -135,6 +140,7 @@ describe('the field specs match the schema', () => {
     NodeStyle: NODE_STYLE,
     EdgeStyle: EDGE_STYLE,
     GroupStyle: GROUP_STYLE,
+    GroupLayout: GROUP_LAYOUT,
     DocIcon: DOC_ICON,
     Notation: NOTATION,
     IconPath: ICON_PATH,

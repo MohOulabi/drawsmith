@@ -272,20 +272,52 @@ describe('the text tool', () => {
     expect(editor.getTool()).toBe('select');
   });
 
-  it('places nothing in a mind map, or read-only', async () => {
+  it('adds a topic inside a mind map and a text element beside it', async () => {
     const mind = await open({
       version: 1,
       kind: 'mindmap',
-      nodes: [{ id: 'r', label: 'Root' }],
-      edges: [],
+      nodes: [
+        { id: 'r', label: 'Root' },
+        { id: 'a', label: 'Alpha' },
+        { id: 'b', label: 'Beta' },
+      ],
+      edges: [
+        { id: 'ra', from: 'r', to: 'a' },
+        { id: 'rb', from: 'r', to: 'b' },
+      ],
     });
+    const g = mind.editor.getGeometry();
+    const a = g?.nodes.find(n => n.id === 'a');
+    const map = g?.regions?.[0];
+    if (!a || !map) throw new Error('not drawn');
+    // Inside the map, off its branches: a topic under the nearest.
     mind.editor.setTool(TEXT_TOOL);
-    click(mind.editor, { x: 500, y: 500 });
+    click(mind.editor, {
+      x: Math.round(a.x - 20),
+      y: Math.round(map.y + 3),
+    });
     runFrames();
-    expect(mind.store.getState().doc.nodes).toHaveLength(1);
-    expect(field(mind.editor)).toBeNull();
+    let doc = mind.store.getState().doc;
+    const topic = doc.nodes.at(-1);
+    expect(doc.nodes).toHaveLength(4);
+    expect(topic?.shape).toBeUndefined();
+    expect(['r', 'a']).toContain(doc.edges.find(e => e.to === topic?.id)?.from);
+    expect(topic?.group).toBe(map.id);
+    // Beside it: a text element where it is clicked.
+    mind.editor.setTool(TEXT_TOOL);
+    click(mind.editor, { x: Math.round(map.x + map.w + 200), y: 40 });
+    await fieldOpens(mind.editor);
+    mind.editor.field(input('Note'));
+    mind.editor.field(press('Enter'));
+    runFrames();
+    doc = mind.store.getState().doc;
+    const text = doc.nodes.at(-1);
+    expect(text).toMatchObject({ shape: 'text', label: 'Note' });
+    expect(text?.group).toBeUndefined();
     mind.editor.destroy();
+  });
 
+  it('places nothing read-only', async () => {
     const { store, editor } = await open(DOC, { readOnly: true });
     editor.setTool(TEXT_TOOL);
     click(editor, { x: 400, y: 300 });

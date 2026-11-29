@@ -146,9 +146,8 @@ export async function run(page: EditPage): Promise<void> {
       );
     } else check('a free spot to move a node of the large diagram to', false);
     // A shadowed node, dragged, in the canvas's own writer of items: the
-    // one that moves an item by a transform on its group. Safari's engine
-    // draws nothing for an item whose filter is not in the page, so the
-    // node's filter must be there at every step, and its body drawn.
+    // one that moves an item by a transform on its group. Its copies move
+    // with it at every step, and its body is drawn over them.
     if (one && best) {
       await evaluate(`${STORE()}.select([${JSON.stringify(id)}])`);
       await evaluate(
@@ -159,8 +158,7 @@ export async function run(page: EditPage): Promise<void> {
       const state = `(() => {
         const g = ${NODE};
         if (!g) return { drawn: false };
-        const ref = /^url\\(#(.+)\\)$/.exec(g.getAttribute('filter') ?? '')?.[1];
-        const f = ref ? document.getElementById(ref) : null;
+        const copies = g.querySelector('.drawsmith-shadow-copies');
         const r = g.querySelector('.drawsmith-shape path').getBoundingClientRect();
         const svg = g.closest('svg').getBoundingClientRect();
         // Whether what is on top at a point of the node's body is the node.
@@ -168,10 +166,10 @@ export async function run(page: EditPage): Promise<void> {
         return {
           drawn: true,
           shadow: g.getAttribute('data-drawsmith-shadow'),
-          resolves: !!f && f.localName === 'filter' && f.closest('svg') === g.closest('svg'),
+          resolves: !!copies && copies.querySelectorAll('path').length >= 3 && g.contains(copies),
           moved: g.hasAttribute('transform'),
-          filters: g.closest('svg').querySelectorAll('filter').length,
-          shows: getComputedStyle(g).filter !== 'none',
+          filters: g.closest('svg').querySelectorAll('filter, [filter]').length,
+          shows: !!copies && getComputedStyle(copies).display !== 'none',
           box: { x: r.left, y: r.top, width: r.width, height: r.height },
           onScreen: r.right > svg.left && r.left < svg.right && r.bottom > svg.top && r.top < svg.bottom,
           hit: !!inside && g.contains(inside),
@@ -190,11 +188,12 @@ export async function run(page: EditPage): Promise<void> {
       }
       const still = await evaluate<Cast>(state);
       check(
-        'at 2,000 nodes a node given a shadow names a filter that is in its svg',
+        'at 2,000 nodes a node given a shadow draws it as copies of its outline inside its group, with no filter',
         still.drawn &&
           still.shadow === 'high' &&
           still.resolves === true &&
-          still.shows === true,
+          still.shows === true &&
+          still.filters === 0,
         JSON.stringify(still)
       );
       const from = await centerOf(id);
@@ -242,14 +241,14 @@ export async function run(page: EditPage): Promise<void> {
       const dropped = await evaluate<Cast>(state);
       const steps = [...during, held];
       check(
-        'a shadowed node dragged at 2,000 nodes keeps a filter that is in its svg at every step, and after the drop',
+        'a shadowed node dragged at 2,000 nodes keeps its copies inside its group at every step, and after the drop',
         steps.length > 3 &&
           steps.every(
             s => s.drawn && s.resolves === true && s.shadow === 'high'
           ) &&
           steps.some(s => s.moved === true) &&
           dropped.resolves === true,
-        `${steps.length} steps, ${steps.filter(s => !s.resolves).length} unresolved, moved by a transform in ${steps.filter(s => s.moved).length}; after: ${JSON.stringify(dropped)}`
+        `${steps.length} steps, ${steps.filter(s => !s.resolves).length} without copies, moved by a transform in ${steps.filter(s => s.moved).length}; after: ${JSON.stringify(dropped)}`
       );
       check(
         'and the dragged node itself is drawn: its body is not the ground',

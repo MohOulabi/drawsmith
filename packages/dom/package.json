@@ -42,6 +42,16 @@
         "default": "./dist/edit.cjs"
       }
     },
+    "./make-room": {
+      "import": {
+        "types": "./dist/make-room.d.ts",
+        "default": "./dist/make-room.js"
+      },
+      "require": {
+        "types": "./dist/make-room.d.cts",
+        "default": "./dist/make-room.cjs"
+      }
+    },
     "./package.json": "./package.json"
   },
   "scripts": {

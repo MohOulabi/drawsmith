@@ -1,3 +1,4 @@
+import { normalAngle } from '../geometry/angle';
 import type {
   EdgePath,
   Geometry,
@@ -5,8 +6,10 @@ import type {
   NodeBox,
   Sizes,
 } from '../geometry/types';
+import { placesOwnNodes } from '../model/angle';
 import { backdropIds } from '../model/backdrop';
 import { laidOutAs, layoutOf } from '../model/layout-of';
+import { regionsOf, seatsMembers } from '../model/region';
 import { foldedInto } from '../model/tree-doc';
 import type { DiagramDoc, Id } from '../model/types';
 import {
@@ -64,7 +67,10 @@ export interface LayoutDocOptions {
    *  ELK's boxes; or `auto`, both, keeping whichever reads better, and
    *  ELK's alone above 300 edges.
    *  Absent: `auto`. Documents whose nodes all have positions are always
-   *  routed by the router. */
+   *  routed by the router, except with `none`: such a drawing then leaves
+   *  out every line no region's rule draws itself (the canvas's lines and
+   *  those that cross a region's edge), for an editor that routes them
+   *  from what it already shows; a fresh layered layout draws ELK's. */
   routes?: EdgeRoutes;
   /** What to do with a graph document where only some visible nodes have
    *  positions (or a place in `previous`). `keep`: those nodes stay where
@@ -95,8 +101,9 @@ export interface LayoutDocOptions {
   stackLeaves?: number;
 }
 
-/** Who routes the edges of a freshly laid-out document. */
-export type EdgeRoutes = 'auto' | 'elk' | 'router';
+/** Who routes the edges of a freshly laid-out document, or `none` for a
+ *  drawing from positions that leaves its lines to the caller. */
+export type EdgeRoutes = 'auto' | 'elk' | 'router' | 'none';
 
 /** How the geometry was made: from the document's own positions, from
  *  the positions some nodes had with the rest placed by the layout keeper
@@ -159,7 +166,12 @@ function notLoaded(name: string, error: unknown): string {
  * - When every visible node has a position, nothing is laid out: nodes sit
  *   where the document says, frames take their bounds or fit their members,
  *   and orthogonal edges are routed around the nodes by the edge router,
- *   loaded on first use. No layout engine is loaded.
+ *   loaded on first use. No layout engine is loaded. A member of a stack
+ *   (a group whose `layout` is the `stack` rule) counts as placed: the
+ *   stack seats its members one after another, and its own bounds say only
+ *   where it stands. In every other layout each outermost stack is seated
+ *   on its own first and is then one box of its size to that layout, so a
+ *   stack keeps its look inside a tree or a layered diagram.
  * - When only some visible nodes have positions (or some were placed in
  *   `previous`), those keep their place and the others are placed beside
  *   their neighbours by the layout keeper, overlaps are removed, frames
@@ -194,6 +206,14 @@ function notLoaded(name: string, error: unknown): string {
  *   are routed round it by the edge router. A tree drawn in `previous`
  *   grows from there; a document where only some nodes have positions is
  *   arranged round them as a graph document is.
+ * - A group whose `layout` seats its members (`radial`, `sequence`, or a
+ *   host's) is a region: its members are laid out by that rule in a frame
+ *   of their own, innermost region first, and the rule round it places
+ *   the region as one box of its full size. The group's stored `x` and `y`
+ *   are where that frame starts (a mind map's root is centred there);
+ *   without them the region goes where the rule round it puts its box.
+ *   Each region's box is in `Geometry.regions`. `previous` is read for
+ *   the nodes no such region holds.
  *
  * The same document and sizes always give the same geometry, byte for byte,
  * in every engine. Never throws and never changes its input.
@@ -205,7 +225,34 @@ export async function layoutDoc(
 ): Promise<LayoutDocResult> {
   const notes: LayoutNote[] = [];
   try {
-    return await run(laidOutAs(doc, options), sizes, options, notes);
+    const read = laidOutAs(doc, options);
+    let out: LayoutDocResult;
+    const plan = regionsOf(read);
+    // A stack is seated on its own, as one box to the rule round it,
+    // wherever that rule places what it holds.
+    const stacks =
+      plan.regions.some(r => r.rule === 'stack') && !allPlaced(read);
+    if (stacks || plan.regions.some(r => seatsMembers(r.rule))) {
+      // Regions whose rule seats their members are laid out one by one, by
+      // an entry of its own (`@drawsmith/core/internal/layout/regions`)
+      // loaded on first use.
+      let part: typeof import('./regions');
+      try {
+        part = await import('./regions');
+      } catch (error) {
+        return failed(notes, notLoaded('region', error));
+      }
+      out = await part.layoutRegions(
+        read,
+        sizes,
+        options,
+        notes,
+        run,
+        (d, n, g, s) => routed(d, n, g, s, options.shapes ?? shapeRegistry()),
+        stacks
+      );
+    } else out = await run(read, sizes, options, notes);
+    return out;
   } catch (error) {
     return failed(notes, `Layout failed: ${messageOf(error)}`);
   }
@@ -237,9 +284,12 @@ async function run(
   }
 
   if (allPlaced(doc)) {
-    const p = prepare(doc, sizes, shapes, notes);
-    const placed = placeAsGiven(p, notes);
-    const edges = await routed(doc, placed.nodes, placed.ends, sizes, shapes);
+    const p = prepare(doc, sizes, shapes, notes, o);
+    const placed = placeAsGiven(p, notes, doc);
+    const edges =
+      o.routes === 'none'
+        ? []
+        : await routed(doc, placed.nodes, placed.ends, sizes, shapes);
     if (o.signal?.aborted) return aborted(notes);
     const geometry = finish({
       nodes: placed.nodes,
@@ -259,7 +309,8 @@ async function run(
       backdrops,
       notes,
       inner => run(inner, sizes, o, notes),
-      (d, nodes, groups) => routed(d, nodes, groups, sizes, shapes)
+      (d, nodes, groups) => routed(d, nodes, groups, sizes, shapes),
+      o
     );
 
   const asked = layoutOf(doc);
@@ -279,6 +330,7 @@ async function run(
   if (asked.startsWith('custom:')) {
     const engine = layoutRegistry(o.layouts).get(asked);
     if (engine) {
+      hostAngleNote(doc, o, notes);
       const custom = await runEngine(doc, sizes, o, shapes, engine, notes);
       if (custom) return custom;
     } else
@@ -366,6 +418,30 @@ function isBuiltIn(name: string): boolean {
  * its result cannot be used, after noting why, so the caller lays the
  * document out layered instead.
  */
+/** The `angle-not-drawn` note for a document laid out by a host's layout
+ *  that sets every place itself, which only layout knows of: one for the
+ *  document, naming its turned visible nodes. Sizing gives the note for
+ *  sequence diagrams, radial layouts and bars. */
+function hostAngleNote(
+  doc: DiagramDoc,
+  o: LayoutDocOptions,
+  notes: LayoutNote[]
+): void {
+  if (placesOwnNodes(doc) || !placesOwnNodes(doc, o)) return;
+  const ids = doc.nodes
+    .filter(n => !n.hidden && normalAngle(n.angle ?? 0) !== 0)
+    .map(n => n.id);
+  if (ids.length === 0) return;
+  const more = ids.length - 3;
+  notes.push(
+    layoutNote(
+      'angle-not-drawn',
+      `This diagram's layout places its own nodes, so they are drawn unturned (${ids.slice(0, 3).join(', ')}${more > 0 ? ` and ${more} more` : ''}).`,
+      ids[0]
+    )
+  );
+}
+
 async function runEngine(
   doc: DiagramDoc,
   sizes: Sizes,
@@ -424,7 +500,7 @@ async function runEngine(
     );
     return undefined;
   }
-  const p = prepare(laid, sizes, shapes, notes);
+  const p = prepare(laid, sizes, shapes, notes, o);
   for (const note of Array.isArray(result?.notes) ? result.notes : []) {
     if (!note || typeof note.message !== 'string') continue;
     const code = (LAYOUT_CODES as readonly string[]).includes(note.code ?? '')

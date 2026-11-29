@@ -12,8 +12,28 @@ import { type EditPage, runAlone } from './page.ts';
 
 /** Keys reaching only the canvas, and the page in light and dark with axe. */
 export async function run(page: EditPage): Promise<void> {
-  const { evaluate, settle, need, shot, ED, STORE, doc, click, key, check } =
-    page;
+  const {
+    browser,
+    ORIGIN,
+    ready,
+    evaluate,
+    settle,
+    need,
+    shot,
+    ED,
+    STORE,
+    doc,
+    click,
+    key,
+    check,
+  } = page;
+
+  // On the page's own sample, whatever the part before left loaded.
+  await browser.goto(`${ORIGIN}/edit.html`);
+  await ready();
+  await evaluate('document.fonts.ready.then(() => true)');
+  await need(`${ED()}.getGeometry().nodes.some(n => n.id === 'W')`);
+  await settle();
 
   // Keys reach only the canvas.
   await evaluate("document.querySelector('.edit-canvas svg').focus()");

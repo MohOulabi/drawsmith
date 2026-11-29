@@ -44,6 +44,12 @@ export interface ScenePath {
   /** How opaque this part is drawn, from 0 to 1. Absent: 1. An element's
    *  own opacity is on its item, not here. */
   opacity?: number;
+  /** How opaque its fill and its stroke are painted, from 0 to 1, each
+   *  apart. Absent: 1. A shadow's copies are faded this way, which a
+   *  browser paints with the path, where `opacity` draws a group of its
+   *  own. */
+  fillOpacity?: number;
+  strokeOpacity?: number;
 }
 
 /** A straight line. */
@@ -101,6 +107,12 @@ export interface SceneGroup {
   /** How opaque this part is drawn, from 0 to 1. Absent: 1. An element's
    *  own opacity is on its item, not here. */
   opacity?: number;
+  /** On the group of copies that draws its item's shadow, and nowhere
+   *  else: the shadow's name. See `isShadowCopies`. */
+  'data-drawsmith-shadow-copies'?: string;
+  /** `none` on a group that a pointer passes through, as a shadow's
+   *  copies do. */
+  pointerEvents?: 'none';
   children: SceneElement[];
 }
 
@@ -122,9 +134,22 @@ export type ScenePart =
   | 'edge-label'
   | 'node';
 
+/** How an item is turned: by `angle` degrees clockwise about the point
+ *  (`x`, `y`). Every writer draws the item's elements inside one group
+ *  turned so, inside its link. */
+export interface SceneRotation {
+  /** Degrees clockwise, from 0 up to but not 360. */
+  angle: number;
+  /** The point it turns about, across. */
+  x: number;
+  /** The point it turns about, down. */
+  y: number;
+}
+
 /**
- * A shadow as an item carries it: one of the theme's, resolved, so a
- * writer needs nothing but the item to draw it.
+ * A shadow as an item carries it: one of the theme's, resolved. The
+ * builder draws it from these, and the drawing's extent grows by its
+ * reach.
  */
 export interface SceneShadow {
   /** The name the theme gives it, written as `data-drawsmith-shadow`. */
@@ -138,15 +163,6 @@ export interface SceneShadow {
    *  mode's colour>)`, so a page's variable wins and a page without one
    *  still draws it. */
   color: string;
-  /**
-   * How far the filter that draws it reaches past the item's own box on
-   * each axis, as a power of two of the box's width and of its height.
-   * Unlike the rest, which are the theme's, this is the item's: the
-   * builder works it out from what the item draws, after any
-   * `transformScene`, and gives none to an item with nothing that has a
-   * width and a height to cast from. A shadow without it is not drawn.
-   */
-  room?: [x: number, y: number];
 }
 
 /**
@@ -166,10 +182,16 @@ export interface SceneItem {
   /** How opaque the item is drawn, as one group, from 0 to 1. Absent: 1.
    *  This is where an element's own opacity goes. */
   opacity?: number;
-  /** The shadow the whole item casts, its words included. Absent: none.
-   *  Only an item that draws its element's body has one (`node`, `band`,
-   *  `frame`, `collapsed`), never a line. */
+  /** The shadow the item casts from its outline. Absent: none. Only an
+   *  item that draws its element's body has one (`node`, `band`, `frame`,
+   *  `collapsed`), never a line. The builder draws it into the item's
+   *  elements as a group of copies (see `castShadows`), so a writer reads
+   *  this only for `data-drawsmith-shadow`. */
   shadow?: SceneShadow;
+  /** How the item's elements are turned: a node's angle about the centre
+   *  of its box, on the node's own item. Its elements are those of the
+   *  node unturned. Absent: not turned. */
+  rotation?: SceneRotation;
   elements: SceneElement[];
 }
 

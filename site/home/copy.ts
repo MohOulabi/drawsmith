@@ -446,12 +446,12 @@ const en: Copy = {
       {
         term: 'Reads',
         value:
-          'Its own JSON document, with a published schema, or Mermaid text, bare or inside a chat reply',
+          'Its own JSON document, with a published schema, Mermaid text, bare or inside a chat reply, PlantUML text and draw.io files',
       },
       {
         term: 'Writes',
         value:
-          'SVG in the page or as a string, PNG, its JSON document, Mermaid, a command line and a Markdown plugin',
+          'SVG in the page or as a string, PNG, its JSON document, Mermaid, draw.io files, a command line and a Markdown plugin',
       },
       {
         term: 'Scripts',
@@ -506,13 +506,9 @@ const ar: Copy = {
       'rich-text': 'نص منسّق داخل التسميات',
       layers: 'الطبقات',
       pages: 'الصفحات',
-      rotation: 'التدوير والقلب',
-      shadow: 'الظلال',
-      plantuml: 'قراءة PlantUML',
+      rotation: 'قلب الأشكال',
       'mermaid-format': 'ترتيب نص Mermaid وتلوينه',
       pdf: 'PDF',
-      'drawio-write': 'كتابة ملفات draw.io',
-      'rotate-handle': 'تدوير الأشكال بمقبض',
       freehand: 'الرسم الحر',
       charts: 'مخططات بيانية من Mermaid',
       venn: 'مخططات فن',
@@ -728,12 +724,12 @@ const ar: Copy = {
       {
         term: 'يقرأ',
         value:
-          'مستنده JSON الخاص بمخطط منشور، أو نص Mermaid، وحده أو داخل ردّ محادثة',
+          'مستنده JSON الخاص بمخطط منشور، ونص Mermaid وحده أو داخل ردّ محادثة، ونص PlantUML، وملفات draw.io',
       },
       {
         term: 'يكتب',
         value:
-          'SVG في الصفحة أو نصًّا، وPNG، ومستنده JSON، وMermaid، وسطر أوامر، وإضافة Markdown',
+          'SVG في الصفحة أو نصًّا، وPNG، ومستنده JSON، وMermaid، وملفات draw.io، وسطر أوامر، وإضافة Markdown',
       },
       {
         term: 'الكتابة',

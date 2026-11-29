@@ -30,7 +30,7 @@ const RADIUS =
  *  them. (A lifeline whose icon is `user` is an actor, which is its own
  *  figure.) */
 const NO_ICON =
-  'text lifeline fragment final bar or summing lollipop socket boundary control entityCircle hourglass';
+  'text lifeline fragment initial final bar or summing lollipop socket boundary control entityCircle hourglass';
 
 /** Where each run of built-ins in one palette category starts: the catalogue
  *  lists them in runs, `basic` first. */
@@ -487,6 +487,11 @@ export const BUILTIN_DEFINITIONS: readonly ShapeDefinition[] = [
       rectPath(0, 0, w, h, Math.min(radius(n, c.soft), h / 2)),
     { outlinePaint: 'ink', fitLabel: false, minSize: { w: 54, h: 4 } }
   ),
+  // A start: a disc filled in the outline colour.
+  def('initial', 20, 20, circleOutline, {
+    outlinePaint: 'ink',
+    fitLabel: false,
+  }),
   def('final', 40, 40, circleOutline, {
     outlinePaint: 'line',
     fitLabel: false,

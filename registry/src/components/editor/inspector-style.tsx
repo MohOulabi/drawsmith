@@ -8,9 +8,16 @@ import type {
   Color,
   DiagramNode,
   FontWeight,
+  Id,
   Routing,
 } from '@drawsmith/core';
-import { lookup, type StylePatch, styleReach } from '@drawsmith/core/edit';
+import {
+  lookup,
+  patch,
+  type StylePatch,
+  styleReach,
+} from '@drawsmith/core/edit';
+import { lockedBy } from '@drawsmith/core/svg';
 import {
   MIXED,
   type Mixed,
@@ -40,6 +47,7 @@ import {
   Allowed,
   shown,
   useDraws,
+  useRun,
   useSetStyle,
 } from '@/components/editor/inspector-parts';
 import { type HeadName, useEditorLabels } from '@/components/editor/labels';
@@ -473,6 +481,65 @@ const HEADS: readonly HeadName[] = [
 
 /** The line's weight, and for edges the routing, the dash and the marks
  *  at each end, each drawn as it looks. */
+/** The kinds a sequence message can be, as the format names them, in the
+ *  order the buttons show them. */
+const MESSAGE_KINDS = ['sync', 'async', 'return'] as const;
+
+/**
+ * For one selected sequence message: its kind, a call, an asynchronous
+ * message or a reply, which sets the arrowhead and the dash the message
+ * is drawn with. A message with no kind of its own is a call, as the
+ * format reads it. One undo step a change, through `patch`. Nothing for
+ * anything else, and nothing to change on a locked message.
+ */
+export function MessageSection({ id }: { id: Id }): React.JSX.Element | null {
+  const words = useEditorLabels();
+  const run = useRun();
+  const kindId = React.useId();
+  const kind = useRead(s => {
+    const found = lookup(s.doc, id);
+    if (found?.kind !== 'edge' || found.el.variant !== 'message') return null;
+    return found.el.messageType ?? 'sync';
+  });
+  const locked = useRead(s => lockedBy(s.doc, id) !== undefined);
+  if (kind === null) return null;
+  return (
+    <InspectorSection title={words.messageKind} data-section='message'>
+      <Allowed on={!locked}>
+        <div className='grid gap-1' data-field='messageType'>
+          <span id={kindId} className='text-meta leading-snug text-ink-soft'>
+            {words.messageKind}
+          </span>
+          <ToggleGroup
+            type='single'
+            aria-labelledby={kindId}
+            value={kind}
+            onValueChange={next => {
+              if (next && next !== kind)
+                run(patch, {
+                  id,
+                  set: { messageType: next === 'sync' ? null : next },
+                });
+            }}
+            className='w-full'
+          >
+            {MESSAGE_KINDS.map(k => (
+              <ToggleGroupItem
+                key={k}
+                value={k}
+                data-value={k}
+                className='h-[30px] px-1.5 text-meta'
+              >
+                {words.messageKinds[k]}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
+      </Allowed>
+    </InspectorSection>
+  );
+}
+
 export function LineSection(): React.JSX.Element | null {
   const words = useEditorLabels();
   const { values } = useStyle();

@@ -60,6 +60,18 @@ describe('autoLayoutRequest', () => {
     expect(DOC.nodes[0]?.x).toBe(0);
   });
 
+  it('lays out nothing where the layout places every node', () => {
+    const map = doc({
+      kind: 'mindmap',
+      nodes: [{ id: 'r', label: 'Root' }, { id: 't' }],
+      edges: [{ id: 'rt', from: 'r', to: 't' }],
+    });
+    const ctx = contextFor(map);
+    expect(autoLayoutRequest(ctx, true, { direction: 'TB' })).toBeNull();
+    expect(autoLayoutRequest(ctx, true, { direction: 'RL' })).toBeNull();
+    expect(autoLayoutRequest(ctx, true)).toBeNull();
+  });
+
   it('fits a frame again when it holds a locked node and one that moves', () => {
     const mixed: DiagramDoc = doc({
       nodes: [

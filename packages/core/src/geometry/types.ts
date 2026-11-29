@@ -30,6 +30,9 @@ export interface Rect extends Size {
 export interface NodeSize extends Size {
   /** The node's id. */
   id: Id;
+  /** Sequence fragments only: the size of the operator's tab, when the
+   *  fragment has an operator. */
+  tab?: Size;
   /** Sequence fragments only: the size of the guard's text beside the
    *  operator tab, when the fragment has a guard. */
   guard?: Size;
@@ -74,10 +77,15 @@ export interface Sizes {
   edgeLabels: EdgeLabelSizes[];
 }
 
-/** Where one node's box is drawn. */
+/** Where one node's box is drawn: the box before turning, and how far it
+ *  is turned about its centre. */
 export interface NodeBox extends Rect {
   /** The node's id. */
   id: Id;
+  /** How far the box is drawn turned, in degrees clockwise about its
+   *  centre: the node's angle where it may turn (`angleOf`). Absent: not
+   *  turned. */
+  angle?: number;
   /** Sequence lifelines: how far the dashed stem runs below the header box,
    *  in canvas units. Absent: the node's own `stem`, or to the bottom of the
    *  drawing. */
@@ -112,6 +120,17 @@ export interface EdgePath {
   toLabel?: Rect;
 }
 
+/** Where one region is drawn: a group whose own rule (a mind map, a
+ *  sequence diagram, a host's layout) places its members. */
+export interface RegionBox extends Rect {
+  /** The region's group. */
+  id: Id;
+  /** Where its rule's own frame starts: what the group's stored `x` and
+   *  `y` say, or where the region was placed when it stores none. A mind
+   *  map's root is centred there; a sequence diagram draws from it. */
+  origin: Point;
+}
+
 /**
  * Where every visible part of a document is drawn. Hidden nodes and edges are
  * left out, and so are the frames of groups that are not drawn.
@@ -123,6 +142,11 @@ export interface Geometry {
   groups: GroupBox[];
   /** Every visible edge, in document order. */
   edges: EdgePath[];
+  /** Every region whose rule places its members, in `groups` order, drawn
+   *  as a frame or not: the box round all it draws (a lifeline's stem,
+   *  its lines and their labels included), and, for a drawn frame, the
+   *  frame's own box. Absent when the document has none. */
+  regions?: RegionBox[];
   /** The box around everything above. Width and height are 0 for an empty
    *  document. */
   bounds: Rect;

@@ -40,7 +40,7 @@ async function picture(doc: DiagramDoc): Promise<Picture> {
   const m = measure(doc, { shapes, measurer });
   const out = await layoutDoc(doc, m.sizes, { shapes, worker: false });
   if (!out.ok) throw new Error('not laid out');
-  return new Picture(doc, m, out.geometry, { shapes }, true);
+  return new Picture(doc, m, out.geometry, { shapes });
 }
 
 function backing(items: readonly SceneItem[]): string | undefined {

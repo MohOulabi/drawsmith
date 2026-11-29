@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import * as dom from '@drawsmith/dom/edit';
+import * as room from '@drawsmith/dom/make-room';
 import { describe, expect, it } from 'vitest';
 import * as edit from './edit';
 
@@ -36,6 +37,10 @@ describe('the editing entry', () => {
         here[name] !== (dom as Record<string, unknown>)[name]
     );
     expect(missing).toEqual([]);
+  });
+
+  it('passes on the extension that makes room below a node that grew', () => {
+    expect(edit.makeRoom).toBe(room.makeRoom);
   });
 
   it('passes on nothing it leaves out on purpose', () => {

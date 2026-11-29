@@ -19,7 +19,7 @@ import {
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { inflateSync } from 'node:zlib';
-import { woffToSfnt } from '../../src/png/woff.ts';
+import { woffToSfnt } from '../../src/fonts/woff.ts';
 
 /** The package's own folder. */
 export const PACKAGE_DIR: string = join(import.meta.dirname, '..', '..');

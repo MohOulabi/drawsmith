@@ -24,49 +24,57 @@ function doc(
   };
 }
 
-const PLAIN: DocEditing = { byPosition: true, model: null, bends: true };
+const PLAIN: DocEditing = {
+  byPosition: true,
+  model: null,
+  bends: true,
+  ends: true,
+};
 const MIND_MAP: DocEditing = {
   byPosition: false,
   model: 'mindmap',
   bends: false,
+  ends: false,
 };
 const SEQUENCE: DocEditing = {
   byPosition: false,
   model: 'sequence',
   bends: false,
+  ends: true,
 };
 
 describe('editingOf', () => {
   it('reads a sequence diagram by its kind, a lifeline or a message', () => {
     for (const layout of [undefined, ...LAYOUTS, 'custom:lanes'] as const)
-      expect(editingOf(doc('sequence', layout))).toEqual(SEQUENCE);
+      expect(editingOf(doc('sequence', layout), null)).toEqual(SEQUENCE);
     const lifeline = doc('flowchart', undefined);
     lifeline.nodes[0] = { id: 'a', shape: 'lifeline' };
-    expect(editingOf(lifeline)).toEqual(SEQUENCE);
+    expect(editingOf(lifeline, null)).toEqual(SEQUENCE);
     const message = doc(undefined, 'radial');
     message.edges[0] = { id: 'ab', from: 'a', to: 'b', variant: 'message' };
-    expect(editingOf(message)).toEqual(SEQUENCE);
+    expect(editingOf(message, null)).toEqual(SEQUENCE);
   });
 
   it('reads every other document by its layout', () => {
     for (const kind of DIAGRAM_KINDS) {
       if (kind === 'sequence') continue;
-      expect(editingOf(doc(kind, 'layered'))).toEqual(PLAIN);
-      expect(editingOf(doc(kind, 'radial'))).toEqual(MIND_MAP);
+      expect(editingOf(doc(kind, 'layered'), null)).toEqual(PLAIN);
+      expect(editingOf(doc(kind, 'radial'), null)).toEqual(MIND_MAP);
       // A tree is edited as a plain diagram is, bends and all.
-      expect(editingOf(doc(kind, 'tree'))).toEqual(PLAIN);
-      expect(editingOf(doc(kind, 'custom:lanes'))).toEqual({
+      expect(editingOf(doc(kind, 'tree'), null)).toEqual(PLAIN);
+      expect(editingOf(doc(kind, 'custom:lanes'), null)).toEqual({
         byPosition: true,
         model: 'custom:lanes',
         bends: true,
+        ends: true,
       });
     }
   });
 
   it('takes the layout a kind implies when the document names none', () => {
-    expect(editingOf(doc('mindmap', undefined))).toEqual(MIND_MAP);
-    expect(editingOf(doc('org', undefined))).toEqual(PLAIN);
-    expect(editingOf(doc('org', undefined, true))).toEqual(PLAIN);
+    expect(editingOf(doc('mindmap', undefined), null)).toEqual(MIND_MAP);
+    expect(editingOf(doc('org', undefined), null)).toEqual(PLAIN);
+    expect(editingOf(doc('org', undefined, true), null)).toEqual(PLAIN);
     for (const kind of [
       undefined,
       'flowchart',
@@ -76,14 +84,14 @@ describe('editingOf', () => {
       'network',
       'free',
     ] as const)
-      expect(editingOf(doc(kind, undefined))).toEqual(PLAIN);
+      expect(editingOf(doc(kind, undefined), null)).toEqual(PLAIN);
   });
 
   it('is what placesByPosition answers', () => {
     for (const kind of [undefined, ...DIAGRAM_KINDS])
       for (const layout of [undefined, ...LAYOUTS] as const) {
         const d = doc(kind, layout);
-        expect(placesByPosition(d)).toBe(editingOf(d).byPosition);
+        expect(placesByPosition(d, null)).toBe(editingOf(d, null).byPosition);
       }
   });
 });

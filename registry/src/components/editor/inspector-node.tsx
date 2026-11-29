@@ -2,11 +2,18 @@
 
 // The inspector's sections for one element: its heading, its label or
 // name, its shape with the corner radius and icon, its place and size,
-// and where a line's middle label sits.
+// how far a node is turned, and where a line's middle label sits.
 
-import type { Color, DiagramNode, IconPlace, Id } from '@drawsmith/core';
+import type {
+  Color,
+  DiagramGroup,
+  DiagramNode,
+  IconPlace,
+  Id,
+} from '@drawsmith/core';
 import {
   type Box,
+  editingOf,
   lookup,
   moveBy,
   patch,
@@ -18,19 +25,28 @@ import {
   styleReach,
 } from '@drawsmith/core/edit';
 import {
+  lockedBy,
+  stackOf,
+  type TurnRefusal,
+  turnRefusal,
+} from '@drawsmith/core/svg';
+import {
   MIXED,
   type Mixed,
+  regionWords,
   useAbilities,
-  useBox,
+  useBoxes,
   useDiagramStore,
   useEdge,
   useGroup,
   useIcons,
   useLabels,
   useNode,
+  useRunCommand,
   useShapes,
   useStyle,
   useStyleDefaults,
+  useUndoStep,
 } from '@drawsmith/react/edit';
 import { Direction } from 'radix-ui';
 import * as React from 'react';
@@ -66,6 +82,8 @@ import { ChevronDownIcon } from '@/components/icons/chevron-down';
 import { MoreIcon } from '@/components/icons/more';
 import { TextLeftIcon } from '@/components/icons/text-left';
 import { TextRightIcon } from '@/components/icons/text-right';
+import { TurnLeftIcon } from '@/components/icons/turn-left';
+import { TurnRightIcon } from '@/components/icons/turn-right';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -116,6 +134,10 @@ export function Heading({ ids }: { ids: readonly Id[] }): React.JSX.Element {
     title =
       nameOf(edge) ||
       labels.lineName(nameOf(from) || edge.from, nameOf(to) || edge.to);
+  } else if (group?.layout && group.layout.name !== 'stack') {
+    // A region is called by what it is: "Mind map", or its own name.
+    line = words.kindLine('region');
+    title = regionWords(group, labels);
   } else if (group) {
     line = words.kindLine(group.frame === false ? 'group' : 'frame');
     title = nameOf(group) || group.id;
@@ -146,6 +168,8 @@ export function LabelField({ id }: { id: Id }): React.JSX.Element | null {
   const words = useEditorLabels();
   const run = useRun();
   const { editText } = useAbilities();
+  // A locked element's words stay as they are, here as on the canvas.
+  const locked = useRead(s => lockedBy(s.doc, id) !== undefined);
   const kind = useRead(s => {
     const found = lookup(s.doc, id);
     if (found?.kind !== 'group') return found?.kind;
@@ -158,17 +182,19 @@ export function LabelField({ id }: { id: Id }): React.JSX.Element | null {
   if (!kind) return null;
   if (kind === 'group')
     return (
-      <TextField
-        data-field='name'
-        label={words.groupName}
-        value={label}
-        onCommit={text =>
-          run(patch, { id, set: { name: text.trim() || null } })
-        }
-      />
+      <Allowed on={!locked}>
+        <TextField
+          data-field='name'
+          label={words.groupName}
+          value={label}
+          onCommit={text =>
+            run(patch, { id, set: { name: text.trim() || null } })
+          }
+        />
+      </Allowed>
     );
   return (
-    <Allowed on={editText}>
+    <Allowed on={editText && !locked}>
       <TextField
         data-field='label'
         label={kind === 'frame' ? words.frameTitle : words.label}
@@ -561,15 +587,27 @@ function IconSettings({
 const PLACE = ['x', 'y', 'w', 'h'] as const;
 
 /** Where one node or frame is and how big: the document's own numbers
- *  where it has them, else where the canvas drew it. */
+ *  where it has them, else where the canvas drew it. Not shown for a
+ *  member of a stack or a stack itself, which the stack places, nor in a
+ *  diagram whose layout sets every place (`editingOf(doc, id).byPosition`
+ *  false: a mind map, a sequence diagram). */
 export function PlaceSection({ id }: { id: Id }): React.JSX.Element | null {
   const words = useEditorLabels();
   const run = useRun();
   const can = useAbilities();
-  const drawn = useBox(id);
+  // The box before turning, which a node's place and size are.
+  const ids = React.useMemo(() => [id], [id]);
+  const drawn = useBoxes(ids)[id];
   const kind = useRead(s => lookup(s.doc, id)?.kind);
   const found = useRead(s => lookup(s.doc, id)?.el);
-  if (!found || !kind || kind === 'edge') return null;
+  const stacked = useRead(s => stackOf(s.doc, id) !== undefined);
+  const placed = useRead(s => editingOf(s.doc, id, s).byPosition);
+  // A locked element is not moved or resized: its place reads as it is.
+  const locked = useRead(s => lockedBy(s.doc, id) !== undefined);
+  if (!found || !kind || kind === 'edge' || stacked || !placed) return null;
+  // A stack sizes itself round what it holds, and a region is drawn from
+  // its rule's origin at the size its rule gives it.
+  if (kind === 'group' && (found as DiagramGroup).layout) return null;
   const el = found as { x?: number; y?: number; w?: number; h?: number };
   const x = el.x ?? drawn?.x;
   const y = el.y ?? drawn?.y;
@@ -599,7 +637,7 @@ export function PlaceSection({ id }: { id: Id }): React.JSX.Element | null {
     <InspectorSection title={words.placeAndSize} data-section='place'>
       <div className='grid grid-cols-2 gap-2'>
         {PLACE.map(key => (
-          <Allowed key={key} on={allowed(key)}>
+          <Allowed key={key} on={allowed(key) && !locked}>
             <NumberField
               data-field={key}
               label={names[key][0]}
@@ -617,6 +655,163 @@ export function PlaceSection({ id }: { id: Id }): React.JSX.Element | null {
   );
 }
 
+/** How far the selected nodes are turned, in degrees: a number field
+ *  from 0 to 359.99 that goes round past either end, a reset to upright
+ *  shown while the angle is not 0, and two buttons that turn by a
+ *  quarter, all through the `rotate` command, a run of arrow keys one
+ *  undo step. Nodes that differ read as mixed; a quarter turn turns each
+ *  from its own angle, as one step. Where one node may not be turned, one
+ *  quiet line says why (`turnRefusal`, with the host's `rotate` switch),
+ *  in the place of the field. Of several, the field turns those that may,
+ *  and one quiet line says how many of the selection cannot be turned.
+ *  Nothing for a selection holding anything but nodes. */
+export function AngleSection({
+  ids,
+}: {
+  ids: readonly Id[];
+}): React.JSX.Element | null {
+  const words = useEditorLabels();
+  const can = useAbilities();
+  const commands = useRunCommand();
+  const step = useUndoStep();
+  // The nodes that may turn with their angles, and how many may not, one
+  // string so it compares by value; `no:<reason>` for one node that may
+  // not turn, empty for nothing.
+  const read = useRead(s => {
+    const may: [Id, number][] = [];
+    let refused = 0;
+    for (const id of ids) {
+      const found = lookup(s.doc, id);
+      if (found?.kind !== 'node') return '';
+      const reason = turnRefusal(s.doc, found.el, s, can.rotate);
+      if (reason && ids.length === 1) return `no:${reason}`;
+      if (reason) refused++;
+      else may.push([id, found.el.angle ?? 0]);
+    }
+    return JSON.stringify({ refused, may });
+  });
+  if (read === '') return null;
+  if (read.startsWith('no:')) {
+    const reason = read.slice(3) as TurnRefusal;
+    const line = words.cannotTurn[reason];
+    if (!line) return null;
+    return (
+      <InspectorSection data-section='angle'>
+        <p
+          data-slot='inspector-field'
+          data-field='angle'
+          data-reason={reason}
+          className='text-meta leading-snug text-ink-soft'
+        >
+          {line}
+        </p>
+      </InspectorSection>
+    );
+  }
+  const { refused, may } = JSON.parse(read) as {
+    refused: number;
+    may: [Id, number][];
+  };
+  const cannot =
+    refused > 0 ? (
+      <p
+        data-slot='inspector-field'
+        data-field='angle-refused'
+        className='text-meta leading-snug text-ink-soft'
+      >
+        {words.cannotTurnSome(refused)}
+      </p>
+    ) : null;
+  if (may.length === 0)
+    return <InspectorSection data-section='angle'>{cannot}</InspectorSection>;
+  // The nodes that may turn, in the order selected, and their angles.
+  const turning = may.map(([id]) => id);
+  const angles = may.map(([, a]) => a);
+  const first = angles[0] ?? 0;
+  const mixed = angles.some(a => a !== first);
+  /** Turns every selected node to `angle`, joining the step before when
+   *  `continued`. */
+  const turnTo = (angle: number, continued: boolean) =>
+    step(continued, options =>
+      commands.run('rotate', { ids: turning, angle }, options)
+    );
+  /** Turns each selected node by `by` from its own angle, as one step. */
+  const turnBy = (by: number) => {
+    if (!mixed) {
+      turnTo(first + by, false);
+      return;
+    }
+    turning.forEach((id, i) => {
+      step(i > 0, options =>
+        commands.run(
+          'rotate',
+          { ids: [id], angle: (angles[i] ?? 0) + by },
+          options
+        )
+      );
+    });
+  };
+  return (
+    <InspectorSection data-section='angle'>
+      <div
+        data-slot='inspector-field'
+        data-field='angle'
+        data-mixed={mixed ? '' : undefined}
+        className='grid gap-1'
+      >
+        <span className={FIELD_LABEL}>{words.angle}</span>
+        <div className='flex items-center gap-1'>
+          <NumberField
+            label={words.angle}
+            axis={words.degree}
+            value={mixed ? MIXED : first}
+            min={0}
+            max={359.99}
+            wrap={360}
+            className='w-24'
+            onCommit={(next, more) => {
+              if (next !== null) turnTo(next, more);
+            }}
+          />
+          <Button
+            variant='plain'
+            size='icon'
+            data-action='turn-left'
+            aria-label={words.turnLeft}
+            title={words.turnLeft}
+            onClick={() => turnBy(-90)}
+          >
+            <TurnLeftIcon />
+          </Button>
+          <Button
+            variant='plain'
+            size='icon'
+            data-action='turn-right'
+            aria-label={words.turnRight}
+            title={words.turnRight}
+            onClick={() => turnBy(90)}
+          >
+            <TurnRightIcon />
+          </Button>
+          {mixed || first !== 0 ? (
+            <Button
+              variant='plain'
+              size='sm'
+              data-action='reset-angle'
+              aria-label={words.resetAngle}
+              className='ms-auto'
+              onClick={() => turnTo(0, false)}
+            >
+              {words.reset}
+            </Button>
+          ) : null}
+        </div>
+      </div>
+      {cannot}
+    </InspectorSection>
+  );
+}
+
 /** Where one line's middle label sits: placed by the editor, or set by
  *  hand (dragged there) with a button that gives it back. Not for a
  *  message, whose label layout places. */
@@ -629,6 +824,7 @@ export function LabelPlaceSection({
   const run = useRun();
   const can = useAbilities();
   const edge = useEdge(id);
+  const locked = useRead(s => lockedBy(s.doc, id) !== undefined);
   if (!edge?.label || edge.variant === 'message') return null;
   const set = edge.labelAt !== undefined;
   return (
@@ -652,7 +848,7 @@ export function LabelPlaceSection({
             size='sm'
             data-action='reset-label-place'
             aria-label={words.resetLabelPlace}
-            disabled={!can.move || edge.locked === true}
+            disabled={!can.move || locked}
             onClick={() => run(setLabelAt, { id, at: null })}
           >
             {words.reset}

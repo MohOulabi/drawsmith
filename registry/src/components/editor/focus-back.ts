@@ -20,3 +20,37 @@ export function useFocusBack(): () => void {
     });
   }, [editor]);
 }
+
+/**
+ * Focus for a dialog whose actions change the diagram, as using a
+ * template or an import does: call `acted` when one has, and the dialog's
+ * `onCloseAutoFocus` gives focus to the canvas, where Delete and the
+ * arrow keys reach what it added and selected, rather than back to the
+ * button that opened the dialog. A dialog closed without acting gives
+ * focus back as `useFocusBack` does.
+ */
+export function useFocusAfterAction(): {
+  acted(): void;
+  onCloseAutoFocus(event: Event): void;
+} {
+  const editor = useEditorSession();
+  const back = useFocusBack();
+  const done = React.useRef(false);
+  return React.useMemo(
+    () => ({
+      acted() {
+        done.current = true;
+      },
+      onCloseAutoFocus(event: Event) {
+        if (!done.current || !editor) {
+          back();
+          return;
+        }
+        done.current = false;
+        event.preventDefault();
+        editor.focus();
+      },
+    }),
+    [editor, back]
+  );
+}

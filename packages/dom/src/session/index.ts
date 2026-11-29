@@ -12,7 +12,11 @@ export type {
 export { connectedCopy } from './connected-copy';
 export type { ConnectionRefusal } from './connection-refusal';
 export { type EndSetting, endFields, endSetting } from './ends';
-export type { EditorExtension, ExtensionContext } from './extension';
+export type {
+  EditorExtension,
+  ExtensionContext,
+  ShownPicture,
+} from './extension';
 export type { FieldEvent, FieldReply, TextField } from './field';
 export type { Target } from './gestures';
 export { CONNECT_MANY_TOOL, CONNECT_TOOL } from './gestures/connect';
@@ -42,8 +46,11 @@ export {
   type Overlay,
   type PointerHint,
   type PortHandle,
+  REGION_CHIP,
   type RefusedNode,
+  type RegionMark,
   type ResizeHandle,
+  type RotateHandle,
   type SlideTick,
 } from './overlay';
 export type {

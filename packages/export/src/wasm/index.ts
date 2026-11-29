@@ -6,16 +6,16 @@
  * module or where to load it from.
  */
 
-import { withFamiliesOf } from '../png/font-names';
+import { fontSetFileList } from '../fonts/files';
+import { withFamiliesOf } from '../fonts/names';
+import { isWoff, isWoff2 } from '../fonts/woff';
 import {
-  fontSetFileList,
   type PngImage,
   type PngOptions,
   type Prepared,
   preparePng,
   withFontSet,
 } from '../png/prepare';
-import { isWoff, isWoff2 } from '../png/woff';
 
 export {
   DEFAULT_MAX_PIXELS,

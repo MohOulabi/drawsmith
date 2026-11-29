@@ -291,3 +291,70 @@ describe('useElementList and backdrops', () => {
     expect(result.current.items[0]).toMatchObject({ id: 'b', backdrop: true });
   });
 });
+
+describe('useElementList and stacks', () => {
+  /* A board stacking two columns across, a column with a backdrop and a
+     loose node beside the board. */
+  const BOARD = doc({
+    nodes: [
+      { id: 'a', label: 'A', group: 'todo' },
+      { id: 'b', label: 'B', group: 'todo' },
+      { id: 'x', label: 'X', group: 'done' },
+      { id: 'bg', label: 'Back', group: 'todo', backdrop: true },
+      { id: 'c', label: 'C', group: 'todo' },
+      { id: 'loose', label: 'Loose' },
+    ],
+    edges: [],
+    groups: [
+      { id: 'board', frame: false, layout: { name: 'stack', axis: 'across' } },
+      { id: 'todo', label: 'To do', group: 'board', layout: { name: 'stack' } },
+      { id: 'done', label: 'Done', group: 'board', layout: { name: 'stack' } },
+    ],
+  });
+
+  it("lists a stack's members first member first, its backdrops after", () => {
+    const { wrapper } = withStore(BOARD);
+    const { result } = renderHook(() => useElementList(), { wrapper });
+    expect(shape(result.current.items)).toEqual([
+      [
+        'board',
+        [
+          ['todo', ['a', 'b', 'c', 'bg']],
+          ['done', ['x']],
+        ],
+      ],
+      'loose',
+    ]);
+    const board = result.current.items[0];
+    expect(board?.stack).toBe(true);
+    expect(board?.children[0]?.stack).toBe(true);
+    expect(result.current.items[1]?.stack).toBe(false);
+  });
+
+  it('moves a member one turn among its stack, never past its ends', () => {
+    const { store, wrapper } = withStore(BOARD);
+    const { result } = renderHook(() => useElementList(), { wrapper });
+    const todo = () =>
+      store
+        .getState()
+        .doc.nodes.filter(n => n.group === 'todo' && !n.backdrop)
+        .map(n => n.id);
+    act(() => {
+      result.current.reorderByOne('b', 'up');
+    });
+    // Past x and the backdrop, which are not members of this column.
+    expect(todo()).toEqual(['a', 'c', 'b']);
+    act(() => {
+      result.current.reorderByOne('b', 'up');
+    });
+    expect(todo()).toEqual(['a', 'c', 'b']);
+    act(() => {
+      result.current.reorderByOne('a', 'down');
+    });
+    expect(todo()).toEqual(['a', 'c', 'b']);
+    act(() => {
+      result.current.reorderByOne('b', 'down');
+    });
+    expect(todo()).toEqual(['a', 'b', 'c']);
+  });
+});

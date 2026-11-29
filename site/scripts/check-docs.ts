@@ -6,10 +6,12 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { BUILTIN_SHAPES, COERCE_CODES } from '@drawsmith/core';
 import { DRAWIO_WARNING_CODES } from '@drawsmith/core/drawio';
+import { DRAWIO_WRITE_WARNING_CODES } from '@drawsmith/core/drawio/write';
 import { BUILTIN_COMMANDS, OP_CODES } from '@drawsmith/core/edit';
 import { LAYOUT_CODES } from '@drawsmith/core/layout';
 import { IMPORT_WARNING_CODES } from '@drawsmith/core/mermaid';
 import { WRITE_WARNING_CODES } from '@drawsmith/core/mermaid/write';
+import { PLANTUML_WARNING_CODES } from '@drawsmith/core/plantuml';
 import { ISSUE_CODES } from '@drawsmith/core/validate';
 import * as viewer from '@drawsmith/react';
 import * as editing from '@drawsmith/react/edit';
@@ -221,7 +223,9 @@ export function referenceGaps(pages: Map<string, string>): ReferenceGap[] {
   const exported: Record<string, readonly string[]> = {
     'mermaid-import': IMPORT_WARNING_CODES,
     'mermaid-write': WRITE_WARNING_CODES,
+    plantuml: PLANTUML_WARNING_CODES,
     drawio: DRAWIO_WARNING_CODES,
+    'drawio-write': DRAWIO_WRITE_WARNING_CODES,
     layout: LAYOUT_CODES,
     coerce: COERCE_CODES,
     validate: ISSUE_CODES,
@@ -263,6 +267,7 @@ export const PACKAGE_FOLDERS: Record<string, string | null> = {
   'react-edit': '@drawsmith/react/edit',
   editor: null,
   dom: '@drawsmith/dom',
+  workflow: '@drawsmith/workflow',
   export: '@drawsmith/export',
   markdown: '@drawsmith/markdown',
   cli: '@drawsmith/cli',

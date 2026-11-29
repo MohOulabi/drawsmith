@@ -40,6 +40,7 @@ import {
   isSide,
   policyRefusal,
 } from '@drawsmith/core/edit';
+import { facingSide, toOwn } from '@drawsmith/core/svg';
 import type { Labels } from '../labels';
 import { shapeBoxes } from './boxes';
 import type { ConnectionRefusal } from './connection-refusal';
@@ -47,7 +48,7 @@ import { portPlaces } from './gestures/ports';
 import { type NodeSpec, specSize } from './node-spec';
 import type { Ghost } from './overlay';
 import type { MeasureNode, Picture } from './picture';
-import { sideFacing, sideOf } from './sides';
+import { ownFrame, sideFacing, sideOf } from './sides';
 
 /**
  * A line drawn from a node was dropped on empty canvas, and the session
@@ -172,8 +173,8 @@ export interface ConnectedNodes {
   answer(): () => void;
   /** A new picture is shown: the node just added is named now. */
   shown(): void;
-  /** Names node `id`, just added some other way, once a picture draws
-   *  it, with `typed` as its first text when a key added it. */
+  /** Names node or frame `id`, just added some other way, once a picture
+   *  draws it, with `typed` as its first text when a key added it. */
   name(id: Id, typed?: string): void;
 }
 
@@ -224,12 +225,16 @@ export function createConnectedNodes(deps: ConnectedDeps): ConnectedNodes {
     const st = store.getState();
     const doc = st.doc;
     const src = doc.nodes.find(n => n.id === ask.from);
-    const box = p?.editable ? p.node(ask.from) : undefined;
+    const box = p?.node(ask.from);
     if (!p || !src || !box) return null;
     const shapes = deps.shapes();
+    // Sides and points are the node's own: on a turned node they are read
+    // on its box before turning, and the new node goes beyond the page
+    // side its own side now faces.
+    const own = ownFrame(box);
     const named =
       ask.port !== undefined && !isSide(ask.port)
-        ? portPlaces(shapes, src, box, 0).find(q => q.port === ask.port)
+        ? portPlaces(shapes, src, own, 0).find(q => q.port === ask.port)
         : undefined;
     const side: Side =
       ask.side ??
@@ -238,10 +243,11 @@ export function createConnectedNodes(deps: ConnectedDeps): ConnectedNodes {
         : named
           ? sideOf(named.out)
           : ask.at
-            ? sideOf(sideFacing(box, ask.at).out)
+            ? sideOf(sideFacing(own, toOwn(box, ask.at)).out)
             : 'right');
+    const beyond = facingSide(side, box.angle);
     const base: AddConnectedNodeArgs = {
-      side,
+      side: beyond,
       id: ask.from,
       boxes: shapeBoxes(p.geometry),
       ...(ask.node
@@ -259,7 +265,7 @@ export function createConnectedNodes(deps: ConnectedDeps): ConnectedNodes {
         ? [ask.fromPort]
         : ask.port !== undefined
           ? [ask.port]
-          : [side, ...namedOn(shapes, src, box, side)];
+          : [side, ...namedOn(shapes, src, own, side)];
     const ctx = contextFor(doc, {
       selection: st.selection,
       policy: st.policy,
@@ -270,7 +276,7 @@ export function createConnectedNodes(deps: ConnectedDeps): ConnectedNodes {
     if (!plan) return null;
     let tos: (PortName | undefined)[] = [ask.toPort];
     if (ask.toPort === undefined) {
-      const facing = FACING[side];
+      const facing = FACING[beyond];
       const made = plan.node as DiagramNode;
       const w = made.w ?? base.size?.w ?? box.w;
       const h = made.h ?? base.size?.h ?? box.h;
@@ -347,10 +353,11 @@ export function createConnectedNodes(deps: ConnectedDeps): ConnectedNodes {
     deps.changed();
   }
 
-  /** The side of `box` point `port` of `node` is on. */
+  /** The side of `box` point `port` of `node` is on: the node's own side,
+   *  as its port names read. */
   function sideOfPort(node: DiagramNode, box: Rect, port: string): Side {
     if (isSide(port)) return port;
-    const named = portPlaces(deps.shapes(), node, box, 0).find(
+    const named = portPlaces(deps.shapes(), node, ownFrame(box), 0).find(
       q => q.port === port
     );
     return named ? sideOf(named.out) : 'right';
@@ -406,8 +413,11 @@ export function createConnectedNodes(deps: ConnectedDeps): ConnectedNodes {
       );
       if (!plan) return null;
       const n = plan.node as DiagramNode;
-      const w = n.w ?? 0;
-      const h = n.h ?? 0;
+      // A node of a tree has no size of its own; it is drawn about the
+      // size of the one it comes from.
+      const own = pick.boxes?.[from];
+      const w = n.w ?? own?.w ?? 0;
+      const h = n.h ?? own?.h ?? 0;
       ghostWas = {
         box: { x: n.x ?? 0, y: n.y ?? 0, w, h },
         d: deps.shapes().get(n.shape).outline(w, h, n),
@@ -461,7 +471,8 @@ export function createConnectedNodes(deps: ConnectedDeps): ConnectedNodes {
       const id = naming;
       const p = deps.picture();
       if (id === null || !p) return;
-      const box = p.node(id);
+      // A frame being named has a box and no node box.
+      const box = p.node(id) ?? p.box(id);
       if (!box) return;
       naming = null;
       const sel = store.getState().selection;

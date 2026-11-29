@@ -1,7 +1,7 @@
 ---
 title: Step settings
 description: A step keeps its settings on its own node, under meta, so they travel with the document. An inspector section of your own edits them, each change one undo step.
-packages: ['@drawsmith/core', '@drawsmith/react']
+packages: ['@drawsmith/core', '@drawsmith/react', '@drawsmith/workflow']
 runs: In the editor
 ---
 
@@ -11,25 +11,27 @@ Every element of a document has `meta`, a place for your own data that the engin
 
 ## Reading the settings
 
-A step's settings are what its `meta` holds, with each one it has not set at its kind's first value:
+Each step kind has its settings' defaults, and the fields the inspector shows for them in `data`, which is yours:
 
-<Source file='examples/workflow/src/workflow/kinds.ts' from='export function settingsOf' to='  return { ...out' />
+<Source file='examples/workflow/src/workflow/kinds.ts' from='  condition: {' to='^  },' />
+
+`kinds.settingsOf(node)` gives the defaults with the step's own `meta.settings` over them, so a new step writes none and still has every setting ([Step kinds](/docs/packages/workflow/step-kinds#settings-and-your-own-data)).
 
 ## Writing them as one undo step
 
 A field writes the step's whole settings back with the `patch` command, through the store the hooks give. One change is one undo step, named in the history like any other:
 
-<Source file='examples/workflow/src/ui/step-inspector.tsx' from='  const store = useDiagramStore();' to='    });' />
+<Source file='registry/src/components/workflow/step-inspector.tsx' from='  const store = useDiagramStore();' to='    });' />
 
 For a control that changes a value many times in a row, a slider dragged or a number stepped by its arrow keys, `useUndoStep()` joins the run of changes into one step.
 
 ## An inspector section of your own
 
-The ready-made editor's inspector takes sections of your own as its children. The example shows the step's form when one step is selected, keeps the inspector's own sections (colour, place, arrange) under a disclosure, and for anything else shows the inspector as it comes:
+The ready-made editor's inspector takes sections of your own as its children. The step inspector, a part you copy with the editor (`step-inspector`), shows the step's form when one step is selected, keeps the inspector's own sections (colour, place, arrange) under a disclosure, and for anything else shows the inspector as it comes. It takes the kinds and a function that gives each kind's fields, so it names no kind of its own:
 
-<Source file='examples/workflow/src/ui/step-inspector.tsx' from='export function StepInspector' to='    </Inspector>' />
+<Source file='registry/src/components/workflow/step-inspector.tsx' from='export function StepInspector' to='    </Inspector>' />
 
-Pass it to the editor as `panels={<StepInspector />}`, or put it beside a bare `Canvas` inside the same `EditorRoot`, as the example above does.
+Pass it to the editor as `panels`, or put it beside a bare `Canvas` inside the same `EditorRoot`, as the example above does.
 
 ## What it does not do
 

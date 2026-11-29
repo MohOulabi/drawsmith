@@ -9,6 +9,6 @@ runs: Node 22 or later, or Bun
 drawsmith check 'docs/**/*.drawsmith.json' 'docs/**/*.mmd'
 ```
 
-A document is checked against the schema, with every problem listed at once with its path in the document and its place in the file. Mermaid is read, and anything the reader skipped or guessed is a warning. A Mermaid type not drawn yet is a warning, an error with `--strict`. From code, `run(argv, io, { rules })` runs your own rules too ([Rules](/docs/packages/core/rules)).
+A document is checked against the schema, with every problem listed at once with its path in the document and its place in the file. Mermaid is read, and anything the reader skipped or guessed is a warning. A Mermaid type not drawn yet is a warning, an error with `--strict`. A PlantUML or draw.io file is refused with `convert-first`, as `render` refuses it. From code, `run(argv, io, { rules })` runs your own rules too ([Rules](/docs/packages/core/rules)).
 
 <ReadmeTable file='packages/cli/README.md' after='### `drawsmith check <files...>`' />

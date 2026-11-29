@@ -482,10 +482,16 @@ describe('the corpus kanban boards', () => {
       const r = expectCounts(path, text);
       expect(r.type).toBe('kanban');
       expect(r.doc.kind).toBe('free');
-      expect(r.doc.layout).toBe('tree');
-      // Every line is a hidden chain line, and every frame is untitled.
-      expect(r.doc.edges.every(e => e.hidden === true)).toBe(true);
-      expect((r.doc.groups ?? []).every(g => g.label === undefined)).toBe(true);
+      expect(r.doc.layout).toBeUndefined();
+      // No line, and every column is a titled frame that stacks its cards.
+      expect(r.doc.edges).toEqual([]);
+      const [board, ...columns] = r.doc.groups ?? [];
+      expect(board?.layout).toEqual({ name: 'stack', axis: 'across', gap: 32 });
+      expect(
+        columns.every(
+          g => g.label && g.layout?.name === 'stack' && !g.layout.axis
+        )
+      ).toBe(true);
     }
   );
 
@@ -535,31 +541,34 @@ describe.each([
           groups: doc.groups?.length ?? 0,
         };
 
-  it.each(manifest().map(e => [e.path, e] as const))(
-    '%s is what its entry says',
-    async (path, e) => {
-      const text = readText(`${CORPUS}/${path}`);
-      let doc: DiagramDoc;
-      if (e.format === 'json') {
-        expect(e.expect).toBe('valid');
-        doc = JSON.parse(text) as DiagramDoc;
-        expect(validateDoc(doc).ok).toBe(true);
-        expect(coerceDoc(doc).notes).toEqual([]);
-      } else {
-        const r = await read(text);
-        expect(['import', 'unsupported']).toContain(e.expect);
-        if (e.expect === 'unsupported') {
-          expect(r).toMatchObject({ status: 'unsupported', type: e.kind });
-          return;
-        }
-        doc = expectValidDoc(r);
-        expect((r as MermaidImported).type).toBe(e.kind);
+  // PlantUML files are held to their entries by the PlantUML reader's
+  // own corpus test.
+  it.each(
+    manifest()
+      .filter(e => e.format !== 'plantuml')
+      .map(e => [e.path, e] as const)
+  )('%s is what its entry says', async (path, e) => {
+    const text = readText(`${CORPUS}/${path}`);
+    let doc: DiagramDoc;
+    if (e.format === 'json') {
+      expect(e.expect).toBe('valid');
+      doc = JSON.parse(text) as DiagramDoc;
+      expect(validateDoc(doc).ok).toBe(true);
+      expect(coerceDoc(doc).notes).toEqual([]);
+    } else {
+      const r = await read(text);
+      expect(['import', 'unsupported']).toContain(e.expect);
+      if (e.expect === 'unsupported') {
+        expect(r).toMatchObject({ status: 'unsupported', type: e.kind });
+        return;
       }
-      expect(counts(doc, e.kind)).toEqual({
-        nodes: e.nodes,
-        edges: e.edges,
-        groups: e.groups ?? 0,
-      });
+      doc = expectValidDoc(r);
+      expect((r as MermaidImported).type).toBe(e.kind);
     }
-  );
+    expect(counts(doc, e.kind)).toEqual({
+      nodes: e.nodes,
+      edges: e.edges,
+      groups: e.groups ?? 0,
+    });
+  });
 });

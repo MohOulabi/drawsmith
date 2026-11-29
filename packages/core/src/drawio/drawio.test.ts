@@ -1,7 +1,21 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { coerceDoc } from '../coerce';
-import type { DiagramDoc, DiagramEdge, DiagramNode } from '../model/types';
+import { moveBy } from '../commands/geometry';
+import { unitOf } from '../commands/model';
+import { pure } from '../commands/test-commands';
+import type { NodeBox } from '../geometry/types';
+import { layoutDoc } from '../layout';
+import { testSizes } from '../layout/test-sizes';
+import type {
+  DiagramDoc,
+  DiagramEdge,
+  DiagramNode,
+  Point,
+} from '../model/types';
 import { validateDoc } from '../schema';
+import { lineCrossings } from '../shapes/outline';
+import { placedOutline } from '../shapes/placed';
+import { shapeRegistry } from '../shapes/registry';
 import {
   DRAWIO_WARNING_CODES,
   type DrawioImported,
@@ -82,6 +96,63 @@ describe('every fixture', () => {
   );
 });
 
+describe('rotated shapes', () => {
+  it('come out turned by their angle, with their lines attached', async () => {
+    const result = await readOk('rotated.drawio');
+    const { doc } = result;
+    expect(node(doc, 'tilt')).toMatchObject({
+      x: 240,
+      y: 50,
+      w: 140,
+      h: 70,
+      angle: 30,
+    });
+    // draw.io's rotation is brought into 0 up to 360.
+    expect(node(doc, 'ask').angle).toBe(315);
+    expect(node(doc, 'side').angle).toBe(90);
+    expect(node(doc, 'inside').angle).toBe(10);
+    expect(node(doc, 'start').angle).toBeUndefined();
+    // A node's rotation is no longer dropped; a flip, a direction and a
+    // group's rotation still are, each named.
+    for (const id of ['tilt', 'ask', 'side', 'inside'])
+      expect(codesOf(result, id), id).toEqual([]);
+    const said = (id: string) =>
+      result.warnings.find(w => w.id === id && w.code === 'style-dropped')
+        ?.message ?? '';
+    expect(said('flipped')).toContain('the flip');
+    expect(said('flipped')).toContain('direction=south');
+    expect(said('tray')).toContain('the rotation');
+    expect(doc.groups?.find(g => g.id === 'tray')).not.toHaveProperty('angle');
+
+    // Drawn from its places, every line ends on its node's turned outline.
+    const out = await layoutDoc(doc, testSizes(doc));
+    if (!out.ok) throw new Error(out.reason);
+    const g = out.geometry;
+    const box = (id: string) => g.nodes.find(n => n.id === id) as NodeBox;
+    expect(box('tilt').angle).toBe(30);
+    const shapes = shapeRegistry();
+    for (const e of doc.edges) {
+      expect(e.from).not.toBe('');
+      const path = g.edges.find(x => x.id === e.id);
+      if (!path) throw new Error(e.id);
+      for (const [id, at, from] of [
+        [e.from, path.points[0], path.points[1]],
+        [e.to, path.points.at(-1), path.points.at(-2)],
+      ] as const) {
+        const n = node(doc, id);
+        const polys = placedOutline(shapes.get(n.shape), n, box(id));
+        const p = at as Point;
+        const q = from as Point;
+        const ts = lineCrossings(polys, q, { x: p.x - q.x, y: p.y - q.y });
+        expect(
+          ts.some(x => Math.abs(x - 1) < 0.01),
+          `${e.id} at ${id}`
+        ).toBe(true);
+      }
+    }
+  });
+});
+
 describe('a flowchart', () => {
   it('keeps every box, line, label and position', async () => {
     const { doc, warnings, page, pages } = await readOk('flowchart.drawio');
@@ -144,6 +215,106 @@ describe('a flowchart', () => {
     expect(warnings.map(w => [w.code, w.id])).toEqual([
       ['style-dropped', 'done'],
     ]);
+  });
+});
+
+describe('looks', () => {
+  it('reads shadows and whole-shape opacity as the elements own, and says only what is still left out', async () => {
+    const result = await readOk('looks.drawio');
+    const { doc } = result;
+    // draw.io's one shadow is the default theme's first, whatever its
+    // colour, offset, blur and opacity keys say; no warning names it.
+    for (const id of ['plan', 'shop', 'think'])
+      expect(node(doc, id).style?.shadow, id).toBe('low');
+    expect(result.warnings.filter(w => w.message.includes('shadow'))).toEqual([
+      expect.objectContaining({ code: 'style-dropped', id: 'weigh' }),
+    ]);
+    // `opacity` is the element's; a colour keeps only its own opacity.
+    expect(node(doc, 'faded').style).toMatchObject({
+      fill: '#f8cecc80',
+      color: '#b85450',
+      opacity: 0.4,
+    });
+    expect(codesOf(result, 'faded')).toEqual([]);
+    expect(doc.groups?.find(g => g.id === 'desk')?.style).toMatchObject({
+      shadow: 'low',
+      opacity: 0.7,
+    });
+    expect(codesOf(result, 'desk')).toEqual([]);
+    expect(edge(doc, 'go').style).toEqual({ opacity: 0.6 });
+    expect(codesOf(result, 'go')).toEqual([]);
+    // A line has no shadow, so it is still named.
+    expect(edge(doc, 'weigh').style?.opacity).toBeUndefined();
+    expect(codesOf(result, 'weigh')).toEqual(['style-dropped']);
+  });
+
+  it("reads draw.io's label inset as a node's padding", async () => {
+    const { doc } = await readOk('looks.drawio');
+    expect(node(doc, 'wide').style?.padding).toBe(12);
+    // Each side's key is added to `spacing`, 2 when not written.
+    expect(node(doc, 'left').style?.padding).toEqual({
+      t: 0,
+      r: 2,
+      b: 2,
+      l: 12,
+    });
+    expect(node(doc, 'plan').style?.padding).toBeUndefined();
+  });
+
+  it('names what the document still has no place for, one warning per cell', async () => {
+    const result = await readOk('looks.drawio');
+    const said = (id: string) =>
+      result.warnings
+        .filter(w => w.id === id)
+        .map(w => [w.code, w.message.slice(w.message.indexOf(': ') + 2)]);
+    for (const id of ['plan', 'shop', 'think'])
+      expect(said(id), id).toEqual([
+        ['style-dropped', 'the gradient is not carried.'],
+      ]);
+    expect(said('aside')).toEqual([
+      ['style-dropped', 'italic is not carried.'],
+    ]);
+    // A named family is kept as written, its source never read, and
+    // nothing is said of it.
+    expect(node(result.doc, 'plan').style?.font).toBe('Recursive');
+    expect(result.warnings.some(w => /Recursive|font/i.test(w.message))).toBe(
+      false
+    );
+  });
+
+  it('reads a group of draw.io round the whole page as a plain group that is not drawn', async () => {
+    const { doc } = await readOk('looks.drawio');
+    expect(doc.groups?.find(g => g.id === 'week')).toEqual({
+      id: 'week',
+      frame: false,
+      x: 20,
+      y: 20,
+      w: 640,
+      h: 420,
+    });
+    // Its members are placed absolutely, and nothing locks or hides them.
+    expect(node(doc, 'plan')).toMatchObject({ group: 'week', x: 40, y: 40 });
+    expect(doc.groups?.find(g => g.id === 'desk')).toMatchObject({
+      group: 'week',
+    });
+    for (const n of doc.nodes) {
+      expect(n.locked, n.id).toBeUndefined();
+      expect(n.hidden, n.id).toBeUndefined();
+    }
+    // A press takes the group first, as draw.io's first click does;
+    // inside it a shape is its own, and moves alone.
+    expect(unitOf(doc, 'plan', null)).toBe('week');
+    expect(unitOf(doc, 'plan', 'week')).toBe('plan');
+    const moved = pure(
+      doc,
+      moveBy,
+      { by: { x: 10, y: 5 } },
+      {
+        selection: ['plan'],
+      }
+    ).doc;
+    expect(node(moved, 'plan')).toMatchObject({ x: 50, y: 45 });
+    expect(node(moved, 'shop')).toMatchObject({ x: 260, y: 40 });
   });
 });
 
@@ -368,13 +539,14 @@ describe('shapes', () => {
     });
     expect(codesOf(result, 'user')).toEqual(['approximate-shape']);
     expect(node(doc, 'cloud').shape).toBe('cloud');
-    expect(node(doc, 'hex').shape).toBe('hexagon');
-    expect(codesOf(result, 'hex')).toEqual(['style-dropped']);
-    // Opacity goes into the fill's alpha; the theme's outline cannot take it.
+    expect(node(doc, 'hex')).toMatchObject({ shape: 'hexagon', angle: 90 });
+    expect(codesOf(result, 'hex')).toEqual([]);
+    // The whole shape's opacity and its shadow are the node's own.
     expect(node(doc, 'note')).toMatchObject({
       shape: 'note',
-      style: { fill: '#fff2cc80' },
+      style: { fill: '#fff2cc', opacity: 0.5, shadow: 'low' },
     });
+    expect(codesOf(result, 'note')).not.toContain('style-dropped');
     expect(node(doc, 'pkg').shape).toBe('package');
     expect(node(doc, 'text')).toMatchObject({
       style: { strokeWidth: 0, fill: '#ffffff00' },

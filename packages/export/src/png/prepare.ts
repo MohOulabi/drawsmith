@@ -63,15 +63,6 @@ export interface PngOptions {
   fontSet?: FontSet;
 }
 
-/** The font files a set gives, bytes or paths, in the set's order. */
-export function fontSetFileList(
-  set: FontSet | undefined
-): (Uint8Array | string)[] {
-  return (set?.families ?? []).flatMap(f =>
-    f.faces.flatMap(x => x.files ?? [])
-  );
-}
-
 /** `options` with what a font set says: its families among those a face
  *  is available for, its `sans` key as the family the diagram's own text
  *  is written in, and its keys in the theme's stacks. The theme mapping is
@@ -143,7 +134,7 @@ export function isFlat(svg: string): boolean {
   return !/<style[\s>]|\sclass="|var\(/.test(svg);
 }
 
-function rootOf(nodes: XmlNode[]): XmlElement {
+export function rootOf(nodes: XmlNode[]): XmlElement {
   const root = nodes.find(
     (n): n is XmlElement => n.kind === 'element' && n.name === 'svg'
   );
@@ -153,7 +144,7 @@ function rootOf(nodes: XmlNode[]): XmlElement {
 
 /** The size the root gives, from its width and height, else its
  *  viewBox. */
-function sizeOf(root: XmlElement): { w: number; h: number } {
+export function sizeOf(root: XmlElement): { w: number; h: number } {
   const w = Number.parseFloat(attr(root, 'width') ?? '');
   const h = Number.parseFloat(attr(root, 'height') ?? '');
   if (w > 0 && h > 0) return { w, h };
@@ -176,6 +167,48 @@ export function scaleOf(scale: number | undefined): number {
 }
 
 /**
+ * `svg` flat for drawing with `options`, and the colour to paint beneath
+ * it. An SVG from `renderSvg` or `renderDiagram` is flattened for the
+ * colour mode and background asked for. One that is flat already is
+ * drawn as it is: `colors`, `theme` and `variables` change nothing, false
+ * leaves out the background group the flattener keeps, and a colour is
+ * given as `fill`, to paint beneath it. Throws when the SVG cannot be
+ * read.
+ */
+export function flatFor(
+  svg: string,
+  options: Omit<PngOptions, 'scale' | 'maxPixels' | 'fontSet'>
+): { svg: string; fill?: string } {
+  const background = options.background ?? true;
+  if (isFlat(svg)) {
+    if (background === true) return { svg };
+    const nodes = parseXml(svg);
+    const root = rootOf(nodes);
+    root.children = root.children.filter(
+      c =>
+        !(
+          c.kind === 'element' &&
+          c.name === 'g' &&
+          attr(c, 'data-drawsmith-kind') === 'background'
+        )
+    );
+    return {
+      svg: writeXml(nodes),
+      ...(typeof background === 'string' ? { fill: background } : {}),
+    };
+  }
+  return {
+    svg: flattenSvg(svg, {
+      colors: options.colors ?? 'light',
+      background,
+      ...(options.theme ? { theme: options.theme } : {}),
+      ...(options.variables ? { variables: options.variables } : {}),
+      ...(options.families ? { families: options.families } : {}),
+    }),
+  };
+}
+
+/**
  * The flat SVG and the PNG's size for `svg` drawn with `options`. An SVG
  * from `renderSvg` or `renderDiagram` is flattened for the colour mode and
  * background asked for. One that is flat already is drawn as it is:
@@ -186,33 +219,7 @@ export function scaleOf(scale: number | undefined): number {
  */
 export function preparePng(svg: string, options: PngOptions = {}): Prepared {
   const scale = scaleOf(options.scale);
-  const background = options.background ?? true;
-  let flat: string;
-  let fill: string | undefined;
-  if (isFlat(svg)) {
-    if (background === true) flat = svg;
-    else {
-      const nodes = parseXml(svg);
-      const root = rootOf(nodes);
-      root.children = root.children.filter(
-        c =>
-          !(
-            c.kind === 'element' &&
-            c.name === 'g' &&
-            attr(c, 'data-drawsmith-kind') === 'background'
-          )
-      );
-      flat = writeXml(nodes);
-      if (typeof background === 'string') fill = background;
-    }
-  } else
-    flat = flattenSvg(svg, {
-      colors: options.colors ?? 'light',
-      background,
-      ...(options.theme ? { theme: options.theme } : {}),
-      ...(options.variables ? { variables: options.variables } : {}),
-      ...(options.families ? { families: options.families } : {}),
-    });
+  const { svg: flat, fill } = flatFor(svg, options);
   const { w, h } = sizeOf(rootOf(parseXml(flat)));
   const width = Math.ceil(w * scale);
   const height = Math.ceil(h * scale);

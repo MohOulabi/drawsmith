@@ -3,6 +3,9 @@
 import '@drawsmith/core/fonts.css';
 import '@fontsource-variable/fustat';
 import '@fontsource/cascadia-mono/400.css';
+// A line a run is passing along moves; the rest of a run's look is the
+// theme's marks.
+import '@drawsmith/workflow/run.css';
 import './workflow.css';
 import { StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';

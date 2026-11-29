@@ -1,6 +1,6 @@
 /* The elements of a document as an element list shows them: a tree in
-   paint order, with no framework, so the list, find and any other binding
-   read the same rows. */
+   paint order, but a stack's members in their stack order, with no
+   framework, so the list, find and any other binding read the same rows. */
 
 import type {
   DiagramDoc,
@@ -9,8 +9,8 @@ import type {
   DiagramNode,
   Id,
 } from '@drawsmith/core';
-import { backdropIds } from '@drawsmith/core/svg';
-import { DEFAULT_LABELS, type Labels } from '../labels';
+import { backdropIds, stackOf } from '@drawsmith/core/svg';
+import { DEFAULT_LABELS, type Labels, regionWords } from '../labels';
 
 /** One row of an element list. */
 export interface ElementListItem {
@@ -18,7 +18,8 @@ export interface ElementListItem {
   readonly kind: 'node' | 'edge' | 'group';
   /** What the row shows: the element's `name`, else its label; for an
    *  edge with neither, its two ends (`lineName` in the editor's
-   *  words); else its id. */
+   *  words); for a region, what its rule draws (`regionWords`); else its
+   *  id. */
   readonly name: string;
   /** Whether `name` is the element's own `name`, which changes nothing
    *  drawn, rather than its label or a name made for it. */
@@ -39,8 +40,13 @@ export interface ElementListItem {
   readonly backdrop: boolean;
   /** True when the element itself is in the selection. */
   readonly selected: boolean;
+  /** For a stack (a group whose `layout` is the `stack` rule), true: its children are its members in
+   *  the order the stack places them, first member first (nodes, then
+   *  groups), followed by any backdrops it holds back to front, and a
+   *  panel lists them as given rather than front first. False otherwise. */
+  readonly stack: boolean;
   /** For a group, what it holds directly, in the same order as the top
-   *  level; empty for nodes and edges. */
+   *  level (see `stack` for a stack's); empty for nodes and edges. */
   readonly children: readonly ElementListItem[];
 }
 
@@ -66,7 +72,8 @@ export interface ElementTreeOptions {
   memory?: ElementListMemory;
 }
 
-/** The element tree of a document, in paint order. */
+/** The element tree of a document, in paint order, but for the members
+ *  of a stack, which are in stack order (see `ElementListItem.stack`). */
 export function elementTree(
   doc: DiagramDoc,
   selection: readonly Id[],
@@ -78,7 +85,13 @@ export function elementTree(
   const selected = new Set(selection);
   const backdrops = backdropIds(doc);
   const named = new Map<Id, string>();
-  const nameOf = (el: Element) => el.name ?? el.label;
+  // A region with no name of its own is called by what its rule draws.
+  const nameOf = (el: Element) =>
+    el.name ??
+    el.label ??
+    ('layout' in el && el.layout && el.layout.name !== 'stack'
+      ? regionWords(el, labels)
+      : undefined);
   for (const n of doc.nodes) named.set(n.id, nameOf(n) ?? n.id);
   for (const g of doc.groups ?? []) named.set(g.id, nameOf(g) ?? g.id);
   const item = (
@@ -107,6 +120,7 @@ export function elementTree(
       locked: el.locked === true,
       backdrop: kind === 'node' && backdrops.has(el.id),
       selected: selected.has(el.id),
+      stack: kind === 'group' && (el as DiagramGroup).layout?.name === 'stack',
       children,
     };
     const was = before?.get(el.id);
@@ -122,6 +136,7 @@ export function elementTree(
       was.locked === next.locked &&
       was.backdrop === next.backdrop &&
       was.selected === next.selected &&
+      was.stack === next.stack &&
       sameItems(was.children, children)
         ? was
         : next;
@@ -139,8 +154,17 @@ export function elementTree(
   };
   for (const g of doc.groups ?? []) add(groups, g.group ?? '', g);
   for (const n of doc.nodes) add(nodes, n.group ?? '', n);
+  const stacks = new Set<Id>();
+  for (const g of doc.groups ?? [])
+    if (g.layout?.name === 'stack') stacks.add(g.id);
   const inside = (key: Id): ElementListItem[] => {
     const held = nodes.get(key) ?? [];
+    if (stacks.has(key))
+      return [
+        ...held.filter(n => stackOf(doc, n.id)).map(n => item('node', n, [])),
+        ...(groups.get(key) ?? []).map(g => item('group', g, inside(g.id))),
+        ...held.filter(n => !stackOf(doc, n.id)).map(n => item('node', n, [])),
+      ];
     return [
       ...held.filter(n => backdrops.has(n.id)).map(n => item('node', n, [])),
       ...(groups.get(key) ?? []).map(g => item('group', g, inside(g.id))),

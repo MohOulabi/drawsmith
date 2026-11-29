@@ -1,0 +1,40 @@
+@startuml
+title Grocery app checkout
+autonumber
+actor Shopper as U
+participant "Mobile App" as App #E8F1FF
+boundary "API Gateway" as GW
+control OrderService
+entity Basket
+database "Orders DB" as DB
+queue Fulfilment
+collections Couriers
+
+U -> App : tap "Pay now"
+App -> GW ++ : POST /checkout
+GW -> OrderService ++ : createOrder(basketId)
+OrderService -> Basket : lock items
+OrderService -> DB : insert order
+DB --> OrderService : order id 9182
+alt card accepted
+  OrderService ->> Fulfilment : order.placed
+  OrderService --> GW : 201 Created
+else card declined
+  OrderService --> GW : 402 Payment Required
+end
+return order summary
+GW --> App -- : receipt screen
+== Delivery ==
+Fulfilment -> Couriers : assign nearest courier
+...a few minutes later...
+Couriers -> U : "Your rider is on the way"
+note right of Couriers : pushed through the notification service
+loop every 30 seconds
+  App -> GW : GET /orders/9182/rider
+  GW --> App : position
+end
+opt shopper adds a tip
+  U -> App : add tip
+  App -> GW : PATCH /orders/9182
+end
+@enduml
