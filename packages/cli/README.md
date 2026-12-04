@@ -1,6 +1,6 @@
 # @drawsmith/cli
 
-The `drawsmith` command: draw Mermaid files and Drawsmith documents as SVG, convert Mermaid, PlantUML, draw.io files and documents into documents, Mermaid or draw.io files, check them, and save laid-out positions, over files and glob patterns. Made for build steps and CI: the same input always gives the same bytes, problems are printed with the file, line and column, and the exit code says whether anything was wrong.
+The `drawsmith` command: draw Mermaid files and Drawsmith documents as SVG, PNG or PDF, convert Mermaid, PlantUML, draw.io files and documents into documents, Mermaid or draw.io files, check them, and save laid-out positions, over files and glob patterns. Made for build steps and CI: the same input always gives the same bytes, problems are printed with the file, line and column, and the exit code says whether anything was wrong.
 
 ```sh
 drawsmith render 'docs/**/*.mmd' --out docs/img --colors light,dark
@@ -19,7 +19,7 @@ It needs Node 22 or later, or Bun. It never uses the network.
 
 ### `drawsmith render <files...>`
 
-Draws each input as an SVG file named after it: `flow.mmd` gives `flow.svg`. Inputs are Mermaid (`.mmd`, `.mermaid`) and Drawsmith documents (`.json`, `.drawsmith.json`). With `-` the diagram is read from standard input and the SVG written to standard output.
+Draws each input as a picture named after it: `flow.mmd` gives `flow.svg`, or `flow.png` with `--to png` and `flow.pdf` with `--to pdf`. Inputs are Mermaid (`.mmd`, `.mermaid`) and Drawsmith documents (`.json`, `.drawsmith.json`). With `-` the diagram is read from standard input and the picture written to standard output.
 
 | Option | Meaning |
 | --- | --- |
@@ -28,9 +28,10 @@ Draws each input as an SVG file named after it: `flow.mmd` gives `flow.svg`. Inp
 | `--no-background` | Leave the background transparent. |
 | `--direction <dir>` | Flow direction instead of the diagram's own: `TB`, `BT`, `LR` or `RL`. |
 | `--title <text>` | The accessible name of each picture. Default: the kind of diagram. |
-| `--to <format>` | `svg` (the default) or `png`. See below. |
+| `--to <format>` | `svg` (the default), `png` or `pdf`. See below. |
 | `--scale <number>` | For PNG: pixels per unit. Default: 1. |
-| `--fallback-font <file>` | For PNG: a TrueType, OpenType or WOFF font (not WOFF2) to draw with after the bundled ones. Repeatable. A missing file, a file that is not such a font, or the option without `--to png` is a usage mistake (exit code 2). |
+| `--paper <size>` | For PDF: `fit` (a page the diagram's own size, the default), `a4`, `letter` or `a3`, with the diagram centred and scaled down to fit inside a margin. |
+| `--fallback-font <file>` | For PNG and PDF: a TrueType, OpenType or WOFF font (not WOFF2) to draw with after the bundled ones. Repeatable. A missing file, a file that is not such a font, or the option with SVG output is a usage mistake (exit code 2). |
 | `--font-set <module>` | A module whose default export, or `fontSet` export, is a font set made with `createFontSet` from `@drawsmith/core/font-set` (the faces `drawsmith font add` writes go into one): labels are measured and drawn with its faces, and a PNG draws with their files. Also taken by `layout`. A module that cannot be loaded or exports no font set is a usage mistake (exit code 2). Under Node the module must be JavaScript. |
 | `--marks <file>` | A JSON file of marks by element id, such as `{"build": "running"}`: each marked element is drawn in the style its words have in the theme's `marks` (give the theme with `--theme`), as a still picture of a live state. A file that cannot be read, is not a JSON object, or holds a value that is not a mark is a usage mistake (exit code 2). |
 | `--strict` | Count a Mermaid type that is not drawn yet (`gantt`, `pie`, ...) as a failure. Without it such a file is skipped with a warning. |
@@ -55,6 +56,8 @@ Icons are drawn from the built-in set of `@drawsmith/icons`, which is installed 
 Labels are measured with the bundled font, Fustat (with Inter Arabic for Greek, Cyrillic and the symbols Fustat lacks). An SVG shown as an image cannot load fonts, so it draws with Fustat if the reader has it and with the system font otherwise, which may make labels a little wider or narrower than their boxes.
 
 **PNG** comes from `@drawsmith/export`, an optional package: install it beside `@drawsmith/cli` and `--to png` draws each colour mode as a PNG, at `--scale` pixels per unit, with the fonts that package ships. Without it, `--to png` stops with exit code 2 and says so. `--colors system` gives the light picture as a PNG; `--no-background` gives a transparent one. Colour emoji are drawn as outlines, and Chinese, Japanese and Korean text needs a font of your own, given with `--fallback-font` (Noto Sans CJK, for example).
+
+**PDF** comes from the same package's `@drawsmith/export/pdf`, and also needs `harfbuzzjs` installed beside the command line to set its text: `--to pdf` writes a one-page PDF for each colour mode, on the paper `--paper` names. Without either package it stops with exit code 2 and says what to install.
 
 ### `drawsmith convert <files...> --to mermaid|json|drawio`
 
@@ -184,7 +187,7 @@ What was written goes to standard output as `wrote docs/img/flow.svg`, then one 
 
 ### `--json`
 
-One object on standard output, keys always in this order:
+One object on standard output, keys always in this order: `reportVersion`, `command`, `exitCode`, `error` (for exit code 2 only), `files` and `summary`.
 
 ```json
 {
@@ -208,7 +211,16 @@ One object on standard output, keys always in this order:
       ]
     }
   ],
-  "summary": { "files": 1, "ok": 0, "unchanged": 0, "skipped": 0, "failed": 1, "written": 0, "errors": 1, "warnings": 0 }
+  "summary": {
+    "files": 1,
+    "ok": 0,
+    "unchanged": 0,
+    "skipped": 0,
+    "failed": 1,
+    "written": 0,
+    "errors": 1,
+    "warnings": 0
+  }
 }
 ```
 
@@ -216,7 +228,27 @@ One object on standard output, keys always in this order:
 - `status` is `ok`, `unchanged` (`layout --write` found nothing to change), `skipped` (a Mermaid type not drawn yet) or `failed`.
 - `outputs` are the files written, shown like `file`; `-` is standard output.
 - A problem has `severity`, `code` and `message`, and `line`, `column`, `path` (a place in a document) and `id` (the element it is about) when they are known.
-- For exit code 2 the object has `error` with the sentence and no files.
+- For exit code 2 the object has `error`, the sentence that says what was wrong, after `exitCode`, and `files` is empty. The sentence is also printed to standard error:
+
+```json
+{
+  "reportVersion": 1,
+  "command": "check",
+  "exitCode": 2,
+  "error": "Unknown option --bogus. See drawsmith check --help.",
+  "files": [],
+  "summary": {
+    "files": 0,
+    "ok": 0,
+    "unchanged": 0,
+    "skipped": 0,
+    "failed": 0,
+    "written": 0,
+    "errors": 0,
+    "warnings": 0
+  }
+}
+```
 
 ### GitHub Actions
 

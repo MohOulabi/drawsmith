@@ -1,0 +1,180 @@
+---
+title: draw.io writing
+description: What toDrawio writes for each part of a document, every shape and arrowhead and what reads back, what is lost, and every warning code.
+packages: ['@drawsmith/core']
+runs: Browsers, Node, Bun and workers
+---
+
+What `toDrawio` in `@drawsmith/core/drawio/write` writes, as tables. It writes one page of plain XML that draw.io opens as it is, every box, frame and line where the picture of the document draws it, with what draw.io cannot hold listed in a warning that names the element. To save draw.io files from your app, start from [Open and save diagram files](/docs/guides/files). Reading the file back is [draw.io reading](/docs/reference/format-drawio-read), and the two use one set of tables, so a shape, an arrowhead or a style the reader understands is written in the form it reads.
+
+## From code
+
+```ts
+import { toDrawio } from '@drawsmith/core/drawio/write';
+
+const result = await toDrawio(doc);
+for (const w of result.warnings) console.warn(w.code, w.message);
+save('diagram.drawio', result.text);
+```
+
+`toDrawio(doc, options)` answers with a promise, because the document is laid out first, as a picture of it is. It never throws and never rejects. The same document always gives the same text, byte for byte, so a file kept in a repository changes only when the diagram does.
+
+It takes the options every drawing takes (`theme`, `fontSet`, `icons`, `shapes`, `layouts`, `defaultLayout`, `nodeSize`, `stackLeaves`) and `measurer`, with the meanings they have for `renderDiagram` ([Draw on the server](/docs/guides/server)). Give the same ones you draw with, and the file holds the places your picture has.
+
+| Option | Meaning |
+| --- | --- |
+| `themeColors` | Whether the colours the picture draws are written for everything the document leaves to the theme: the fills, outlines and text of nodes, the lines and their labels, the tint and title of each frame, and the page, in the light colours of the `theme` given. On, the file looks in draw.io as the picture does. Off, only the colours the document states are written, and draw.io draws the rest in its own plain white and black. Absent: on. |
+
+What it gives:
+
+- `text`: the draw.io file, one page of uncompressed XML, ending with a line break.
+- `warnings`: what the file cannot say as the document says it, in the order found, each said once, each with a stable `code`, a `message` and the `id` of the element it is about when there is one.
+
+A document with nothing in it gives an empty page. Something that is not a document gives an empty page and an `internal-error` warning.
+
+## What is written
+
+**Places.** Every node, frame and line is written where the picture draws it. A node with no place is placed first, by the same layout a picture uses, and a node with a place keeps it. Members of a frame are written inside its container, at places relative to it, as draw.io keeps them.
+
+**Shapes.** Each built-in is written as the first draw.io shape the reader reads as it exactly. A built-in draw.io has no shape for is written as its nearest, with an `approximate` warning naming it, and reads back as the table says.
+
+| Shape | Written as | Reads back as | Fit |
+| --- | --- | --- | --- |
+| `rect` | `rectangle` | `rect` | exact |
+| `round` | `rectangle` with `rounded=1` | `round` | exact |
+| `stadium` | `mxgraph.flowchart.terminator` | `stadium` | exact |
+| `diamond` | `rhombus` | `diamond` | exact |
+| `ellipse` | `ellipse` | `ellipse` | exact |
+| `circle` | `mxgraph.flowchart.on-page_reference` | `circle` | exact |
+| `hexagon` | `hexagon` | `hexagon` | exact |
+| `parallelogram` | `parallelogram` | `parallelogram` | exact |
+| `cylinder` | `cylinder3` | `cylinder` | exact |
+| `document` | `document` | `document` | exact |
+| `note` | `note` | `note` | exact |
+| `icon` | `umlActor` | `icon` | nearest |
+| `lifeline` | `umlLifeline` | `rect` | nearest |
+| `fragment` | `umlFrame` | `fragment` | nearest |
+| `bar` | `line` | `bar` | nearest |
+| `initial` | `startState` | `circle` | nearest |
+| `final` | `endState` | `final` | exact |
+| `sendSignal` | `rectangle` | `rect` | nearest |
+| `receiveSignal` | `rectangle` | `rect` | nearest |
+| `hourglass` | `collate` | `hourglass` | exact |
+| `predefined` | `process` | `predefined` | exact |
+| `manualInput` | `manualInput` | `manualInput` | exact |
+| `manualOp` | `mxgraph.flowchart.manual_operation` | `manualOp` | exact |
+| `delay` | `delay` | `delay` | exact |
+| `display` | `display` | `display` | exact |
+| `storedData` | `dataStorage` | `storedData` | exact |
+| `internalStorage` | `internalStorage` | `internalStorage` | exact |
+| `offPage` | `offPageConnector` | `offPage` | exact |
+| `merge` | `mxgraph.flowchart.merge_or_storage` | `merge` | exact |
+| `or` | `orEllipse` | `or` | exact |
+| `summing` | `sumEllipse` | `summing` | exact |
+| `card` | `card` | `card` | exact |
+| `tape` | `tape` | `tape` | exact |
+| `multiDoc` | `mxgraph.flowchart.multi-document` | `multiDoc` | exact |
+| `package` | `folder` | `package` | exact |
+| `component` | `component` | `component` | exact |
+| `lollipop` | `lollipop` | `lollipop` | nearest |
+| `socket` | `requiredInterface` | `socket` | nearest |
+| `boundary` | `umlBoundary` | `boundary` | exact |
+| `control` | `umlControl` | `control` | exact |
+| `entityCircle` | `umlEntity` | `entityCircle` | exact |
+| `triangle` | `triangle` | `triangle` | exact |
+| `trapezoid` | `trapezoid` | `trapezoid` | exact |
+| `cross` | `cross` | `cross` | exact |
+| `star` | `mxgraph.basic.star` | `star` | exact |
+| `cloud` | `cloud` | `cloud` | exact |
+| `callout` | `callout` | `callout` | exact |
+| `step` | `step` | `step` | exact |
+| `cube` | `cube` | `cube` | exact |
+| `queue` | `mxgraph.flowchart.direct_data` | `queue` | exact |
+| `arrowRight` | `singleArrow` | `arrowRight` | nearest |
+| `arrowLeft` | `singleArrow` | `arrowRight` | nearest |
+| `arrowBi` | `doubleArrow` | `arrowBi` | nearest |
+| `text` | `text` | a label with no box | exact |
+
+A rectangle with a corner radius is written as a rounded rectangle with that radius. A node of your own shape is written as the built-in its definition names as its `standIn`, a rectangle without one, with one `stand-in` warning for each shape.
+
+**Turned nodes.** A node's `angle` is draw.io's `rotation`, the same measure: degrees clockwise about the middle of the box before turning. Lines that end at a turned node end on its turned outline.
+
+**Class and entity boxes.** A node with compartments is written as draw.io's class box: a swimlane laid out as a stack, its title in the band, each row a row and a line between compartments. A stereotype is written as the first line of the title, with an `approximate` warning, and reads back as part of the label.
+
+**Icons.** A node of the `icon` shape whose icon is the actor, or has none, is draw.io's actor figure with its name under it. A node of the `icon` shape whose glyph the document carries, or the `icons` you give hold, is written as a picture of that glyph. An icon draw.io cannot draw, and an icon inside another shape, are left out with a `dropped` warning.
+
+**Style.** Fill, outline colour and width, no outline, a transparent fill, text colour, font size, bold, font family, alignment, inset, corner radius, opacity and shadow. Colours are written as hex, and a colour's own opacity as draw.io's opacity for that part. With `themeColors`, on unless you turn it off, every colour the document leaves to the theme is written as the picture draws it, so a node with no colour of its own is written with the theme's tint, outline and ink. A palette colour is written as the theme's light colour, with one `approximate` warning, because a draw.io file has no theme. The font keys `serif` and `mono` are written as Times New Roman and Courier New, and `sans` and `rounded` as draw.io's own font, with one `approximate` warning. A weight of 600 or more is bold, and one below it regular. A named shadow is draw.io's one shadow. A node's inset is draw.io's `spacing`, and an inset given side by side is written over a `spacing` of 0, each side the document leaves out at the theme's inset.
+
+**Labels.** Every label is written as draw.io's HTML label, so it wraps in its box as in draw.io's own diagrams. Every character comes back, line breaks and the characters HTML uses included. draw.io shows a run of spaces as one and trims each line, and the reader reads it so, which one `not-reimported` warning says when a label has such spaces.
+
+**Lines.** Each line is written between the cells of its ends, with its routing, its heads, its dash, its colour, width and label font, and every bend of the route the picture draws. Each end is fixed where the picture draws it, on a side of its box, so draw.io draws the line where the picture does and the reader reads the side and the place along it. A line on a lifeline is fixed to its stem. The middle label is the line's own, and the labels at the ends are draw.io's label cells along it, each where the picture puts it. A line's end at a shape's named point is written at the place it was drawn, without the name.
+
+| Head | Written as | Fit |
+| --- | --- | --- |
+| `none` | `none`, filled | exact |
+| `solid` | `classic`, filled | exact |
+| `open` | `open`, filled | exact |
+| `triangle` | `classic`, not filled | exact |
+| `diamond` | `diamond`, not filled | exact |
+| `diamondFilled` | `diamond`, filled | exact |
+| `circle` | `oval`, not filled | exact |
+| `dot` | `oval`, filled | exact |
+| `cross` | `cross`, filled | exact |
+| `bar` | `dash`, filled | exact |
+| `lollipop` | `halfCircle`, filled | nearest |
+| `one` | `ERmandOne`, filled | exact |
+| `zeroOrOne` | `ERzeroToOne`, filled | exact |
+| `oneOrMany` | `ERoneToMany`, filled | exact |
+| `zeroOrMany` | `ERzeroToMany`, filled | exact |
+
+The routing is `orthogonalEdgeStyle` for `orthogonal`, `edgeStyle=none` for `straight` and `curved=1` for `curved`, each what the reader reads back.
+
+**Frames and groups.** A frame is a draw.io container holding its members, with its title at its top left. A group that is not drawn is draw.io's `group`, which holds its members and draws nothing. A collapsed frame is a collapsed container. A stack or a region is written as it is laid out, its members where its rule placed them, with its rule left out.
+
+**Hidden and locked.** A hidden node or line is a hidden cell (`visible="0"`). A locked element is `locked=1`.
+
+**Links.** A node's link is the `link` of a `UserObject` round its cell, as draw.io writes one.
+
+**The page.** One page, named Page-1, with the document's background. The file never says where the document was read from.
+
+## What is lost
+
+A field whose whole effect is already in the places written gives no warning: the document's kind, direction and layout rule, a group's rule (a stack's or a region's), and the order and sides of a sequence diagram (when a lifeline starts and ends, which lifelines a note or a fragment spans, the side a note sits on, a message's kind and row, a loop's side). The file draws them as the picture does, and reading it back gives the places with no rule. What is really lost is listed below.
+
+| Lost | Why | Warning |
+| --- | --- | --- |
+| A fragment's guard and the labels of its sections | draw.io's frame has no place for them | `dropped` |
+| Display names, host data (`meta`), the backdrop flag, a folded branch | draw.io has no place for them | `dropped` |
+| An icon draw.io cannot draw, an icon inside a shape, an icon's colour, size and place | A draw.io cell draws one picture, as its shape | `dropped` |
+| Characters an XML file cannot hold | They are left out of the file | `dropped` |
+| A shape draw.io does not have | Written as the nearest it has | `approximate` |
+| An arrowhead draw.io does not have (`lollipop`) | Written as the nearest it has | `approximate` |
+| A palette colour following the theme | Written as the theme's light colour | `approximate` |
+| A font key, a weight between regular and bold, a named shadow | Written as the nearest draw.io has | `approximate` |
+| A stereotype | Written as the first line of the title | `approximate` |
+| A line's end at a shape's named point | Written at its place, without the name | `approximate` |
+| Your own shapes | Written as their stand-in | `stand-in` |
+| A hidden frame | draw.io hides what a hidden container holds, so it is a group that is not drawn | `not-reimported` |
+| An empty group that is not drawn, and the lines that end at it | The reader reads such a group as nothing | `not-reimported` |
+| A lock that is a group's own | draw.io locks what a locked group holds, so its members read back locked | `not-reimported` |
+| Runs of spaces in a label, spaces at the ends of its lines or of a row | draw.io shows them as one space and trimmed | `not-reimported` |
+
+## Reading it back
+
+`fromDrawio(toDrawio(doc).text)` gives the document back, every node placed, but for what a warning names. A file written with `themeColors` on reads back with the picture's colours stated on every element, as hex, where the document left them to the theme. Write with `themeColors: false` to read back only the colours the document said. The reader adds what draw.io says and the document did not: each node's place and size, each frame's bounds, each line's bends as `waypoints` and its fixed ends as `fromPort`, `fromAt`, `toPort` and `toAt`. Some of what the writer writes the reader reads as the nearest thing, and says so: a lifeline reads back as a rectangle, and the ends of a message on it are left to the router, each with the reader's own warning. A node's inset, an element's opacity and a shadow read back as they were written, a shadow as the reader's one shadow, `low`. A frame's corner radius is written for draw.io and not read back.
+
+## Warning codes
+
+| Code | What it means |
+| --- | --- |
+| `dropped` | A field draw.io has no place for, left out. Said once for each kind of field, naming the first element. |
+| `approximate` | Written as the nearest thing draw.io has. Said once for each kind, naming the first element. |
+| `stand-in` | A shape of your own, written as its stand-in. Said once for each shape. |
+| `not-reimported` | Written as draw.io holds it, but read back as something else. |
+| `internal-error` | The writer failed and wrote an empty page. |
+
+## What it does not do
+
+- It writes one page, and does not write compressed files, which draw.io opens as well as plain ones.
+- It does not write draw.io's rich text, gradients, sketched look or layers.
+- It does not keep your shapes' own outlines or named points: each is its stand-in.

@@ -1,0 +1,31 @@
+---
+title: Draw the diagram with your own component
+description: The parts Diagram is made of, for a view that is not Diagram, such as a thumbnail, a diagram inside your own SVG, or a drawing in a worker.
+packages: ['@drawsmith/react']
+---
+
+`Diagram` is a hook, a drawing and a view put together. When you want a view of your own, use the parts. `useDiagramScene` reads the text, lays the diagram out and gives back a scene: the list of things to draw, after layout. `SceneSvg` draws a scene as an `<svg>`.
+
+<Example name='own-view' />
+
+The example draws the scene with no zoom and no keyboard, and finds what was clicked by the `data-drawsmith-kind` and `data-drawsmith-id` every drawn item carries.
+
+## The parts
+
+Each comes from `@drawsmith/react`.
+
+| Name | What it does |
+| --- | --- |
+| [`useDiagramScene`](/docs/reference/react/drawing#useDiagramScene) | Takes what `Diagram` takes, `source` or `doc`, and returns the state: `loading`, then `ok` with `scene`, `doc` and `description`, or `unsupported`, `empty` or `error`. One drawing runs at a time, and a newer input replaces one that waits, with `pending` true meanwhile |
+| [`SceneSvg`](/docs/reference/react/content#SceneSvg) | Draws a scene as a whole `<svg>`, scaled like an image. `clickable` gives a pointer cursor to the kinds named |
+| [`SceneItems`](/docs/reference/react/content#SceneItems) | Draws the items alone, for an `<svg>` of your own. Give it the scene's `viewBox`. Each item keeps its paint order |
+| [`drawDiagram`](/docs/reference/react/drawing#drawDiagram) | The same chain as a function, with no React, for a worker, a test or other code. It never throws, and a call cancelled through `signal` gives back `null` |
+
+## What the parts do not do
+
+- They give no zoom, no moving and no keyboard walk. For those, use `Diagram`.
+- On a server, the hook stays at `loading` and draws nothing. Prepare the drawing with `prepareDiagram` and pass it as `prepared`, as [Draw on the server](/docs/guides/server) shows.
+- A scene is drawn with the page's colours from `theme.css`. To fix it to light or dark, set `data-drawsmith-mode` to `light` or `dark` on an element round it.
+- Content of your own in nodes and live status belong to `Diagram`. Draw them yourself over your `SceneSvg`, or use `Diagram`.
+
+Every option of each part is in [Hooks and results](/docs/reference/react/drawing) and [Content and scenes](/docs/reference/react/content).

@@ -8,6 +8,13 @@
     "lib": ["ES2023", "DOM"],
     "types": ["node"]
   },
-  "include": [".", "../png", "../flatten", "../fonts", "../node"],
+  "include": [
+    ".",
+    "../png",
+    "../flatten",
+    "../fonts",
+    "../node",
+    "../pdf/font/sfnt.ts"
+  ],
   "references": [{ "path": "../../../core" }]
 }

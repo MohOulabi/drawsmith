@@ -90,7 +90,11 @@ export async function writePdf(
   root: XmlElement,
   settings: WritePdfSettings,
   text: LayoutText | undefined
-): Promise<{ pdf: Uint8Array; width: number; height: number }> {
+): Promise<{
+  pdf: Uint8Array<ArrayBuffer>;
+  width: number;
+  height: number;
+}> {
   const { w, h } = sizeOf(root);
   const layout = layoutPage(settings.paper, viewBoxOf(root, w, h), w, h);
   const laid = text

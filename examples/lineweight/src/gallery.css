@@ -4,6 +4,12 @@
 /* The registry's source lives outside this app. */
 @source '../../../registry/src';
 
+/* The pages choose their mode on <html> with `data-theme`, and the editor
+   page's own header has a dark form. */
+@custom-variant dark (
+  &:where(.dark, .dark *, [data-theme='dark'], [data-theme='dark'] *)
+);
+
 /* The gallery shows each control in every state side by side, so a state
    the pointer or keyboard would set can also be set by an attribute:
    `data-hover`, `data-focus-visible` and `data-active` on a control draw it

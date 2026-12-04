@@ -38,7 +38,7 @@ function Paragraphs({ text, page }: { text: string; page: string }) {
 
 /** The docs section of an entry, so a field named alone in a comment links
  *  to that package's own entry for it. */
-function pageOfEntry(entry: string): string {
+export function pageOfEntry(entry: string): string {
   return `/docs/packages/${entry.replace(/^@drawsmith\//, '').replace(/\/(server|internal.*)$/, '')}`;
 }
 
@@ -157,40 +157,49 @@ function MemberList({
 }) {
   return (
     <ul className='api-members' data-depth={depth}>
-      {members.map(m => (
-        <li
-          key={m.name}
-          className='api-member'
-          id={anchor ? refId(anchor, m.name) : undefined}
-        >
-          <div className='api-member-head'>
-            <code className='api-name'>
-              {m.name}
-              {m.optional ? '?' : ''}
-            </code>
-            <TypeText text={m.type} />
-            {m.default ? (
-              <span className='api-default'>
-                default <code>{m.default}</code>
-              </span>
-            ) : null}
-            {m.from ? (
-              <span className='api-from'>
-                from <TypeText text={m.from} />
-              </span>
-            ) : null}
-          </div>
-          {m.about ? (
+      {members.map(m =>
+        m.foreign ? (
+          <li key='foreign' className='api-member'>
             <p className='api-about'>
-              <Words text={m.about} page={page} />
+              It also takes every field of <code>{m.type}</code>, as React
+              documents them.
             </p>
-          ) : null}
-          {m.union ? (
-            <UnionList members={m.union} about={m.about} page={page} />
-          ) : null}
-          <Nested member={m} depth={depth} page={page} />
-        </li>
-      ))}
+          </li>
+        ) : (
+          <li
+            key={m.name}
+            className='api-member'
+            id={anchor ? refId(anchor, m.name) : undefined}
+          >
+            <div className='api-member-head'>
+              <code className='api-name'>
+                {m.name}
+                {m.optional ? '?' : ''}
+              </code>
+              <TypeText text={m.type} />
+              {m.default ? (
+                <span className='api-default'>
+                  default <code>{m.default}</code>
+                </span>
+              ) : null}
+              {m.from ? (
+                <span className='api-from'>
+                  from <TypeText text={m.from} />
+                </span>
+              ) : null}
+            </div>
+            {m.about ? (
+              <p className='api-about'>
+                <Words text={m.about} page={page} />
+              </p>
+            ) : null}
+            {m.union ? (
+              <UnionList members={m.union} about={m.about} page={page} />
+            ) : null}
+            <Nested member={m} depth={depth} page={page} />
+          </li>
+        )
+      )}
     </ul>
   );
 }
@@ -229,7 +238,7 @@ function Nested({
 }
 
 /** The kind of a name, in words. */
-const KIND: Record<TypeDoc['kind'], string> = {
+export const KIND: Record<TypeDoc['kind'], string> = {
   component: 'component',
   hook: 'hook',
   function: 'function',
@@ -349,7 +358,7 @@ function sectionPages(section: string): {
 
 /** The guides of a section that use a name: in code in their prose, or
  *  in a signature they show. */
-function usedIn(name: string, page: string) {
+export function usedIn(name: string, page: string) {
   const section = sectionOf(page);
   const code = new RegExp(
     `\`<?${name.replace(/\$/g, '\\$')}(?![\\w$])|of=['"]${name}[.'"]`

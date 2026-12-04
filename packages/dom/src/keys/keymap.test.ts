@@ -263,6 +263,10 @@ describe('command registry', () => {
       'no chord for it is common to the tools people know: the context menu and the command palette offer it',
     reverseEdge:
       'no chord for it is common to the tools people know: the context menu and the command palette offer it',
+    mergeEnds:
+      'no chord for it is common to the tools people know: the selection bar, the context menu and the command palette offer it',
+    separateEnds:
+      'no chord for it is common to the tools people know: the selection bar, the context menu and the command palette offer it',
     setGridSize: 'a document setting with a value: a panel',
     toggleGrid:
       "a view setting; the chord others use for it (Mod+') needs Shift on many layouts, so a host binds one if it wants it",

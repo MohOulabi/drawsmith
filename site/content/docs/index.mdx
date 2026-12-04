@@ -1,70 +1,67 @@
 ---
-title: What Drawsmith is
-description: A diagram engine that draws plain SVG from Mermaid or its own document, in React, on a server or in a script. Take as much of it as you need, from a whole editor down to the hooks alone.
-packages: ['@drawsmith/core', '@drawsmith/react']
-runs: Browsers, Node, Bun and workers
+title: Start here
+description: Drawsmith draws diagrams as plain SVG in your app. Find the line that sounds like you and start there.
 ---
 
-Drawsmith reads a diagram, lays it out and draws it. It draws flowcharts, sequence, class, ER, state, requirement and C4 diagrams, user journeys, mind maps, timelines, kanban boards, org charts and network diagrams. Its input is Mermaid text, as people and models already write it, or the product's own JSON document, which keeps colours, shapes and every position a person gives. PlantUML text and draw.io files are read into that document too, and a document can be written out as Mermaid or as a draw.io file ([What you can open and save](/docs/start/formats)).
+Drawsmith reads a diagram written as Mermaid text or as its own JSON document. It lays the diagram out and draws it as SVG, in a React page, on a server or from a terminal.
 
-The engine has no React and no DOM. It runs in a browser, in Node, in Bun and in a worker, and the same input gives the same SVG in each. The React package puts it on a page and lets people edit it.
+```mermaid title="An order flow, drawn from six lines of Mermaid"
+flowchart LR
+  cart([Cart]) --> pay{Pay now?}
+  pay -->|now| card[Card payment]
+  pay -->|later| invoice[Send an invoice]
+  card --> done([Order placed])
+  invoice --> done
+```
 
 ## Three ways to use it
 
-Each way is built from the one below it, so you can start at the top and step down when you want more say over what people see.
+- **Show diagrams.** The `Diagram` component draws Mermaid text or a document on a page, and people can zoom and move around it. Start with step 1 of the path.
+- **Build your own editor.** A canvas from `@drawsmith/react/edit` and buttons of your own, saving to your server. The path builds one in steps 3 to 5.
+- **Take the ready-made editor.** A whole editor you copy into your project and own. It needs Tailwind CSS 4 and shadcn. Go to [Add the ready-made editor to your app](/docs/guides/ready-made-editor).
 
-```mermaid title="The three ways, from the most made for you to the least"
-flowchart TB
-  editor[The ready-made editor, copied from the registry] --> parts[Diagram, Canvas and EditorRoot]
-  parts --> hooks[The hooks and renderDiagram]
-  hooks --> engine[The engine, @drawsmith/core]
-```
+## The path
 
-1. **The ready-made editor.** A whole editor with a toolbar, a tool rail, an inspector, an element list, a history, a minimap, menus and import and export. It is built in Lineweight, Drawsmith's design system, and served as a [shadcn](https://ui.shadcn.com) registry. You copy it into your project and own its code from then on. [Add a ready-made diagram editor](/docs/use-cases/ready-made-editor) shows it working.
-2. **The components.** `Diagram` shows a diagram with pan, zoom and the keyboard. `EditorRoot` and `Canvas` make an editing surface, and you build the controls around it from the hooks. [Show a diagram in a React app](/docs/use-cases/react-app) starts here.
-3. **The hooks and functions alone.** `useDiagramScene` gives the drawing as plain records for a component of your own. `renderDiagram` gives an SVG string with no browser at all. Every hook the editor uses is public, so a toolbar of yours does what the ready-made one does.
+One Next.js app, built a step at a time. Each step takes five to ten minutes and ends with something that runs.
 
-## How a diagram is drawn
-
-Each step is a plain function of the one before, and what passes between them is plain JSON.
-
-```mermaid title="From text to a picture"
-flowchart LR
-  text[Mermaid text] -->|fromMermaid| doc[Document]
-  json[JSON] -->|coerceDoc| doc
-  doc -->|measure| sizes[Sizes]
-  sizes -->|layoutDoc| geometry[Geometry]
-  geometry -->|buildScene| scene[Scene]
-  scene -->|renderSvg| svg[SVG]
-```
-
-Layout runs in a Web Worker in a browser and in the same thread on a server. Colours are CSS variables, so one drawing follows a page between light and dark. The diagrams on this site are drawn by the product, from the Mermaid in each page, when the site is built.
-
-## Which package does what
-
-| Package | What it does |
+| Step | At the end you have |
 | --- | --- |
-| [@drawsmith/core](/docs/packages/core) | The engine: the document, Mermaid and draw.io in and out, PlantUML in, layout, routing, themes and the SVG string. No React and no DOM. |
-| [@drawsmith/react](/docs/packages/react) | `Diagram`, the viewer, and drawing on a React server. |
-| [@drawsmith/react/edit](/docs/packages/react-edit) | The editing surface and the hooks every control is built from. |
-| [The ready-made editor](/docs/packages/editor) | A whole editor, copied into your project from a registry. |
-| [@drawsmith/export](/docs/packages/export) | PNG in a page, on a server and at the edge. |
-| [@drawsmith/markdown](/docs/packages/markdown) | Mermaid fences drawn when a docs site is built. |
-| [@drawsmith/cli](/docs/packages/cli) | The `drawsmith` command, for build steps and CI. |
-| [@drawsmith/icons](/docs/packages/icons) | Icons as plain data. |
+| 1. [Show a diagram](/docs/learn/show-a-diagram) | The order flow on your home page, from Mermaid text |
+| 2. [Use a document](/docs/learn/use-a-document) | The same diagram from JSON, with colours and a click |
+| [Your own editor, or the ready-made one](/docs/learn/ready-made-editor) | A choice: build your own in three steps, or take the whole editor |
+| 3. [Let people edit it](/docs/learn/edit) | An editor at `/edit` with Add, Undo and Redo |
+| 4. [Save it to your server](/docs/learn/save-to-your-server) | Every change kept, and shown on your home page |
+| 5. [Export a picture](/docs/learn/export) | SVG and PNG downloads, and a PNG drawn by your server |
 
-## I want to
+Using Vite? [Show a diagram in a Vite app](/docs/learn/vite) is step 1 for Vite.
 
-| I want to | Go to |
+## Find your task
+
+| You want to | Go to |
 | --- | --- |
-| Show a diagram in a React app | [Show a diagram in a React app](/docs/use-cases/react-app) |
-| Draw what a model writes, as it streams | [Draw what a model writes](/docs/use-cases/from-a-model) |
-| Draw on a server or in a build step | [Draw on a server or in a build step](/docs/use-cases/on-a-server) |
-| Give people a whole editor | [Add a ready-made diagram editor](/docs/use-cases/ready-made-editor) |
-| Build an editor with controls of my own | [Build your own editor from the hooks](/docs/use-cases/own-editor) |
-| Build a workflow builder | [Build a workflow builder](/docs/use-cases/workflows) |
-| Export SVG or PNG | [Export pictures](/docs/use-cases/export-pictures) |
-| See every use case | [Use cases](/docs/use-cases) |
-| See it all working first | [Examples](/examples) |
+| Show a diagram in a React app | [Show a diagram](/docs/learn/show-a-diagram), then [Show a diagram in React](/docs/guides/diagram) |
+| Draw what an AI model writes, as it arrives | [Draw what an AI model writes](/docs/guides/model-output) |
+| Draw on a server, in a build step or with no script | [Draw on the server](/docs/guides/server) |
+| Draw Mermaid fences in your docs site | [Diagrams in Markdown](/docs/guides/markdown) |
+| Give people a whole editor | [Add the ready-made editor to your app](/docs/guides/ready-made-editor) |
+| Build an editor with controls of your own | [Let people edit it](/docs/learn/edit), then [Build your own editor](/docs/guides/own-editor) |
+| Build a workflow builder and run it | [Build a workflow builder](/docs/guides/workflow-builder) |
+| Draw mind maps, org charts or trees | [Mind maps](/docs/guides/mind-maps), and [Org charts and trees](/docs/guides/trees) |
+| Open Mermaid, PlantUML or draw.io files, or save Mermaid or draw.io | [Open and save diagram files](/docs/guides/files) |
+| Export SVG, PNG or PDF | [Export a picture](/docs/learn/export), then [Export SVG and PNG in the browser](/docs/guides/export-browser) |
+| Draw and check diagram files in CI | [Check diagrams in CI](/docs/guides/ci) |
+| Use your brand's colours, fonts and dark mode | [Colours, dark mode and your brand](/docs/guides/theme), then [Use your own fonts](/docs/guides/fonts) |
+| Work in Arabic, right to left | [Arabic and right to left](/docs/guides/rtl) |
+| Show a diagram nobody can change, or limit editing | [Limit what people can change](/docs/guides/permissions) |
+| Draw shapes, nodes or icons of your own | [Shapes of your own](/docs/guides/custom-shapes), and [Icons on nodes](/docs/guides/icons) |
+| Have an AI assistant write the code with you | [Use Drawsmith with an AI assistant](/docs/learn/ai) |
+| See what it can do before you install anything | [Examples](/examples) |
 
-To begin, [install](/docs/start/install) the packages and [draw your first diagram](/docs/start/first-diagram). [What stays stable](/docs/start/compatibility) says what you can rely on while the packages are before version 1.
+## How the docs are laid out
+
+- **Learn** is the path above, then pages that explain the ideas the rest use: [how a diagram gets drawn](/docs/learn/how-it-works), [the document](/docs/learn/document), [how editing works](/docs/learn/editing-model) and [formats](/docs/learn/formats). The [glossary](/docs/learn/glossary) defines every word, and [troubleshooting](/docs/learn/troubleshooting) gathers what can go wrong.
+- **Guides** each do one job, such as matching your brand or exporting a PNG.
+- **Reference** lists every name each package exports, made from the code.
+- **Examples** run in the page, each with the code that draws it.
+
+The packages are a beta before version 1. [What can you rely on before 1.0?](/docs/learn/stability) says what may still change.

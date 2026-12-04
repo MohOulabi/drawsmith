@@ -6,6 +6,7 @@
    the order of work. */
 
 export { arrange } from './arrange';
+export { freeSpot } from './free-spot';
 export type {
   ArrangeBox,
   ArrangeFrame,

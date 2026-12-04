@@ -18,7 +18,7 @@ export function ThemeSwitch() {
   const [look, setLook] = useState(LOOKS[0]);
   return (
     <div>
-      <fieldset className='example-controls'>
+      <fieldset className='mb-2 flex min-w-0 flex-wrap gap-2'>
         <legend className='sr-only'>Theme</legend>
         {LOOKS.map(each => (
           <button

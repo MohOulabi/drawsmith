@@ -399,6 +399,7 @@ export function handleGesture<T extends HandleTarget, S>(
       )
         return null;
       for (const m of kind.handles(t, zoom)) {
+        if (m.handle === 'tail') continue;
         const o = m.angle === undefined ? at : own;
         const c = m.angle === undefined ? m : toOwn(turned, m);
         if (Math.abs(o.x - c.x) <= reach && Math.abs(o.y - c.y) <= reach)

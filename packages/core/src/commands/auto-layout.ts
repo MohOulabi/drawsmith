@@ -4,11 +4,13 @@
    out, the caller lays it out, and `autoLayout` or `autoLayoutSelection` writes the
    places it found as one change. The editing session does all three.
 
-   Locked nodes, and the members of locked frames, keep their places. */
+   Locked nodes, and the members of locked frames, keep their places, and
+   merged line ends keep theirs. */
 
 import { angleOf } from '../model/angle';
 import { backdropIds } from '../model/backdrop';
 import { placesByHand } from '../model/editing';
+import { layoutOf } from '../model/layout-of';
 import { isSeated, isStack } from '../model/stack';
 import type {
   DiagramDoc,
@@ -20,6 +22,8 @@ import type {
   Point,
 } from '../model/types';
 import type { Op } from '../ops/types';
+import type { EdgeBuses } from '../routing/bus';
+import { mergedPlaces } from '../routing/merged';
 import type { TargetArgs } from './elements';
 import { ancestors, isLocked, lookup, targets, withDescendants } from './model';
 import { allows } from './policy';
@@ -49,7 +53,8 @@ export interface AutoLayoutRequest {
    *  away, with the bends and places of their lines and the bounds of the frames
    *  round them, so pinned nodes keep theirs. For a selection: only the
    *  nodes laid out, the edges among them without their bends and places,
-   *  and the frames that hold nothing else. Locked lines keep theirs. */
+   *  and the frames that hold nothing else. Locked lines keep theirs, and
+   *  merged ends their places. */
   doc: DiagramDoc;
   /** The nodes laid out, in document order. */
   nodes: Id[];
@@ -122,7 +127,8 @@ function withoutBounds(g: DiagramGroup): DiagramGroup {
 
 /** What Auto layout gives back on a line in its scope: its bends, its
  *  ends' places along their sides and its label's place. Sides and named
- *  ports stay. */
+ *  ports stay, and so does the place of an end merged there with others
+ *  (`keptPlaces`). */
 const GIVEN_BACK: readonly (keyof DiagramEdge)[] = [
   'waypoints',
   'fromAt',
@@ -131,22 +137,33 @@ const GIVEN_BACK: readonly (keyof DiagramEdge)[] = [
   'labelOffset',
 ];
 
-/** `e` without what Auto layout gives back. */
-function givenBack(e: DiagramEdge): DiagramEdge {
-  const {
-    waypoints: _w,
-    fromAt: _f,
-    toAt: _t,
-    labelAt: _l,
-    labelOffset: _o,
-    ...rest
-  } = e;
-  return rest;
+/** The line ends whose places Auto layout keeps, by line: those merged
+ *  at a place on a side (`mergedPlaces`), where the layered layout draws
+ *  the lines. A tree, a mind map and a host's layout draw their own and
+ *  are given every place back. */
+function keptPlaces(ctx: CommandContext): Map<Id, EdgeBuses> {
+  return layoutOf(ctx.doc, ctx) === 'layered'
+    ? mergedPlaces(ctx.doc)
+    : new Map();
 }
 
-/** The keys of `e` that Auto layout gives back. */
-function setOn(e: DiagramEdge): (keyof DiagramEdge)[] {
-  return GIVEN_BACK.filter(k => e[k] !== undefined);
+/** `e` without what Auto layout gives back, keeping the places of the
+ *  ends `keep` names. */
+function givenBack(e: DiagramEdge, keep?: EdgeBuses): DiagramEdge {
+  const out: DiagramEdge = { ...e };
+  for (const k of setOn(e, keep)) delete out[k];
+  return out;
+}
+
+/** The keys of `e` that Auto layout gives back, keeping the places of the
+ *  ends `keep` names. */
+function setOn(e: DiagramEdge, keep?: EdgeBuses): (keyof DiagramEdge)[] {
+  return GIVEN_BACK.filter(
+    k =>
+      e[k] !== undefined &&
+      !(k === 'fromAt' && keep?.from !== undefined) &&
+      !(k === 'toAt' && keep?.to !== undefined)
+  );
 }
 
 /** The lines an auto layout gives back: for the whole diagram every line
@@ -189,6 +206,7 @@ export function autoLayoutRequest(
   const direction = args.direction ?? doc.direction;
   const laid = doc.nodes.filter(n => s.nodes.has(n.id)).map(n => n.id);
   const given = inScope(ctx, s, whole);
+  const kept = keptPlaces(ctx);
   if (whole) {
     const out: DiagramDoc = {
       ...doc,
@@ -198,7 +216,9 @@ export function autoLayoutRequest(
         return rest;
       }),
       edges: doc.edges.map(e =>
-        given(e) && setOn(e).length > 0 ? givenBack(e) : e
+        given(e) && setOn(e, kept.get(e.id)).length > 0
+          ? givenBack(e, kept.get(e.id))
+          : e
       ),
       ...(doc.groups
         ? {
@@ -238,7 +258,7 @@ export function autoLayoutRequest(
     nodes,
     edges: doc.edges
       .filter(e => s.nodes.has(e.from) && s.nodes.has(e.to))
-      .map(e => (given(e) ? givenBack(e) : e)),
+      .map(e => (given(e) ? givenBack(e, kept.get(e.id)) : e)),
   };
   if (groups.length > 0) out.groups = groups;
   if (doc.kind) out.kind = doc.kind;
@@ -278,8 +298,9 @@ function write(
   // A new layout over the lines: their bends and places belong to the
   // one before.
   const given = inScope(ctx, s, whole);
+  const kept = keptPlaces(ctx);
   for (const e of ctx.doc.edges) {
-    const unset = given(e) ? setOn(e) : [];
+    const unset = given(e) ? setOn(e, kept.get(e.id)) : [];
     if (unset.length > 0) ops.push({ op: 'update', id: e.id, unset });
   }
   for (const g of ctx.doc.groups ?? [])
@@ -292,7 +313,7 @@ function write(
  * Lays the whole diagram out again: puts every node that is not pinned
  * (locked, or in a locked frame) at the place `places` gives it, gives
  * back every line's bends, places along its sides and label place (sides,
- * named ports and locked lines stay), clears the bounds of frames round
+ * named ports, the places of merged ends and locked lines stay), clears the bounds of frames round
  * what moves, and with
  * `direction` sets the document's direction. `places` comes from laying
  * out `autoLayoutRequest(ctx, true, args).doc`; without it there is nothing to
@@ -314,8 +335,8 @@ export const autoLayout: Command<AutoLayoutArgs> = (ctx, args) => {
 /**
  * Lays the selection (or `ids`) out again on its own: puts each of its
  * nodes that is not pinned at the place `places` gives it, gives back the
- * bends, places along sides and label places of the lines with both ends
- * among them, and clears the bounds of frames that hold only them.
+ * bends, places along sides (but those of merged ends) and label places
+ * of the lines with both ends among them, and clears the bounds of frames that hold only them.
  * Nothing else moves. `places` comes from laying out
  * `autoLayoutRequest(ctx, false, args).doc` and moving the result to where the
  * selection was; without it there is nothing to do.

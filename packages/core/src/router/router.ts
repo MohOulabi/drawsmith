@@ -1457,7 +1457,8 @@ class Engine implements Router {
 
   /** For each segment of `pts`, a route of `e`, the kin it moves with
    *  when settled: the lead of a bus at either end (the segment at the
-   *  end), else its bar (the next one). */
+   *  end), else its bar (the next one). A route bent by hand shares only
+   *  the lead: its bends stay where they were put, so it has no bar. */
   private kinOf(e: Ed, pts: Point[]): (string | undefined)[] | undefined {
     const names = [this.busOf(e, 0), this.busOf(e, 1)];
     if (names[0] === undefined && names[1] === undefined) return undefined;
@@ -1468,10 +1469,11 @@ class Engine implements Router {
       const name = names[end];
       if (name !== undefined && n > 1) out[end ? n - 2 : 0] = `${name}\nlead`;
     }
+    const bent = (e.req.waypoints?.length ?? 0) > 0;
     for (const end of [0, 1]) {
       const name = names[end];
       const k = end ? n - 3 : 1;
-      if (name === undefined || n < 3 || out[k] !== undefined) continue;
+      if (bent || name === undefined || n < 3 || out[k] !== undefined) continue;
       // The bar names which end its lead is at: before it for the `from`
       // end, after it for the `to` end.
       out[k] = `${name}\nbar${end ? '>' : '<'}`;

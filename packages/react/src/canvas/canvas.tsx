@@ -54,6 +54,7 @@ import {
   type CSSProperties,
   type ReactElement,
   type Ref,
+  type RefObject,
   useContext,
   useEffect,
   useId,
@@ -64,6 +65,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { RootContext } from '../hooks/context';
 import { givesPolicy, usePolicy, useStorePolicy } from '../parts/policy';
 import { startGlide } from './glide';
@@ -113,7 +115,9 @@ export interface CanvasProps
   /** The document to edit, with its selection and history. Absent: the
    *  store of the `EditorRoot` the canvas is inside. */
   store?: DiagramStore;
-  /** Classes for the root element, which fills the box the host gives it. */
+  /** Classes for the root element, which fills the box the host gives it.
+   *  Give it a height here or in `style`; without one it is 480 pixels
+   *  tall. */
   className?: string;
   style?: CSSProperties;
   /** The accessible name. Default: the `canvas` label, `Diagram
@@ -126,6 +130,15 @@ export interface CanvasProps
   /** Told the view (pan and zoom) whenever it changes, at most once a
    *  frame. */
   onViewportChange?: (view: Viewport) => void;
+  /** For a canvas set in a page that scrolls: the wheel and a swipe over
+   *  it scroll the page until it is pressed, and Escape or a press outside
+   *  gives the page its scroll back (see `EditorOptions.pressToPan`). Read
+   *  when the canvas starts. Default false. */
+  pressToPan?: boolean;
+  /** An end of a line dragged onto the end of another line lands on the
+   *  same point, so like lines merge (see `EditorOptions.mergeOnDrop`).
+   *  Read when the canvas starts. Default false. */
+  mergeOnDrop?: boolean;
   /** Told of each context menu asked for: a right click, the ContextMenu
    *  key or Shift+F10. While it is given (or `useContextMenu` is in use)
    *  the browser's own menu stays shut over the canvas. */
@@ -194,6 +207,39 @@ function useCanvasStore(props: CanvasProps): DiagramStore {
 
 const NOTHING = (): (() => void) => () => {};
 
+/** How tall a canvas is drawn when its host gives it no height. */
+const UNSIZED_HEIGHT = 480;
+
+/**
+ * Whether the canvas at `root` has been laid out with a width and no
+ * height, as a canvas whose host gave it none is: its children are all
+ * placed over it, so it would be 0 pixels high and show nothing. Once
+ * true it stays true. A canvas with no size at all (in a hidden tab or a
+ * closed dialog) is not taken for one, and is looked at again when it
+ * gets a size, before that is painted.
+ */
+function useUnsized(root: RefObject<HTMLDivElement | null>): boolean {
+  const [unsized, setUnsized] = useState(false);
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el || unsized) return;
+    const bare = () => el.clientWidth > 0 && el.clientHeight === 0;
+    if (bare()) {
+      setUnsized(true);
+      return;
+    }
+    const Observer = el.ownerDocument.defaultView?.ResizeObserver;
+    if (!Observer) return;
+    // Drawn before the browser paints the box it was just given.
+    const watch = new Observer(() => {
+      if (bare()) flushSync(() => setUnsized(true));
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [root, unsized]);
+  return unsized;
+}
+
 /** No elements: what a host's content is drawn for from far away. */
 const NONE: ReadonlySet<string> = new Set();
 
@@ -208,7 +254,8 @@ const NONE: ReadonlySet<string> = new Set();
  *
  * or, with a store of the host's own, `<Canvas store={store} />`.
  *
- * It fills the box the host gives it and needs `@drawsmith/core/theme.css`
+ * It fills the box the host gives it (480 pixels tall when the host gives
+ * it no height) and needs `@drawsmith/core/theme.css`
  * and `@drawsmith/core/fonts.css`. The canvas is one tab stop; while it has
  * focus its keys are its own, so two canvases on a page never both react.
  * The selection is announced in a polite status region.
@@ -302,6 +349,12 @@ export function Canvas(props: CanvasProps): ReactElement {
   nodeSize.current = props.nodeSize ?? own?.nodeSize;
   const stackLeaves = useRef(props.stackLeaves ?? own?.stackLeaves);
   stackLeaves.current = props.stackLeaves ?? own?.stackLeaves;
+  // Read when the session starts: a later value does not start it again.
+  const pressToPanAtStart = useRef(props.pressToPan === true);
+  const mergeAtStart = useRef(props.mergeOnDrop === true);
+  const clipboard = props.clipboard ?? own?.clipboard;
+  const clipboardNow = useRef(clipboard);
+  clipboardNow.current = clipboard;
   const contentMemory = useRef<unknown>(null);
   const content = useRef<ContentOutput | null>(null);
   const [editor, setEditor] = useState<EditorSession | null>(null);
@@ -315,6 +368,9 @@ export function Canvas(props: CanvasProps): ReactElement {
     level: 0,
     want: 'off',
   });
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  const unsized = useUnsized(rootRef);
 
   // One session per store and element; StrictMode creates and destroys a
   // first one, which lets go of everything it took.
@@ -337,6 +393,7 @@ export function Canvas(props: CanvasProps): ReactElement {
     const startFontSet = fontSetNow.current;
     const startParts = partsNow.current;
     const startExtensions = extensionsNow.current;
+    const pressToPan = pressToPanAtStart.current;
     const ed = createEditor(svg, {
       store,
       labels: labelsNow.current,
@@ -349,6 +406,9 @@ export function Canvas(props: CanvasProps): ReactElement {
       marks,
       ...(keymap ? { keymap } : {}),
       onClipboard: result => onClipboard.current?.(result),
+      ...(clipboardNow.current === false ? { clipboard: false } : {}),
+      ...(pressToPan ? { pressToPan } : {}),
+      ...(mergeAtStart.current ? { mergeOnDrop: true } : {}),
       nodeSize: node => nodeSize.current?.(node),
       get stackLeaves() {
         return stackLeaves.current;
@@ -649,6 +709,7 @@ export function Canvas(props: CanvasProps): ReactElement {
       data-drawsmith-theme={scope?.key}
       data-drawsmith-status={status}
       data-drawsmith-busy={busy || undefined}
+      ref={rootRef}
       style={{
         position: 'relative',
         overflow: 'hidden',
@@ -720,6 +781,11 @@ export function Canvas(props: CanvasProps): ReactElement {
             <g ref={overRef}>{over}</g>
           </svg>
         </>
+      ) : null}
+      {unsized ? (
+        // The host gave the canvas no height: this gives it one, and any
+        // height the host gives later wins over it.
+        <div aria-hidden='true' style={{ height: UNSIZED_HEIGHT }} />
       ) : null}
       <TextFieldLayer editor={editor} field={overlay?.field ?? null} />
       <div role='status' aria-live='polite' style={HIDDEN}>

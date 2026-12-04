@@ -10,8 +10,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "type-check": "tsc --noEmit && tsc --noEmit -p scripts",
-    "check": "run-checks check.ts check-editor.ts check-panels.ts check-slots.ts check-export.ts check-input.ts check-host.ts check-find.ts check-floating.ts check-icons.ts check-locks.ts check-templates.ts",
-    "check:webkit": "run-checks check.ts check-editor.ts check-panels.ts check-slots.ts check-export.ts check-input.ts check-host.ts check-find.ts check-floating.ts check-icons.ts check-locks.ts check-templates.ts --engine webkit"
+    "check": "run-checks check.ts check-editor.ts check-panels.ts check-slots.ts check-export.ts check-input.ts check-host.ts check-find.ts check-floating.ts check-icons.ts check-locks.ts check-templates.ts check-bar.ts check-more-click.ts check-merge.ts",
+    "check:webkit": "run-checks check.ts check-editor.ts check-panels.ts check-slots.ts check-export.ts check-input.ts check-host.ts check-find.ts check-floating.ts check-icons.ts check-locks.ts check-templates.ts check-bar.ts check-more-click.ts check-merge.ts --engine webkit"
   },
   "dependencies": {
     "@drawsmith/core": "workspace:*",

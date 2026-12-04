@@ -1,0 +1,281 @@
+---
+title: The command line
+description: Draw diagram files as SVG, PNG and PDF, convert between Mermaid, PlantUML, draw.io and documents, write laid out places back, and draw with your own fonts and shapes, from a terminal or a build step.
+---
+
+By the end of this page you draw a folder of diagrams as SVG, PNG and PDF, convert files between Mermaid, PlantUML, draw.io and Drawsmith documents, save laid out places into documents, and draw with a font and shapes of your own, all with the `drawsmith` command.
+
+This page runs in a terminal, so it has no live preview. Every command below was run as shown, from the packed packages in an empty folder, and its output is copied as it printed.
+
+## Is this the one you want?
+
+- **Use this** to keep diagrams as files in a repository and draw or convert them in a terminal or a build step.
+- **Checking diagrams on every pull request?** [Check diagrams in CI](/docs/guides/ci) builds on this page.
+- **Inside your own app?** Call the functions the command uses: [Open and save diagram files](/docs/guides/files), [Draw on the server](/docs/guides/server) and [Export PNG on a server or at the edge](/docs/guides/export-server).
+- **Every flag of every command** is in [Commands and flags](/docs/reference/cli/commands), made from the command's own help.
+
+## What you need
+
+- Node 22 or later, or Bun, and a project with a `package.json`.
+
+## Install
+
+```npm
+npm install -D @drawsmith/cli
+```
+
+For PNG and PDF, also install the export package, and for PDF HarfBuzz, which sets the text:
+
+```npm
+npm install -D @drawsmith/export harfbuzzjs
+```
+
+## The files
+
+The commands below run on five diagrams in a `diagrams/` folder. Save them under these names to get the same output.
+
+<Files names={['cli-files/diagrams/checkout.mmd', 'cli-files/diagrams/order.drawio', 'cli-files/diagrams/shipping.mmd', 'cli-files/diagrams/cards.drawsmith.json']} title='Four of the five diagrams' />
+
+The fifth is PlantUML, `diagrams/sign-in.puml`:
+
+```console
+$ cat diagrams/sign-in.puml
+@startuml
+actor Customer
+participant "Web shop" as Shop
+database Accounts
+Customer -> Shop : Sign in
+Shop -> Accounts : Check the password
+Accounts --> Shop : Signed in
+Shop --> Customer : Welcome back
+@enduml
+```
+
+`checkout.mmd` is Mermaid and `order.drawio` is a draw.io file. `shipping.mmd` is Mermaid with Japanese labels, for the section on fonts. `cards.drawsmith.json` is a Drawsmith document, the JSON form of a diagram, whose two nodes have the shape `custom:card`, for the section on shapes.
+
+## Draw files as SVG
+
+`render` draws Mermaid files and documents. `--colors light,dark` writes one file for each, for a README that shows the reader's own mode:
+
+```console
+$ npx drawsmith render diagrams/checkout.mmd --out img --colors light,dark
+wrote img/checkout.light.svg
+wrote img/checkout.dark.svg
+render: 1 file, 2 written, 0 failed.
+```
+
+Without `--out`, each picture is written beside its diagram. `system` writes both modes in one SVG, chosen by the reader's setting, and `page` writes none, for an SVG placed inline in a page that loads `theme.css`. The same diagram and flags give the same bytes on every run.
+
+## Draw PNG and PDF
+
+```console
+$ npx drawsmith render diagrams/checkout.mmd --to png --out img
+wrote img/checkout.png
+render: 1 file, 1 written, 0 failed.
+$ npx drawsmith render diagrams/checkout.mmd --to pdf --paper a4 --out img
+wrote img/checkout.pdf
+render: 1 file, 1 written, 0 failed.
+```
+
+`--scale 2` draws a PNG at twice the size. `--paper` takes `fit`, `a4`, `letter` or `a3`. Without the export package, PNG stops before drawing anything:
+
+```console
+$ npx drawsmith render diagrams/checkout.mmd --to png --out img
+drawsmith: PNG output needs @drawsmith/export, which is not installed here; install it beside @drawsmith/cli, or use --to svg.
+```
+
+And PDF without HarfBuzz:
+
+```console
+$ npx drawsmith render diagrams/checkout.mmd --to pdf --paper a4 --out img
+drawsmith: PDF output needs harfbuzzjs to set its text, which is not installed here; install it beside @drawsmith/cli (npm install harfbuzzjs), or use --to svg or png.
+```
+
+Both stop with exit code 2.
+
+## Convert between formats
+
+`convert` reads Mermaid, PlantUML, draw.io files and documents, and writes documents (`--to json`), Mermaid (`--to mermaid`) or draw.io files (`--to drawio`):
+
+```console
+$ npx drawsmith convert diagrams/sign-in.puml --to json --out docs
+wrote docs/sign-in.drawsmith.json
+convert: 1 file, 1 written, 0 failed.
+$ npx drawsmith convert diagrams/order.drawio --to json --out docs
+wrote docs/order.drawsmith.json
+convert: 1 file, 1 written, 0 failed.
+$ npx drawsmith convert diagrams/checkout.mmd --to drawio --out drawio
+wrote drawio/checkout.drawio
+convert: 1 file, 1 written, 0 failed.
+```
+
+With one input and no `--out`, the result goes to standard output, and what the other format cannot hold is printed after it, naming the element:
+
+```console
+$ npx drawsmith convert docs/order.drawsmith.json --to mermaid
+flowchart
+  cart([Cart])
+  pay{Pay now?}
+  card[Take the payment]
+  invoice[Send an invoice]
+  pack(Pack the order)
+  cart e1@--> pay
+  pay e2@-->|Card| card
+  pay e3@-->|Later| invoice
+  card e4@--> pack
+  invoice e5@-.-> pack
+  linkStyle 0 interpolate step
+  linkStyle 1 interpolate step
+  linkStyle 2 interpolate step
+  linkStyle 3 interpolate step
+  linkStyle 4 interpolate step
+  style pay fill:#fff2cc,stroke:#d6b656
+  style card fill:#dae8fc,stroke:#6c8ebf
+  style invoice fill:#e1d5e7,stroke:#9673a6
+  style pack fill:#d5e8d4,stroke:#82b366
+docs/order.drawsmith.json: warning: A position cannot be written in Mermaid and was left out (first on "cart"). (element "cart") [dropped]
+docs/order.drawsmith.json: warning: A size cannot be written in Mermaid and was left out (first on "cart"). (element "cart") [dropped]
+convert: 1 file, 1 written, 0 failed, 2 warnings.
+```
+
+`render`, `check` and `layout` do not read PlantUML or draw.io files. Convert one to a document first:
+
+```console
+$ npx drawsmith render diagrams/sign-in.puml
+diagrams/sign-in.puml: error: PlantUML is read by convert: drawsmith convert <file> --to json writes the document. [convert-first]
+render: 1 file, 0 written, 1 failed.
+```
+
+`--from` names what every input holds, whatever its name says. `--type state` writes Mermaid of that type. What each format keeps and loses is in [Open and save diagram files](/docs/guides/files#what-each-direction-keeps).
+
+## Write places back
+
+`layout --write` lays each document out and writes every node's place into its own file, in whole units, so a review shows the nodes that moved. Here the Mermaid file is made a document first. A second run changes nothing:
+
+```console
+$ npx drawsmith convert diagrams/checkout.mmd --to json --out docs
+wrote docs/checkout.drawsmith.json
+convert: 1 file, 1 written, 0 failed.
+$ npx drawsmith layout docs/checkout.drawsmith.json --write
+wrote docs/checkout.drawsmith.json
+layout: 1 file, 1 written, 0 failed.
+$ npx drawsmith layout docs/checkout.drawsmith.json --write
+layout: 1 file, 0 written, 1 unchanged, 0 failed.
+```
+
+Nodes that have places keep them, and the others are placed beside their neighbours. `--fresh` lays every node out again. Sequence diagrams, mind maps and trees are laid out the same way every time, so no places are written for them, and a card in a kanban column gets none, since the column places it. Only places are written: bends and label places stay as they are.
+
+## Add a font
+
+`font add` reads a TrueType, OpenType, WOFF or WOFF2 file and writes the module that measures text in it. The font here is Atkinson Hyperlegible, a free font under the SIL Open Font License, with its Regular and Bold files saved in `fonts/`. A font of your own works the same way, and the names and counts printed are then your font's:
+
+```console
+$ npx drawsmith font add fonts/AtkinsonHyperlegible-Regular.ttf --format js --out fonts/brand-400.mjs
+Atkinson Hyperlegible 400: fonts/brand-400.mjs
+  fonts/AtkinsonHyperlegible-Regular.ttf (truetype): fsType 0: installable embedding
+    measured: Latin 205, Greek 4 characters
+    not measured: none
+  table: 2,447 characters, 1.9 kB gzipped
+$ npx drawsmith font add fonts/AtkinsonHyperlegible-Bold.ttf --format js --out fonts/brand-700.mjs
+Atkinson Hyperlegible 700: fonts/brand-700.mjs
+  fonts/AtkinsonHyperlegible-Bold.ttf (truetype): fsType 0: installable embedding
+    measured: Latin 205, Greek 4 characters
+    not measured: none
+  table: 2,514 characters, 1.9 kB gzipped
+```
+
+It needs `harfbuzzjs`. A font whose embedding bits forbid embedding is refused unless you pass `--allow-restricted`. `fonts/brand.mjs`, below, makes a font set from the two modules and their files, and `--font-set` draws with it. `--format js` writes a JavaScript module, and `.mjs` is what Node reads as one in any project. Without `--out` the file is named from the font, as `atkinson-hyperlegible-400.mjs`:
+
+<Files names={['cli-files/fonts/brand.mjs', 'cli-files/diagrams/pack.mjs']} title='The font set and the pack' />
+
+```console
+$ npx drawsmith render diagrams/checkout.mmd --to png --scale 2 --font-set fonts/brand.mjs --out img/brand
+diagrams/checkout.mmd: warning: "Atkinson Hyperlegible" 500 has no face, so its 400 face draws it, as it was measured (cart, pay, charge and 4 more). (element "cart") [font-face-missing]
+wrote img/brand/checkout.png
+render: 1 file, 1 written, 0 failed, 1 warning.
+```
+
+Labels are weight 500 by default, and this family has 400 and 700, so the warning says which face drew them. Add a face of weight 500 to the set to draw them at that weight. [Use your own fonts](/docs/guides/fonts) explains font sets.
+
+## Text the bundled fonts lack
+
+The bundled fonts draw Latin, Arabic and emoji. Chinese, Japanese and Korean in a PNG or PDF need a font file given with `--fallback-font`. Without one, each such character is an empty box, and the command prints a `glyph-missing` warning naming them. Here the file is Noto Sans JP, another free font under the SIL Open Font License, saved as `fonts/NotoSansJP-Regular.ttf`:
+
+```console
+$ npx drawsmith render diagrams/shipping.mmd --to png --scale 2 --out img --fallback-font fonts/NotoSansJP-Regular.ttf
+wrote img/shipping.png
+render: 1 file, 1 written, 0 failed.
+```
+
+The flag may repeat, and takes TrueType, OpenType or WOFF files, not WOFF2. An SVG names its fonts and leaves drawing them to whatever opens it, so the flag is a usage mistake there:
+
+```console
+$ npx drawsmith render diagrams/shipping.mmd --fallback-font fonts/NotoSansJP-Regular.ttf
+drawsmith: --fallback-font applies only with --to png or pdf: an SVG names its fonts and whatever shows it draws them with its own.
+```
+
+## Draw your own shapes
+
+A node whose shape is `custom:card` is a plain rectangle until the command is given the shape, and it says so:
+
+```console
+$ npx drawsmith render diagrams/cards.drawsmith.json --colors light --out img
+diagrams/cards.drawsmith.json: warning: No shape definition was given for "custom:card" (draft, review), so its nodes are drawn as rectangles. (element "draft") [shape-not-drawn]
+wrote img/cards.svg
+render: 1 file, 1 written, 0 failed, 1 warning.
+```
+
+`--pack` takes a module whose default export is a pack of shapes, layouts, rules, commands and icons, as `diagrams/pack.mjs` above:
+
+```console
+$ npx drawsmith render diagrams/cards.drawsmith.json --colors light --out img --pack diagrams/pack.mjs
+wrote img/cards.svg
+render: 1 file, 1 written, 0 failed.
+$ npx drawsmith convert diagrams/cards.drawsmith.json --to mermaid --pack diagrams/pack.mjs
+flowchart
+  draft(Draft)
+  review(Review)
+  draft go@--> review
+  class draft,review drawsmith-custom-card
+diagrams/cards.drawsmith.json: warning: "custom:card" is a shape of the host's own, which Mermaid cannot draw: its 2 nodes are written as round (first "draft"), with the class "drawsmith-custom-card", which Drawsmith reads back as the shape. (element "draft") [stand-in]
+convert: 1 file, 1 written, 0 failed, 1 warning.
+```
+
+`render` draws with the pack's shapes, layouts and icons, `layout` lays out with them, and `check` runs its rules and lists what they find as errors. The flag may repeat: the packs are joined in the order given, and two definitions of one kind with one name are refused. A pack's icons are drawn before the built-in ones. A module that cannot be loaded, or that exports no pack, stops the command with exit code 2 before any file is read. **The module is imported and run** with the rights of whoever runs the command, so name only a file you trust, never a path that came from a document or a request. JavaScript loads everywhere. TypeScript loads under Bun and under Node 22.18 and later. The same pack serves your app: spread its lists into `Diagram` or `renderDiagram` ([Shapes of your own](/docs/guides/custom-shapes)).
+
+## If it does not work
+
+- **"PNG output needs @drawsmith/export"** or **"PDF output needs harfbuzzjs"**, with exit code 2. Install the package the message names beside the command.
+- **`[convert-first]` on a `.puml` or `.drawio` file.** `render`, `check` and `layout` read only Mermaid and documents. Run `convert --to json` first.
+- **Empty boxes where Chinese, Japanese or Korean text should be, and `[glyph-missing]`.** Give a font that has those characters with `--fallback-font`.
+- **`[font-unreadable]` on a PNG or PDF.** A font given with `--fallback-font` or in the font set could not be read, so its text is drawn in the next font that has it. Check the file is whole.
+- **`No files match this pattern. [no-match]`, with exit code 1.** The pattern matched no file. Check the folder, and quote the pattern, as `'docs/**/*.mmd'`, so the command expands it itself, the same way on every system.
+
+## Options
+
+- **Read from standard input.** `-` reads the diagram from standard input and writes to standard output, as in `cat flow.mmd | npx drawsmith render - --colors light > flow.svg`.
+- **A theme.** `render --theme theme.json` draws with a JSON file of theme overrides, such as `{"node": {"fontSize": 16}}`.
+- **Live status in a still picture.** `render --marks marks.json` draws each element in the look its mark has in the theme.
+- **A report for scripts.** `--json` prints one object for the whole run ([Commands and flags](/docs/reference/cli/commands#json)).
+- **Quiet or detailed.** `--quiet` prints only problems, and `--verbose` adds notes and details.
+- **Static files for a variable font.** `font add --instance` writes a static TrueType file per weight beside the module, which PNG needs: resvg draws a variable font at its default weight.
+- **From code.** `run(argv, io, options)` from `@drawsmith/cli` runs a command line without exiting, and takes what a flag cannot, such as rules of your own as functions. `buildFontModule` from `@drawsmith/cli/font` is `font add` from code.
+
+## What this does not do
+
+- It never uses the network. A font a draw.io file names is not fetched.
+- It does not draw PlantUML or draw.io files directly: convert them first.
+- It writes only where it is told, and never over one of its inputs, except `layout --write`.
+- It has not been tried on Windows.
+
+## Reference used
+
+- [Commands and flags](/docs/reference/cli/commands), every flag, the exit codes and the JSON report
+- [From code](/docs/reference/cli/api), `run` and `buildFontModule`
+- [Warnings](/docs/reference/warnings), every code a command prints
+
+## Next
+
+- [Check diagrams in CI](/docs/guides/ci), to run `check` and `render` on every pull request.
+- [Open and save diagram files](/docs/guides/files), the same conversions in your own page.
+- [Use your own fonts](/docs/guides/fonts), for font sets in pages and exports.

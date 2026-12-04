@@ -150,7 +150,7 @@ export function StepCard({
       data-card={node.id}
       data-off={off || undefined}
       className={cn(
-        'relative flex h-full flex-col gap-1 px-3 pt-2.5 pb-2 font-sans text-ink',
+        'relative flex h-full flex-col gap-1 px-3 pt-2.5 pb-2 font-text text-ink',
         off && 'opacity-60'
       )}
     >

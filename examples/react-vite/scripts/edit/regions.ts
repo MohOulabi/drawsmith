@@ -351,13 +351,15 @@ export async function run(page: EditPage): Promise<void> {
     await shot('regions-05-tab');
   }
 
-  // A topic and a lifeline show no resize handles and no rotate handle.
+  // A topic shows no resize handles and no rotate handle; a lifeline
+  // shows the handles of its header's sides and bottom and of its tail,
+  // and no rotate handle.
   {
     const marks = async (id: string) => {
       await evaluate(`${STORE()}.select(['${id}'])`);
       await settle();
-      return evaluate<{ handles: number; rotate: boolean }>(
-        `(() => { const o = ${ED()}.getOverlay(); return { handles: o.handles.length, rotate: !!o.rotate }; })()`
+      return evaluate<{ handles: string[]; rotate: boolean }>(
+        `(() => { const o = ${ED()}.getOverlay(); return { handles: o.handles.map(h => h.handle).sort(), rotate: !!o.rotate }; })()`
       );
     };
     const topic = await marks('q1');
@@ -366,12 +368,12 @@ export async function run(page: EditPage): Promise<void> {
     await shot('regions-07-lifeline-selected');
     check(
       'a topic shows no resize handles and no rotate handle',
-      topic.handles === 0 && !topic.rotate,
+      topic.handles.length === 0 && !topic.rotate,
       JSON.stringify(topic)
     );
     check(
-      'nor does a lifeline',
-      lifeline.handles === 0 && !lifeline.rotate,
+      'a lifeline shows its header and tail handles only, and no rotate handle',
+      lifeline.handles.join() === 'e,s,se,sw,tail,w' && !lifeline.rotate,
       JSON.stringify(lifeline)
     );
   }
@@ -505,9 +507,11 @@ function manyRegions(): DiagramDoc {
  *  again from the document. Each is held to a bar it meets with room on a
  *  busy machine, as a guard against a region costing more than it does
  *  now: the relabel to 1.2 times the free one, and the arrow key, timed
- *  to a tenth of a millisecond at about 1.3 ms, to 1.3 times. */
+ *  to a tenth of a millisecond at about 1.3 ms, to 1.3 times. A pair
+ *  that misses is timed again, as the other timing checks are. */
 async function timing(page: EditPage): Promise<void> {
-  const { evaluate, settle, need, ED, STORE, geometry, key, check } = page;
+  const { evaluate, settle, need, ED, STORE, geometry, key, check, pace } =
+    page;
   console.log('\none redraw with 2,000 nodes in 40 regions');
   const ruled = manyRegions();
   const load = async (d: DiagramDoc) => {
@@ -576,8 +580,6 @@ async function timing(page: EditPage): Promise<void> {
   };
   await load(ruled);
   const g = await geometry();
-  const inRegions = await nudges();
-  const relabelRegions = await relabels();
   // The same nodes, free, where the regions drew them, with the same lines.
   const boxes = new Map(g.nodes.map(n => [n.id, n]));
   const free: DiagramDoc = {
@@ -596,24 +598,53 @@ async function timing(page: EditPage): Promise<void> {
     }),
     edges: ruled.edges,
   };
-  await load(free);
-  const asFree = await nudges();
-  const relabelFree = await relabels();
+  /* Each side is timed in turn, regions then free, and a pair that misses
+     a bar is timed again, up to three times, keeping each side's fastest
+     median: the work is about a millisecond, read on a clock of a tenth of
+     one, and anything else the machine does only adds time, to whichever
+     side it lands on. A cost the regions really add shows in every pair,
+     and the bars are as they were. */
+  let inRegions = Number.POSITIVE_INFINITY;
+  let asFree = Number.POSITIVE_INFINITY;
+  let relabelRegions = Number.POSITIVE_INFINITY;
+  let relabelFree = Number.POSITIVE_INFINITY;
+  /* Each time read as the page would run it at its best: divided by how
+     much slower than its best the page ran the reference work just
+     before and just after, as the frame checks stretch their bars. */
+  const paced = async (time: () => Promise<number>): Promise<number> => {
+    const before = await pace.sample();
+    const t = await time();
+    const after = await pace.sample();
+    return t / pace.slower([before, after]);
+  };
+  await pace.sample();
+  let pairs = 0;
+  for (; pairs < 3; ) {
+    if (pairs > 0) await load(ruled);
+    inRegions = Math.min(inRegions, await paced(nudges));
+    relabelRegions = Math.min(relabelRegions, await paced(relabels));
+    await load(free);
+    asFree = Math.min(asFree, await paced(nudges));
+    relabelFree = Math.min(relabelFree, await paced(relabels));
+    pairs++;
+    if (inRegions <= asFree * 1.3 && relabelRegions <= relabelFree * 1.2) break;
+  }
+  const tries = pairs > 1 ? `, fastest of ${pairs} pairs` : '';
   console.log(
-    `     median of an arrow key: ${inRegions.toFixed(1)} ms in 40 regions, ${asFree.toFixed(1)} ms free`
+    `     median of an arrow key: ${inRegions.toFixed(1)} ms in 40 regions, ${asFree.toFixed(1)} ms free${tries}`
   );
   console.log(
-    `     median of a relabel: ${relabelRegions.toFixed(1)} ms in 40 regions, ${relabelFree.toFixed(1)} ms free`
+    `     median of a relabel: ${relabelRegions.toFixed(1)} ms in 40 regions, ${relabelFree.toFixed(1)} ms free${tries}`
   );
   check(
     'an arrow key with 2,000 nodes in 40 regions redraws within 1.3 times the same nodes free',
     inRegions <= asFree * 1.3,
-    `${inRegions.toFixed(1)} ms against ${asFree.toFixed(1)} ms`
+    `${inRegions.toFixed(1)} ms against ${asFree.toFixed(1)} ms${tries}`
   );
   check(
     'a relabel with 2,000 nodes in 40 regions redraws within 1.2 times the same nodes free',
     relabelRegions <= relabelFree * 1.2,
-    `${relabelRegions.toFixed(1)} ms against ${relabelFree.toFixed(1)} ms`
+    `${relabelRegions.toFixed(1)} ms against ${relabelFree.toFixed(1)} ms${tries}`
   );
   await evaluate(`${STORE()}.load(${JSON.stringify(MIXED)})`);
   await settle();

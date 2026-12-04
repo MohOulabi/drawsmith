@@ -86,6 +86,12 @@ describe('labels', () => {
     expect(
       t({ command: 'setLabelAt', ids: ['e'], names: [''], value: null })
     ).toBe('Gave the label of a line back');
+    expect(
+      t({ command: 'resize', ids: ['l'], names: ['API'], value: 120 })
+    ).toBe("Resized API's tail");
+    expect(t({ command: 'resize', ids: ['l'], names: [''], value: null })).toBe(
+      "Resized a lifeline's tail"
+    );
     expect(t({})).toBe('Edited');
     expect(t({ label: 'Imported a sketch' })).toBe('Imported a sketch');
     expect(t({ command: 'custom:load-balance', ids: [] })).toBe('Load balance');

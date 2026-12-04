@@ -1,0 +1,65 @@
+---
+title: Lay out with d3-force
+description: A whole example of d3-force behind a layout of your own, for networks with no direction, starting from the drawing before so a growing diagram stays calm.
+---
+
+By the end of this page your app has a page at `/people` where d3-force lays out who knows whom, and a person you add finds room while the others barely move.
+
+## Is this the one you want?
+
+- **Use this** for a picture with no first node and no direction: who knows whom, which services talk, how pages link.
+- **Want larger networks?** ELK's `stress` and `force` algorithms handle them. See [Lay out with your own ELK](/docs/guides/layout-elk).
+- **New to layouts of your own?** [Use your own layout engine](/docs/guides/custom-layout) explains every part used here.
+
+## What you need
+
+- The app from [Show a diagram](/docs/learn/show-a-diagram), with `@drawsmith/react` installed and its two stylesheets loaded.
+
+## Install
+
+```npm
+npm install d3-force
+npm install --save-dev @types/d3-force
+```
+
+d3-force is ISC licensed and adds a few kB to a page that lays out with it.
+
+## The example
+
+<Example name='layout-d3-force' />
+
+Make the three files.
+
+## Steps
+
+**1. Wrap the simulation in a layout.** `forceLayout` returns a layout named `custom:force`, in <Lines example='layout-d3-force' file='lib/force-layout.ts' mark='name' />. Each visible node is a body of the size `sizes` gives it, and each line a link that pulls its ends together.
+
+**2. Start from the drawing before.** A node that was drawn starts where it was, read from `previous`. Every other node starts in a cell of a square grid, in <Lines example='layout-d3-force' file='lib/force-layout.ts' mark='start' />. The grid is plain arithmetic, so a page drawn on a server matches the same page in a browser. A new node then starts close beyond a drawn node it is linked to, in <Lines example='layout-d3-force' file='lib/force-layout.ts' mark='beside' />.
+
+**3. Run it to rest.** d3 would move things frame by frame on a timer. A layout returns once, so the adapter runs the simulation to rest in a loop, in <Lines example='layout-d3-force' file='lib/force-layout.ts' mark='call' />. A drawing that only grew starts with less heat, so the people drawn before move little.
+
+**4. Draw straight lines.** A force layout reads best with straight lines, so the adapter draws each one from box to box and returns them as routes of its own, in <Lines example='layout-d3-force' file='lib/force-layout.ts' mark='straight' />.
+
+**5. Give it to the viewer and the editor.** The list is made once, in <Lines example='layout-d3-force' file='app/people/people.tsx' mark='list' />. The viewer takes `layouts` and `defaultLayout`, in <Lines example='layout-d3-force' file='app/people/people.tsx' mark='viewer' />, and so does `EditorRoot`, in <Lines example='layout-d3-force' file='app/people/people.tsx' mark='editor' />.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open `/people`. Five people settle, joined by straight lines.
+2. Press Add a person a few times. Each new person finds room, and the others shift a little.
+3. Press Start again. The five settle afresh.
+4. Press Editor, drag someone away, then press Auto layout. The simulation runs again and every line is straight again.
+
+## What this does not do
+
+- Lines end on the box of a node, so on a circle or a diamond they stop short of the outline.
+- Lines may cross nodes. Forces keep boxes apart and know nothing of lines. A longer `distance` or a stronger `charge` gives them room.
+- [Frames](/docs/learn/glossary#group) are not part of the simulation. Each is fitted round its members where they came to rest.
+- The simulation runs about 300 steps at once. That is quick for tens of nodes and slow for thousands.
+
+## Reference used
+
+- [`LayoutEngine`](/docs/reference/core/layout#LayoutEngine), from `@drawsmith/core`
+
+## Next
+
+- [Draw what an AI model writes](/docs/guides/model-output), where a growing diagram passes the drawing before to the layout.

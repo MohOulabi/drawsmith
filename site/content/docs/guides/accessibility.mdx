@@ -1,0 +1,108 @@
+---
+title: Keyboard, touch and screen readers
+description: Make a diagram that a screen reader describes, that the keyboard can walk, that a finger can move, and whose clicks work for every reader.
+---
+
+By the end of this page your diagram has a name a screen reader says, a description in words, a keyboard walk along its stages, clicks that work from the keyboard, and a button that sends focus to one stage.
+
+## Is this the one you want?
+
+- **Use this** for any diagram people should reach without a mouse or without seeing it. Most of it comes with `Diagram` and needs only a good `title`.
+- **People edit the diagram.** The editor has its own keys, in [Keys](/docs/reference/keys). Touch in the editor is at the end of this page.
+
+## What you need
+
+The app from [Show a diagram](/docs/learn/show-a-diagram).
+
+## Install
+
+Nothing new.
+
+## The example
+
+<Example name='keyboard-and-screen-readers' />
+
+Two files. `app/sign-in-flow.tsx` is new and `app/page.tsx` replaces your home page.
+
+## Steps
+
+**1. Name the diagram.** A diagram is a figure, and `title` is its name, said first, in <Lines example='keyboard-and-screen-readers' file='app/sign-in-flow.tsx' mark='title' />. Without one, the name is only the kind of diagram, such as "Flowchart". Give a title that says what it shows.
+
+**2. Let the description say the rest.** After its name, a screen reader is given the diagram in words: one sentence with its kind and size, then each stage in reading order with where its lines go. You write nothing for this. The example shows the same words under the diagram, from `onStateChange`, in <Lines example='keyboard-and-screen-readers' file='app/sign-in-flow.tsx' mark='words' />, so you can read what is said. `describeDoc` from `@drawsmith/core` gives the same words for a document, for a text of your own.
+
+**3. Make clicks work from the keyboard too.** `onNodeClick`, in <Lines example='keyboard-and-screen-readers' file='app/sign-in-flow.tsx' mark='click' />, is called for a click, a tap, and Enter or Space on the stage the keyboard is on. One handler serves every reader, and the stages are said as buttons.
+
+**4. Send focus to a stage from your own control.** A search box or a list beside the diagram can move the keyboard's focus to a stage with `focusNode` on the diagram's handle, in <Lines example='keyboard-and-screen-readers' file='app/sign-in-flow.tsx' mark='focus' />. The arrow keys walk on from there. `focusNode` gives back false when no stage has that id.
+
+## The keys
+
+A diagram is one stop for Tab, however many stages it has. Inside it, focus moves from stage to stage:
+
+| Key | What it does |
+| --- | --- |
+| Tab | Reaches the diagram's current stage, and leaves the diagram on the next press |
+| Down, Up | The next and the previous stage in reading order |
+| Right | Follows a line out of the stage, again for the next line |
+| Left | Goes back the way it came |
+| Home, End | The first and the last stage |
+| Enter, Space | Opens the stage: its link, or `onNodeClick` |
+| Shift with an arrow | Moves the view |
+| `+`, `-` | Zooms in and out |
+| 0, 1 | Fits the whole diagram, and shows it at its natural size |
+
+## On a touch screen
+
+In `Diagram`, a finger drags to move the view once it has gone a few pixels, so a tap on a stage stays a tap. Two fingers pinch to zoom and swipe to move. In `mode='embedded'`, the default, a swipe over a diagram with nowhere to move scrolls the page.
+
+In an editor on a phone or tablet:
+
+- A tap selects, and a double tap does what a double click does.
+- One finger drags an element, or a selected frame by its body, or moves the view over empty canvas, once it has gone 10 pixels.
+- A long press of half a second opens the context menu on anything drawn, or starts the selection rectangle on empty canvas.
+- A second finger takes over from the first and pinches until both lift.
+- While the last press was a finger, handles, connection points and bends are drawn larger, and each can be hit from 44 pixels.
+- The text field keeps clear of the on screen keyboard.
+- `usePointerType()` from `@drawsmith/react/edit` says whether the last press was a mouse, a pen or a finger.
+- With `pressToPan` on `Canvas`, a swipe scrolls the page until the canvas is tapped.
+
+Shift, Alt and Command have nothing a finger can do in their place.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open its home page.
+2. Press Tab until the diagram has focus. A ring shows on Sign in.
+3. Press Down, then Right. The ring walks to Enter the password, then follows its line on.
+4. Press Enter. The words under the diagram say "You opened" with the stage's name.
+5. Press **Go to Reset password**. The ring is on Reset password, and the arrow keys walk on from it.
+6. Open **What a screen reader hears**. It starts "Flowchart, left to right, with 5 steps and 5 connections.", then names each stage and where it leads.
+
+## If it does not work
+
+- **The screen reader says only "Flowchart".** The diagram has no `title`. Give it one that says what it shows.
+- **Enter on a stage does nothing.** The diagram has no `onNodeClick`, and the stage has no `link`. Add the handler.
+- **The button does nothing.** The id given to `focusNode` is not a stage's id. In Mermaid text, the id is the word before the brackets, such as `reset` in `reset[Reset password]`.
+
+## Options
+
+- **Stages that are links.** A node with a `link` in its document is drawn inside a real link, so it opens, opens in a new tab, and is said like any link. Enter follows it. A link a document would not keep, such as a `javascript:` address, is never written.
+- **Motion.** Nothing glides or fades for a reader who prefers reduced motion. A growing diagram changes at once, and a fitted view jumps rather than eases. Give your own CSS animations a still form under `prefers-reduced-motion` too.
+- **Text that arrives.** While a model's reply is arriving, the description is kept until the text is complete, then said once.
+- **Contrast.** The default theme's words read at 4.5 to 1 on every fill it draws, and lines and outlines at 3 to 1, in light and dark. A colour of your own is yours to check. Each palette colour's `-ink` and `-on` forms are made to read, so set them too when you change a colour. [Theme variables](/docs/reference/theme-variables) lists them.
+- **Drawn on the server.** A diagram from `ServerDiagram` or `StaticDiagram` carries the same description in its HTML, so a reader with no script hears it too.
+
+## What this does not do
+
+- The description says what the diagram holds: its words and its lines. It cannot say what a colour or a place means to you. When red means a failed step, say so in a label or in the text round the diagram.
+- Content of your own inside nodes is yours to make reachable. A control in it is a control on the page, reached by Tab like any other.
+- Lines and frames are not reached by the keyboard. The description already says what each line joins.
+
+## Reference used
+
+- [`Diagram`](/docs/reference/react/diagram#Diagram), with `title`, `onNodeClick` and `onStateChange`
+- [`DiagramHandle`](/docs/reference/react/diagram#DiagramHandle), with `focusNode`
+- [Keys](/docs/reference/keys), the editor's keys
+
+## Next
+
+- **Sizes, clicks and colours:** [Show a diagram in React](/docs/guides/diagram).
+- **Colours of your own that still read:** [Colours, dark mode and your brand](/docs/guides/theme).

@@ -441,3 +441,32 @@ describe('speed', () => {
     expect(inView).toBeLessThan(1);
   });
 });
+
+describe('a sequence fragment', () => {
+  it('is hit on its tab, its condition and its sections’ words', () => {
+    for (const s of samples()) {
+      if (!s.sequence) continue;
+      const drawn = drawDoc(s.doc, { sequence: true });
+      const idx = createDiagramIndex(s.doc, drawn.geometry, {
+        shapes: SHAPES,
+        sizes: drawn.measured.sizes,
+      });
+      for (const item of drawn.scene.items) {
+        const n = s.doc.nodes.find(d => d.id === item.id);
+        if (item.kind !== 'node' || n?.shape !== 'fragment') continue;
+        const words = item.elements.flatMap(e =>
+          e.type === 'text' && e.text ? [e] : []
+        );
+        for (const w of words) {
+          const left =
+            (w.textAnchor === 'end') !== (w.direction === 'rtl') &&
+            w.textAnchor !== 'middle';
+          const dx = w.textAnchor === 'middle' ? 0 : left ? -10 : 10;
+          const p = { x: Number(w.x) + dx, y: Number(w.y) - 4 };
+          expect(idx.hitTest(p)?.id, `${s.name} ${w.text}`).toBe(n.id);
+        }
+        if (n.label?.trim()) expect(words.length, s.name).toBeGreaterThan(0);
+      }
+    }
+  });
+});

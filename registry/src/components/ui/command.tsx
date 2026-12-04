@@ -195,7 +195,7 @@ function CommandShortcut({
       data-slot='command-shortcut'
       dir='ltr'
       className={cn(
-        'ml-auto pl-4 rtl:mr-auto rtl:ml-0 rtl:pr-4 rtl:pl-0 font-sans text-meta text-ink-soft [unicode-bidi:isolate]',
+        'ml-auto pl-4 rtl:mr-auto rtl:ml-0 rtl:pr-4 rtl:pl-0 font-text text-meta text-ink-soft [unicode-bidi:isolate]',
         className
       )}
       {...props}

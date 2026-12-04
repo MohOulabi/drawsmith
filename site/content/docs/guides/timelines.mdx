@@ -1,0 +1,124 @@
+---
+title: Timelines
+description: Draw time periods with the events in each, grouped into coloured sections, from a few lines of text, and let people add events and periods in an editor.
+---
+
+By the end of this page your app shows a year of releases as a timeline: four months in two sections, each month with what shipped in it.
+
+A timeline lists time periods, each with the events that happened in it. Use it for a roadmap, a release history or the steps of a project, where the order of the periods is the point.
+
+## Is this the one you want?
+
+- **Use this** when each period holds events and nobody's feelings are measured.
+- **Draw a user journey instead** when each step has a score for how it felt to the person taking it. [User journeys](/docs/guides/journeys) shows how.
+
+## What you need
+
+The app from [Show a diagram](/docs/learn/show-a-diagram): `@drawsmith/react` and `@drawsmith/core` installed, and the two stylesheets in your root layout.
+
+## Install
+
+Nothing new.
+
+## The example
+
+<Example name='type-timeline' />
+
+Replace your `app/page.tsx` with the one above, or put the same lines in any page of yours.
+
+## Steps
+
+**1. Write the periods as text.** The timeline is the text in <Lines example='type-timeline' file='app/page.tsx' mark='text' />. The first line, `timeline`, says what kind of diagram follows. `title` gives the words in the top left corner.
+
+`section Beta` starts a group of the periods after it. Each section takes a colour of its own from the palette in turn, and its periods and events share it.
+
+A line such as `March : Private beta : First ten teams` is a period and its events, split at each colon. A line that starts with a colon, such as `: Status page`, adds one more event to the period above it. A period alone on its line, with no colon, has no events.
+
+**2. Hand the text to `Diagram`.** In <Lines example='type-timeline' file='app/page.tsx' mark='diagram' />, `Diagram` lays the timeline out as a tree for you. Each period is a box, its events hang under it one beneath the next on dashed lines, and each section is a pill over its periods. You never give anything a place.
+
+## Make it editable
+
+Below, the same timeline opens in an editor with a toolbar of its own: add an event under the selected one, add a period beside the selected period, and undo.
+
+<Example name='type-timeline-edit' />
+
+Two new files: an edit page at `app/edit/page.tsx`, and the editor it shows.
+
+**1. Read the text on your server.** An editor changes a document, the JSON a diagram is made of, never Mermaid text. So the edit page reads the same text with `fromMermaid` from `@drawsmith/core/mermaid`, in <Lines example='type-timeline-edit' file='app/edit/page.tsx' mark='read' />, and passes the document on when its `status` is `'ok'`. The document is plain JSON, so it travels from your server to the editor as a prop.
+
+**2. Give the document to an editor.** `EditorRoot` holds the document and the undo history, and `Canvas` draws it and takes every gesture, in <Lines example='type-timeline-edit' file='app/edit/releases-editor.tsx' mark='editor' />. `defaultDoc` is what it opens with. Give the canvas a height, or it is 480 pixels tall. `pressToPan` leaves the mouse wheel to your page until someone presses the canvas, and an editor that fills the page leaves it out. The toolbar sits inside `EditorRoot`, since the hooks it calls read the editor from above them.
+
+**3. Add events and periods as a tree.** A timeline is a tree to the editor. An event is a child of the box above it, and a period is a sibling of the period beside it. So the toolbar uses the tree commands, in <Lines example='type-timeline-edit' file='app/edit/releases-editor.tsx' mark='commands' />. `addChild` hangs a new event under the selected box on the same dashed line. `addSibling` adds a period beside the selected one. Each button is turned off while its command cannot run, in <Lines example='type-timeline-edit' file='app/edit/releases-editor.tsx' mark='buttons' />.
+
+This is [Build your own editor](/docs/guides/own-editor) cut down to one diagram. [Add the ready-made editor to your app](/docs/guides/ready-made-editor) gives a whole editor in one go. In the ready-made editor people can also paste the text into **Import**, or start from its timeline template.
+
+<span id='editing' />
+
+A timeline is edited as a tree. Its periods are roots side by side, and each period's events hang one under another. In an editor:
+
+- **Add the next event.** Click a connection point above or below an event. The new event hangs under it on the same dashed line, in the same shape and colour. The events below it move down by one place.
+- **Add a period.** Choose **Add sibling** on a period, or click a connection point on the left or right of a period or one of its events. A new period goes in on that side with its first event. A timeline in Arabic reads from the right, so its next period goes to the left.
+- **Reorder periods.** Choose **Move up among siblings** or **Move down among siblings** on a period. Two periods swap places, each with its events.
+- **Delete an event in the middle.** The events below it hang under the event above it, so the chain stays whole.
+
+Each is one undo step. The keys that add subtopics belong to mind maps, so the menu and the connection points are the way here. A program does the same with the tree commands of `@drawsmith/core/edit`, which [Mind maps](/docs/guides/mind-maps#editing-the-tree) lists.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open the page.
+2. You see Releases this year in the top left, and two pills, Beta and Launch, each in its own colour.
+3. Under Beta stand March and May. Under March hang Private beta and First ten teams.
+4. Under July hang Version 1.0, Pricing page and Status page.
+5. Open `/edit`. Click **Public beta**, then **Add an event under it**. A New event hangs under Public beta, and the count goes from 14 to 15. Click **October**, then **Add a period beside it**. A New period appears after October with its name open for you to type. **Undo** twice takes both away.
+
+## If it does not work
+
+Each cause below comes with a warning, or a sign you can see. To read the warnings, call `fromMermaid(text)` on your server and look at its `warnings`, or pass `onStateChange` to `Diagram` from a client file.
+
+- **An event you wrote is missing.** A line that starts with a colon comes before any period, so it has no period to join. Move it under one. The warning is `invalid-line`.
+- **A period shows its events inside its own box.** The colon has no space after it, as in `2024:Launch`. A line is split only at a colon followed by a space or the end of the line, so a time such as `10:30` stays whole. Write `2024 : Launch`.
+
+## What is not read
+
+- **The axis.** Nothing is drawn along the periods. The layout places them.
+- **Full width section bars.** A section is as wide as its own words, centred over its periods.
+- **Settings other than the title and `disableMulticolor`**, including theme variables and `%%{ }%%` directives. Each is left out with an `ignored-config` warning.
+- **Accessibility text.** `accTitle` and `accDescr` have no place in the document, and a warning says so.
+
+## Writing it back
+
+`toMermaid(doc)` from `@drawsmith/core/mermaid/write` turns a timeline document back into text, with the title, each section with its periods, and each period with its events on one line. It gives back `text` and `warnings`. A document of a timeline's form is written as a timeline even when it does not say where it came from. That form is a tree of dashed lines with no heads, with `stadium` sections only at the top, `rect` periods and `round` events. For any other document, name the type with `toMermaid(doc, { type: 'timeline' })`.
+
+A node under a period, however deep, is written as one of its events. A document whose nodes carry no colour is written with `disableMulticolor`. Colons that would split a line, line breaks and a word such as `section` at the start of a period are written as entity codes. A timeline edited until it holds something a timeline cannot say, such as a frame, is written as the type it now fits. That is usually a flowchart, with a `written-as` warning. Lines that do not make a tree, labels on lines, arrowheads and other shapes are left out with a warning.
+
+## Reference used
+
+- [`Diagram`](/docs/reference/react/diagram#Diagram), with `source`, `title` and `colors`
+- [`fromMermaid`](/docs/reference/core/reading#fromMermaid) and [`toMermaid`](/docs/reference/core/writing#toMermaid)
+- [The tree commands](/docs/reference/command-list)
+- [Warnings](/docs/reference/warnings), every code
+
+## Next
+
+- **Steps with feelings:** [User journeys](/docs/guides/journeys).
+- **Other layouts:** [Choose how a diagram is laid out](/docs/guides/layout) shows the tree layout beside the others.
+
+<details>
+<summary>The whole syntax</summary>
+
+| Text | What it draws |
+| --- | --- |
+| `timeline` or `timeline LR` | The first line. The periods run along a row |
+| `timeline TD` | The periods run down the page, with their events to the right |
+| `title Words` | The words in the top left corner |
+| `section Words` | A pill over the periods after it, in a colour of its own |
+| `Period` | A period with no events |
+| `Period : Event : Event` | A period and its events |
+| `: Event` | One more event for the period above |
+| `<br>` | A line break inside any text |
+| Periods before the first section | Periods of their own, with no colour, ahead of the sections |
+| `disableMulticolor: true` under `config` and `timeline` in the front matter | Everything in one colour |
+
+In the document a timeline is an ordinary document with `layout: 'tree'`. Sections are `stadium` nodes, periods are `rect` and events are `round`, and the colour is each node's `style.color`. The lines run from a section to its periods, from a period to its first event, and from each event to the next, with `toHead: 'none'` and `dash: true`. Read from text, the nodes are `section:<n>`, `period:<n>` and `event:<n>`, each counted from 0 in the order of the text. The line into a node is `link:` followed by that node's id, so ids never change meaning while the text grows. The title is a text node named `title`. With no sections, each period takes the next colour.
+
+</details>

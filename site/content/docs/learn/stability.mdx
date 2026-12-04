@@ -1,0 +1,45 @@
+---
+title: What can you rely on before 1.0?
+description: The packages are a beta. What may change before 1.0, the promise that starts at 1.0, and how a document from a newer release is read.
+---
+
+Before 1.0, anything may change from one release to the next: names, options, the document format and the drawn output. Pin the exact version you install. From 1.0 each package follows semantic versioning, and the promise below holds.
+
+<Example name='newer-document' />
+
+A document saved by a newer release may hold a field or a value this release does not know. `coerceDoc` still reads it, draws it, and keeps what it could not read under `meta`, so saving it again loses nothing.
+
+## What a version number will mean
+
+From 1.0, each package has its own version.
+
+- A **major** release may break code written for the one before. Its changelog lists every rename and removal.
+- A **minor** release only adds: new names, new optional options and fields, new values in lists that may grow.
+- A **patch** release fixes faults and changes nothing a program is meant to rely on.
+
+## What is not promised
+
+- **Where things are drawn.** A fresh layout, a line's route and a label's place may get better in any release. A node with a place of its own keeps it.
+- **The exact bytes** of an SVG, PNG or PDF between releases. Within one release the same input gives the same bytes everywhere.
+- **Wording** of messages and descriptions. Read a warning's `code`, which is stable, never its message.
+
+## Documents stay readable
+
+The format is at version 1. A later 1.x release adds optional fields, and leaving one out always means what it meant before. A field's type never widens. A document from a newer release reads in an older one through `coerceDoc`, as above, and comes back whole when it is saved.
+
+## Lists that may grow
+
+Some values your code reads, such as a result's `status` or a warning's `code`, come from lists a minor release may add to. Give every `switch` over one a branch for a value it does not know. The tables below say which lists may grow.
+
+## Where you meet this
+
+- [What is a document?](/docs/learn/document), the format this promise covers
+- [Warnings](/docs/reference/warnings), every stable code
+
+## Next
+
+[Glossary](/docs/learn/glossary), every word these docs use.
+
+## The whole promise
+
+<include>../../../../COMPATIBILITY.md</include>

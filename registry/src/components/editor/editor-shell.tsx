@@ -77,8 +77,28 @@ export const PREVIOUS_REGION_ACTION = 'previousRegion';
 
 /** Below this width of its own box, in pixels, the editor opens its side
  *  columns over the canvas. The container queries in the classes below
- *  hold the same number. */
+ *  hold the same number, and each has a twin keyed on `data-narrow`, which
+ *  `compact` sets at any width. */
 export const EDITOR_NARROW = 720;
+
+/** The least room the canvas keeps beside the rail and the docked side
+ *  columns, in pixels. A wider box that would leave the canvas less opens
+ *  its columns over the canvas too, as a narrow one does. */
+export const DOCK_CANVAS = 480;
+
+/** The widths of the rail and of the side columns, in pixels, as their
+ *  classes below draw them. */
+const RAIL_WIDTH = 52;
+const LISTS_WIDTH = 248;
+const PANELS_WIDTH = 288;
+
+/** Whether an editor `width` pixels wide takes the narrow layout, with
+ *  `docked` pixels of rail and side columns beside its canvas: below
+ *  `EDITOR_NARROW`, or where docking would leave the canvas less than
+ *  `DOCK_CANVAS`. A box with no width yet (not laid out) counts as wide. */
+export function isNarrow(width: number, docked: number): boolean {
+  return width > 0 && (width < EDITOR_NARROW || width - docked < DOCK_CANVAS);
+}
 
 /** What fills one of the shell's slots: absent for the shell's own
  *  control, false to leave the slot empty, or an element to draw in its
@@ -113,6 +133,21 @@ export interface EditorShellProps extends Omit<EditorRootProps, 'children'> {
   nodeSize?: CanvasProps['nodeSize'];
   /** What `Canvas` gives through `ref`: fit, zoom, the session, focus. */
   ref?: React.Ref<CanvasHandle>;
+  /** The narrow layout at any width: the bar's buttons show only their
+   *  icons, and the lists and panels start shut and open over the canvas
+   *  from their buttons. For an editor set in a column of a page, where
+   *  the drawing should have the room. Absent or false, the editor takes
+   *  that layout only below `EDITOR_NARROW` pixels of its own width. */
+  compact?: boolean;
+  /** For an editor set in a page that scrolls: the wheel and a swipe over
+   *  the canvas scroll the page until the canvas is pressed (see
+   *  `Canvas`'s `pressToPan`). Read when the editor starts. */
+  pressToPan?: boolean;
+  /** An end of a line dragged onto the end of another line lands on the
+   *  same point, so like lines merge (see `Canvas`'s `mergeOnDrop`). Read
+   *  when the editor starts. Default true; false leaves a drop on a line's
+   *  end to the node, its side or its connection point. */
+  mergeOnDrop?: boolean;
   /** The host's own header, above everything. */
   header?: React.ReactNode;
   /** The document bar along the top. */
@@ -407,7 +442,8 @@ function Frame(props: EditorShellProps): React.JSX.Element {
   usePlaceOnDoubleClick(props.placeOnDoubleClick ?? true);
   const id = React.useId();
   const box = React.useRef<HTMLDivElement>(null);
-  const [narrow, setNarrow] = React.useState(false);
+  const [measuredNarrow, setNarrow] = React.useState(false);
+  const narrow = props.compact === true || measuredNarrow;
   const [collapsed, setCollapsed] = React.useState({
     lists: false,
     panels: false,
@@ -432,20 +468,23 @@ function Frame(props: EditorShellProps): React.JSX.Element {
   };
 
   // The editor's own width, read before the first paint and whenever it
-  // changes. A box with no width yet (not laid out) counts as wide.
+  // changes, against the room its rail and side columns would take.
+  const docked =
+    (props.toolRail === false || props.toolRail === null ? 0 : RAIL_WIDTH) +
+    (props.lists !== undefined && props.lists !== null ? LISTS_WIDTH : 0) +
+    (props.panels !== undefined && props.panels !== null ? PANELS_WIDTH : 0);
   React.useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
     const measure = () => {
-      const w = el.getBoundingClientRect().width;
-      setNarrow(w > 0 && w < EDITOR_NARROW);
+      setNarrow(isNarrow(el.getBoundingClientRect().width, docked));
     };
     measure();
     if (typeof ResizeObserver !== 'function') return;
     const watch = new ResizeObserver(measure);
     watch.observe(el);
     return () => watch.disconnect();
-  }, []);
+  }, [docked]);
 
   // Leaving the narrow layout closes what was open over the canvas.
   React.useEffect(() => {
@@ -730,7 +769,7 @@ function Frame(props: EditorShellProps): React.JSX.Element {
           ref={box}
           data-slot='editor-frame'
           data-narrow={narrow || undefined}
-          className='@container/editor flex size-full min-h-0 flex-col'
+          className='group/editor @container/editor flex size-full min-h-0 flex-col'
           onKeyDown={onKeyDown}
           onKeyDownCapture={e => {
             // Escape lets go of an armed shape wherever focus is, even when a
@@ -751,7 +790,7 @@ function Frame(props: EditorShellProps): React.JSX.Element {
           <div
             className={cn(
               'relative grid min-h-0 flex-1 [grid-template-areas:"rail_lists_canvas_panels"]',
-              'grid-cols-[auto_auto_minmax(0,1fr)_auto] @max-[720px]/editor:grid-cols-[auto_0_minmax(0,1fr)_0]'
+              'grid-cols-[auto_auto_minmax(0,1fr)_auto] @max-[720px]/editor:grid-cols-[auto_0_minmax(0,1fr)_0] group-data-[narrow]/editor:grid-cols-[auto_0_minmax(0,1fr)_0]'
             )}
           >
             {rail !== null ? (
@@ -775,8 +814,9 @@ function Frame(props: EditorShellProps): React.JSX.Element {
                 data-over={(narrow && listsShown) || undefined}
                 className={cn(
                   'flex min-h-0 w-[248px] flex-col overflow-hidden border-e border-rule bg-ground-raised [grid-area:lists]',
-                  '@max-[720px]/editor:absolute @max-[720px]/editor:[grid-area:auto] @max-[720px]/editor:inset-y-0 @max-[720px]/editor:start-[52px] @max-[720px]/editor:z-20 @max-[720px]/editor:max-w-[calc(100%-68px)]',
-                  rail === null && '@max-[720px]/editor:start-0'
+                  '@max-[720px]/editor:absolute group-data-[narrow]/editor:absolute @max-[720px]/editor:[grid-area:auto] group-data-[narrow]/editor:[grid-area:auto] @max-[720px]/editor:inset-y-0 group-data-[narrow]/editor:inset-y-0 @max-[720px]/editor:start-[52px] group-data-[narrow]/editor:start-[52px] @max-[720px]/editor:z-20 group-data-[narrow]/editor:z-20 @max-[720px]/editor:max-w-[calc(100%-68px)] group-data-[narrow]/editor:max-w-[calc(100%-68px)]',
+                  rail === null &&
+                    '@max-[720px]/editor:start-0 group-data-[narrow]/editor:start-0'
                 )}
               >
                 {props.lists}
@@ -800,6 +840,8 @@ function Frame(props: EditorShellProps): React.JSX.Element {
                 className='size-full'
                 style={CANVAS_GROUND}
                 {...(props.icons ? { icons: props.icons } : {})}
+                {...(props.pressToPan ? { pressToPan: true } : {})}
+                mergeOnDrop={props.mergeOnDrop !== false}
                 {...(props.onViewportChange
                   ? { onViewportChange: props.onViewportChange }
                   : {})}
@@ -861,7 +903,7 @@ function Frame(props: EditorShellProps): React.JSX.Element {
                 data-over={(narrow && panelsShown) || undefined}
                 className={cn(
                   'flex min-h-0 w-[288px] flex-col overflow-y-auto border-s border-rule bg-ground-raised [grid-area:panels]',
-                  '@max-[720px]/editor:absolute @max-[720px]/editor:[grid-area:auto] @max-[720px]/editor:inset-y-0 @max-[720px]/editor:end-0 @max-[720px]/editor:z-20 @max-[720px]/editor:max-w-[calc(100%-68px)]'
+                  '@max-[720px]/editor:absolute group-data-[narrow]/editor:absolute @max-[720px]/editor:[grid-area:auto] group-data-[narrow]/editor:[grid-area:auto] @max-[720px]/editor:inset-y-0 group-data-[narrow]/editor:inset-y-0 @max-[720px]/editor:end-0 group-data-[narrow]/editor:end-0 @max-[720px]/editor:z-20 group-data-[narrow]/editor:z-20 @max-[720px]/editor:max-w-[calc(100%-68px)] group-data-[narrow]/editor:max-w-[calc(100%-68px)]'
                 )}
               >
                 {props.panels}
@@ -938,6 +980,7 @@ const ROOT_PROPS = Object.keys({
   commands: true,
   extensions: true,
   snapping: true,
+  clipboard: true,
 } satisfies Record<
   Exclude<keyof EditorRootProps, 'children' | 'bindings' | 'theme'>,
   true
@@ -996,7 +1039,7 @@ export function EditorShell(props: EditorShellProps): React.JSX.Element {
       dir={dir}
       data-theme={mode}
       className={cn(
-        'relative flex h-full min-h-0 flex-col overflow-hidden bg-ground font-sans text-ui text-ink',
+        'lineweight relative flex h-full min-h-0 flex-col overflow-hidden bg-ground font-text text-ui text-ink',
         className
       )}
       style={style}

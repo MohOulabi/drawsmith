@@ -1,0 +1,143 @@
+---
+title: Glossary
+description: Every word these docs use that you may not know yet, in one or two sentences, each with its own link.
+---
+
+Each word has an address of its own, such as `/docs/learn/glossary#document`, so a page can link straight to it.
+
+## The diagram
+
+<span id='document' />**Document.** The JSON a Drawsmith diagram is made of: an object with `"version": 1`, a list of `nodes` and a list of `edges`. Everything in Drawsmith reads a document or changes one. [What is a document?](/docs/learn/document)
+
+<span id='node' />**Node.** A box in a diagram, with an `id` and a `label`. In the order flow of the path, each stage is a node.
+
+<span id='edge' />**Edge.** A line between two nodes, named by their ids in `from` and `to`. Page titles say "lines".
+
+<span id='group' />**Group.** A set of nodes listed together in a document's `groups`. A group drawn as a box round its members is a **frame**.
+
+<span id='stack' />**Stack.** A group that places its members one after another, down or across, as the cards in a column of a kanban board.
+
+<span id='region' />**Region.** A group that lays out its own members by a rule of its own, such as a mind map or a sequence diagram on a canvas beside other things.
+
+<span id='backdrop' />**Backdrop.** A node with `backdrop: true`, drawn beneath the lines, such as a coloured area behind part of a diagram.
+
+<span id='port' />**Port.** A connection point on a side of a node, where a line starts or ends.
+
+<span id='palette' />**Palette.** The named colours a document may use, such as `teal` or `amber`. Each name has a light and a dark form, so a diagram suits both.
+
+<span id='meta' />**`meta`.** A field on the document or on any element that holds your own data. Drawsmith carries it through every edit and never reads it to draw.
+
+<span id='mermaid' />**Mermaid.** A short text format for diagrams. Drawsmith reads it into a document and can write a document back as Mermaid.
+
+<span id='source-format' />**Source format.** The format a document was read from, such as Mermaid, PlantUML or draw.io, kept in its `notation` field.
+
+<span id='repair' />**Repair.** What `coerceDoc` does to any JSON: it gives back a valid document and a note for each thing it changed. It never throws.
+
+<span id='warning-code' />**Warning code.** A short fixed name, such as `kept-unknown-field`, for something a reader, writer or layout could not do as asked. Your code reads the code, and a person reads the message beside it.
+
+## Drawing
+
+<span id='layout' />**Layout.** Working out where each node goes and how each line runs between them. A node that already has a place keeps it.
+
+<span id='layout-worker' />**Layout worker.** The Web Worker a browser page runs layout in, so a large diagram never freezes the page. A Web Worker is a script that runs beside the page.
+
+<span id='scene' />**Scene.** The list of things to draw after layout: shapes, lines and labels, in the order they are painted. SVG is written from it.
+
+<span id='theme' />**Theme.** The colours, sizes and fonts a diagram is drawn with. `theme.css`, from `@drawsmith/core`, holds the default one as CSS variables.
+
+<span id='theme-css' />**`theme.css` and `fonts.css`.** The two stylesheets every page that draws a diagram loads once. The first holds the colours, the second the font each box is sized for.
+
+<span id='colors' />**`colors`.** Where a drawing takes its colours from. `system` follows the computer's light or dark setting, `page` follows the page's own, and `light` and `dark` fix one.
+
+<span id='mark' />**Mark.** A status your app puts on a node or line while it runs, such as "failed", drawn by the theme. Marks are never saved in the document.
+
+<span id='pack' />**Pack.** Your own shapes, layouts, rules and commands, kept together as one object and given to a diagram or an editor.
+
+<span id='stand-in' />**Stand-in.** The built-in shape that a shape of your own is drawn as where its definition is missing, such as in Mermaid.
+
+## Editing
+
+<span id='editorroot' />**`EditorRoot`.** The React component that holds an editor's document, selection and undo history. Your canvas and controls go inside it.
+
+<span id='canvas' />**`Canvas`.** The surface people edit on: they select, drag, resize, connect and type there. It fills the box it is in, and is 480 pixels tall when that box gives it no height.
+
+<span id='hook' />**Hook.** A React function, such as `usePlace` or `useHistory`, that reads or changes the editor above it. A hook works only inside an `EditorRoot`.
+
+<span id='store' />**Store.** The object that holds the document, the selection and the undo history. `EditorRoot` makes one, and every hook reads it.
+
+<span id='session' />**Session.** The editor itself, without React: what the canvas runs on its `<svg>`. `useEditorSession` gives it to your code, for example to take a picture of the canvas.
+
+<span id='default-doc' />**`defaultDoc`.** The diagram an editor opens with. It is read once, and the editor keeps its own copy after that.
+
+<span id='on-change' />**`onChange`.** Called after every change to the document, with the new document. Its `source` is `layout` when the canvas only wrote the places of nodes that had none.
+
+<span id='press-to-pan' />**`pressToPan`.** A prop that leaves the mouse wheel to the page until someone presses the canvas, so the page still scrolls past it.
+
+<span id='permissions' />**Permissions.** What people may change in an editor, set with `readOnly`, `abilities` and `canConnect`.
+
+<span id='editor-extensions' />**Editor extensions.** Behaviour you can switch on in an editor, given in its `extensions` prop.
+
+<span id='snap-line' />**Snap line.** A line that shows while you drag, where the node lines up with another.
+
+<span id='slot' />**Slot.** A prop of the ready-made editor that takes your own element in place of one of its parts.
+
+<span id='panel' />**Panel.** One part of the ready-made editor's screen, such as the rail of shapes or the inspector. F6 and Shift+F6 move between them. The code names those two keys' actions after regions, as in `NEXT_REGION_ACTION`, which has nothing to do with a [region](#region) of a diagram.
+
+## Your app
+
+<span id='use-client' />**`'use client'`.** The first line of a Next.js file that runs in the browser. A file needs it when it passes a function, such as `onNodeClick`, or calls a hook.
+
+<span id='server-component' />**Server component.** A React component that runs on your server only, such as a Next.js page with no `'use client'`. It can read files and databases and pass what it read down as props.
+
+<span id='route' />**Route.** A file in `app/api` that answers requests to an address, such as `app/api/diagram/route.ts` for `/api/diagram`.
+
+<span id='connection' />**`connection()`.** A call from `next/server` that tells Next.js to render a page on every request, not once when the app is built.
+
+<span id='prerender' />**Prerender.** Rendering a page once when the app is built, then sending that same page to everyone. Next.js does it to any page that reads no request data.
+
+<span id='optimize-deps' />**`optimizeDeps`.** The part of `vite.config.ts` that says which packages Vite's dev server copies into its cache. [Show a diagram in a Vite app](/docs/learn/vite) says why Drawsmith needs two lines there.
+
+<span id='server-external-packages' />**`serverExternalPackages`.** The part of `next.config.ts` that names packages Next.js loads from `node_modules` instead of bundling. The PNG renderer is one, because it is native code.
+
+<span id='stand-in-file' />**A file to replace.** In an example, a file tagged "stand-in" is there so the example runs, and you replace it with your own, such as `lib/diagram-store.ts` with your database.
+
+## The ready-made editor
+
+<span id='ready-made-editor' />**Ready-made editor.** A whole diagram editor you copy into your project with one shadcn command. Its files are yours from then on. [Add the ready-made editor to your app](/docs/guides/ready-made-editor)
+
+<span id='shadcn' />**shadcn.** A command line that copies component files into your project instead of installing a package.
+
+<span id='registry' />**Registry.** An address the shadcn command copies files from.
+
+<span id='lineweight' />**Lineweight.** The name of the ready-made editor's design system. You meet it in its stylesheet, `lineweight.css`, in the `--lw-` variables and in the shadcn command.
+
+## Pictures
+
+<span id='svg' />**SVG.** A picture made of shapes and text, written as text. Everything Drawsmith draws is SVG, so it stays sharp at any size.
+
+<span id='png' />**PNG.** A picture made of pixels. `@drawsmith/export` makes one from the SVG, in the browser or on your server.
+
+<span id='flat-svg' />**Flat SVG.** An SVG with every colour variable and style worked out to a plain value, which strict programs such as a PNG renderer draw correctly.
+
+<span id='resvg' />**resvg.** The program that draws a PNG on your server. It is native code, so Next.js loads it from `node_modules`.
+
+## Workflows
+
+<span id='step' />**Step.** A box in a workflow: something your app does when the run reaches it. Each line says which step comes next. [Build a workflow builder](/docs/guides/workflow-builder)
+
+<span id='step-kind' />**Step kind.** A sort of step, such as a trigger or an action, written as data: its ins, its outs and how it is drawn.
+
+<span id='ins-and-outs' />**Ins and outs.** The named points of a step kind. A line arrives at an in and leaves by an out. A step with no ins starts the flow, and one with no outs ends it.
+
+<span id='handler' />**Handler.** Your function that the runner calls when a run reaches a step of one kind. It gets the values that arrived at the step's ins and returns values by out. [Run a workflow](/docs/guides/workflow-run)
+
+<span id='rule' />**Rule.** A check that reads the whole drawing and reports what is wrong, such as a step no start reaches. It never changes the drawing. The connection rule is another thing: it answers for one line while it is drawn. [Check what people connect](/docs/guides/workflow-connections)
+
+## Where you meet these
+
+- [The path](/docs/learn/show-a-diagram) defines each word the first time it uses it.
+- [Troubleshooting](/docs/learn/troubleshooting) gathers what can go wrong.
+
+## Next
+
+[Roadmap](/docs/roadmap), what is being built now and what is planned.

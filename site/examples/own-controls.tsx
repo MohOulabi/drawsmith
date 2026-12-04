@@ -14,7 +14,11 @@ function Controls() {
   const duplicate = useCommand('duplicate');
   const tidy = useCommand('tidy');
   return (
-    <div className='example-controls' role='toolbar' aria-label='Diagram'>
+    <div
+      className='mb-2 flex flex-wrap gap-2'
+      role='toolbar'
+      aria-label='Diagram'
+    >
       <button type='button' onClick={undo} disabled={!canUndo}>
         Undo
       </button>
@@ -39,7 +43,7 @@ export function OwnControls() {
   return (
     <EditorRoot defaultDoc={doc}>
       <Controls />
-      <Canvas style={{ height: 360 }} />
+      <Canvas style={{ height: 360 }} pressToPan />
     </EditorRoot>
   );
 }

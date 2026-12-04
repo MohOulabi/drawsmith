@@ -601,8 +601,19 @@ export class DocRouting {
       this.plainPlaced,
       id => this.own.get(id)
     );
-    if (path) path.points = path.points.map(roundPoint);
+    if (path) {
+      path.points = path.points.map(roundPoint);
+      this.countDashes(path, e);
+    }
     return path;
+  }
+
+  /** Counts the dashes of a dashed line from its `to` end when only that
+   *  end is merged (`EdgePath.dashFrom`). */
+  private countDashes(path: EdgePath, e: DiagramEdge): void {
+    const buses = this.buses.get(e.id);
+    if (e.dash === true && buses?.to !== undefined && buses.from === undefined)
+      path.dashFrom = 'to';
   }
 
   /** A mind map's branch that names no end and no bend, drawn as the
@@ -664,6 +675,7 @@ export class DocRouting {
       points: this.onOutlines(r.points, edge).map(roundPoint),
     };
     placeEndLabels(path, this.labels.get(r.id), this.nodes);
+    this.countDashes(path, edge);
     return path;
   }
 

@@ -738,9 +738,12 @@ export function placeContent(
 }
 
 /** Marked elements take their own pointer, and their text can be
- *  selected; everything else lets presses through to the drawing. */
+ *  selected; everything else lets presses through to the drawing. A
+ *  button's words are not text to select, so a drag that starts on one
+ *  selects nothing, as on a page. */
 const RULES =
-  '.drawsmith-content [data-drawsmith-own-input]{pointer-events:auto;user-select:text;-webkit-user-select:text}';
+  '.drawsmith-content [data-drawsmith-own-input]{pointer-events:auto;user-select:text;-webkit-user-select:text}' +
+  '.drawsmith-content [data-drawsmith-own-input]:is(button,[role="button"]),.drawsmith-content [data-drawsmith-own-input] :is(button,[role="button"]){user-select:none;-webkit-user-select:none}';
 
 /** One piece of content on its box. Drawn again when it moves, but the
  *  content is the same element, so the host's components are not. */

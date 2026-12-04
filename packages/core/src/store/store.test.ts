@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { moveBy, relabel, setDirection } from '../commands';
 import { doc } from '../commands/test-commands';
 import type { DiagramDoc } from '../model/types';
+import { applyOps } from '../ops/apply';
 import type { Op } from '../ops/types';
 import type { DiagramStore } from './store';
 import { createDiagramStore } from './store';
@@ -573,5 +574,40 @@ describe('gestures', () => {
     g.commit();
     store.undo();
     expect(store.getState().doc).toEqual(FLOW);
+  });
+});
+
+describe('an editor placing what the document left unplaced', () => {
+  const PLACE: Op[] = [{ op: 'update', id: 'a', set: { x: 40, y: 80 } }];
+
+  it('is reported with its own source, and makes no undo step', () => {
+    const store = createDiagramStore({ doc: FLOW });
+    const ops: string[] = [];
+    const changes: string[] = [];
+    store.onOps(e => ops.push(e.source));
+    store.onChange(e => changes.push(e.source));
+    const { version } = store.getState();
+    store.apply(PLACE, { source: 'layout', merge: true, ifVersion: version });
+    expect(ops).toEqual(['layout']);
+    expect(changes).toEqual(['layout']);
+    expect(store.getState().doc.nodes[0]).toMatchObject({ x: 40, y: 80 });
+    // A load's first layout is part of the load: no step to undo.
+    expect(store.getState().canUndo).toBe(false);
+    // The next change carries the places.
+    store.run(relabel, { id: 'b', label: 'B2' });
+    expect(changes).toEqual(['layout', 'user']);
+    expect(store.getState().doc.nodes[0]).toMatchObject({ x: 40, y: 80 });
+  });
+
+  it('keeps a copy built from the ops equal to the store', () => {
+    const store = createDiagramStore({ doc: FLOW });
+    let copy = FLOW;
+    store.onOps(e => {
+      const r = applyOps(copy, e.ops);
+      if (r.ok) copy = r.doc;
+    });
+    store.apply(PLACE, { source: 'layout', merge: true });
+    store.run(relabel, { id: 'b', label: 'B2' });
+    expect(copy).toEqual(store.getState().doc);
   });
 });

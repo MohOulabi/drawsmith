@@ -6,6 +6,7 @@
 
 import type { DiagramGroup } from '@drawsmith/core';
 import type { StepName } from '@drawsmith/core/edit';
+import type { MergeRefusal } from '@drawsmith/core/routing/edit';
 
 /** How many of each kind of element, for strings that count them. A
  *  drawn frame counts as a frame and a group that is not drawn as a
@@ -73,6 +74,8 @@ export type BuiltinCommandName =
   | 'rotate'
   | 'resizeSelection'
   | 'reverseEdge'
+  | 'mergeEnds'
+  | 'separateEnds'
   | 'sendBackward'
   | 'sendToBack'
   | 'setBackdrop'
@@ -273,6 +276,9 @@ export interface Labels {
   /** Said when a connection is dropped where `canConnect`
    *  refuses it, with the host's reason when it gave one. */
   connectionRefused(reason: string | undefined): string;
+  /** Said when Merge lines or Separate lines changes nothing, with the
+   *  reason's clause from `mergeReasons` when one is known. */
+  mergeRefused(reason: string | undefined): string;
   /** Said when a message or a lifeline is dragged where something locked
    *  keeps the sequence diagram as it is. */
   readonly sequenceLocked: string;
@@ -287,6 +293,9 @@ export interface Labels {
   /** The words shown near the pointer over a line's end and bend
    *  handles, naming how each is held and how to give it back. */
   readonly hints: HintWords;
+  /** Why lines do not merge, or an end cannot be separated: one short
+   *  clause for each code, as `hints.samePoint` takes it. */
+  readonly mergeReasons: Readonly<Record<MergeRefusal, string>>;
   /** Said once, when a mind map's canvas first takes the keyboard: Tab
    *  is the mind map's, so how to leave the canvas. */
   readonly mindMapKeys: string;
@@ -318,6 +327,19 @@ export interface HintWords {
   /** The angle a node is turned to while its rotate handle is dragged,
    *  in whole degrees from 0 to 359: "45°". */
   angle(degrees: number): string;
+  /** Over the end of other lines that a dragged end will merge with,
+   *  given how many lines it will run in with: "Merges with 2 lines". */
+  mergesWith(count: number): string;
+  /** Over the end of other lines that a dragged end lands on without
+   *  merging, given the reason's clause when one is known: "Same point.
+   *  Not merged: the dash differs." */
+  samePoint(reason: string | undefined): string;
+  /** A lifeline's tail while its handle is dragged, given its length in
+   *  canvas units: "Tail 120". */
+  tail(length: number): string;
+  /** Where a dragged tail stops, at the last thing on its lifeline,
+   *  given that message's words: "Stops at Order placed". */
+  stopsAt(name: string): string;
 }
 
 /** A part of a dictionary, as `EditorRoot` and `Canvas` take it. */
@@ -489,6 +511,8 @@ export const DEFAULT_LABELS: Labels = {
     rotate: 'Rotate',
     resizeSelection: 'Resize together',
     reverseEdge: 'Reverse line',
+    mergeEnds: 'Merge lines',
+    separateEnds: 'Separate lines',
     sendBackward: 'Send backward one step',
     sendToBack: 'Send all the way to back',
     setBackdrop: 'Send behind lines or bring in front',
@@ -613,11 +637,16 @@ export const DEFAULT_LABELS: Labels = {
     renameGroup: w =>
       w.value ? `Renamed ${w.value}` : `Cleared the title of ${els(w)}`,
     reorderElement: w => `Reordered ${els(w)}`,
-    resize: w => `Resized ${els(w)}`,
+    resize: w =>
+      w.value === undefined
+        ? `Resized ${els(w)}`
+        : `Resized ${or(w.name, 'a lifeline')}'s tail`,
     resizeBy: w => `Resized ${els(w)}`,
     rotate: w => `Rotated ${els(w)}`,
     resizeSelection: w => `Resized ${els(w)}`,
     reverseEdge: w => `Reversed ${els(w)}`,
+    mergeEnds: w => `Merged ${many(w.count, 'line', 'lines')} into one`,
+    separateEnds: w => `Separated ${many(w.count, 'line', 'lines')}`,
     sendBackward: w =>
       w.value === true
         ? `Sent ${els(w)} behind the lines`
@@ -675,6 +704,7 @@ export const DEFAULT_LABELS: Labels = {
     `${message || 'The message'} now ${end === 'to' ? 'goes to' : 'comes from'} ${lifeline || 'another lifeline'}`,
   connectionRefused: reason =>
     reason ? `Not connected: ${reason}` : 'Not connected.',
+  mergeRefused: reason => (reason ? `Not merged: ${reason}.` : 'Not merged.'),
   hints: {
     sides: { top: 'top', right: 'right', bottom: 'bottom', left: 'left' },
     automatic: 'Automatic',
@@ -686,6 +716,27 @@ export const DEFAULT_LABELS: Labels = {
     bends: n => `${many(n, 'bend', 'bends')} set by hand`,
     bendsBack: 'Clear bends gives them back',
     angle: degrees => `${degrees}°`,
+    mergesWith: n => `Merges with ${many(n, 'line', 'lines')}`,
+    samePoint: reason =>
+      reason ? `Same point. Not merged: ${reason}.` : 'Same point. Not merged.',
+    tail: length => `Tail ${length}`,
+    stopsAt: name => (name ? `Stops at ${name}` : 'Stops here'),
+  },
+  mergeReasons: {
+    off: 'connecting is off',
+    'one-line': 'only one line is given',
+    'no-shared-node': 'the lines share no box',
+    locked: 'the line is locked',
+    'no-side': 'there is no side to merge on',
+    mark: 'the arrowheads differ',
+    dash: 'the dash differs',
+    width: 'the width differs',
+    routing: 'the lines are drawn differently',
+    'end-label': 'the end has a label',
+    layout: 'the layout draws these lines itself',
+    'not-merged': 'the end is not merged',
+    'named-port': 'the end is on a named point of its shape',
+    'by-itself': 'these lines merge by themselves',
   },
   mindMapKeys:
     'Mind map. Tab adds a child, Enter a sibling, Space folds a branch. To leave the map, press Escape, then Tab.',

@@ -232,6 +232,52 @@ describe('renderPng on a server', () => {
       })
     ).rejects.toThrow(/WOFF2/);
   });
+
+  it('says which font given it left out, and why', async () => {
+    const svg = textSvg('Hi');
+    const notThere = join(bundledFontDir(), 'No-Such-Font.ttf');
+    const notAFont = new URL('../../package.json', import.meta.url).pathname;
+    const plain = await renderPng(svg);
+    expect(plain.warnings).toEqual([]);
+    const given = await renderPng(svg, {
+      fallbackFonts: [notThere, notAFont, new Uint8Array(64)],
+    });
+    expect(given.warnings.map(w => [w.from, w.code])).toEqual([
+      ['png', 'font-unreadable'],
+      ['png', 'font-unreadable'],
+      ['png', 'font-unreadable'],
+    ]);
+    expect(given.warnings[0]?.message).toContain(notThere);
+    expect(given.warnings[0]?.message).toContain('is not there');
+    expect(given.warnings[1]?.message).toContain(notAFont);
+    expect(given.warnings[1]?.message).toContain('not a TrueType');
+    expect(given.warnings[2]?.message).toContain('fallbackFonts[2]');
+    // drawn with the fonts that could be read, as before
+    expect(Buffer.compare(given.png, plain.png)).toBe(0);
+  });
+
+  it('says which characters no font given has', async () => {
+    const japanese = await renderPng(textSvg('Hi 日本日'));
+    expect(japanese.warnings.map(w => w.code)).toEqual(['glyph-missing']);
+    expect(japanese.warnings[0]?.message).toContain('日 (U+65E5), 本 (U+672C)');
+    expect(japanese.warnings[0]?.message).toContain('fallbackFonts');
+    // Ĉ is in Inter Arabic in full and in none of the bundled files
+    const svg = textSvg('Ĉu?');
+    expect((await renderPng(svg)).warnings.map(w => w.code)).toEqual([
+      'glyph-missing',
+    ]);
+    expect(
+      (await renderPng(svg, { fallbackFonts: [INTER_BOLD] })).warnings
+    ).toEqual([]);
+    // the machine's fonts may have them: nothing can be said
+    expect(
+      (await renderPng(textSvg('日本'), { systemFonts: true })).warnings
+    ).toEqual([]);
+    // emoji, Arabic, Greek and their joiners are all in the bundled fonts
+    expect(
+      (await renderPng(textSvg('مرحبا αβγ 👍🏽 👩‍💻 ❤️'))).warnings
+    ).toEqual([]);
+  });
 });
 
 describe('renderDiagramPng', () => {
@@ -334,6 +380,20 @@ describe('renderDiagramPng', () => {
     expect(r.doc.nodes.map(n => n.id)).toEqual(['A', 'B', 'C']);
     expect(r.description.text.length).toBeGreaterThan(0);
     expect(pixel(decodePng(r.png), 0, 0)[3]).toBe(0);
+  });
+
+  it('passes on what the PNG says after what renderDiagram says', async () => {
+    const notThere = join(bundledFontDir(), 'No-Such-Font.ttf');
+    const result = await renderDiagramPng('flowchart LR\n  A[配送] --> B', {
+      fallbackFonts: [notThere],
+    });
+    expect(result.status).toBe('ok');
+    if (result.status !== 'ok') return;
+    const png = result.warnings.filter(w => w.from === 'png');
+    expect(png.map(w => w.code)).toEqual(['font-unreadable', 'glyph-missing']);
+    expect(png[0]?.message).toContain(notThere);
+    // renderDiagram's own come first
+    expect(result.warnings.slice(-2)).toEqual(png);
   });
 
   it('gives the statuses renderDiagram gives, and never throws', async () => {

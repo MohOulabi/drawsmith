@@ -304,6 +304,13 @@ export interface EditorLabels {
   readonly axisY: string;
   readonly axisW: string;
   readonly axisH: string;
+  /** A lifeline's rows in "Position and size": its header's size and its
+   *  tail's length, each Automatic (`labelPlaceAutomatic`) or Set
+   *  (`labelPlaceSet`), with a button that gives it back. */
+  readonly headerSize: string;
+  readonly resetHeaderSize: string;
+  readonly tail: string;
+  readonly resetTail: string;
   /** The colour fields: a node's or frame's outline (an edge's is
    *  `line`), its fill and its text. `colour` above heads them. */
   readonly outline: string;
@@ -360,6 +367,13 @@ export interface EditorLabels {
   readonly placeAutomatic: string;
   readonly bends: string;
   bendCount: (count: number) => string;
+  /** Under an end that runs in with other lines as one: how many. */
+  endMerged: (count: number) => string;
+  /** Under an end on one point with other lines that does not merge with
+   *  them: how many, and the engine's clause for why when one is known. */
+  endOnPoint: (count: number, reason: string | undefined) => string;
+  /** The button that takes one end off the point it shares. */
+  readonly separateEnd: string;
   readonly giveEndsBack: string;
   readonly heads: Readonly<Record<HeadName, string>>;
   readonly cornerRadius: string;
@@ -840,6 +854,10 @@ export const EDITOR_LABELS: EditorLabels = {
   axisY: 'Y',
   axisW: 'W',
   axisH: 'H',
+  headerSize: 'Header size',
+  resetHeaderSize: 'Reset header size',
+  tail: 'Tail',
+  resetTail: 'Reset tail length',
   outline: 'Outline',
   fill: 'Fill',
   textColour: 'Text colour',
@@ -891,6 +909,10 @@ export const EDITOR_LABELS: EditorLabels = {
   placeAutomatic: 'Automatic',
   bends: 'Bends',
   bendCount: n => (n === 1 ? '1 bend set by hand' : `${n} bends set by hand`),
+  endMerged: n => `Merged with ${n === 1 ? '1 line' : `${n} lines`}`,
+  endOnPoint: (n, reason) =>
+    `On one point with ${n === 1 ? '1 line' : `${n} lines`}. Not merged${reason ? `: ${reason}` : ''}.`,
+  separateEnd: 'Separate',
   giveEndsBack: 'Give the ends back',
   heads: {
     none: 'None',

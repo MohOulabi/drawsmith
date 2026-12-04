@@ -1,12 +1,17 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { coerceDoc, type DiagramDoc } from '@drawsmith/core';
 import { toMermaid } from '@drawsmith/core/mermaid/write';
 import type { ReactNode } from 'react';
 import { EXAMPLES } from '~/examples';
 import { LiveExample } from '~/examples/live';
 import { drawRelease } from '~/examples/render-svg';
-import { isCodeFile } from '~/lib/example-files';
+import {
+  type ExampleFile,
+  type FileTagName,
+  filesOfEntry,
+  isCodeFile,
+} from '~/lib/example-files';
 import { highlightCode } from '~/lib/highlight';
 import { sourceUrl } from '~/lib/site';
 import {
@@ -21,6 +26,7 @@ const HERE = join(process.cwd(), 'examples');
 function languageOf(file: string): string {
   if (file.endsWith('.drawsmith.json')) return 'drawsmith';
   if (file.endsWith('.drawio')) return 'xml';
+  if (file.endsWith('.mmd')) return 'mermaid';
   return file.slice(file.lastIndexOf('.') + 1);
 }
 
@@ -84,12 +90,72 @@ export const NOTATIONS: readonly Notation[] = [
   },
 ];
 
-/** A tab of code: its name, the file it shows (none for a derived view)
- *  and the coloured block. */
+/** A tab of code: its name, the file it shows under `site/examples`
+ *  (none for a derived view), its tag and the coloured block. */
 export interface CodeTab {
   name: string;
   file?: string;
+  tag?: FileTagName | 'stand-in' | undefined;
   block: ReactNode;
+}
+
+/** Every file in a folder, by its path inside it. */
+function filesUnder(dir: string): string[] {
+  return readdirSync(dir).flatMap(name => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return filesUnder(path);
+    return [path];
+  });
+}
+
+/**
+ * The tabs of a folder example (`site/examples/<name>/`): each file under
+ * the path the reader has it at, in the order the entry lists them, with
+ * stand-ins last, each with its tag. Every file in the folder is listed,
+ * and every listed file is there, or the build stops.
+ */
+export async function folderTabs(
+  name: string,
+  files: readonly (string | ExampleFile)[]
+): Promise<CodeTab[]> {
+  const dir = join(HERE, name);
+  const listed = filesOfEntry({ files });
+  const onDisk = filesUnder(dir).map(p => relative(dir, p));
+  const unlisted = onDisk.filter(p => !listed.some(f => f.path === p));
+  const absent = listed.filter(f => !onDisk.includes(f.path));
+  if (unlisted.length || absent.length)
+    throw new Error(
+      `example ${name}: ${[
+        ...unlisted.map(p => `${p} is in the folder and not listed`),
+        ...absent.map(f => `${f.path} is listed and not in the folder`),
+      ].join(', ')}`
+    );
+  const tabs: CodeTab[] = [];
+  for (const file of listed)
+    tabs.push({
+      name: file.path,
+      file: `${name}/${file.path}`,
+      tag: file.standIn ? 'stand-in' : file.tag,
+      block: await highlightCode(
+        readFileSync(join(dir, file.path), 'utf8'),
+        languageOf(file.path),
+        file.path,
+        { tag: file.tag, standIn: file.standIn }
+      ),
+    });
+  return tabs;
+}
+
+/** The tabs of an example entry, whether it is a folder or files. */
+export function tabsOfEntry(
+  name: string,
+  entry: (typeof EXAMPLES)[string]
+): Promise<CodeTab[]> {
+  if (entry.folder) return folderTabs(name, entry.files);
+  return tabsFor(
+    entry.files.map(f => (typeof f === 'string' ? f : f.path)),
+    entry.doc
+  );
 }
 
 /**
@@ -153,13 +219,15 @@ export function CodeTabs({
   /** The tab open at first, when not the first. */
   open?: string;
 }) {
-  const files = tabs.filter(tab => tab.file);
+  // A folder example's files are named as the reader's own paths, which
+  // are not places in the repository, so only a plain file gets a link.
+  const files = tabs.filter(tab => tab.file === tab.name);
   return (
     <>
       <CodeBlockTabs defaultValue={open ?? tabs[0]?.name}>
         <CodeBlockTabsList label={label}>
           {tabs.map(tab => (
-            <CodeBlockTabsTrigger key={tab.name} value={tab.name}>
+            <CodeBlockTabsTrigger key={tab.name} value={tab.name} tag={tab.tag}>
               {tab.name}
             </CodeBlockTabsTrigger>
           ))}
@@ -197,7 +265,7 @@ export async function Example({ name, open }: { name: string; open?: string }) {
   const entry = EXAMPLES[name];
   if (!entry) throw new Error(`no example is named ${name}`);
   const Server = entry.component;
-  const tabs = await tabsFor(entry.files, entry.doc);
+  const tabs = await tabsOfEntry(name, entry);
   if (open && !tabs.some(tab => tab.name === open))
     throw new Error(`example ${name} has no tab ${open}`);
   return (
@@ -210,7 +278,15 @@ export async function Example({ name, open }: { name: string; open?: string }) {
     >
       <div className='example-head'>
         <b>{entry.title}</b>
-        <span>runs {entry.runs}</span>
+        <span>
+          runs {entry.runs}
+          {entry.full ? (
+            <>
+              {' · '}
+              <a href={entry.full.href}>{entry.full.label}</a>
+            </>
+          ) : null}
+        </span>
       </div>
       {entry.try ? <p className='example-try'>{entry.try}</p> : null}
       <div className='example-result'>

@@ -17,7 +17,7 @@ import type {
  * can never drift.
  */
 
-/** A path. */
+/** One SVG path a shape is drawn with, filled and stroked as its fields say. */
 export interface SvgPath {
   type: 'path';
   d: string;

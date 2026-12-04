@@ -24,11 +24,19 @@ import {
   type RenderInput,
   type RenderOk,
   type RenderUnsupported,
+  type RenderWarning,
   renderDiagram,
 } from '@drawsmith/core/render';
-import { BUNDLED_FONT_FILES, givenFontList, sfntOf } from '../fonts/files';
+import { BUNDLED_FONT_FILES } from '../fonts/files';
 import { withFamiliesOf } from '../fonts/names';
-import { isWoff2 } from '../fonts/woff';
+import { readFontFile, type Sfnt } from '../pdf/font/sfnt';
+import {
+  missingGlyphs,
+  namedFonts,
+  type PngWarning,
+  readGivenFont,
+  unreadable,
+} from '../png/fonts';
 import {
   type PngImage,
   type PngOptions,
@@ -38,6 +46,7 @@ import {
 } from '../png/prepare';
 
 export { BUNDLED_FONT_FILES } from '../fonts/files';
+export type { PngWarning } from '../png/fonts';
 export {
   DEFAULT_MAX_PIXELS,
   MAX_SIDE,
@@ -54,13 +63,16 @@ export interface NodePngOptions extends PngOptions {
    * font that has it, and text whose font names one of their families
    * first is drawn in it (each file's `name` table gives its families;
    * see `FlattenFonts.available`). The files of `fontSet` come after
-   * these. Absent: none.
+   * these. A file that cannot be read, or is not such a font, is left out
+   * with a `font-unreadable` warning. Absent: none.
    */
   fallbackFonts?: readonly (string | Uint8Array)[];
   /**
    * Whether the fonts installed on the machine are registered too, after
    * all the others. Off by default: with them, the same diagram can come
-   * out differently on another machine. Absent: false.
+   * out differently on another machine. With them, characters no font
+   * given has are not looked for (`glyph-missing`), since the machine may
+   * have them. Absent: false.
    */
   systemFonts?: boolean;
 }
@@ -99,26 +111,89 @@ export function bundledFontFiles(): string[] {
   return BUNDLED_FONT_FILES.map(f => join(dir, f));
 }
 
-/** The SVG flattened for drawing, keeping each family a font given in
- *  `fallbackFonts` or the font set names. */
-function prepare(svg: string, options: NodePngOptions): Prepared {
-  const given: Uint8Array[] = [];
-  for (const font of givenFontList(options)) {
+let bundledFaces: Sfnt[] | undefined;
+
+/** The faces of the bundled fonts, read once, for their character maps. */
+function bundled(): Sfnt[] {
+  bundledFaces ??= bundledFontFiles().flatMap(f =>
+    readFontFile(new Uint8Array(readFileSync(f)))
+  );
+  return bundledFaces;
+}
+
+/** An SVG ready for resvg, with the font files to give it and what was
+ *  said on the way. */
+interface Ready {
+  prepared: Prepared;
+  files: string[];
+  warnings: PngWarning[];
+}
+
+/**
+ * The SVG flattened for drawing, keeping each family a font given in
+ * `fallbackFonts` or the font set names. Each font given is read here,
+ * since resvg passes over a file it cannot read without a word: one that
+ * cannot be read, or is not a font it draws, is left out with a
+ * `font-unreadable` warning. Characters no font has give `glyph-missing`,
+ * unless the machine's own fonts are drawn with too.
+ */
+function prepare(svg: string, options: NodePngOptions): Ready {
+  const warnings: PngWarning[] = [];
+  const files: string[] = [];
+  const faces: Sfnt[] = [];
+  const sfnts: Uint8Array[] = [];
+  for (const given of namedFonts(
+    options.fallbackFonts ?? [],
+    'fallbackFonts',
+    options.fontSet
+  )) {
     let bytes: Uint8Array;
-    try {
-      bytes = typeof font === 'string' ? readFileSync(font) : font;
-    } catch {
-      continue; // resvg says what is wrong with a file it cannot read
+    if (typeof given.font === 'string')
+      try {
+        bytes = new Uint8Array(readFileSync(given.font));
+      } catch (error) {
+        const code = (error as { code?: unknown }).code;
+        warnings.push(
+          unreadable(
+            given.name,
+            code === 'ENOENT'
+              ? 'is not there'
+              : `could not be read${typeof code === 'string' ? ` (${code})` : ''}`
+          )
+        );
+        continue;
+      }
+    else bytes = given.font;
+    const read = readGivenFont(bytes, given, inflateSync);
+    if ('code' in read) {
+      warnings.push(read);
+      continue;
     }
-    if (!isWoff2(bytes)) given.push(sfntOf(bytes, inflateSync, 'renderPng'));
+    faces.push(...read.faces);
+    sfnts.push(read.sfnt);
+    // resvg reads a plain font from its path, and anything else from a
+    // file of its own
+    files.push(
+      typeof given.font === 'string' && read.sfnt === bytes
+        ? given.font
+        : fontFile(read.sfnt)
+    );
   }
-  return preparePng(svg, withFamiliesOf(withFontSet(options), given));
+  const prepared = preparePng(svg, withFamiliesOf(withFontSet(options), sfnts));
+  if (options.systemFonts !== true) {
+    const missing = missingGlyphs(
+      prepared.svg,
+      [...bundled(), ...faces],
+      'fallbackFonts'
+    );
+    if (missing) warnings.push(missing);
+  }
+  return { prepared, files, warnings };
 }
 
 /** Font bytes written once to a file of their own, named by their hash,
  *  because resvg's native binding reads fonts only from files. */
-function fontFile(bytes: Uint8Array): string {
-  const sfnt = sfntOf(bytes, inflateSync, 'renderPng');
+function fontFile(sfnt: Uint8Array): string {
   const name = createHash('sha256').update(sfnt).digest('hex').slice(0, 32);
   const dir = join(tmpdir(), 'drawsmith-fonts');
   const path = join(dir, `${name}.ttf`);
@@ -155,28 +230,30 @@ function loadResvg(): Promise<ResvgModule> {
  * already is drawn as it is. The same SVG and options
  * give the same bytes on one machine, run after run.
  *
+ * `warnings` says what could not be drawn as asked: a font given that was
+ * left out (`font-unreadable`, naming it) and characters no font given
+ * has (`glyph-missing`, not looked for with `systemFonts`).
+ *
  * Throws when the SVG cannot be read, and a `RangeError` for a scale that
  * is not above 0 or a picture over `maxPixels`.
  */
 export async function renderPng(
   svg: string,
   options: NodePngOptions = {}
-): Promise<PngImage> {
-  return draw(prepare(svg, options), options);
+): Promise<PngImage & { warnings: PngWarning[] }> {
+  const ready = prepare(svg, options);
+  return { ...(await draw(ready, options)), warnings: ready.warnings };
 }
 
 async function draw(
-  prepared: Prepared,
+  { prepared, files }: Ready,
   options: NodePngOptions
 ): Promise<PngImage> {
-  const extra = givenFontList(options).map(f =>
-    typeof f === 'string' ? f : fontFile(f)
-  );
   const { renderAsync } = await loadResvg();
   const image = await renderAsync(prepared.svg, {
     fitTo: { mode: 'zoom', value: prepared.scale },
     font: {
-      fontFiles: [...bundledFontFiles(), ...extra],
+      fontFiles: [...bundledFontFiles(), ...files],
       loadSystemFonts: options.systemFonts === true,
       defaultFontFamily: prepared.defaultFamily,
     },
@@ -191,15 +268,18 @@ async function draw(
 }
 
 /** A diagram drawn as a PNG. */
-export interface DiagramPngOk extends Omit<RenderOk, 'svg'> {
-  /** The PNG's bytes. */
-  png: Uint8Array;
+export interface DiagramPngOk extends Omit<RenderOk, 'svg' | 'warnings'> {
+  /** The PNG's bytes, on their own `ArrayBuffer`, so a `Response` or a
+   *  `Blob` takes them as they are. */
+  png: Uint8Array<ArrayBuffer>;
   /** Its size in pixels; `RenderOk`'s width and height are in SVG
    *  units, as `svgWidth` and `svgHeight` here. */
   width: number;
   height: number;
   svgWidth: number;
   svgHeight: number;
+  /** What `renderDiagram` said, then what the PNG says. */
+  warnings: (RenderWarning | PngWarning)[];
 }
 
 /** What `renderDiagramPng` gives: as `renderDiagram`, with the PNG in
@@ -247,10 +327,12 @@ export async function renderDiagramPng(
   });
   if (drawn.status !== 'ok') return drawn;
   try {
-    const image = await draw(prepare(drawn.svg, options), options);
+    const ready = prepare(drawn.svg, options);
+    const image = await draw(ready, options);
     const { svg: _svg, ...rest } = drawn;
     return {
       ...rest,
+      warnings: [...drawn.warnings, ...ready.warnings],
       png: image.png,
       width: image.width,
       height: image.height,

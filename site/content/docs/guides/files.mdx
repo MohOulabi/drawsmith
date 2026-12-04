@@ -1,0 +1,106 @@
+---
+title: Open and save diagram files
+description: Read Mermaid, PlantUML and draw.io files into a document, show what could not be carried, and save the diagram as Mermaid, a draw.io file or JSON.
+---
+
+By the end of this page your app opens a diagram written in Mermaid, PlantUML or draw.io, draws it, lists what the reader could not carry, and saves it again as Mermaid, as a draw.io file or as a Drawsmith document.
+
+## Is this the one you want?
+
+- **Use this** to open and save diagram files in your own page, with your own buttons.
+- **Using the ready-made editor?** Its import dialog already opens all three, and its export dialog writes Mermaid and draw.io. See [Add export formats to the editor](/docs/guides/editor-export).
+- **Files in a repository, converted in a build step?** [The command line](/docs/guides/cli) does it with `drawsmith convert`.
+- **Mermaid arriving from a model, a line at a time?** [Draw what an AI model writes](/docs/guides/model-output) reads it as it grows.
+
+## What you need
+
+- A Next.js app with `@drawsmith/core` and `@drawsmith/react` installed and the two stylesheets in your root layout, as in [Show a diagram](/docs/learn/show-a-diagram).
+
+## Install
+
+Nothing new. The readers and writers are entries of `@drawsmith/core`, the package you have. Each is its own entry, so your page downloads only the ones it imports.
+
+## The example
+
+<Example name='open-and-save' />
+
+Five new files under `app/files/`. The page is at `/files`. `samples.ts` holds a diagram in each format to try the page with, and is yours to leave out.
+
+## Steps
+
+**1. Tell the formats apart.** A draw.io file is XML, so it starts with `<`. PlantUML has an `@start` line. Anything else is tried as Mermaid, in <Lines example='open-and-save' file='app/files/read-diagram.ts' mark='format' />. Both readers also find a diagram inside a chat reply: Mermaid in a code fence or after a sentence, and PlantUML from its `@start` line, whatever comes before it.
+
+**2. Read a draw.io file.** `fromDrawio` reads the text of a `.drawio` file, compressed or not, or one page of it, in <Lines example='open-and-save' file='app/files/read-diagram.ts' mark='drawio' />. It answers with a promise, because a compressed page is inflated first. Every box keeps the place and size it had in draw.io, so nothing is laid out again. A file with several pages gives its first, and an `other-pages` warning names the rest.
+
+**3. Read Mermaid and PlantUML.** `loadMermaid` and `loadPlantUML` give a document with no places, which layout places when it is drawn, in <Lines example='open-and-save' file='app/files/read-diagram.ts' mark='text' />. Each loads the reader for the diagram type in the text on first use, so a page that only ever opens flowcharts loads one small reader. A type that is recognised and not read, such as a Gantt chart, gives `unsupported` with its name. Neither throws.
+
+**4. Show what came in, and what was lost on the way.** Every reader gives a valid document and a list of warnings, each with a stable `code` and a sentence. `Diagram` draws the document, and the warnings are listed under it, in <Lines example='open-and-save' file='app/files/file-converter.tsx' mark='show' />. A warning never stops a file from opening. The part it names is drawn in the nearest form the document has, or left out, and the warning says which.
+
+**5. Write it out again.** `toMermaid` writes the document as Mermaid, as the type it was read from when it came from Mermaid. `toDrawio` lays the diagram out and writes one page of draw.io XML with every box where the picture draws it. Each gives the text and its own warnings, in <Lines example='open-and-save' file='app/files/write-diagram.ts' mark='write' />. The JSON of the document is the third file, and it keeps everything. Every format is offered, the one the file was read in too, so a Mermaid file written back as Mermaid shows what a round trip keeps.
+
+**6. Open a file people pick.** A file input gives the file, and `file.text()` reads it in the browser, in <Lines example='open-and-save' file='app/files/file-converter.tsx' mark='pick' />. Nothing is uploaded. Pasted text and the samples go the same way.
+
+**7. Read and write in the event that asked.** `open` reads the text and writes the other formats at once, in <Lines example='open-and-save' file='app/files/file-converter.tsx' mark='open' />. Each Download button then saves text that is already made. Its list says what that format will not keep, and **Show the text** under it opens the text itself, before anyone downloads it.
+
+## Check it works
+
+1. Run `npm run dev` and open `/files`.
+2. Press **Mermaid**. The line under the input says "Opened as Mermaid." and the order flow is drawn. Under "Read from Mermaid" are three warnings: the link length on line 5, and the click callback and its tooltip on line 7.
+3. Under **Download as Mermaid**, open **Show the text**. The flow is written back with a plain `-->` where the file had `--->`, and without the `click` line, as the warnings said.
+4. Under **Download as draw.io**, the list says nothing was lost. Press it. Your browser downloads `diagram.drawio`, which draw.io opens with the boxes where you see them.
+5. Press **PlantUML**. The sign in is drawn as a sequence diagram, with two warnings: `autonumber` on line 2, and the `database` participant drawn as a plain box on line 5.
+6. Press **draw.io**. The three boxes are drawn where the file places them. A `style-dropped` warning names the gradient on the cell `pack`. Under **Download as Mermaid**, two `dropped` warnings say that places and sizes cannot be written in Mermaid.
+7. Pick a `.mmd` file of your own with the file input. It opens the same way.
+
+## If it does not work
+
+- **The line says "pie is not read yet."** The text is a Mermaid type that is recognised and not drawn. The [Mermaid support](/docs/reference/format-mermaid) table lists the types that are read.
+- **The line says "This is not a draw.io diagram."** The text starts with `<` but is not a draw.io diagram. A draw.io shape library (`<mxlibrary>`) and an SVG picture both give this, since `fromDrawio` gives `unsupported` with the XML's first element. A picture exported from draw.io is not read: save the diagram from draw.io as a `.drawio` file.
+- **The line says "There is no diagram in this text."** The text is not Mermaid, PlantUML or XML. Mermaid needs its header line, such as `flowchart LR`.
+
+## What each direction keeps
+
+| Way | Keeps | Says what it loses |
+| --- | --- | --- |
+| Mermaid in | The twelve Mermaid types read, with shapes, groups, styles and labels | Link lengths, callbacks, tooltips, animation |
+| PlantUML in | Ten PlantUML types, with colours and most `skinparam` colours | Lines it does not understand, the preprocessor, titles and legends |
+| draw.io in | One page: places, sizes, shapes, styles, groups, bends, links | Other pages, pictures, gradients, rich text in labels |
+| Mermaid out | What Mermaid can say, written as a person would | Places, sizes, palette colours, your own shapes (written as their stand-in) |
+| draw.io out | Places, bends, shapes, styles, frames, links | A fragment's guard, host data in `meta`, a palette colour following the theme |
+| JSON | Everything | Nothing |
+
+Each warning code and the full tables are on [Mermaid support](/docs/reference/format-mermaid), [PlantUML support](/docs/reference/format-plantuml), [draw.io reading](/docs/reference/format-drawio-read) and [draw.io writing](/docs/reference/format-drawio-write).
+
+## Options
+
+- **On a server or in a script.** `fromMermaid` in `@drawsmith/core/mermaid` and `fromPlantUML` in `@drawsmith/core/plantuml` give the same results with no promise to wait for, because every reader is inside. Use them where download size does not matter.
+- **One page of a draw.io file.** `fromDrawio(text, { page: 'Overview' })` reads the page with that name, or by its place from 0. The result's `pages` lists them all, for a picker.
+- **The Mermaid type to write.** `toMermaid(doc, { type: 'state' })` writes that type whatever the document is, and its warnings list what the type leaves out.
+- **Colours in the draw.io file.** `toDrawio` writes the colours the picture draws for everything the document leaves to the theme. Pass `themeColors: false` to write only the colours the document states. Give it the same `theme`, `shapes` and `fontSet` you draw with, and the file holds the places your picture has.
+- **Fonts a draw.io file asks for.** The result's `fonts` lists each family the page names, with the address the file gives. Nothing is ever fetched. Load a font yourself only from an address you trust.
+- **Where a document came from.** Every reader sets the document's `notation`, such as `{ name: 'plantuml', type: 'sequence' }`. Your code can read it, and nothing else changes it.
+- **In the ready-made editor.** A paste of Mermaid, PlantUML or draw.io XML on the canvas adds it beside the diagram, and `onClipboard` is told the format and the warnings.
+
+## What this does not do
+
+- It does not write PlantUML. A diagram read from PlantUML is saved as Mermaid, draw.io or JSON.
+- It reads and writes one draw.io page at a time, and writes plain XML, not draw.io's compressed form. draw.io opens both.
+- It does not read Visio or Lucidchart files, draw.io shape libraries, or a diagram hidden inside a PNG or SVG.
+- It does not run PlantUML's preprocessor. An `!include` is named in a warning and never fetched.
+- Some Mermaid types are recognised and not read yet, such as `gantt` and `pie`.
+
+## Reference used
+
+- [`fromDrawio`](/docs/reference/core/reading#fromDrawio), from `@drawsmith/core/drawio`
+- [`loadMermaid`](/docs/reference/core/reading#loadMermaid), from `@drawsmith/core/mermaid/load`
+- [`loadPlantUML`](/docs/reference/core/reading#loadPlantUML), from `@drawsmith/core/plantuml/load`
+- [`toMermaid`](/docs/reference/core/writing#toMermaid), from `@drawsmith/core/mermaid/write`
+- [`toDrawio`](/docs/reference/core/writing#toDrawio), from `@drawsmith/core/drawio/write`
+- [`Diagram`](/docs/reference/react/diagram#Diagram), from `@drawsmith/react`
+- [Warnings](/docs/reference/warnings), every code of every reader and writer
+
+## Next
+
+- [Export SVG and PNG in the browser](/docs/guides/export-browser), for a picture of what you opened.
+- [The command line](/docs/guides/cli), to convert a folder of files at once.
+- [What is a document?](/docs/learn/document), for what the JSON holds.

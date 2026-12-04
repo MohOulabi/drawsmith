@@ -1,0 +1,91 @@
+---
+title: Lines and arrows
+description: Give people controls for a line in your editor, how it is routed, the arrowhead at its end and the side it leaves from, and learn what is kept when they bend it or move its label by hand.
+---
+
+By the end of this page your editor has a row of controls for the selected line: how it runs, what its end looks like and which side it leaves from, and a button that gives back the bends people drew.
+
+## Is this the one you want?
+
+- **Use this** to change how lines look and run, from your own controls or in the document.
+- **Want every node and line placed again?** [Choose how a diagram is laid out](/docs/guides/layout) covers layouts and Auto layout.
+- **Using the ready-made editor?** Its inspector already shows a selected line's routing, arrowheads and ends.
+
+## What you need
+
+- The app from [Let people edit it](/docs/learn/edit), with the editor in `app/edit/order-editor.tsx`.
+- Nothing new to install.
+
+## The example
+
+<Example name='edges' />
+
+Make `app/edit/line-controls.tsx`. In `app/edit/order-editor.tsx`, add the two marked lines. `app/order-flow.json` is the file from [Use a document](/docs/learn/use-a-document), unchanged.
+
+## Steps
+
+**1. Show the controls only for one line.** `useEdgeEnds` reads the selection and gives the one selected line, or `null` for its `id` when nothing or more than one thing is selected. Then the controls ask for a line, in <Lines example='edges' file='app/edit/line-controls.tsx' mark='none' />.
+
+**2. Read what the line has now.** `useStyle` gives the selection's style field by field, in <Lines example='edges' file='app/edit/line-controls.tsx' mark='read' />. A field the document leaves out reads `null`, and the line is drawn with the default: `orthogonal` routing and a `solid` arrowhead for a line in a flowchart. `ends.from.port` is the side the line leaves from, or `null` when the router picks one.
+
+**3. Change how it runs.** A line's `routing` is one of three, listed in `ROUTINGS`. `orthogonal` runs in straight stretches with square corners and goes round the boxes in its way. `straight` is one straight line from end to end. `curved` is one smooth curve. Only `orthogonal` lines are routed round other nodes. `setStyle({ routing })` changes it on the selected line as one undo step, in <Lines example='edges' file='app/edit/line-controls.tsx' mark='routing' />.
+
+**4. Change its end.** `toHead` is the mark at the `to` end and `fromHead` the one at the `from` end. `ARROW_HEADS` lists the fifteen marks, from `none` and `solid` to the crow's feet of an entity diagram, such as [`oneOrMany`](/docs/reference/core/types#ARROW_HEADS), in <Lines example='edges' file='app/edit/line-controls.tsx' mark='head' />. Every mark is drawn as part of the line, so it looks the same in SVG and PNG pictures.
+
+**5. Choose the side it leaves from.** `ends.setPort('from', 'top')` fixes the line's start on the top of its node, in <Lines example='edges' file='app/edit/line-controls.tsx' mark='side' />. `null` gives the end back to the router, which picks the side that faces the other end. The select is switched off for an end on a [frame](/docs/learn/glossary#group), which has no sides to choose, and when the line is locked.
+
+**6. Give back the bends.** People bend a line by dragging the middle of a stretch on the canvas. Each bend is kept in the line's `waypoints`. The `clearWaypoints` command takes them away, so the router draws the line again, in <Lines example='edges' file='app/edit/line-controls.tsx' mark='bends' />. `useCommand` switches the button off when the line has no bends. A stretch that ends on a stage moves that end along the stage's side when you drag it, and that place is not a bend, so Clear bends keeps it. Undo takes it back.
+
+**7. Put the controls in the editor.** `LineControls` uses hooks, so it goes inside `EditorRoot`. That is one import, in <Lines example='edges' file='app/edit/order-editor.tsx' mark='import' />, and one line, in <Lines example='edges' file='app/edit/order-editor.tsx' mark='controls' />.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open `/edit`.
+2. Above the canvas you see "Select a line to change it."
+3. Click the line labelled "now". The controls show `orthogonal`, `solid` and "any side".
+4. Choose `curved`. The line becomes one curve. Choose `dot` for the end. The arrowhead becomes a dot.
+5. Choose `right` for where it leaves. The line now starts from the right of "Pay now?" and turns up to Card payment.
+6. Choose `orthogonal` again. Click the line from "Send an invoice" to "Order placed" and drag the middle of its upright stretch to the right. The line bends where you drag it. Press **Clear bends**. It goes back to the route it had.
+7. Press **Undo** a few times. Each change comes off in turn.
+
+## If it does not work
+
+- **The page could not load, or the build stopped, with "useEdgeEnds was called outside an EditorRoot".** Under `npm run dev` the page says "This page couldn't load", and Next.js shows the message over it and in your terminal. `npm run build` stops with the same message. The hook is called in the component that renders `EditorRoot`, or `LineControls` is outside it. Put `LineControls` inside `EditorRoot`, as in step 7.
+
+[Troubleshooting](/docs/learn/troubleshooting) gathers what can go wrong on every step.
+
+## What people can do on the canvas
+
+These need no code. Click a line to see its handles.
+
+- **Bend it.** Drag the middle of a stretch or a bend. Moving one end keeps the bends and routes again only the stretch to the nearest bend. Moving both ends together carries the bends along. A bend that the moved node now covers, or one the line would have to turn back at, is taken off, and the editor says how many.
+- **Slide an end.** Drag an end along its side. It stays there, saved as `fromAt` or `toAt`, a place from 0 to 1 along that side. It is drawn on the shape's own outline, a diamond's slant and a circle's curve included.
+- **Move the label.** Drag the label along the line or away from it. Its place is saved as `labelAt`, the fraction of the line it sits at, and `labelOffset`, how far it sits to the side. A label placed this way stays wherever bends are.
+- **Give it back.** Alt+Shift+R gives the selected line back to the router, as your **Clear bends** button does.
+
+Everything set by hand is saved in the document and comes back exactly when it is opened again.
+
+## Options
+
+- **In the document.** Every control writes a field of the line, so a document can say the same from the start: `routing`, `fromHead`, `toHead`, `dash`, `fromPort` and `toPort` with `fromAt` and `toAt`, `waypoints`, `labelAt` and `labelOffset`. [The document format](/docs/reference/document-format#edge) lists each with its default.
+- **A named port.** A shape of your own may name ports beside its four sides. `ends.from.ports` lists them, and `setPort` takes their names. [Shapes of your own](/docs/guides/custom-shapes) shows how a shape names them.
+- **A dashed line.** `setStyle({ dash: true })`.
+- **End labels.** `fromLabel` and `toLabel` put words at each end of the line, such as `1` and `0..*`.
+- **Lines that share a start.** Ends of one kind at one point, such as the lines from one parent in an org chart or several arrows into one side, run together into one bar and then turn off to their own ends. Nothing is stored for it.
+
+## What this does not do
+
+- A line left to the router is routed again each time the document opens, so its path may differ a little from the one it had when it was saved. Set bends to keep a path exactly.
+- Mind maps and sequence diagrams draw every line themselves. A mind map's branches take no bends, no arrowheads and no end sides, and a sequence diagram's messages take no bends. `editingOf(doc, id)` from `@drawsmith/core/edit` says what a line takes: `bends` and `ends` are `false` where the editor offers none.
+- Only `orthogonal` lines are routed round other nodes. A `straight` or `curved` line can cross a box in its way.
+
+## Reference used
+
+- [`useEdgeEnds`](/docs/reference/react-edit/hooks#useEdgeEnds), [`useStyle`](/docs/reference/react-edit/hooks#useStyle) and [`useCommand`](/docs/reference/react-edit/hooks#useCommand), from `@drawsmith/react/edit`
+- [`clearWaypoints`](/docs/reference/command-list#command-clearwaypoints), in the list of commands
+- [An edge's fields](/docs/reference/document-format#edge), and [`editingOf`](/docs/reference/core/store#editingOf)
+
+## Next
+
+- [Turn nodes](/docs/guides/rotate), whose lines follow as they turn.
+- [Choose how a diagram is laid out](/docs/guides/layout), for the places of every node.

@@ -8,7 +8,7 @@
 import type { Geometry, Id, Rect } from '@drawsmith/core';
 import { type Rotated, rotatedBounds } from '@drawsmith/core/svg';
 import { useRef, useSyncExternalStore } from 'react';
-import { useEditorSession } from './use-editor';
+import { useSessionOf } from './use-editor';
 
 /** The boxes of a geometry by id, made once for each geometry. */
 const INDEXES = new WeakMap<Geometry, Map<Id, Rect>>();
@@ -64,7 +64,7 @@ function useSessionValue<T>(
  * when that box changes: not on hover, a selection or a change elsewhere.
  */
 export function useBox(id: Id | null): Rect | null {
-  const editor = useEditorSession();
+  const editor = useSessionOf('useBox');
   const last = useRef<Rect | null>(null);
   return useSessionValue(editor?.subscribe ?? NO_SUBSCRIBE, () => {
     const g = editor?.getGeometry();
@@ -86,7 +86,7 @@ const NO_BOXES: Readonly<Record<Id, Rect>> = Object.freeze({});
  * is, so it re-renders only when one of them moves or changes size.
  */
 export function useBoxes(ids: readonly Id[]): Readonly<Record<Id, Rect>> {
-  const editor = useEditorSession();
+  const editor = useSessionOf('useBoxes');
   const last = useRef<Readonly<Record<Id, Rect>>>(NO_BOXES);
   return useSessionValue(editor?.subscribe ?? NO_SUBSCRIBE, () => {
     const g = editor?.getGeometry();

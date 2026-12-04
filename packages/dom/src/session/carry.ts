@@ -75,6 +75,7 @@ export function carryPath(
   if (path.label) out.label = shiftRect(path.label, mx, my);
   if (path.fromLabel) out.fromLabel = shiftRect(path.fromLabel, f.x, f.y);
   if (path.toLabel) out.toLabel = shiftRect(path.toLabel, t.x, t.y);
+  if (path.dashFrom) out.dashFrom = path.dashFrom;
   return out;
 }
 

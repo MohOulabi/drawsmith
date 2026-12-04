@@ -1,0 +1,122 @@
+---
+title: Check diagrams in CI
+description: Check every diagram in a repository on each pull request, mark each problem on its line, and fail the build when a committed picture is out of date.
+---
+
+By the end of this page every pull request runs `drawsmith check` over your diagrams, each problem is marked on its line in the pull request, and the build fails when someone changed a diagram without drawing its picture again.
+
+## Is this the one you want?
+
+- **Use this** for diagrams kept as files in a GitHub repository, with their pictures committed beside them.
+- **New to the command?** [The command line](/docs/guides/cli) shows `render`, `convert` and `layout` first.
+- **Checking a document in your app, such as one a model wrote?** [Check a diagram for mistakes](/docs/guides/check) does it from code.
+
+## What you need
+
+- A repository with diagrams under `docs/`: Mermaid files (`.mmd`) and Drawsmith documents (`.drawsmith.json`). PlantUML and draw.io files are converted to documents first, with `drawsmith convert`.
+- `@drawsmith/cli` in its `package.json`, and its `package-lock.json` committed:
+
+```npm
+npm install -D @drawsmith/cli
+```
+
+## The example
+
+A workflow file runs on GitHub, so this page shows it and does not run it. Every command in it was run on a developer's machine, as [Check it works](#check-it-works) shows. The workflow file itself has not been run on GitHub yet.
+
+<Files names={['ci-workflow/.github/workflows/diagrams.yml']} title='A workflow that checks and draws the diagrams' />
+
+Put it at `.github/workflows/diagrams.yml` in your repository.
+
+## Steps
+
+**1. Install what the lock file says.** `npm ci` installs exactly the versions in `package-lock.json`, so every run draws with the same code.
+
+**2. Check every diagram.** `npx drawsmith check 'docs/**/*.drawsmith.json' 'docs/**/*.mmd'` writes nothing. A document is checked strictly against the format, every problem listed at once with its line and column. A Mermaid file is read, and anything the reader skipped or guessed is a warning. A diagram with nothing to draw is an error, as it is for `render`, so a file that passes also draws. Quote each pattern: the command expands it itself, the same way on every system.
+
+**3. Mark each problem on its line.** GitHub sets `GITHUB_ACTIONS` in every job. When it is set, each problem is printed a second time as a workflow command, the form GitHub reads to mark a problem on its file and line. It is the only variable the command reads.
+
+**4. Fail on a broken diagram.** `check` exits with 1 when any file has an error, and the job stops there. Warnings do not change the exit code.
+
+**5. Draw the pictures again.** `render` writes an SVG for each diagram and each colour mode into `docs/img`. The same diagram always gives the same bytes, on every machine and every run.
+
+**6. Fail when a picture is out of date.** `git diff --exit-code -- docs/img` exits with 1 when a picture drawn in step 5 differs from the one committed, which means someone changed a diagram and did not draw it again. They run the same `render` line on their machine and commit the pictures.
+
+## Check it works
+
+These steps were run on a developer's machine, in a scratch repository that holds `docs/checkout.mmd` and `docs/order.drawsmith.json`. Your file names will differ. The workflow file itself has not been run on GitHub.
+
+1. Save the broken document below as `docs/broken.drawsmith.json`. Its second node names a shape that does not exist, and its line ends on an id no element has.
+
+<Files names={['ci-workflow/docs/broken.drawsmith.json']} title='A document with two mistakes' />
+
+Run the check on it with `GITHUB_ACTIONS` set, as a job does. Each problem is printed twice, the second time as GitHub's annotation, and the command exits with 1:
+
+```console
+$ GITHUB_ACTIONS=true npx drawsmith check docs/broken.drawsmith.json
+docs/broken.drawsmith.json:5:36: error: nodes[1].shape: Expected a built-in shape or custom:<name>. [invalid-shape]
+::error file=docs/broken.drawsmith.json,line=5,col=36,title=drawsmith invalid-shape::nodes[1].shape: Expected a built-in shape or custom:<name>.
+docs/broken.drawsmith.json:7:43: error: edges[0].to: No element has id "payment". [unknown-reference]
+::error file=docs/broken.drawsmith.json,line=7,col=43,title=drawsmith unknown-reference::edges[0].to: No element has id "payment".
+check: 1 file, 0 valid, 1 failed.
+```
+
+2. Delete the broken document. Check and draw your diagrams, and commit the pictures:
+
+```console
+$ npx drawsmith check 'docs/**/*.drawsmith.json' 'docs/**/*.mmd'
+check: 2 files, 2 valid, 0 failed.
+$ npx drawsmith render 'docs/**/*.mmd' 'docs/**/*.drawsmith.json' --out docs/img --colors light,dark
+wrote docs/img/checkout.light.svg
+wrote docs/img/checkout.dark.svg
+wrote docs/img/order.light.svg
+wrote docs/img/order.dark.svg
+render: 2 files, 4 written, 0 failed.
+```
+
+3. Draw them again. `git diff --exit-code -- docs/img` prints nothing and exits with 0.
+4. Rename a step in `docs/checkout.mmd` and commit only that. Draw the pictures again, and the comparison names them and exits with 1:
+
+```console
+$ git diff --exit-code --stat -- docs/img
+ docs/img/checkout.dark.svg  | 6 +++---
+ docs/img/checkout.light.svg | 6 +++---
+ 2 files changed, 6 insertions(+), 6 deletions(-)
+```
+
+## If it does not work
+
+- **`No files match this pattern. [no-match]`, exit code 1.** A pattern matched no file. Check the folder, and quote the pattern so the command sees it whole.
+- **`[convert-first]` on a `.puml` or `.drawio` file.** `check` and `render` read Mermaid and documents only. Convert the file with `drawsmith convert --to json` and commit the document.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Everything went well. Warnings do not change it. |
+| `1` | At least one file could not be read, was invalid, or could not be drawn or written. |
+| `2` | The command was called wrongly, such as an unknown option, or PNG without the export package. |
+
+## Options
+
+- **PNG pictures.** Add `@drawsmith/export` to the dev dependencies and `--to png` to the `render` line. PNG bytes are the same from run to run on one platform, and may differ between platforms, so draw them where the workflow runs.
+- **A Mermaid type that is not drawn yet.** `check` gives a warning for it. `--strict` makes it an error.
+- **Your own rules.** `check --pack <module>` runs the rules of a pack over every file and lists what they find as errors ([The command line](/docs/guides/cli#draw-your-own-shapes)).
+- **A report for another tool.** `check --json` prints one object with every file and problem ([Commands and flags](/docs/reference/cli/commands#json)).
+- **Places kept in documents.** Run `drawsmith layout 'docs/**/*.drawsmith.json' --write` before committing, and add `layout` and a second `git diff` to the workflow to hold them.
+
+## What this does not do
+
+- The workflow has not been run on GitHub. The commands in it were run on a developer's machine as above, with `GITHUB_ACTIONS` set by hand. How GitHub shows the marks on a pull request has not been looked at.
+- It does not draw the pictures for the author. A failing comparison says to draw them again, and the author commits them.
+- It reads no PlantUML or draw.io files. Keep the documents they convert to.
+
+## Reference used
+
+- [Commands and flags](/docs/reference/cli/commands), every flag of `check` and `render`, the messages and the JSON report
+- [Warnings](/docs/reference/warnings), every code `check` prints
+
+## Next
+
+- [The command line](/docs/guides/cli), for `convert`, `layout` and fonts.
+- [What is a document?](/docs/learn/document), for what `check` holds a document to.

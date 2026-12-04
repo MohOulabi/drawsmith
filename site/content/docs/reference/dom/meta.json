@@ -1,0 +1,12 @@
+{
+  "title": "@drawsmith/dom",
+  "pages": [
+    "index",
+    "viewport",
+    "session",
+    "overlay",
+    "keys",
+    "labels",
+    "clipboard"
+  ]
+}

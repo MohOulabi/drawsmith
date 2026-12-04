@@ -1,0 +1,105 @@
+---
+title: Use your own fonts
+description: Measure labels in your brand's font so they fit their boxes, and give that one font set to the viewer, the editor and every picture.
+---
+
+By the end of this page the diagrams in your app, your editor and every PNG it makes are in your own font, with every label measured in it, so each box fits its words.
+
+## Is this the one you want?
+
+- **Use this** for a font of your own in the diagrams.
+- **Colours, lines and corners?** [Colours, dark mode and your brand](/docs/guides/theme).
+- **Chinese, Japanese or Korean in a PNG made on a server?** The bundled fonts have no such letters. See [Letters the bundled fonts lack](#letters-the-bundled-fonts-lack) below.
+
+Labels are measured with tables of each font's sizes, never by a browser, so a label wraps the same on a server, in a worker and in every browser. The bundled font is Fustat, with Inter Arabic behind it for Arabic, Greek, Cyrillic and symbols. A font of your own needs its tables too, and the command line makes them from the font file.
+
+## What you need
+
+- The app from [Export a picture](/docs/learn/export), with the editor at `/edit`, its SVG and PNG buttons, and the PNG route.
+- Your font's files, one per weight, as WOFF2 for the browser. Source Serif 4 is used here, from the `@fontsource/source-serif-4` package, under the SIL Open Font License. Check that your font's licence lets you embed it.
+
+## Install
+
+```npm
+npm install --save-dev @drawsmith/cli harfbuzzjs
+```
+
+`@drawsmith/cli` gives you the `drawsmith` command. `harfbuzzjs` reads font files for it.
+
+## The example
+
+<Example name='fonts' />
+
+Put the font files in `public/fonts`, then make the tables:
+
+```sh
+npx drawsmith font add public/fonts/source-serif-4-500.woff2 --out lib/fonts/source-serif-4-500.ts --instance
+npx drawsmith font add public/fonts/source-serif-4-600.woff2 --out lib/fonts/source-serif-4-600.ts --instance
+```
+
+Each command writes a module, such as `lib/fonts/source-serif-4-500.ts`, and with `--instance` a TrueType copy beside it, `lib/fonts/source-serif-4-500.ttf`, for your server. Never edit these files. Make `lib/brand-fonts.ts`, add the marked lines to `app/layout.tsx`, and change the four files that draw. `app/order-flow.json` and `lib/diagram-store.ts` are the files you already have, unchanged.
+
+## Steps
+
+**1. Measure each weight you draw.** `drawsmith font add` reads a font file and writes the table of its sizes that labels are measured with. It prints what it measured: Latin, 119 characters, for this file. The default theme draws labels at weight 500 and titles at 600, so this page adds those two. A weight with no face is measured and drawn with the nearest one, and the warning `font-face-missing` says so.
+
+**2. Make one font set.** `createFontSet` puts the faces together, in <Lines example='fonts' file='lib/brand-fonts.ts' mark='set' />. Each face has its table, the `url` a browser loads, and the `file` your server reads for a PNG. `keys: { sans: … }` makes it the diagram's own font. Everything else is worked out from this one value, so the browser, the editor and the server cannot disagree.
+
+**3. Load the font in your pages.** `fontFaceCss` writes one `@font-face` rule per face, in <Lines example='fonts' file='app/layout.tsx' mark='faces' />. The rules use `font-display: block`, so a label is never drawn first in another font, at the wrong width, and then jumps.
+
+**4. Give the set to the viewer and the editor.** The home page's diagram takes it as `fontSet`, in <Lines example='fonts' file='app/order-flow.tsx' mark='diagram' />. So does the editor's `EditorRoot`, in <Lines example='fonts' file='app/edit/order-editor.tsx' mark='editor' />, so a new stage and every word people type are measured in your font too.
+
+**5. Give it to the pictures.** The SVG takes the editor's theme, which names your font first, in <Lines example='fonts' file='app/edit/download-buttons.tsx' mark='svg' />. `renderPng` takes the set and puts the faces inside the PNG, in <Lines example='fonts' file='app/edit/download-buttons.tsx' mark='png' />. The route on your server takes it too and reads the TrueType files, in <Lines example='fonts' file='app/api/diagram/png/route.ts' mark='route' />.
+
+## Check it works
+
+1. Run `npm run build`, then `npm start`, and open `/edit`.
+2. The labels are in Source Serif 4, and each sits inside its box.
+3. Press Add. A new stage appears in the same font, and the word after the buttons says "Saved".
+4. Press PNG. `order-flow.png` downloads, in Source Serif 4.
+5. Open `/api/diagram/png`. It is the same picture, drawn on your server.
+6. Open `/`. The diagram is in Source Serif 4, new stage included.
+
+## If it does not work
+
+- **`drawsmith font add` stops with "font add needs harfbuzzjs".** Install it, as in Install. The command exits with code 2.
+- **The labels are in Fustat, in boxes measured for your font.** The page has no `@font-face` rules for the set, so the browser falls back to the bundled font. Add the `<style>` in `app/layout.tsx`, as in step 3.
+- **The PNG from the route is in Fustat, while the button's PNG is in your font.** The server could not draw from a face's `file`: the path is wrong, or it is a WOFF2 file. The route still answers with a picture, and the result's `warnings` hold `font-unreadable` naming the file. Give the path of the `.ttf` file `--instance` wrote, from the folder your app runs in.
+
+[Troubleshooting](/docs/learn/troubleshooting) gathers what can go wrong on every step.
+
+## Options
+
+- **The ready-made editor.** `Editor` takes the same `fontSet`, and its export dialog draws its pictures with it.
+- **One key, not the whole diagram.** `keys: { mono: 'Brand Mono' }` makes a family the font for text set in `mono` only, and leaves the rest in Fustat.
+- **A font split into files by script.** Give `font add` every file of the face, Latin first, with `--unicode-range` once per file. Each file is then measured and drawn for its own characters.
+- **A variable font.** `--weight 600` measures one weight of it, and `--instance` writes that weight as a static file for the server.
+- **A set made on a server.** `fontSetForPage(set)` is the set without its files, which is what a server sends to a page.
+- **On the command line.** `drawsmith render --font-set <module>` and `drawsmith layout --font-set <module>` take a module that exports the set.
+- **Markdown.** The Markdown plugins take `fontSet` as an option.
+
+### Letters the bundled fonts lack
+
+- **Emoji** are drawn as outlines from the bundled Noto Emoji in a PNG made on a server. In a page they come from the reader's system, in colour.
+- **Chinese, Japanese and Korean** have no letters in the bundled fonts. In a PNG made on a server, pass a font that has them in `fallbackFonts`, or in `fonts` at the edge, and any letter the bundled fonts lack is drawn from it.
+- **A PDF** embeds the fonts it uses, cut down to the letters used ([Export a PDF](/docs/guides/export-pdf)).
+
+## What this does not do
+
+- It does not make the downloaded SVG carry the font. The SVG names Source Serif 4, and a computer without it shows another font. The PNG holds the font.
+- On a server, a variable font file is drawn at its default weight whatever weight you ask for. Give a static file per weight, which `--instance` writes.
+- On a server, a face takes one file, so a font shipped as one file per script draws only one of its scripts in a server PNG.
+- A family a document names that has no table is drawn in that family but measured as Fustat, with the warning `font-not-measured`.
+- A font whose licence bits forbid embedding is refused by `font add` unless you pass `--allow-restricted`. The bundled fonts are under the SIL Open Font License, with their texts beside them in the packages.
+
+## Reference used
+
+- [`createFontSet`](/docs/reference/core/text#createFontSet) and [`fontFaceCss`](/docs/reference/core/text#fontFaceCss), from `@drawsmith/core/font-set`
+- [`drawsmith font add`](/docs/reference/cli/commands), every flag
+- [`Diagram`](/docs/reference/react/diagram#Diagram) and [`EditorRoot`](/docs/reference/react-edit/editor-root#EditorRoot), their `fontSet`
+- [`renderPng`](/docs/reference/export/browser#renderPng) and [`renderDiagramPng`](/docs/reference/export/node#renderDiagramPng), their `fontSet`
+
+## Next
+
+- [Colours, dark mode and your brand](/docs/guides/theme), for the rest of the brand's look.
+- [Export a PDF](/docs/guides/export-pdf), which embeds the same fonts.

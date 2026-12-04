@@ -344,7 +344,7 @@ export function ColourPicker({
           hidden={!thumbs}
           data-slot='colour-area-thumb'
           aria-hidden='true'
-          className='pointer-events-none absolute size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ground-raised outline outline-ink rtl:translate-x-1/2'
+          className='pointer-events-none absolute size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ground-raised outline-2 outline-ink rtl:translate-x-1/2'
           style={{
             insetInlineStart: `${hsv.s * 100}%`,
             top: `${(1 - hsv.v) * 100}%`,
@@ -495,7 +495,7 @@ function HexRow({
           placeholder={placeholder}
           aria-invalid={wrong || undefined}
           aria-describedby={wrong ? `${id}-wrong` : undefined}
-          className='font-mono tabular-nums'
+          className='font-code tabular-nums'
           onChange={e => {
             setDraft(e.target.value);
             setWrong(false);

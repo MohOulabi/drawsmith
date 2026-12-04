@@ -56,3 +56,30 @@ export function endOf(edge: DiagramEdge, which: EndName): EdgeEndFields {
   const f = END_FIELDS[which];
   return { id: edge[f.id], port: edge[f.port], at: edge[f.at] };
 }
+
+/** Why lines cannot be merged, or why an end cannot be separated: the
+ *  `connect` ability is off (`off`), fewer than two lines are given
+ *  (`one-line`), they share no node (`no-shared-node`), the line is
+ *  locked (`locked`), there is no side to merge on (`no-side`), the ends
+ *  differ in their mark (`mark`), dash (`dash`), stroke width (`width`)
+ *  or the way the line is drawn (`routing`), an end has a label there
+ *  (`end-label`), or the layout draws these lines itself (`layout`). An
+ *  end that is not merged (`not-merged`), is on a named port
+ *  (`named-port`) or merges by itself at a side with no place
+ *  (`by-itself`) cannot be separated. The list may grow: treat a code
+ *  you do not know as "cannot merge". */
+export type MergeRefusal =
+  | 'off'
+  | 'one-line'
+  | 'no-shared-node'
+  | 'locked'
+  | 'no-side'
+  | 'mark'
+  | 'dash'
+  | 'width'
+  | 'routing'
+  | 'end-label'
+  | 'layout'
+  | 'not-merged'
+  | 'named-port'
+  | 'by-itself';

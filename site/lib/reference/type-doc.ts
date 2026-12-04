@@ -27,6 +27,8 @@ export interface UnionMember {
   /** The member as written: `'fresh'`, or a type's name. */
   value: string;
   about: string;
+  /** For a member that is an object type: the fields it carries. */
+  fields?: Member[];
 }
 
 /** A parameter, a field or a return value, opened out. */
@@ -48,6 +50,9 @@ export interface Member {
   call?: { params: Member[]; returns: string };
   /** For a union: its members. */
   union?: UnionMember[];
+  /** Stands for every field the type takes from React's or the DOM's
+   *  types, which `type` names: they are documented there. */
+  foreign?: true;
 }
 
 /** A name of the API, opened out. */

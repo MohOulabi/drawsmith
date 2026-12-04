@@ -1,0 +1,6 @@
+flowchart LR
+  cart[Cart] --> pay{Pay now?}
+  pay -->|Card| charge[Take the payment]
+  pay -->|Later| invoice[Send an invoice]
+  charge --> pack([Pack the order])
+  invoice --> pack

@@ -1,4 +1,5 @@
 export { keptBends, type MovedBox } from '../geometry/bends';
+export type { MergeRefusal } from '../model/ends';
 export type {
   AddConnectedNodeArgs,
   ConnectedNodePlan,
@@ -67,8 +68,21 @@ export {
   setBackdrop,
   setHidden,
 } from './elements';
-export type { EndPair } from './ends';
-export { END_PAIRS, reverseEdge } from './ends';
+export type {
+  EndPair,
+  EndPoint,
+  MergeEndsArgs,
+  SeparateEndsArgs,
+} from './ends';
+export {
+  END_PAIRS,
+  mergeable,
+  mergeEnds,
+  mergeRefusal,
+  reverseEdge,
+  separateEnds,
+  separateRefusal,
+} from './ends';
 export type {
   SetCollapsedArgs,
   SetGroupArgs,
@@ -178,6 +192,13 @@ export {
   moveMessage,
   sequenceOf,
 } from './sequence';
+export type {
+  SequenceDrawn,
+  SequenceSnapResult,
+  SequenceStop,
+  TailAsk,
+} from './sequence-snap';
+export { sequenceSnap } from './sequence-snap';
 export type {
   GroupArgs,
   RenameGroupArgs,

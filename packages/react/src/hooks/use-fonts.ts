@@ -4,7 +4,7 @@ import type { LayoutNote } from '@drawsmith/core/layout';
 import { DEFAULT_THEME, type Theme } from '@drawsmith/core/svg';
 import { useMemo } from 'react';
 import { useRootContext } from './context';
-import { useEditorSession, useEditorValue } from './use-editor';
+import { useEditorValue, useSessionOf } from './use-editor';
 
 /** A family a font picker can offer. */
 export interface FontFamilyOption {
@@ -115,6 +115,6 @@ const NONE: readonly LayoutNote[] = [];
  * notes. Empty with no canvas. Re-renders only when they change.
  */
 export function useDiagramWarnings(): readonly LayoutNote[] {
-  const session = useEditorSession();
+  const session = useSessionOf('useDiagramWarnings');
   return useEditorValue(session, s => s.getWarnings(), NONE);
 }

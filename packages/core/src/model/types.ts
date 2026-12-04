@@ -68,9 +68,9 @@ export type FontKey = (typeof FONT_KEYS)[number];
 export type FontName = FontKey | (string & {});
 /** A CSS font weight the bundled fonts ship. */
 export type FontWeight = (typeof FONT_WEIGHTS)[number];
-/** Horizontal alignment. */
+/** Where a label sits across its box: at the left, in the middle or at the right. */
 export type Align = (typeof ALIGNS)[number];
-/** Vertical alignment. */
+/** Where a label sits down its box: at the top, in the middle or at the bottom. */
 export type VAlign = (typeof VALIGNS)[number];
 /** A side of a node's box. */
 export type Side = (typeof SIDES)[number];
@@ -87,7 +87,7 @@ export type Side = (typeof SIDES)[number];
 export type PortName = Side | (string & {});
 /** Edge routing style. */
 export type Routing = (typeof ROUTINGS)[number];
-/** Edge variant. */
+/** What an edge is: a line of the flow, or a message in a sequence diagram. */
 export type EdgeVariant = (typeof EDGE_VARIANTS)[number];
 /** Sequence message kind. */
 export type MessageType = (typeof MESSAGE_TYPES)[number];
@@ -544,12 +544,15 @@ export interface DiagramEdge {
    *  leaves square to the side. Such an end is fixed: nothing automatic
    *  moves it along its side. Ignored with a named port, without a port,
    *  on an end at a group, and on messages. Absent: the end is at the
-   *  middle of its side; how the ends there share it is the drawer's. */
+   *  middle of its side; how the ends there share it is the drawer's.
+   *  Ends of like lines written on the same side and place of one node
+   *  merge: they run into the node as one line with one mark. */
   fromAt?: number;
   /** Flow edges: where along its side the `to` end sits, as `fromAt` says
    *  for the `from` end, with `toPort`. Absent: the end is at the middle
    *  of its side, shared with the other ends there as the drawer
-   *  decides. */
+   *  decides. Ends of like lines written on the same side and place of
+   *  one node merge: they run into the node as one line with one mark. */
   toAt?: number;
   /** Where the middle label's centre sits along the line as it is drawn,
    *  before line jumps, by length: 0 at the `from` end, 1 at the `to` end.

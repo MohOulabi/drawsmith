@@ -6,23 +6,33 @@ Lineweight is Drawsmith's design system, kept as a [shadcn](https://ui.shadcn.co
 
 ## Adding a part to a host
 
-The registry is described by `registry.json`. `bun run --cwd registry build:registry` writes one JSON file per item to `registry/dist/r` with the shadcn command line. Serve that folder wherever the host's team keeps it, then, in the host's project (one set up for shadcn with Tailwind 4):
+The registry is described by `registry.json`. `bun run --cwd registry build:registry` writes each file as a host receives it, then one JSON file per item to `registry/dist/r` with the shadcn command line. Serve that folder wherever the host's team keeps it, then, in the host's project (a TypeScript project set up for shadcn with Tailwind 4, on either of shadcn's bases, Radix or Base UI):
 
 ```sh
 npx shadcn@latest add https://<where-it-is-served>/r/lineweight.json     # the tokens, first
 npx shadcn@latest add https://<where-it-is-served>/r/whole-editor.json   # the complete editor
 ```
 
-An item brings the items it needs (`registryDependencies`) and names the packages it imports (`dependencies`), so adding `whole-editor` brings every part of the editor, the primitives they are drawn with, and `@drawsmith/core` and `@drawsmith/react`. The host's page imports the engine's `theme.css` and `fonts.css` as any Drawsmith page does.
+An item brings the items it needs (`registryDependencies`) and names the packages it imports (`dependencies`), so adding `whole-editor` brings every part of the editor, the primitives they are drawn with, `radix-ui`, `cmdk`, `@drawsmith/core` and `@drawsmith/react`. The host's page imports the engine's `theme.css` and `fonts.css` as any Drawsmith page does, and the stylesheet after Tailwind: `@import '../components/lineweight/lineweight.css';`.
+
+### Where the files land
+
+Every file lands under one folder of its own, `components/lineweight/` (in `src/` for a project that keeps its code there): the primitives in `ui/`, the icons in `icons/`, the editor in `editor/`, the workflow parts in `workflow/`, `cn` and the other helpers in `lib/`, and the stylesheet at its top. No item is named as one of shadcn's own (the primitives are `lw-button`, `lw-dialog` and so on), and no file lands where a stock shadcn project keeps its own, so adding the editor to a project that has every stock component overwrites nothing and asks nothing about it: the host's `components/ui/button.tsx` and `lib/utils.ts` stay its own. The host imports the editor from `@/components/lineweight/editor/editor`.
+
+Each file is delivered as `registry:file`, which the shadcn command writes as it is given: it applies none of the rewrites it makes to its own components for a project's base (Base UI's `render` in place of Radix's `asChild`, menu colours, an icon library). The files import each other relative to where they land, so they need no alias, and they bring `radix-ui` as their own dependency, whatever the host's own components are built on.
+
+### What the stylesheet styles
+
+`lineweight.css` sets its values (`--lw-*`) for the page, which changes nothing there. The system's look is drawn inside an element with the class `lineweight`, which `EditorShell` puts on its own root: inside it, and only there, the variables a stock shadcn component reads (`--background`, `--primary`, `--radius` and the rest), Tailwind's radius and font variables and the engine's `--drawsmith-*` colours take the system's values, and borders, the focus ring, selection and code take its look. The rest of the page keeps the host's own look, and the host's own `Button` looks as before. To give a whole page the system's look, put the class on its root element: `<html className="lineweight">`. The gallery, the workflow example and the site do.
 
 ## The parts
 
 | Item | What it is |
 | --- | --- |
-| `lineweight` | The tokens (`--lw-*`) for the light mode Galley and the dark mode Lampblack, wired into Tailwind, into the variables shadcn's components read, and into the engine's `--drawsmith-*` colours. |
-| `utils`, `lineweight-theme` | `cn`, and `LINEWEIGHT_THEME`, the engine theme with the system's sizes, line weights and corners. |
+| `lineweight` | The tokens (`--lw-*`) for the light mode Galley and the dark mode Lampblack, wired into Tailwind, and, inside a `lineweight` element, into the variables shadcn's components read and the engine's `--drawsmith-*` colours. |
+| `lw-utils`, `lineweight-theme` | `cn`, and `LINEWEIGHT_THEME`, the engine theme with the system's sizes, line weights and corners. |
 | `icons` | The icon set, one module per icon. |
-| `alert`, `breadcrumb`, `button`, `collapsible`, `command`, `context-menu`, `dialog`, `direction`, `dropdown-menu`, `input`, `kbd`, `label`, `menu-styles`, `popover`, `portal-container`, `radio-group`, `scroll-area`, `select`, `separator`, `slider`, `table`, `tabs`, `toggle-group`, `toggle`, `toolbar`, `tooltip` | The primitives, started from shadcn's own and redrawn. |
+| `lw-alert`, `lw-breadcrumb`, `lw-button`, `lw-collapsible`, `lw-command`, `lw-context-menu`, `lw-dialog`, `lw-direction`, `lw-dropdown-menu`, `lw-input`, `lw-kbd`, `lw-label`, `lw-menu-styles`, `lw-popover`, `lw-portal-container`, `lw-radio-group`, `lw-scroll-area`, `lw-select`, `lw-separator`, `lw-slider`, `lw-table`, `lw-tabs`, `lw-toggle-group`, `lw-toggle`, `lw-toolbar`, `lw-tooltip` | The primitives, started from shadcn's own and redrawn, in `components/lineweight/ui/`. |
 | `swatch-picker` | The pigment swatches, as a radio group, and the pigments' order, names and swatch classes. |
 | `colour`, `colour-picker` | Hex read as a document keeps it and the hue, saturation and value sums; `ColourPicker`, any colour by area, hue track, hex field and the browser's eye dropper. |
 | `editor-labels`, `editor-engine-labels-ar` | The editor interface's words in English and Arabic, and the engine's words in Arabic. |
@@ -33,7 +43,7 @@ An item brings the items it needs (`registryDependencies`) and names the package
 | `editor-context-menu` | `EditorContextMenu`, the menu the canvas asks for. |
 | `node-picker` | `NodePicker`, what to make where a new line is dropped on empty canvas. |
 | `selection-bar` | `SelectionBar`, a small bar of actions floating above the selection, off in the shell until its `selectionBar` prop turns it on. |
-| `hover-card` | `HoverCard`, a card beside the element under the pointer or reached by the keyboard, off in the shell until its `hoverCard` prop turns it on. |
+| `editor-hover-card` | `HoverCard`, a card beside the element under the pointer or reached by the keyboard, off in the shell until its `hoverCard` prop turns it on. |
 | `command-palette` | `CommandPalette`. |
 | `inspector` | `Inspector`, `InspectorSections`, `ChoiceField`, and `ColourField`: one colour as a row that opens the pigments, the document's own colours and the picker. Under the colours is how opaque the selection is drawn, a slider with its percent beside it: a drag or a run of arrow keys is one undo step, and 100 leaves nothing in the document. Under it is the shadow a node or frame casts (`data-field="shadow"`), None or one of the theme's shadows, offered only where every selected shape draws a fill. It offers a setting only where every selected shape draws it (`useDraws`, from `shapeDraws`): no icon, outline, fill or corner for a text element, and under the icon field the icon's size, colour and place while the nodes have one. |
 | `icon-picker` | `IconPicker`, `IconGrid`, `IconPicture`: a node's icon from the sets given to the editor, as a grid with a search that keeps only what is in sight in the page, or an icon of one's own from SVG code, an SVG file or a name, kept in the document. |
@@ -83,7 +93,7 @@ The parts as the complete editor draws them. Slots marked as the primitive's are
 | `EditorShell` | `editor-text-view` | | |
 | `EditorShell` | `editor-portal` | | |
 | `BarButton` (every button in the bars, the rail and the zoom control), `RailItem` | `bar-button` | `data-state=on\|off` (a tool or toggle), `data-state=open\|closed` (a column's toggle, or a button that opens a popover or menu: Radix), `data-disabled`, `data-armed` (a shape in the rail) | `data-action`, `data-command`, `data-tool`, `data-shape`, `data-toggle` |
-| `EditorToolbar` | `document-bar` | | |
+| `EditorToolbar` | `document-bar` | `data-folded` (its words do not fit) | |
 | `EditorToolbar` | `document-file` | | |
 | `EditorToolbar` | `document-name` | | |
 | `EditorToolbar` | `document-state` | | |

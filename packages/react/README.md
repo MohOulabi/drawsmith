@@ -61,11 +61,18 @@ function Duplicate() {
   );
 }
 
-<EditorRoot defaultDoc={doc} onChange={save}>
+<EditorRoot
+  defaultDoc={doc}
+  onChange={(doc, { source }) => {
+    if (source !== 'layout') save(doc);
+  }}
+>
   <Duplicate />
-  <Canvas />
+  <Canvas style={{ height: 480 }} />
 </EditorRoot>;
 ```
+
+Where a document leaves nodes without a place, the canvas lays them out and writes their places, and `onChange` and `onOps` say so with the source `layout`. The document means the same, so a save skips it: opening a document then writes nothing, and the next change carries the places.
 
 `EditorRoot` holds the document's store and gives it to the hooks inside it (`useCommand`, `useSelection`, `useStyle`, `useElementList`, `useViewport`, `useEditorSession` and the rest); `Canvas` is the editing surface. `bindings` on `EditorRoot` replaces or changes the default keys. `createEditor` is the same session with no React. A page that imports only `@drawsmith/react` ships none of this.
 
@@ -134,7 +141,7 @@ const EXTENSIONS: readonly EditorExtension[] = [connectedCopy];
 
 It is an ordinary extension: it listens with `onPortClick(listener, { ghost: true })` and answers each `PortClickRequest` by performing `addConnectedNode`. A host answers a click its own way (a picker, say) with the same `onPortClick`. The context menu (`onContextMenu`), a double click on empty canvas (`onDoubleClick`) and a line dropped on empty canvas (`onNewNodeRequest`) are raised the same way, only while someone listens.
 
-An extension is given the element, the store and a small context: `toCanvas`, `visibleRect`, `perform`, `geometry`, `layoutContext` (what the session measures and lays out with now, which is what `addBeside` and `attachClipboard` take) and `onPortClick`. The clipboard is an extension built on that context too. It is the one that is on without being asked for, attached by the session after the host's own, and `createEditor`'s `clipboard: false` is the one way to turn it off, for a host that passes a clipboard of its own in `extensions`.
+An extension is given the element, the store and a small context: `toCanvas`, `visibleRect`, `perform`, `geometry`, `layoutContext` (what the session measures and lays out with now, which is what `addBeside` and `attachClipboard` take) and `onPortClick`. The clipboard is an extension built on that context too. It is the one that is on without being asked for, attached by the session after the host's own, and `clipboard: false` on `EditorRoot`, `Canvas` or `createEditor` is the one way to turn it off, for a host that passes a clipboard of its own in `extensions`. It is read when the editor starts.
 
 ### What a person may do
 
@@ -142,7 +149,7 @@ An extension is given the element, the store and a small context: `toCanvas`, `v
 
 ```tsx
 <EditorRoot defaultDoc={doc} abilities={{ move: false, delete: false }}>
-  <Canvas />
+  <Canvas style={{ height: 480 }} />
 </EditorRoot>
 ```
 
@@ -162,7 +169,7 @@ const canConnect: CanConnect = ({ from, to, doc }) =>
     : true;
 
 <EditorRoot defaultDoc={doc} canConnect={canConnect}>
-  <Canvas />
+  <Canvas style={{ height: 480 }} />
 </EditorRoot>;
 ```
 

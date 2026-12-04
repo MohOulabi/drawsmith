@@ -1,0 +1,69 @@
+---
+title: Lay out with d3-hierarchy
+description: A whole example of d3-hierarchy behind a layout of your own, as a tidy tree or a cluster, and what happens when a diagram is not a tree.
+---
+
+By the end of this page your app has a page at `/team` where d3-hierarchy lays a team out as a tree, in a viewer and in an editor that closes the tree up as people delete.
+
+## Is this the one you want?
+
+- **Use this** when your diagrams are trees and you want [d3-hierarchy](https://d3js.org/d3-hierarchy) to place them: its tidy tree, or its cluster with every leaf in one row.
+- **Only want an org chart in rows?** The built-in `tree` layout draws one already. See [Org charts and trees](/docs/guides/trees).
+- **New to layouts of your own?** [Use your own layout engine](/docs/guides/custom-layout) explains every part used here.
+
+## What you need
+
+- The app from [Show a diagram](/docs/learn/show-a-diagram), with `@drawsmith/react` installed and its two stylesheets loaded.
+
+## Install
+
+```npm
+npm install d3-hierarchy
+npm install --save-dev @types/d3-hierarchy
+```
+
+d3-hierarchy is ISC licensed and adds a few kB to a page that lays out with it.
+
+## The example
+
+<Example name='layout-d3-hierarchy' />
+
+Make the four files. `lib/hold-still.ts` is a small helper, the same file as on the dagre page.
+
+## Steps
+
+**1. Wrap d3 in a layout.** `tidyTreeLayout` returns a layout named `custom:tidy-tree`, in <Lines example='layout-d3-hierarchy' file='lib/tidy-tree-layout.ts' mark='name' />. It sets every place each time it runs, so it tells an editor to offer no dragging and no bends.
+
+**2. Read the trees.** A root is a node no line points at. Each tree is walked level by level, and the first line to reach a node is its branch. d3 lays out one tree, so the roots hang under one that is never drawn, in <Lines example='layout-d3-hierarchy' file='lib/tidy-tree-layout.ts' mark='call' />.
+
+**3. Draw the branches.** d3 places nodes and draws nothing. The adapter turns d3's answer to the diagram's direction, in <Lines example='layout-d3-hierarchy' file='lib/tidy-tree-layout.ts' mark='turn' />, and draws each branch itself, from the parent's far side to the child's near side, in <Lines example='layout-d3-hierarchy' file='lib/tidy-tree-layout.ts' mark='branches' />.
+
+**4. Give it to the viewer and the editor.** The lists are made once, in <Lines example='layout-d3-hierarchy' file='app/team/team.tsx' mark='list' />. Here `defaultLayout` names the tree for org charts alone, in <Lines example='layout-d3-hierarchy' file='app/team/team.tsx' mark='viewer' />, and `EditorRoot` takes the same, in <Lines example='layout-d3-hierarchy' file='app/team/team.tsx' mark='editor' />.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open `/team`. The team is drawn as a tidy tree, and the line under it says the layout had nothing to say.
+2. Press A line across. The router draws that line round the boxes, and the line under the drawing says which line was left to it.
+3. Press Editor, select a person and press Delete. The tree closes up.
+
+## When the diagram is not a tree
+
+- **A second line into a node, or one that closes a ring.** The node stays under its first parent. The other line is left to the router, and the layout says so in `notes`, which arrive among the warnings with the code `custom-layout-note`.
+- **Several roots.** Each is a tree of its own, side by side.
+- **A ring with no way in.** It is rooted at its first node.
+
+## What this does not do
+
+- Every node gets the room of the largest, so one wide node spreads the whole tree.
+- Auto layout does nothing here. The tree is laid out again after every change already.
+- [Frames](/docs/learn/glossary#group) are not given to d3. Each is fitted round its members where they fell.
+- Folding a branch and leaves set in a column belong to the built-in `tree` layout.
+
+## Reference used
+
+- [`LayoutEngine`](/docs/reference/core/layout#LayoutEngine), from `@drawsmith/core`
+- [Warnings](/docs/reference/warnings), for the codes a layout's notes arrive with
+
+## Next
+
+- [Org charts and trees](/docs/guides/trees), for the built-in tree layout.

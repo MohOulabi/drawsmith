@@ -1,0 +1,80 @@
+---
+title: Draw on the server
+description: Put the finished diagram in the HTML your server sends, keep clicks working in the browser, and make an SVG file for anything that is not a page.
+---
+
+By the end of this page your server draws the release flow three ways: as a picture already in the HTML, as a drawing a client component makes clickable, and as an SVG file at an address of its own.
+
+## Is this the one you want?
+
+- **Use this** when the picture must be in the HTML: a fast first paint, search engines, readers with no script, or a static site.
+- **Use this too** for an SVG file made in a route, a script or a build step, with no browser at all.
+- **A diagram drawn in the browser is enough.** [Show a diagram in React](/docs/guides/diagram) is simpler.
+- **You want a PNG.** [Export PNG on a server or at the edge](/docs/guides/export-server) starts from the same text.
+
+## What you need
+
+The app from [Show a diagram](/docs/learn/show-a-diagram), with the two stylesheets in your root layout. The pictures drawn on your server use the same colours and font as any diagram on the page. It works as it is in a new app from `npx create-next-app@latest`, which turns on `cacheComponents`, the Next.js setting that builds every page it can ahead of time.
+
+## Install
+
+Nothing new. `ServerDiagram` and `prepareDiagram` come from `@drawsmith/react/server`, and `renderDiagram` from `@drawsmith/core/render`. Both packages are the ones you have.
+
+## The example
+
+<Example name='draw-on-the-server' />
+
+Five files. `lib/release-flow.ts` holds the text all three ways draw. `app/page.tsx` replaces your home page. The rest are new.
+
+## Steps
+
+**1. Keep the text in one place.** The release flow is Mermaid text, in <Lines example='draw-on-the-server' file='lib/release-flow.ts' mark='text' />. Each way of drawing below reads the same text, so the three pictures always agree.
+
+**2. Draw it into the HTML with `ServerDiagram`.** `ServerDiagram` is a server component, one that runs on your server only. It lays the diagram out and draws it on your server, and sends the finished SVG in the page, in <Lines example='draw-on-the-server' file='app/page.tsx' mark='server' />. Once the page is live, the browser adds zoom, moving and the keyboard to that picture and draws nothing again. It takes what `Diagram` takes, Mermaid as `source` or a document as `doc`. It finishes within the request and reads nothing random, so Next.js builds the page ahead of time with `cacheComponents` on and needs no `Suspense` round it.
+
+**3. Prepare it on the server when the browser needs a click.** A server component cannot hand a function to the browser, so `ServerDiagram` takes no `onNodeClick`. Instead, `prepareDiagram` draws on your server, in <Lines example='draw-on-the-server' file='app/release/page.tsx' mark='prepare' />, and the page passes the drawing to a client component. The drawing is plain JSON, so it travels as a prop. The client component gives it to `Diagram` as `prepared`, with the same `source`, in <Lines example='draw-on-the-server' file='app/release/release-flow.tsx' mark='client' />. The drawing carries a fingerprint of the text it was made from. When the text matches, `Diagram` shows it at once. When the text changes later, `Diagram` draws the new text in the browser as usual.
+
+**4. Make an SVG file with `renderDiagram`.** For anything that is not a React page, such as an image in an email, a file in a build step or an answer from an API, `renderDiagram` turns the text into a standalone SVG string, in <Lines example='draw-on-the-server' file='app/api/release/route.ts' mark='svg' />. `colors: 'light'` writes every colour into the file, so it looks right wherever it is opened. It never throws. It tells you what happened in `status`, in <Lines example='draw-on-the-server' file='app/api/release/route.ts' mark='status' />: `ok` with the SVG, or `unsupported`, `empty` or `error` when there was nothing it could draw.
+
+## Check it works
+
+1. Run `npm run build`. The list of routes shows `/` and `/release` with a ○, built ahead of time.
+2. Run `npm start` and open the home page. The release flow is there at once.
+3. View the page's source. The `<svg>` of the diagram is in the HTML, with its labels.
+4. Open `/release` and click **Deploy**. The words under it say "You picked Deploy."
+5. Open `/api/release`. Your browser shows the release flow as an SVG file.
+
+## If it does not work
+
+- **The type check stops with "Property 'onNodeClick' does not exist" on `ServerDiagram`.** A server component takes no function props. Prepare the drawing as in step 3 and give the function to `Diagram` inside the client component.
+- **`/release` sends no picture in its HTML, and the diagram is drawn only once the script runs.** The client's `source` is not the text the server prepared, so the fingerprint does not match and `Diagram` draws it again itself. Read both from the same file, as `lib/release-flow.ts` does here.
+- **`/api/release` shows a black diagram.** The route writes `colors: 'page'`, which leaves every colour to a stylesheet the file does not carry. Use `light`, `dark` or `system` for a file people open on its own.
+
+## Options
+
+- **Markup and no script at all.** `StaticDiagram`, also from `@drawsmith/react/server`, sends the picture and nothing else. It scales like an image, follows the page between light and dark, and carries its description for screen readers. Use it for a page built to plain HTML.
+- **Where the colours come from.** `colors` on `ServerDiagram` and `Diagram` works as in the browser. With `system`, the server sends both modes, so the first paint already follows the reader's setting. `renderDiagram` also takes `page`, which writes every colour as a variable from your page's `theme.css`, for an SVG you place inline in a page that loads it.
+- **One layout, several files.** `prepareRender` lays the diagram out once, and `writePrepared` writes an SVG from it for each of `light` and `dark`.
+- **Your own shapes, layouts or node sizes.** `shapes`, `layouts`, `nodeSize` and `transformScene` are used on the server and are not sent to the browser. Give the browser's `Diagram` the same ones, so a drawing it makes later matches.
+- **Your own theme or font set.** Give the server and the browser the same `theme` and `fontSet`. They are part of the fingerprint, and the drawing is shown as the browser's own only when they match.
+- **Live status drawn on the server.** `ServerDiagram` and `StaticDiagram` take `marks`, so the first paint shows them. [Show live status on a diagram](/docs/guides/live-status) explains marks.
+- **What the SVG string holds.** A node's `link` is written as a link round the node. An element's opacity and its shadow are written as plain attributes and shapes, with no filter. Arrowheads are shapes and every line of text is its own `<text>`, so the file draws the same in any program that opens SVG.
+- **Any other server.** `prepareDiagram` works with any server rendering, such as a loader or a build step that writes the JSON into the page. `renderDiagram` runs in Node, Bun, workers and build scripts.
+
+## What this does not do
+
+- Your own React content inside nodes is drawn on the server as each node's plain shape and words, since that content runs only in the browser. A client `Diagram` given the prepared drawing and your `renderNode` draws your content once the page is live. [Put your own React content in nodes](/docs/guides/custom-nodes) explains it.
+- `ServerDiagram` takes no function props: no clicks, no `ref`, no `renderNode`. Use step 3 for those.
+- `renderDiagram` is for servers and scripts. No page loads it, so it never adds to what a browser downloads.
+
+## Reference used
+
+- [`ServerDiagram`, `prepareDiagram` and `StaticDiagram`](/docs/reference/react/server)
+- [`renderDiagram`](/docs/reference/core/drawing#renderDiagram), with every option and result
+- [`Diagram`](/docs/reference/react/diagram#Diagram), which takes the prepared drawing
+
+## Next
+
+- **A PNG from the same text:** [Export PNG on a server or at the edge](/docs/guides/export-server).
+- **A diagram from your own rows:** [Build a diagram from your own data](/docs/guides/from-your-data).
+- **Clicks and sizes in the browser:** [Show a diagram in React](/docs/guides/diagram).

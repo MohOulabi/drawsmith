@@ -12,6 +12,7 @@ import { createResizeSelection } from './resize-selection';
 import { createRotate } from './rotate';
 import { createSequenceDrag } from './sequence';
 import { createStackDrag } from './stack';
+import { createTailDrag } from './tail';
 import { createTextEdit, type TextGesture } from './text';
 import type { GestureContext, SessionGesture } from './types';
 import { createWaypoints } from './waypoints';
@@ -49,6 +50,9 @@ export function createGestures(ctx: GestureContext): SessionGestures {
   // asked first; it gives way to a resize handle whose middle is nearer.
   const rotate = createRotate(ctx);
   const resize = createResize(ctx);
+  // The handle at the end of a selected lifeline's tail, before the
+  // sequence diagram's own drag, which draws a message from the tail.
+  const tail = createTailDrag(ctx);
   // One box of handles round several selected; one element's handles
   // are the gesture before's.
   const resizeSelection = createResizeSelection(ctx);
@@ -84,6 +88,7 @@ export function createGestures(ctx: GestureContext): SessionGestures {
       region,
       rotate,
       resize,
+      tail,
       resizeSelection,
       waypoints,
       label,

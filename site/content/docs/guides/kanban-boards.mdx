@@ -1,0 +1,126 @@
+---
+title: Kanban boards
+description: Draw columns of cards with their priority, ticket and owner from a few lines of text, and let people drag cards between columns in an editor.
+---
+
+By the end of this page your app shows a sprint as a kanban board. It has four columns and four cards, each card coloured by its priority, with its ticket and owner on lines of their own.
+
+A kanban board lists columns, and under each column the cards that are in it. Use it for work in progress, where each card moves from column to column as it gets done.
+
+## What you need
+
+The app from [Show a diagram](/docs/learn/show-a-diagram): `@drawsmith/react` and `@drawsmith/core` installed, and the two stylesheets in your root layout.
+
+## Install
+
+Nothing new.
+
+## The example
+
+<Example name='type-kanban' />
+
+Replace your `app/page.tsx` with the one above, or put the same lines in any page of yours.
+
+## Steps
+
+**1. Write the board as text.** The board is the text in <Lines example='type-kanban' file='app/page.tsx' mark='text' />. The first line, `kanban`, says what kind of diagram follows.
+
+The indentation of the first line after it is the column level. A line at that level is a column, such as `todo[To do]`, where `todo` is its id and `To do` its name. A line indented more is a card of the column above it. A column with no cards, such as `done[Done]`, is still drawn, as an empty column that takes a card dropped on it.
+
+`@{ ... }` after a card gives it more. `priority` is its colour: `Very High` is rose, `High` amber, `Low` sky and `Very Low` slate. `ticket` is a second line of its text, and `assigned` a last line written `@Layla`.
+
+**2. Hand the text to `Diagram`.** In <Lines example='type-kanban' file='app/page.tsx' mark='diagram' />, `Diagram` draws what you would put on a wall. Each column is a frame titled with its name. Its cards stand in it in the order written, one even gap apart, and the columns stand side by side with their tops level. Every card is one width, so every column is too, unless its name is wider. A board needs no layout engine, so it is drawn the same way in a browser, on a server and from the command line.
+
+## Make it editable
+
+Below, the same board opens in an editor with a toolbar of its own: choose a column, add a card to it, and undo. Cards can be dragged between columns in it too.
+
+<Example name='type-kanban-edit' />
+
+Two new files: an edit page at `app/edit/page.tsx`, and the editor it shows.
+
+**1. Read the text on your server.** An editor changes a document, the JSON a diagram is made of, never Mermaid text. So the edit page reads the same text with `fromMermaid` from `@drawsmith/core/mermaid`, in <Lines example='type-kanban-edit' file='app/edit/page.tsx' mark='read' />, and passes the document on when its `status` is `'ok'`. The document is plain JSON, so it travels from your server to the editor as a prop.
+
+**2. Give the document to an editor.** `EditorRoot` holds the document and the undo history, and `Canvas` draws it and takes every gesture, in <Lines example='type-kanban-edit' file='app/edit/sprint-editor.tsx' mark='editor' />. `defaultDoc` is what it opens with. Give the canvas a height, or it is 480 pixels tall. `pressToPan` leaves the mouse wheel to your page until someone presses the canvas, and an editor that fills the page leaves it out. The toolbar sits inside `EditorRoot`, since the hooks it calls read the editor from above them.
+
+**3. Add a card to a column.** Each column is a group inside the group named `board`, and the toolbar lists them in a menu, in <Lines example='type-kanban-edit' file='app/edit/sprint-editor.tsx' mark='columns' />. `addNode` with the column as the card's `group` adds a card, in <Lines example='type-kanban-edit' file='app/edit/sprint-editor.tsx' mark='add' />. The column stacks what it holds, so the card needs no place. It goes at the foot, as wide as the cards above it. `useRunCommand` runs the command with the column chosen at the moment of the click. The count says how many cards the chosen column holds.
+
+This is [Build your own editor](/docs/guides/own-editor) cut down to one diagram. [Add the ready-made editor to your app](/docs/guides/ready-made-editor) gives a whole editor in one go. In the ready-made editor people can also paste the text into **Import**, or start from its kanban board template.
+
+A board is edited by its order, and the editor keeps it a board. Every edit is one undo step.
+
+- **Move a card** by dragging it within its column, or into another column. While you drag, a ghost follows the pointer, the column is outlined and a short line shows the gap the card will take.
+- **Move a card by key.** Up and Down move it within its column. Left and Right move it to the same place in the column beside it, mirrored in a board that reads right to left. A run of presses is one undo step. The element list reorders cards and columns by key too.
+- **Reorder a column** by dragging it among the others.
+- **Add a card.** With a card selected, add a shape from the toolbar, and it goes right after that card. With a column selected, it goes at the foot of the column. A shape dropped on a column takes the place under the pointer.
+- **Add a column.** Select a column and choose Frame selection. An empty column comes right after it, with its title open for you to type.
+- **Delete a card**, and its column closes up. **Edit text** with a double click on a card or a column's title.
+- **Drag a card out of the board** onto the canvas, and it is in no column.
+
+Cards and columns have no resize handles, since the board gives their sizes. Tidy up and Auto layout are turned off on a board, and say so.
+
+Any frame of your own can line up what it holds the same way. Select it and choose Down or Across in the Stack row of the inspector's Frame section, with Gap below it. From code it is the `setStack` command of `@drawsmith/core/edit`. The row is not offered in a sequence diagram or a mind map, whose layouts place everything.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open the page.
+2. You see four columns side by side: To do, In progress, In review and Done.
+3. Write the docs is amber. Fix the label overlap reads DS-12 and @Layla under its name.
+4. Done is an empty column.
+5. Open `/edit`. Choose **Done**, then press **Add a card**. A New card appears in the empty Done column, and the count goes from 0 to 1. **Undo** takes it away.
+
+## If it does not work
+
+Each cause below comes with a warning that names its line. To read them, call `fromMermaid(text)` on your server and look at its `warnings`, or pass `onStateChange` to `Diagram` from a client file.
+
+- **A card shows up as a column of its own.** It is indented less than the first column. Indent it under its column. The warning is `invalid-line`.
+- **A card has no colour.** Its priority is not one of the four, such as `'Urgent'`. It is left out. The warning is `invalid-value`.
+- **A card you nested under another stands in the column as a card of its own.** A board has no cards inside cards. The warning is `flattened-nesting`.
+
+## What is not read
+
+- **The `icon` key**, and any other key a card has no place for. Each is left out with an `unsupported-feature` warning.
+- **Metadata on a column**, which has no place for it.
+- **A card's ticket and owner as separate fields.** They are lines of its text.
+- **Front matter other than `ticketBaseUrl`**, and `%%{ }%%` directives, left out with `ignored-config`.
+
+## Writing it back
+
+`toMermaid(doc)` from `@drawsmith/core/mermaid/write` turns a document read from a board back into text, in its new order. It gives back `text` and `warnings`. For a board you made yourself, name the type with `toMermaid(doc, { type: 'kanban' })`.
+
+The columns are written in the order of their frames, and each column's cards in the order of the nodes, so what you see is what is written. A column you added has no id, and is written by its name alone. A card's first line is its text, a second line its ticket and a last line starting with `@` its owner. A card's colour is written as a priority when it is one of the four. When every card with a ticket has a link and the links share one form, that form is written as `ticketBaseUrl`. Lines, other shapes and colours, icons, other sizes, positions, frames inside a column and another gap are left out with a warning. A node in no column is written as a column of its own. A board edited until a flowchart fits it better is written as a flowchart with a `written-as` warning, and naming the type writes the board anyway.
+
+## Reference used
+
+- [`Diagram`](/docs/reference/react/diagram#Diagram), with `source`, `title` and `colors`
+- [`fromMermaid`](/docs/reference/core/reading#fromMermaid) and [`toMermaid`](/docs/reference/core/writing#toMermaid)
+- [The document format](/docs/reference/document-format), with every field of a group and its `layout`
+- [Warnings](/docs/reference/warnings), every code
+
+## Next
+
+- **Boards in the editor:** [Add the ready-made editor to your app](/docs/guides/ready-made-editor) has a kanban board among its templates.
+- **Other layouts:** [Choose how a diagram is laid out](/docs/guides/layout) shows how a document of stacks is drawn beside the others.
+
+<details>
+<summary>The whole syntax</summary>
+
+| Text | What it draws |
+| --- | --- |
+| `kanban` | The first line. A board follows |
+| A line at the first line's indentation | A column |
+| A line indented more | A card of the column above |
+| `id[Words]` | A column or card with that id and those words. Any of the mind map brackets work, and words may be quoted when they hold a bracket |
+| `[Words]` | A column or card with no id of its own |
+| `Word` | One word that is both the id and the words |
+| `@{ priority: 'High' }` | The card's colour: `Very High` rose, `High` amber, `Low` sky, `Very Low` slate |
+| `@{ ticket: DS-12 }` | A second line of the card's text |
+| `@{ assigned: 'Layla' }` | A last line, `@Layla` |
+| `@{ label: 'Words' }` | Replaces the card's text |
+| `ticketBaseUrl` under `config` and `kanban` in the front matter, with `#TICKET#` | Makes each ticket the card's link |
+
+The metadata may run over several lines, with a comma or a line break between the pairs, and a value may be in single or double quotes. A repeated id, which Mermaid allows, is renamed with a note.
+
+In the document a board is an ordinary document of three parts, and nothing else marks it as a board. The board is a group with the id `board`, `frame: false`, that stacks its columns across, 32 apart: `layout: { name: 'stack', axis: 'across', gap: 32 }`. Each column is a frame inside it, titled with the column's name, with `layout: { name: 'stack' }`, which stacks its cards down, 16 apart. Each card is a plain node in its column, `w: 240`, with `style.align: 'left'`. The columns stand in the order of `groups` and the cards in the order of `nodes`. No card or column has `x` or `y`, and a place written on one is ignored. Read from text, a card with no id is `node:<n>`, counting every column and card from 0, and a column with no id is `column:<n>`, counting columns. A repeated id, or a written id `board`, gets one of these too. You can write the same shape yourself for a board that does not come from text. It is drawn and edited the same way.
+
+</details>

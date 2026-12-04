@@ -23,8 +23,9 @@ export interface CommandEntry {
    *  one of them is off it is refused as a built-in command that switch
    *  governs is, with the same reason, by `runCommand`, the editor's keys
    *  and `useCommand` alike. Name every one the command's change falls
-   *  under: `move` for places and bends, `resize` for sizes, `connect`
-   *  for a line's ends, `editText` for words, `delete` for removing. The
+   *  under: `move` for places and bends, `resize` for sizes, `rotate`
+   *  for angles, `connect` for a line's ends, `editText` for words,
+   *  `delete` for removing. The
    *  host's `canConnect` is not asked: only the command knows which lines
    *  it would make. Absent or empty: no switch governs it, and only
    *  `readOnly` keeps it from running. A built-in command's switch is in

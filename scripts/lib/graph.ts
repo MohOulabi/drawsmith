@@ -431,6 +431,8 @@ function checkDeclared(
       const target = packageName(specifier);
       if (!target || target === home.manifest.name || allowed.has(target))
         continue;
+      // A package that is types only is declared under its `@types` name.
+      if (allowed.has(`@types/${target}`)) continue;
       problems.push({
         pkg: label,
         file: shown,

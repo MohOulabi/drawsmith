@@ -160,7 +160,7 @@ export interface ReplaceOp {
 }
 
 /**
- * Removes one element, with what depends on it:
+ * Removes one element and what depends on it. What goes with it:
  *
  * - a node takes with it the edges that start or end at it, and the nodes
  *   pinned to it through `lifeline` or `lifelineTo` (with their edges, and

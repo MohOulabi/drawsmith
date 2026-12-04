@@ -1,0 +1,50 @@
+---
+title: What can you open and save?
+description: The formats Drawsmith reads and writes, from code, on the command line and in the ready-made editor, and what each one leaves out.
+---
+
+Every format is read into a Drawsmith document and written from one. So a diagram opened from one format can be drawn, edited and saved as another, and whatever a format cannot hold is named in a warning, never dropped in silence.
+
+## A round trip
+
+<Example name='mermaid-round-trip' />
+
+This Mermaid has a click handler and an arrow written longer than the others (`--->`), which a document has no place for. Reading it says so, with the line and column. Writing it back gives Mermaid without them.
+
+## The formats
+
+| Format | Read from code | Written from code | Command line | Ready-made editor |
+| --- | --- | --- | --- | --- |
+| [Drawsmith JSON](/docs/learn/document) | `coerceDoc`, `validateDoc` | It is the document | Read and written | Paste, import, export |
+| [Mermaid](/docs/reference/format-mermaid) | `fromMermaid`, `loadMermaid` | `toMermaid` | Read and written | Paste, import, export |
+| [PlantUML](/docs/reference/format-plantuml) | `fromPlantUML`, `loadPlantUML` | No | Read by `convert` | Paste, import |
+| [draw.io files](/docs/reference/format-drawio-read) | `fromDrawio` | [`toDrawio`](/docs/reference/format-drawio-write) | Read and written by `convert` | Paste, import, export |
+| [SVG](/docs/learn/export) | No | `renderDiagram`, `renderSvg` | Written by `render` | Export |
+| [PNG](/docs/guides/export-browser) | No | `renderPng`, `renderDiagramPng` | Written by `render --to png` | Export, once you add `pngExporter` |
+| [PDF](/docs/guides/export-pdf) | No | `renderPdf`, `renderDiagramPdf` | Written by `render --to pdf` | Export, once you add `pdfExporter` |
+
+On the command line, `convert` reads Mermaid, PlantUML, draw.io files and documents, and writes documents, Mermaid and draw.io files. `render`, `check` and `layout` read Mermaid and documents. Give them a PlantUML or draw.io file and they ask you to convert it first.
+
+## What each one leaves out
+
+- **Drawsmith JSON** keeps everything: every place, colour, shape and setting.
+- **Mermaid** has no place for positions, sizes, palette colours or your own shapes. Reading it lays the diagram out afresh. [What does not round trip](/docs/reference/format-mermaid#what-does-not-round-trip) lists the rest.
+- **PlantUML** is read into the nearest kind of diagram Drawsmith draws, and laid out afresh. A line it cannot read is a warning with its line and column. Nothing writes PlantUML.
+- **draw.io files** are read one page at a time, every node where it was, without pictures, gradients or rich text. Writing gives one page, without your own shapes' outlines.
+- **SVG, PNG and PDF** are pictures. They are not read back.
+
+## Showing what you opened
+
+`Diagram` and `renderDiagram` take Mermaid text or a document. To show PlantUML or a draw.io file, read it first and give them the document. A document notes where it was read from in its `notation` field, which these pages call its source format.
+
+[Diagrams in Markdown](/docs/guides/markdown) draws fences of Mermaid and of Drawsmith JSON.
+
+## Where you meet this
+
+- [Open and save diagram files](/docs/guides/files), from code in a few steps
+- [Add export formats to the editor](/docs/guides/editor-export), the editor's side
+- [Warnings](/docs/reference/warnings), every code each reader and writer gives
+
+## Next
+
+[What can you rely on before 1.0?](/docs/learn/stability) says what may still change.

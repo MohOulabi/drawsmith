@@ -725,7 +725,7 @@ describe('resizing', () => {
     }
   });
 
-  it('shows no handles where layout owns the sizes', async () => {
+  it('shows only the handles that keep to the layout where it owns the places', async () => {
     const read = fromMermaid(
       'sequenceDiagram\n  Alice->>Bob: Hi\n  Bob-->>Alice: Hello'
     );
@@ -733,7 +733,13 @@ describe('resizing', () => {
     const { store, editor } = await open(read.doc);
     store.select([store.getState().doc.nodes[0]?.id ?? '']);
     expect(store.getState().selection).toHaveLength(1);
-    expect(editor.getOverlay().handles).toEqual([]);
+    // A lifeline's header stays on the top row: no handle on its top.
+    expect(
+      editor
+        .getOverlay()
+        .handles.map(h => h.handle)
+        .sort()
+    ).toEqual(['e', 's', 'se', 'sw', 'tail', 'w']);
   });
 });
 

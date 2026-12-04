@@ -1,0 +1,67 @@
+---
+title: Check a diagram for mistakes
+description: Write rules of your own that check a diagram, show what they find beside the editor as people work, and refuse a diagram that breaks them on your server.
+---
+
+By the end of this page your editor lists what breaks your rules as people work, such as a stage with no name. A click on a problem selects its stage. Your save route refuses a diagram that is not valid or breaks the same rules.
+
+## Is this the one you want?
+
+- **Use this** to check a whole diagram against what your product needs, in the browser, on your server or in a test.
+- **Stop a line being drawn at all?** `canConnect` refuses one line at a time, as it is drawn. [Limit what people can change](/docs/guides/permissions) shows it.
+
+## What you need
+
+- An editor built from `EditorRoot` and `Canvas`, as in [Build your own editor](/docs/guides/own-editor), and a route that saves, as in [Save it to your server](/docs/learn/save-to-your-server).
+- Nothing new to install. Strict checking is `@drawsmith/core/validate`, part of the package you have.
+
+## The example
+
+<Example name='check-guide' />
+
+`lib/rules.ts` and `app/edit/problems.tsx` are new. `app/edit/order-editor.tsx` shows the problems under the canvas, and `app/api/diagram/route.ts` checks before it saves.
+
+## Steps
+
+**1. Write the rules.** A rule has a name, `custom:` and a word of yours, and a `check` that reads the diagram and returns what breaks it, in <Lines example='check-guide' file='lib/rules.ts' mark='rules' />. Each finding has a `path` to what it is about, such as `nodes[3]`, a `code` your code can rely on, and a `message` for people. A rule only reports. It never changes the diagram.
+
+**2. Run them as people work.** `useDoc` gives the diagram as it is now and renders again after each change. `runRules` runs your list against it, in <Lines example='check-guide' file='app/edit/problems.tsx' mark='run' />. Each finding comes back with the name of its rule.
+
+**3. Show each problem, and lead to it.** The list turns each path back into a stage and selects it on a click, in <Lines example='check-guide' file='app/edit/problems.tsx' mark='list' />. The editor brings the selected stage into view.
+
+**4. Check again on your server.** The browser can send anything, so the route checks for itself, in <Lines example='check-guide' file='app/api/diagram/route.ts' mark='route' />. `validateDoc` checks strictly that the body is a valid diagram and lists every issue with its path. Then `runRules` runs the same file of rules. Either refuses with a 422 and the list.
+
+## Check it works
+
+1. Open `/edit`. Under the canvas it says "No problems found."
+2. Press Add, then Escape without typing. The list says "A stage has no name." and that the new stage, named by its id, leads nowhere.
+3. Click the first problem. The new stage is selected.
+4. Press Undo. The list says "No problems found." again.
+
+## If it does not work
+
+- **The route takes a diagram your rules should refuse.** It uses `coerceDoc`, which repairs and keeps going. Check with `validateDoc` and `runRules` before you store, as this route does.
+
+## Options
+
+- **Refuse, or repair.** `validateDoc` refuses anything that is not exactly right and says where. `coerceDoc` repairs what it can and lists in `notes` what it changed. A route for people's own saves can repair. A route that takes a model's or another program's output usually refuses, so the sender learns what was wrong.
+- **Tell a model the format first.** `@drawsmith/core/schema.json` is the diagram's JSON Schema, every field with its default in plain words, to give a model as it is. [Draw what an AI model writes](/docs/guides/model-output) uses it.
+- **The same rules on the command line.** `run` from `@drawsmith/cli` takes `rules`, and its `check` reports their findings with the file's other problems ([Check diagrams in CI](/docs/guides/ci)).
+- **Rules for workflows.** `@drawsmith/workflow` gives each kind of step rules of its own, whose findings name the step ([Control which steps can connect](/docs/guides/workflow-connections)).
+- **A rule that throws.** `runRules` reports it as a finding of its own and runs the others.
+
+## What this does not do
+
+- A valid diagram is not a right one. `validateDoc` checks the format only. What your product needs is your rules.
+- It does not fix anything. Fixing is a person's job, or a command's.
+
+## Reference used
+
+- [`runRules` and `Rule`](/docs/reference/core/shapes#runRules)
+- [Warning codes](/docs/reference/warnings#codes-validate), every issue and repair code
+- [`useDoc`](/docs/reference/react-edit/hooks#useDoc) and [`useSelection`](/docs/reference/react-edit/hooks#useSelection)
+
+## Next
+
+- **Limit what people can do as they draw:** [Limit what people can change](/docs/guides/permissions).
+- **Save only what passes:** [Save and load a diagram](/docs/guides/save-and-load).

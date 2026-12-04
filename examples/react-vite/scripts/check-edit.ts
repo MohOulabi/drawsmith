@@ -13,7 +13,8 @@
 // text elements and the text and pan tools with their keys, Space, a
 // double click a host answers, mind maps, a board of stacks whose cards
 // move when one grows, a mind map and a sequence diagram as regions of a
-// free canvas, a sequence diagram edited by hand, swimlanes, a timeline,
+// free canvas, a sequence diagram edited by hand, a lifeline's tail and
+// header sized by hand, swimlanes, a timeline,
 // an org chart and a message's ends built on by hand, and axe in light
 // and dark.
 //
@@ -69,6 +70,7 @@ import * as routes from './edit/routes.ts';
 import * as safari from './edit/safari.ts';
 import * as select from './edit/select.ts';
 import * as sequence from './edit/sequence.ts';
+import * as sequenceFree from './edit/sequence-free.ts';
 import * as snap from './edit/snap.ts';
 import * as stacks from './edit/stacks.ts';
 import * as text from './edit/text.ts';
@@ -115,6 +117,7 @@ const PARTS: readonly (readonly [string, EditPart])[] = [
   ['stacks', stacks.run],
   ['regions', regions.run],
   ['sequence', sequence.run],
+  ['sequence-free', sequenceFree.run],
   ['by-hand', byHand.run],
   ['make-room', makeRoom.run],
 ];

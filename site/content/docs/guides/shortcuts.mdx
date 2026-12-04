@@ -1,0 +1,70 @@
+---
+title: Keyboard shortcuts
+description: Move a command to other keys, add keys that run your own code or a command with its arguments, and show each key in its button's tooltip.
+---
+
+By the end of this page your editor has keys of your own: Duplicate on Mod+Shift+D, Mod+S answered by your code instead of the browser, and Mod+E lining stages up on one level. The Duplicate button shows its key in its tooltip.
+
+## Is this the one you want?
+
+- **Use this** to change what the keys do in an editor you built from `EditorRoot` and `Canvas`, or in the ready-made editor, which takes the same `bindings`.
+- **Only want the list of keys there are?** [Keys](/docs/reference/keys) lists every default binding.
+
+## What you need
+
+- An editor built from `EditorRoot` and `Canvas`, as in [Build your own editor](/docs/guides/own-editor).
+- Nothing new to install.
+
+## The example
+
+<Example name='shortcuts' />
+
+`app/edit/keys.ts` is new. `app/edit/toolbar.tsx` and `app/edit/order-editor.tsx` change.
+
+## Steps
+
+**1. Keys are a list.** A binding is one key and what it does: `{ keys, command, args }` runs a command, and `{ keys, action }` asks the editor for one of its own actions or one of yours. `Mod` is Command on a Mac and Control elsewhere. `bindings` on `EditorRoot` takes a function of the default list and gives back yours, in <Lines example='shortcuts' file='app/edit/order-editor.tsx' mark='editor' />. Keep the function outside your components, so the keys are built once.
+
+**2. Change the list.** `rebind` moves a command to other keys, and `addBinding` adds one at the end, in <Lines example='shortcuts' file='app/edit/keys.ts' mark='keys' />. When two bindings share a key, the later one wins, so yours go after the defaults. Mod+E runs `align` with its arguments, as a button would.
+
+**3. Answer a key in your own code.** `{ type: 'host', name: 'save-now' }` names an action of your own. `useKeyAction` runs your function when its key is pressed on the canvas, in <Lines example='shortcuts' file='app/edit/toolbar.tsx' mark='action' />. The key is kept from the browser, so Mod+S opens no Save dialog. With nothing listening, the key is left to the browser.
+
+**4. Show the key that works.** `useCommand` gives each command's `shortcut` from the keys in force, in <Lines example='shortcuts' file='app/edit/toolbar.tsx' mark='tooltip' />. `label` is written as the computer shows it, `⇧⌘D` on a Mac and `Ctrl+Shift+D` elsewhere. `aria` is the value for `aria-keyshortcuts`. After a `rebind` the tooltip shows the new key with no change of yours.
+
+## Check it works
+
+1. Open `/edit` and point at Duplicate. Its tooltip says `Duplicate (⇧⌘D)`, or `Ctrl+Shift+D` off a Mac.
+2. Click a stage and press Mod+Shift+D. A copy appears beside it.
+3. Press Mod+D. Nothing is duplicated, since that key is no longer bound.
+4. Press Mod+S. The bar says when it saved, and the browser asks nothing.
+5. Select two stages and press Mod+E. They line up level with each other.
+
+## If it does not work
+
+- **The build stops, or the page could not load, with "rebind: nothing is bound to …".** The name given to `rebind` is not in the list. It is a command's name, such as `duplicate`, or an action's, such as `undo`.
+- **A key does nothing.** The canvas does not have focus, or a text field does. Keys are never shortcuts while someone types, except Escape. Click the canvas first.
+
+## Options
+
+- **Take a key away.** `removeBinding(list, name)` takes everything bound to a command or action off, and `unbindKeys(list, keys)` frees one chord, on one platform when given one.
+- **Find clashes.** `findConflicts(list, { platform })` lists chords bound more than once, with the binding in force last.
+- **Where a key works.** A binding takes `when: 'always'` to work in text fields too, and `repeat: true` to repeat while held. `platform` keeps it to one platform, and `diagram` to one kind of diagram, such as `mindmap`.
+- **Keys follow the person's keyboard.** A key is read from the layout people type with, and from the key's place for letters that are not Latin.
+- **draw.io's keys in the ready-made editor.** It copies `DRAWIO_BINDINGS` into `components/lineweight/editor/drawio-bindings.ts`, off until you add it: `bindings={defaults => [...defaults, ...DRAWIO_BINDINGS]}`. Where it takes a chord the defaults use, its binding wins. Lock stays Shift+Mod+L, since a page cannot keep Ctrl+L from the browser's address bar.
+- **With no framework.** `createEditor` from `@drawsmith/dom/edit` takes `keymap: createKeymap(list, { platform })`. `DEFAULT_BINDINGS` is the same list as in React. `formatKeys` and `ariaKeys` write a key for a menu and for `aria-keyshortcuts` ([An editor without React](/docs/guides/no-react)).
+
+## What this does not do
+
+- A page cannot take every key from the browser. Some, such as Ctrl+L, Ctrl+T and Ctrl+W, never reach it.
+- Keys work while the canvas has focus. A key of the whole page, pressed outside the canvas, is your page's to listen for.
+
+## Reference used
+
+- [Keys](/docs/reference/keys), every default binding
+- [`EditorRoot`](/docs/reference/react-edit/editor-root#EditorRoot): `bindings` and `platform`
+- [`useKeyAction`](/docs/reference/react-edit/hooks#useKeyAction) and [`useCommand`](/docs/reference/react-edit/hooks#useCommand)
+
+## Next
+
+- **Change the words the editor says:** [Translate the editor](/docs/guides/translate).
+- **A menu on a right click:** [Add a right-click menu](/docs/guides/context-menu).

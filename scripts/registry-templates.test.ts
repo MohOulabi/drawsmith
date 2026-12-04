@@ -273,7 +273,7 @@ describe('an empty document', () => {
 describe('the templates page', () => {
   const page = readFileSync(
     new URL(
-      '../site/content/docs/packages/editor/templates.mdx',
+      '../site/content/docs/reference/editor-templates.mdx',
       import.meta.url
     ),
     'utf8'

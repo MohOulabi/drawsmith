@@ -1,88 +1,55 @@
 import { describe, expect, it } from 'vitest';
-import { coerceDoc } from '../coerce';
+import * as edit from '../edit';
 import { fromMermaid } from '../mermaid/from-mermaid';
-import type { DiagramDoc } from '../model/types';
 import { here, readText } from '../schema/test-files';
-import { validateDoc } from '../schema/validate';
-import { createDiagramStore } from '../store/store';
 import { createTheme } from '../theme/theme';
-import { addChild, moveUnder } from './tree';
 
-/* The code on the mind maps guide, read from the page and run, so the
-   page says only what works. */
+/* What the mind maps guide says, read from the page and its example and
+   run, so the page says only what works. */
 
 const PAGE = readText(
-  here('../../../../site/content/docs/packages/core/mind-maps.mdx')
+  here('../../../../site/content/docs/guides/mind-maps.mdx')
+);
+const EXAMPLE = readText(
+  here('../../../../site/examples/type-mind-map/app/page.tsx')
 );
 
-/** The fenced blocks of the page in `language`, in order. */
-function blocks(language: string): string[] {
-  const out: string[] = [];
-  const fence = new RegExp(`\`\`\`${language}\\n([\\s\\S]*?)\`\`\``, 'g');
-  for (const m of PAGE.matchAll(fence)) out.push(m[1] as string);
-  return out;
-}
-
-/** A TypeScript block with its import lines taken off, as a function of
- *  the names it imports and `given`, returning `result`. */
-function run(code: string, names: Record<string, unknown>, result: string) {
-  const body = code
-    .split('\n')
-    .filter(line => !line.startsWith('import'))
-    .join('\n');
-  const fn = new Function(...Object.keys(names), `${body}\nreturn ${result};`);
-  return fn(...Object.values(names));
+/** The Mermaid the example draws: its template string. */
+function exampleText(): string {
+  const found = /`(mindmap\n[\s\S]*?)`/.exec(EXAMPLE);
+  if (!found) throw new Error('the example holds no mind map');
+  return found[1] as string;
 }
 
 describe('the mind maps guide', () => {
-  it('reads its Mermaid as a mind map, bare text naming no shape', () => {
-    const [text] = blocks('mermaid');
-    const read = fromMermaid(text as string);
+  it('reads its example as a mind map, bare text naming no shape', () => {
+    const read = fromMermaid(exampleText());
     if (read.status !== 'ok') throw new Error(read.status);
+    expect(read.warnings).toEqual([]);
     expect(read.doc.kind).toBe('mindmap');
-    expect(read.doc.nodes.map(n => [n.label, n.shape])).toEqual([
-      ['Launch', 'circle'],
-      ['Product', undefined],
-      ['Docs', undefined],
-      ['Playground', undefined],
-      ['Marketing', undefined],
-      ['Launch post', undefined],
-    ]);
+    const shapes = new Map(read.doc.nodes.map(n => [n.label, n.shape]));
+    expect(shapes.get('Launch')).toBe('circle');
+    expect(shapes.get('Product')).toBeUndefined();
+    expect(shapes.get('Status page')).toBe('rect');
   });
 
-  it('gives documents that are valid as written', () => {
-    for (const json of blocks('json')) {
-      const doc = JSON.parse(json) as DiagramDoc;
-      expect(validateDoc(doc).ok).toBe(true);
-      expect(coerceDoc(doc).doc).toEqual(doc);
-    }
-  });
-
-  it('turns the look off from the theme', () => {
-    const [theme] = blocks('ts');
-    const plain = run(theme as string, { createTheme }, 'plain');
-    expect(plain.mindmap).toMatchObject({
+  it('turns the look off from the theme as it says', () => {
+    const call = /`createTheme\((\{ mindmap: \{[^`]*\} \})\)`/.exec(PAGE);
+    if (!call) throw new Error('the page names no createTheme call');
+    const options = new Function(`return ${call[1]};`)();
+    expect(createTheme(options).mindmap).toMatchObject({
       taper: false,
       underline: false,
       pills: false,
     });
   });
 
-  it('edits the map with the commands as it says', () => {
-    const map = JSON.parse(blocks('json')[0] as string) as DiagramDoc;
-    const code = blocks('ts')[1] as string;
-    const store = run(
-      code,
-      { addChild, createDiagramStore, moveUnder, map },
-      'store'
-    ) as ReturnType<typeof createDiagramStore>;
-    const doc = store.getState().doc;
-    const kids = (id: string) =>
-      doc.edges
-        .filter(e => e.from === id)
-        .map(e => doc.nodes.find(n => n.id === e.to)?.label);
-    expect(kids('product')).toEqual(['Marketing', 'Docs', 'Pricing']);
-    expect(kids('root')).toEqual(['Product']);
-    expect(store.getState().history.undo).toHaveLength(2);
+  it('names only commands the edit entry has', () => {
+    const line = PAGE.split('\n').find(l => l.includes('`addSibling`'));
+    if (!line) throw new Error('the page names no commands');
+    const names = [...line.matchAll(/`([a-zA-Z]+)`/g)].map(m => m[1] as string);
+    expect(names.length).toBeGreaterThan(4);
+    for (const name of names)
+      expect(typeof (edit as Record<string, unknown>)[name]).toBe('function');
   });
 });

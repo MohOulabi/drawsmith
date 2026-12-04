@@ -38,7 +38,7 @@ function ToggleGroupItem({
       data-slot='toggle-group-item'
       className={cn(
         'relative inline-flex h-8 min-w-8 flex-1 cursor-pointer items-center justify-center gap-2 px-3.5',
-        'font-sans text-ui font-medium leading-none text-ink select-none',
+        'font-text text-ui font-medium leading-none text-ink select-none',
         'transition-[color,background-color] duration-(--lw-duration-state) ease-calm',
         'not-first:border-s not-first:border-rule-strong',
         'first:rounded-s-[calc(var(--lw-radius-soft)-1px)] last:rounded-e-[calc(var(--lw-radius-soft)-1px)]',

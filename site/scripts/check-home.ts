@@ -76,10 +76,14 @@ export function checkHomeData(check: Check): void {
     problems.length === 0,
     problems.join('; ')
   );
-  const ids = new Set(ROADMAP.map(i => i.id));
-  const loose = PLANNED_PAGES.filter(p => !ids.has(p.group));
+  const planned = new Set(
+    ROADMAP.filter(i => i.status === 'planned' || i.status === 'next').map(
+      i => i.id
+    )
+  );
+  const loose = PLANNED_PAGES.filter(p => !planned.has(p.roadmap));
   check(
-    'each planned page names an item on the roadmap',
+    'each page marked soon in the sidebar names an item the roadmap lists as planned or next',
     loose.length === 0,
     loose.map(p => p.name).join(', ')
   );
@@ -141,7 +145,7 @@ export function checkHomeBuild(check: Check, pages: Map<string, string>): void {
     'the site serves the registry: /r/lineweight.json and /r/whole-editor.json are in the build and parse',
     served.every(Boolean)
   );
-  const editing = pages.get('/docs/packages/editor/adding') ?? '';
+  const editing = pages.get('/docs/guides/ready-made-editor') ?? '';
   const editingWords = editing.replace(/<[^>]+>/g, '');
   check(
     'the page on adding the editor names the registry at the site’s own address, and adds its blocks by that name',
@@ -582,15 +586,15 @@ export async function checkHomeLive(c: LiveContext): Promise<void> {
     );
     if (m === 'light') await picture('roadmap-light');
   }
-  await open('/docs/roadmap#pdf');
+  await open('/docs/roadmap#svelte');
   check(
     'the roadmap opens the item its address names',
     await until(
-      "!!document.querySelector('[data-slot=dialog-content][data-item=pdf]')",
+      "!!document.querySelector('[data-slot=dialog-content][data-item=svelte]')",
       5000
     )
   );
-  await open('/docs/coming-soon#vue');
+  await open('/docs/roadmap#vue');
   check(
     'an old Coming soon link leads to its item on the board',
     await until(

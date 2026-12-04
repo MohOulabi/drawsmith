@@ -72,9 +72,10 @@ export function regionChip(
 }
 
 /** A resize handle: where its middle is, in canvas units. It is drawn the
- *  same size on screen at every zoom. */
+ *  same size on screen at every zoom. `tail` is the one at the end of the
+ *  selected lifeline's tail, which drags it longer or shorter. */
 export interface ResizeHandle {
-  handle: SnapHandle;
+  handle: SnapHandle | 'tail';
   x: number;
   y: number;
   /** How far the square is turned, in degrees clockwise, as the node it
@@ -142,6 +143,9 @@ export interface Overlay {
    *  the stack `drop` outlines takes its turn: a short line in the gap it
    *  goes into. */
   insert: { from: Point; to: Point } | null;
+  /** Where a drag is held because going on would break the diagram (a
+   *  tail at the last thing on its lifeline): a short bar across it. */
+  stop: { from: Point; to: Point } | null;
   /** The handles that bend the one selected edge. */
   bends: readonly BendHandle[];
   /** The last pointer used was a finger: handles are drawn larger. */
@@ -233,6 +237,8 @@ export interface GestureOverlay {
   ghost?: Ghost | null;
   /** Where a dragged topic will land. */
   insert?: { from: Point; to: Point } | null;
+  /** Where a drag stops. */
+  stop?: { from: Point; to: Point } | null;
   /** Handles that bend an edge. */
   bends?: readonly BendHandle[];
   /** The last pointer used was a finger. */
@@ -273,6 +279,7 @@ export const EMPTY_OVERLAY: Overlay = {
   drop: null,
   ghost: null,
   insert: null,
+  stop: null,
   bends: NO_BENDS,
   touch: false,
   hold: null,
@@ -349,6 +356,7 @@ export function overlayOf(
   const drop = parts.drop ?? null;
   const ghost = parts.ghost ?? null;
   const insert = parts.insert ?? null;
+  const stop = parts.stop ?? null;
   if (!picture)
     return {
       ...EMPTY_OVERLAY,
@@ -361,6 +369,7 @@ export function overlayOf(
       drop,
       ghost,
       insert,
+      stop,
       touch: parts.touch ?? false,
       hold: parts.hold ?? null,
       hint: null,
@@ -392,6 +401,7 @@ export function overlayOf(
     drop,
     ghost,
     insert,
+    stop,
     bends: parts.bends ?? NO_BENDS,
     touch: parts.touch ?? false,
     hold: parts.hold ?? null,
@@ -431,10 +441,23 @@ export function sameOverlay(a: Overlay, b: Overlay): boolean {
   if (!sameRegions(a.regions, b.regions)) return false;
   if (!sameHint(a.hint, b.hint)) return false;
   if (a.dragging !== b.dragging) return false;
-  if (a.insert !== b.insert) return false;
+  if (a.insert !== b.insert || !sameLine(a.stop, b.stop)) return false;
   if (!sameOutline(a.focus, b.focus) || !sameOutline(a.entered, b.entered))
     return false;
   return a.selection.every((o, i) => sameOutline(o, b.selection[i] ?? null));
+}
+
+function sameLine(
+  a: { from: Point; to: Point } | null,
+  b: { from: Point; to: Point } | null
+): boolean {
+  if (!a || !b) return a === b;
+  return (
+    a.from.x === b.from.x &&
+    a.from.y === b.from.y &&
+    a.to.x === b.to.x &&
+    a.to.y === b.to.y
+  );
 }
 
 function sameRegions(
@@ -576,6 +599,27 @@ export interface ConnectOverlay {
   /** While an end is slid along a side of its node: that side and its
    *  marks. */
   slide: EndSlide | null;
+  /** While the pointer is on the end of other lines, which a drop puts
+   *  the end on the same point with (`mergeOnDrop`): a ring there. Absent
+   *  or null: none. */
+  merge?: MergeRing | null;
+  /** The other lines whose route the drop changes, each as it will be
+   *  drawn after it. Absent: none. */
+  moved?: readonly (readonly Point[])[];
+}
+
+/** The point of other lines' ends a dragged end would land on: drawn as a
+ *  ring, open when the lines will not merge, with words beside it. */
+export interface MergeRing {
+  x: number;
+  y: number;
+  /** How many lines the end will run in with, or with `merges` false,
+   *  how many end on the point. */
+  count: number;
+  /** The lines look alike and merge into one there. */
+  merges: boolean;
+  /** What the hint beside it says: "Merges with 2 lines". */
+  text: string;
 }
 
 /** A node a connection may not be made to, with the host's reason. */
@@ -618,5 +662,7 @@ export function joinConnect(
     head: a.preview ? a.head : b.head,
     refused: a.refused ?? b.refused,
     slide: a.slide ?? b.slide,
+    ...(a.merge || b.merge ? { merge: a.merge ?? b.merge } : {}),
+    ...(a.moved || b.moved ? { moved: a.moved ?? b.moved } : {}),
   };
 }

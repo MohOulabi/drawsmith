@@ -827,8 +827,44 @@ function ShapeOptionRow({
   onHover(): void;
   onDone(): void;
 }): React.JSX.Element {
-  const handlers = usePlaceHandlers(specOf(shape), armed);
-  const from = React.useRef<{ x: number; y: number } | null>(null);
+  const { begin, arm, add, cancel } = usePlace();
+  // A press is watched until it moves far enough to be a drag, and the
+  // drag in starts only then: the panel lies over the canvas, and a press
+  // let go where it began is a click, which arms the shape and is never
+  // also a drop.
+  const watching = React.useRef<AbortController | null>(null);
+  const armedAtPress = React.useRef(false);
+  React.useEffect(() => () => watching.current?.abort(), []);
+  const watch = (down: PointerEvent) => {
+    watching.current?.abort();
+    const off = new AbortController();
+    watching.current = off;
+    const options = { signal: off.signal, capture: true };
+    const mine = (e: PointerEvent) => e.pointerId === down.pointerId;
+    window.addEventListener(
+      'pointermove',
+      e => {
+        if (
+          !mine(e) ||
+          Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) <=
+            DRAG_SLOP
+        )
+          return;
+        off.abort();
+        begin(specOf(shape), down);
+        onDone();
+      },
+      options
+    );
+    for (const type of ['pointerup', 'pointercancel'] as const)
+      window.addEventListener(
+        type,
+        e => {
+          if (mine(e)) off.abort();
+        },
+        options
+      );
+  };
   return (
     // biome-ignore lint/a11y/useFocusableInteractive: the search field keeps focus and names this option with aria-activedescendant
     // biome-ignore lint/a11y/useKeyWithClickEvents: the field's keys choose options
@@ -844,28 +880,18 @@ function ShapeOptionRow({
         'flex h-10 cursor-default touch-none items-center gap-2.5 rounded-soft px-2.5 text-ui text-ink select-none',
         'aria-selected:bg-hand-wash data-[armed]:text-hand-ink'
       )}
-      onPointerMove={event => {
-        onHover();
-        const start = from.current;
-        if (
-          start &&
-          Math.hypot(event.clientX - start.x, event.clientY - start.y) >
-            DRAG_SLOP
-        ) {
-          from.current = null;
-          onDone();
-        }
-      }}
+      onPointerMove={onHover}
       onPointerDown={event => {
-        if (event.button === 0)
-          from.current = { x: event.clientX, y: event.clientY };
-        handlers.onPointerDown(event);
-      }}
-      onPointerUp={() => {
-        from.current = null;
+        if (event.button !== 0) return;
+        armedAtPress.current = armed;
+        watch(event.nativeEvent);
       }}
       onClick={event => {
-        handlers.onClick(event);
+        // A click with no pointer behind it is Enter or Space.
+        if (event.detail === 0) add(specOf(shape));
+        else if (armedAtPress.current) cancel();
+        else arm(specOf(shape));
+        armedAtPress.current = false;
         onDone();
       }}
     >

@@ -1,0 +1,72 @@
+---
+title: Save a workflow to your server
+description: Keep every change to a workflow and its step settings on your own server, and open the saved workflow on every visit.
+---
+
+By the end of this page every change people make to the workflow, its steps' settings included, is saved to your server, and `/workflow` opens the saved workflow after a reload.
+
+## Is this the one you want?
+
+- **Use this** to keep the workflow people draw.
+- **Use [Save it to your server](/docs/learn/save-to-your-server)** for any diagram. This page is the same pattern for a workflow.
+
+## What you need
+
+This page starts from the files of [Show a run as it happens](/docs/guides/workflow-live). Take them from the example below if you have none yet.
+
+## Install
+
+Nothing new.
+
+## The example
+
+<Example name='workflow-save' />
+
+`app/api/workflow/route.ts` is new: it stores what the editor sends. `app/workflow/workflow-editor.tsx` sends each change, and `app/workflow/page.tsx` reads the saved workflow. `lib/workflow-store.ts` stands in for your database. The other files are as they were.
+
+## Steps
+
+**1. Decide where the workflow lives.** Your server keeps one copy, and the page reads that copy. Here it is a JSON file, `.data/workflow.json`, read by <Lines example='workflow-save' file='lib/workflow-store.ts' mark='read' /> and written by <Lines example='workflow-save' file='lib/workflow-store.ts' mark='write' />. A workflow is plain JSON, steps' settings included, so your database can keep it as it is. Until anything is saved, `readWorkflow` gives back the order flow you started with.
+
+**2. Give the browser a door to it.** The editor runs in the browser, so it sends the workflow to a route, in <Lines example='workflow-save' file='app/api/workflow/route.ts' mark='route' />. Anything can arrive at a route, so `coerceDoc` repairs what came into a valid diagram before it is stored. It keeps each step's `meta.settings` as they are. A body that is not JSON gets a 400.
+
+**3. Save when the workflow changes.** `onChange` is called after every change, undo and redo, in <Lines example='workflow-save' file='app/workflow/workflow-editor.tsx' mark='change' />. A change of settings in the panel is a change too. `save` waits half a second after the last change and sends the workflow once, in <Lines example='workflow-save' file='app/workflow/workflow-editor.tsx' mark='save' />. `fileState` shows "Saving", "Saved" or "Not saved" in the editor's top bar. `importButton={false}` leaves out the bar's Import, which would open any diagram over the workflow, and gives the bar room for those words.
+
+`onChange` also tells you when the editor places steps that have no places yet, as the order flow has none the first time. That is not an edit, so the handler skips it with `if (source !== 'layout')`. Opening `/workflow` then writes nothing. A run changes only marks, which are not part of the workflow, so a run saves nothing either.
+
+**4. Read the saved workflow on every visit.** The page reads it on your server and hands it to the editor, in <Lines example='workflow-save' file='app/workflow/page.tsx' mark='load' />. `connection()` tells Next.js to read it again on every visit, not once when the app is built. `Suspense` shows "Opening the workflow…" for the moment the read takes.
+
+## Check it works
+
+1. Open `/workflow`. The bar at the top says "Saved".
+2. Click Take payment and change its Task under the canvas to "Charge the gift card", then press Enter. The bar says "Saving", then "Saved", and the card shows the new task.
+3. Reload the page. Take payment still says "Charge the gift card".
+4. Open `.data/workflow.json` in your app's folder. Take payment's node holds `"task": "Charge the gift card"` under `meta.settings`.
+5. Press Run. The run goes as before, and the bar still says "Saved".
+
+## If it does not work
+
+- **The bar says "Not saved".** Your route could not store the workflow. Look at your server's log. On a host with no disk of its own, such as a serverless platform, replace `lib/workflow-store.ts` with your database.
+
+## Options
+
+- **Check before you store.** Run `runStepRules(doc, RULES)` in the route, and answer with a 422 and the problems when there are any.
+- **Hand it to your engine.** Call `toEngine(doc)` from `workflow/to-engine.ts` in the route, and send the result to your engine beside storing the drawing. [Run a workflow](/docs/guides/workflow-run#hand-it-to-your-own-engine) explains it.
+- **Many workflows.** Put an id in the route's address and in each call to the store.
+
+## What this does not do
+
+- It does not handle two people editing one workflow at once. The last save wins.
+- It does not check who may save. Add your own check to the route before `writeWorkflow`.
+- It saves no run. A run's marks are not part of the workflow.
+
+## Reference used
+
+- [The editor's props](/docs/reference/editor/editor#Editor), among them `onChange` and `fileState`
+- [`coerceDoc`](/docs/reference/core/documents#coerceDoc)
+- [Save and load a diagram](/docs/guides/save-and-load), the same pattern for your own editor
+
+## Next
+
+- **Your own shapes for steps:** [Shapes of your own](/docs/guides/custom-shapes) explains the `shape` each kind carries.
+- **What is in the JSON:** [What is a document?](/docs/learn/document).

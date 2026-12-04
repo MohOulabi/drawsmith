@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Metadata } from 'next';
 import { EXAMPLES } from '~/examples';
+import { diskPath, filesOfEntry } from '~/lib/example-files';
 import { SITE } from '~/lib/site';
 import { source } from '~/lib/source';
 import type { GalleryEntry } from './entries';
@@ -20,11 +21,14 @@ export function needsOf(example: string): {
   if (!entry) throw new Error(`no example is named ${example}`);
   const found = new Set<string>();
   let registry = false;
-  for (const file of entry.files) {
-    const text = readFileSync(join(process.cwd(), 'examples', file), 'utf8');
+  for (const { path } of filesOfEntry(entry)) {
+    const text = readFileSync(
+      join(process.cwd(), 'examples', diskPath(example, entry, path)),
+      'utf8'
+    );
     for (const [, name] of text.matchAll(/from '(@drawsmith\/[a-z-]+)/g))
       if (name) found.add(name);
-    if (text.includes("from '@/components/editor/")) registry = true;
+    if (text.includes("from '@/components/lineweight/")) registry = true;
   }
   // The ready-made editor is built on the editing entry and draws with
   // the built-in icons, and the viewer and the editor draw through the

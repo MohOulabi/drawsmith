@@ -1,0 +1,105 @@
+---
+title: Choose how a diagram is laid out
+description: Which built-in layout a diagram gets and how to pick another, its direction, keeping what people placed by hand, and Auto layout and direction buttons in your own editor.
+---
+
+By the end of this page your editor has buttons that lay the order flow out down, right, up or left, an Auto layout button, and a Lock button that keeps a stage where someone put it.
+
+## Is this the one you want?
+
+- **Use this** to pick one of the layouts Drawsmith has, to turn a diagram another way, or to give people Auto layout in your own editor.
+- **Using the ready-made editor?** It has all of this already. The Direction buttons in its inspector lay the diagram out that way as one step that Undo takes back, and its right-click menu has Auto layout.
+- **Want an algorithm Drawsmith does not have?** [Use your own layout engine](/docs/guides/custom-layout).
+
+## What you need
+
+- The app from [Let people edit it](/docs/learn/edit), with the editor at `/edit`. The buttons work the same in the editor of any later step.
+- Nothing new to install. Layout is part of `@drawsmith/core`, and the buttons use hooks from `@drawsmith/react/edit`.
+
+## How a diagram gets its layout
+
+A layout gives every stage a place and every line a path. Drawsmith picks one for each diagram, in this order:
+
+1. The diagram's own `layout` field, when it names one.
+2. Otherwise the layout you give for its kind of diagram in `defaultLayout`.
+3. Otherwise the one that fits what it is.
+
+| Layout | Picked for | What it draws |
+| --- | --- | --- |
+| `layered` | Flowcharts, class, ER and state diagrams, and any other graph | Stages in layers along the direction, lines routed round them |
+| `tree` | An org chart where every person has at most one manager | Rows by depth, each parent over its children, their lines sharing one stem |
+| `radial` | Mind maps | Branches round the central topic, on two sides |
+| sequence | Sequence diagrams | Lifelines in columns, one row for each message |
+
+Each layout is loaded the first time a diagram needs it, so a page that draws only flowcharts never loads the mind map layout. [Org charts and trees](/docs/guides/trees) shows the same people laid out as a tree, in layers and round a centre.
+
+The order flow names no layout, so it is laid out in layers.
+
+## The example
+
+<Example name='choose-layout' />
+
+Make `app/edit/layout-buttons.tsx`. In `app/edit/order-editor.tsx`, add the two marked lines. `app/order-flow.json` is the file from [Use a document](/docs/learn/use-a-document), unchanged.
+
+## Steps
+
+**1. Lay it out in a direction.** The direction is the way the flow runs: `TB` top to bottom, `LR` left to right, `BT` and `RL` the other two. The order flow says `"direction": "LR"`. Setting the direction alone would change nothing on screen, because the stages already have their places. So each button runs the command `autoLayout` with a direction, which sets the direction and lays the diagram out again that way, in <Lines example='choose-layout' file='app/edit/layout-buttons.tsx' mark='directions' />. `useCommands` gives one button for each, in <Lines example='choose-layout' file='app/edit/layout-buttons.tsx' mark='commands' />.
+
+**2. Show which way it runs now.** `useDoc` gives the diagram as it is now, so the button whose direction matches is pressed, in <Lines example='choose-layout' file='app/edit/layout-buttons.tsx' mark='direction-buttons' />. A diagram with no direction runs top to bottom.
+
+**3. Add Auto layout.** When people drag stages around, the diagram keeps the places they gave. Auto layout lays the whole diagram out again in its own direction. It is the command `autoLayout` with no arguments, in <Lines example='choose-layout' file='app/edit/layout-buttons.tsx' mark='auto' />. The stages glide to their new places, and the whole change is one step that Undo takes back.
+
+**4. Keep a stage where it was put.** A locked stage keeps its place when the diagram is laid out again, and people cannot drag it until it is unlocked. The command `setLocked` locks the selected stages, in <Lines example='choose-layout' file='app/edit/layout-buttons.tsx' mark='lock' />. It switches the button off when nothing is selected.
+
+**5. Put the buttons in the editor.** The buttons read the editor, so they go inside `EditorRoot`. That is one import, in <Lines example='choose-layout' file='app/edit/order-editor.tsx' mark='import' />, and one line, in <Lines example='choose-layout' file='app/edit/order-editor.tsx' mark='buttons' />.
+
+## Places kept by hand
+
+- **A diagram whose stages all have places** is drawn as it stands. No layout runs, so a saved diagram opens exactly as it was left.
+- **A diagram where only some stages have places** keeps those exactly. The others are placed beside their neighbours.
+- **A diagram with no places,** such as the order flow at the start, is laid out once when the editor opens it. Your `onChange` hears it with `source: 'layout'`, which is why the saving page skips it.
+- **Auto layout** moves every stage that is not locked. A locked [frame](/docs/learn/glossary#group), a group drawn as a box, keeps everything inside it.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open `/edit`.
+2. You see the order flow left to right, with Right pressed.
+3. Press Down. The stages glide into a column, top to bottom, and Down is pressed.
+4. Press Undo. The flow runs left to right again.
+5. Drag Card payment away. Press Auto layout. It goes back in line.
+6. Drag Card payment away again, select it, and press Lock. Press Auto layout. Card payment stays where you put it, and the rest are laid out round it.
+
+## If it does not work
+
+- **The page could not load, or the build stopped, with "useDoc was called outside an EditorRoot".** Under `npm run dev` the page says "This page couldn't load", and Next.js shows the message over it and in your terminal. `npm run build` stops with the same message. `LayoutButtons` is rendered outside `EditorRoot`. Move it inside, as in step 5.
+- **Pressing Down changes nothing on screen.** You ran `setDirection`, which only sets the field. Run `autoLayout` with the direction, as here.
+- **Lock is switched off.** Nothing is selected. Click a stage first.
+
+[Troubleshooting](/docs/learn/troubleshooting) gathers what can go wrong on every step.
+
+## Options
+
+- **A layout for every diagram of a kind.** Give `defaultLayout` to `EditorRoot`, `Canvas` or `Diagram`. `defaultLayout='tree'` lays every diagram that names none out as a tree. `defaultLayout={{ org: 'tree' }}` does it for org charts alone. The diagram itself is not changed.
+- **A layout for one diagram.** Set `"layout": "tree"` in the diagram's JSON. It wins over `defaultLayout`.
+- **Only the selection.** The command `autoLayoutSelection` lays out the selected stages alone and puts them back where the selection was.
+- **Straighten without moving.** The command `tidy` lines up what is nearly in line and never moves a stage far.
+- **Long rows of leaves.** `stackLeaves` sets the leaves of a large parent in a column. See [Org charts and trees](/docs/guides/trees).
+- **Text that arrives line by line.** A diagram drawn while a model writes it grows from what is on screen, and is laid out afresh once when the text stops. See [Draw what an AI model writes](/docs/guides/model-output).
+
+## What this does not do
+
+- A mind map and a sequence diagram run only left to right or mirrored, whatever direction is set.
+- A layout does not change a stage's size. Sizes come from the text and the theme.
+- Above 300 lines, the lines of a layered diagram are drawn as the layout gave them, without the second router that tries to straighten them. See [Large diagrams](/docs/guides/large-diagrams).
+- It has no algorithm beyond the four. [Use your own layout engine](/docs/guides/custom-layout) puts dagre, ELK with your own options, d3-hierarchy or d3-force behind the same buttons.
+
+## Reference used
+
+- [`useCommand`](/docs/reference/react-edit/hooks#useCommand) and [`useCommands`](/docs/reference/react-edit/hooks#useCommands), from `@drawsmith/react/edit`
+- [`useDoc`](/docs/reference/react-edit/hooks#useDoc), from `@drawsmith/react/edit`
+- [`autoLayout`](/docs/reference/command-list#command-autolayout) and the other commands, in [Commands](/docs/reference/command-list)
+
+## Next
+
+- [Use your own layout engine](/docs/guides/custom-layout), when none of the four fits.
+- [Lines and arrows](/docs/guides/edges), for how the lines between stages are routed.

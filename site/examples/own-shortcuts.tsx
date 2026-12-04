@@ -30,10 +30,10 @@ export function OwnShortcuts() {
   return (
     <EditorRoot defaultDoc={doc} bindings={bindings}>
       <Hello onSay={say} />
-      <p role='status' className='example-readout'>
+      <p role='status' className='self-center text-sm tabular-nums'>
         {said}
       </p>
-      <Canvas style={{ height: 300 }} />
+      <Canvas style={{ height: 300 }} pressToPan />
     </EditorRoot>
   );
 }

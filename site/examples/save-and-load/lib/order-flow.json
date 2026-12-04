@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "kind": "flowchart",
+  "direction": "LR",
+  "nodes": [
+    { "id": "cart", "label": "Cart", "shape": "stadium" },
+    {
+      "id": "pay",
+      "label": "Pay now?",
+      "shape": "diamond",
+      "style": { "color": "amber" }
+    },
+    { "id": "card", "label": "Card payment", "style": { "color": "teal" } },
+    {
+      "id": "invoice",
+      "label": "Send an invoice",
+      "style": { "color": "indigo" }
+    },
+    {
+      "id": "done",
+      "label": "Order placed",
+      "shape": "stadium",
+      "style": { "color": "emerald" }
+    }
+  ],
+  "edges": [
+    { "id": "to-pay", "from": "cart", "to": "pay" },
+    { "id": "now", "from": "pay", "to": "card", "label": "now" },
+    { "id": "later", "from": "pay", "to": "invoice", "label": "later" },
+    { "id": "card-done", "from": "card", "to": "done" },
+    { "id": "invoice-done", "from": "invoice", "to": "done", "dash": true }
+  ]
+}

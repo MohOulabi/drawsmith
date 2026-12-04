@@ -16,7 +16,7 @@ export interface ToggleVariantProps {
 const toggleVariants: (props?: ToggleVariantProps) => string = cva(
   [
     'inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-soft edge-line border-transparent bg-transparent',
-    'font-sans text-ui font-medium leading-none text-ink select-none',
+    'font-text text-ui font-medium leading-none text-ink select-none',
     'transition-[color,background-color,border-color] duration-(--lw-duration-state) ease-calm',
     'outline-none focus-visible:focus-ring',
     'hover:border-rule hover:bg-ground-raised hover:text-hand-ink',

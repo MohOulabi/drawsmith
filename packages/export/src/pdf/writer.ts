@@ -61,7 +61,7 @@ export class PdfWriter {
     root: number,
     info: number,
     id: (body: Uint8Array) => Promise<Uint8Array>
-  ): Promise<Uint8Array> {
+  ): Promise<Uint8Array<ArrayBuffer>> {
     const head = latin1('%PDF-1.7\n%\xe2\xe3\xcf\xd3\n');
     const parts: Uint8Array[] = [head];
     const offsets: number[] = [];
@@ -84,7 +84,7 @@ export class PdfWriter {
   }
 }
 
-function join(parts: readonly Uint8Array[]): Uint8Array {
+function join(parts: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
   let length = 0;
   for (const p of parts) length += p.length;
   const out = new Uint8Array(length);

@@ -89,6 +89,34 @@ const TYPE_NAMES: Record<string, string> = {
   radar: 'Radar charts',
 };
 
+/** How long markup still waiting for its script stays quiet, in seconds:
+ *  as long as the drawing code is given to arrive once the script runs. */
+const STALLED_AFTER_S = 20;
+
+/** Words in the markup a server sent while the first drawing is made,
+ *  shown only if the page's script never takes it over: the page was not
+ *  hydrated, so nothing can end the wait, and the reader is told so in
+ *  place of a wait for ever. A stylesheet shows them after a while; the
+ *  script, once it runs, takes them out before they are ever seen. */
+function Stalled(): ReactElement {
+  return (
+    <>
+      <style>{'@keyframes drawsmith-stalled{to{visibility:visible}}'}</style>
+      <span
+        data-drawsmith-stalled=''
+        style={{
+          visibility: 'hidden',
+          animation: `drawsmith-stalled 0s ${STALLED_AFTER_S}s forwards`,
+        }}
+      >
+        The diagram could not be drawn, because this page's script has not
+        started. Reload the page. On a development server, open the address it
+        printed.
+      </span>
+    </>
+  );
+}
+
 function typeName(type: string): string {
   return TYPE_NAMES[type] ?? `${type} diagrams`;
 }
@@ -112,11 +140,15 @@ export function StateView({
   state,
   props,
   slow = false,
+  started = true,
 }: {
   state: DiagramLoading | DiagramResult;
   props: DiagramProps;
   /** A first drawing has run long enough to say what it is doing. */
   slow?: boolean;
+  /** The page's script has taken the view over. Until it has, the default
+   *  loading view carries words for a page whose script never runs. */
+  started?: boolean;
 }): ReactNode {
   switch (state.status) {
     case 'loading':
@@ -132,6 +164,7 @@ export function StateView({
               {progressWords(state.progress)}
             </span>
           ) : null}
+          {started ? null : <Stalled />}
         </Quiet>
       );
     case 'unsupported':

@@ -1,0 +1,83 @@
+---
+title: Show a run as it happens
+description: Show every state of a run on the drawing, with a word on each step's card, states of your own, and lines that move while the order passes along them.
+---
+
+By the end of this page a run shows on every [step](/docs/learn/glossary#step): each card says Waiting, Running, Done or Skipped, and the line the order is passing along moves. A reader who asks for less motion sees it still.
+
+## Is this the one you want?
+
+- **Use this** to make a run in your workflow builder easy to follow.
+- **Use [Show live status on a diagram](/docs/guides/live-status)** for marks on any diagram, such as a status page.
+
+## What you need
+
+This page starts from the files of [Control which steps can connect](/docs/guides/workflow-connections). Take them from the example below if you have none yet.
+
+## Install
+
+Nothing new.
+
+## The example
+
+<Example name='workflow-live' />
+
+`workflow/run-look.ts` changes: two states of your own, and the words each card shows. `app/workflow/run-controls.tsx` sets those two states. `app/workflow/step-parts.tsx` gives the card its words, and `app/workflow/workflow-editor.tsx` loads the motion. The other files are as they were.
+
+## Steps
+
+**1. Know the six states a run sets.** `eventMarks` turns each event of a run into marks: a step `running` when it starts, then `done`, `held` or `failed`, and a line `flowing` while the order passes along it, then `passed`. [Run a workflow](/docs/guides/workflow-run) put them on the drawing already.
+
+**2. Add states of your own.** A mark is any word you choose, so a run can say more than the six. In <Lines example='workflow-live' file='workflow/run-look.ts' mark='marks' /> the theme gives `waiting` and `skipped` a look beside them. A run now starts with every step waiting, and when it is complete each step it never reached is skipped, in <Lines example='workflow-live' file='app/workflow/run-controls.tsx' mark='marks' />. The run keeps the steps it started in `started` for that.
+
+**3. Show the state on each card.** The editor tells each card its step's mark as `state.mark`. `StepCard` shows it as an icon and a word when you give it `statusWords`, the words for each mark, in <Lines example='workflow-live' file='workflow/run-look.ts' mark='words' />. A state is then never only a colour.
+
+**4. Move the line the order passes along.** Motion is not part of a theme, so it comes from a stylesheet: `@drawsmith/workflow/run.css` moves the dash of a line marked `flowing`. Import it once, as in <Lines example='workflow-live' file='app/workflow/workflow-editor.tsx' mark='motion' />. For a reader whose system asks for less motion, the line stays still and keeps its dash, which says the same.
+
+## How a state looks
+
+A mark's look is part of the theme, in the words a document's own style uses:
+
+| Field | Changes |
+| --- | --- |
+| `color` | A step's outline, or a line and its arrowhead. A palette name or a hex colour. |
+| `fill` | A step's fill. |
+| `textColor` | The words of a step's label. |
+| `strokeWidth` | How thick the outline or line is. |
+| `dash` | True draws it dashed. |
+
+The canvas and every picture exported during a run draw the same marks. The cards are your own content, so they show the state through `statusWords`.
+
+## Check it works
+
+1. Open `/workflow` and press Run.
+2. Every card says Waiting, and Order placed says Done at once, since a trigger does no work of its own. Each step after it says Running, then Done.
+3. While the order passes from one step to the next, the line between them moves.
+4. When the run is complete, Order cancelled says Skipped, since the stock check answered yes.
+5. Turn on your system's setting for less motion, such as Reduce motion on a Mac, and press Run again. The lines are dashed while the order passes along them, and do not move.
+
+## If it does not work
+
+- **The cards show no word.** `StepCard` has no `statusWords`. Pass them as in `app/workflow/step-parts.tsx`.
+- **The lines are dashed but never move.** `@drawsmith/workflow/run.css` is not loaded, or your system asks for less motion.
+
+## Options
+
+- **Your own words for each state.** `statusWords` takes any words, and a mark with no word shows nothing on the card.
+- **A state from somewhere else.** When the run happens on your server, send each event to the page and call `marks.update(eventMarks(event))` there. Events are plain JSON, so they go down a stream or a socket as they are.
+- **A step turned off.** With `onSwitch` on the card, wrap each [handler](/docs/learn/glossary#handler) to leave a step that is off by its first out, and mark it `skipped` in the run's events.
+
+## What this does not do
+
+- Marks are never part of the drawing. Saving a workflow saves no run.
+- An exported picture shows the marks and no motion.
+
+## Reference used
+
+- [`eventMarks` and `RUN_MARKS`](/docs/reference/workflow/run#eventMarks)
+- [The style of a mark](/docs/reference/core/drawing#MarkStyle)
+- [`createTheme`](/docs/reference/core/themes#createTheme)
+
+## Next
+
+- **Keep the workflow:** [Save a workflow to your server](/docs/guides/workflow-save).

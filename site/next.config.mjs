@@ -21,6 +21,11 @@ const config = {
   // `next dev` would otherwise write instruction files into the site.
   agentRules: false,
   outputFileTracingRoot: root,
+  /* The PNG example's route runs when the pages are built. The export
+     package is loaded from node_modules as it is published: resvg is
+     native code, and the package reads its fonts from beside its own
+     files. */
+  serverExternalPackages: ['@drawsmith/export', '@resvg/resvg-js'],
   turbopack: { root },
   experimental: {
     /* At most four workers make the pages. By default Next starts one for

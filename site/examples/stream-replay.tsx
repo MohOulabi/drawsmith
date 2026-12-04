@@ -44,7 +44,7 @@ export function StreamReplay() {
 
   return (
     <div>
-      <div className='example-controls'>
+      <div className='mb-2 flex flex-wrap gap-2'>
         <button type='button' onClick={() => setRun(r => r + 1)}>
           Play again
         </button>

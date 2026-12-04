@@ -22,7 +22,7 @@ export function MarksBasic() {
   const marks = useMemo(() => createMarks({ build: 'passed' }), []);
   return (
     <div>
-      <div className='example-controls'>
+      <div className='mb-2 flex flex-wrap gap-2'>
         <button type='button' onClick={() => marks.update({ test: 'passed' })}>
           Test passes
         </button>

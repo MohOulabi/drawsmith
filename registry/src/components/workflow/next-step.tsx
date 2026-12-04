@@ -154,7 +154,9 @@ export function NextStep({
             }
           }}
         >
-          <DropdownMenu>
+          {/* With no way out left the button only says why: it stays in
+              reach for its tooltip and opens nothing. */}
+          <DropdownMenu open={enabled ? undefined : false}>
             <DropdownMenuTrigger asChild>
               <BarButton
                 data-action='next-step'

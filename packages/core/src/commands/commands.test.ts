@@ -249,6 +249,77 @@ describe('deleteElements', () => {
     undoable(SEQ, deleteElements, { ids: ['p1', 'm2'] });
   });
 
+  it('takes a fragment, a bar or a loose note whose every message goes', () => {
+    const read = fromMermaid(
+      [
+        'sequenceDiagram',
+        '  participant W as Web',
+        '  participant A as API',
+        '  participant D as DB',
+        '  W->>A: Start',
+        '  loop every second',
+        '    A->>+D: Poll',
+        '  end',
+        '  Note right of D: aside',
+        '  opt cached',
+        '    A->>W: Badge',
+        '  end',
+        '  A->>D: Write',
+        '  deactivate D',
+      ].join('\n')
+    );
+    if (read.status !== 'ok') throw new Error('not read');
+    const seq: DiagramDoc = {
+      ...read.doc,
+      nodes: [
+        ...read.doc.nodes,
+        { id: 'loose', shape: 'note', messageRange: { from: 1, to: 1 } },
+      ],
+    };
+    const ids = (d: DiagramDoc) => d.nodes.map(n => n.id);
+    // The loop held Poll alone: it goes with it, and the opt stays on Badge.
+    const poll = pure(seq, deleteElements, { ids: ['message:1'] });
+    expect(ids(poll.doc)).toEqual([
+      'W',
+      'A',
+      'D',
+      'fragment:1',
+      'activation:0',
+      'note:0',
+    ]);
+    expect(node(poll.doc, 'fragment:1')?.messageRange).toEqual({
+      from: 1,
+      to: 1,
+    });
+    undoable(seq, deleteElements, { ids: ['message:1'] });
+    // Web takes Start and Badge, so the opt round Badge goes too.
+    const web = pure(seq, deleteElements, { ids: ['W'] });
+    expect(ids(web.doc)).toEqual([
+      'A',
+      'D',
+      'fragment:0',
+      'activation:0',
+      'note:0',
+      'loose',
+    ]);
+    // A bar goes when every message it spans goes, a note on a lifeline
+    // stays in its row.
+    const all = pure(seq, deleteElements, {
+      ids: ['message:1', 'message:2', 'message:3'],
+    });
+    expect(ids(all.doc)).toEqual(['W', 'A', 'D', 'note:0']);
+    // A locked fragment stays.
+    const locked: DiagramDoc = {
+      ...seq,
+      nodes: seq.nodes.map(n =>
+        n.id === 'fragment:0' ? { ...n, locked: true } : n
+      ),
+    };
+    expect(
+      ids(pure(locked, deleteElements, { ids: ['message:1'] }).doc)
+    ).toContain('fragment:0');
+  });
+
   it('deletes a group with everything in it', () => {
     const r = pure(FLOW, deleteElements, { ids: ['g1'] });
     expect(r.doc.groups).toEqual([]);
@@ -558,6 +629,33 @@ describe('styleSelection', () => {
     ).toEqual([]);
   });
 
+  it('keeps the shape of a bar, a fragment and a note of a sequence diagram', () => {
+    const parts = doc({
+      ...SEQ,
+      nodes: [
+        ...SEQ.nodes,
+        {
+          id: 'loop',
+          shape: 'fragment',
+          label: 'loop',
+          messageRange: { from: 0, to: 1 },
+        },
+        { id: 'aside', shape: 'note', messageRange: { from: 1, to: 1 } },
+        {
+          id: 'pinned',
+          shape: 'note',
+          lifeline: 'p0',
+          messageRange: { from: 0, to: 0 },
+        },
+      ],
+    });
+    for (const id of ['bar', 'loop', 'aside', 'pinned'])
+      expect(
+        pure(parts, styleSelection, { ids: [id], style: { shape: 'diamond' } })
+          .ops
+      ).toEqual([]);
+  });
+
   it('sets a message type and lets its markers follow it', () => {
     const custom = doc({
       ...SEQ,
@@ -706,12 +804,43 @@ describe('resize', () => {
       edges: [{ id: 'rt', from: 'root', to: 't' }],
     });
     expect(pure(map, resize, { id: 't', box }).ops).toEqual([]);
-    expect(pure(SEQ, resize, { id: 'p1', box }).ops).toEqual([]);
+    expect(pure(map, resize, { id: 't', stem: 40 }).ops).toEqual([]);
+    expect(pure(FLOW, resize, { id: 'a', stem: 40 }).ops).toEqual([]);
+  });
+
+  it("gives a lifeline's header a size and its tail a length, never a place", () => {
+    const box = { x: 600, y: 0, w: 120.4, h: 40 };
     const unplaced = doc({
       ...SEQ,
       nodes: SEQ.nodes.map(({ x: _x, y: _y, ...n }) => n),
     });
-    expect(pure(unplaced, resize, { id: 'p1', box }).ops).toEqual([]);
+    for (const d of [SEQ, unplaced])
+      expect(pure(d, resize, { id: 'p1', box }).ops).toEqual([
+        { op: 'update', id: 'p1', set: { w: 120, h: 40 } },
+      ]);
+    expect(pure(unplaced, resize, { id: 'p1', stem: 80.6 }).ops).toEqual([
+      { op: 'update', id: 'p1', set: { stem: 81 } },
+    ]);
+    expect(pure(unplaced, resize, { id: 'p1', stem: -5 }).ops).toEqual([
+      { op: 'update', id: 'p1', set: { stem: 0 } },
+    ]);
+    const long = doc({
+      ...unplaced,
+      nodes: unplaced.nodes.map(n => (n.id === 'p1' ? { ...n, stem: 90 } : n)),
+    });
+    const back = pure(long, resize, { id: 'p1', stem: null });
+    expect(back.ops).toEqual([{ op: 'update', id: 'p1', unset: ['stem'] }]);
+    expect(node(back.doc, 'p1')?.stem).toBeUndefined();
+    undoable(long, resize, { id: 'p1', stem: 120 });
+    // Not the bar on it, and not a locked lifeline.
+    expect(pure(unplaced, resize, { id: 'bar', stem: 10 }).ops).toEqual([]);
+    const locked = doc({
+      ...unplaced,
+      nodes: unplaced.nodes.map(n =>
+        n.id === 'p1' ? { ...n, locked: true } : n
+      ),
+    });
+    expect(pure(locked, resize, { id: 'p1', stem: 10 }).ops).toEqual([]);
   });
 });
 
@@ -1064,6 +1193,41 @@ describe('paste and duplicate', () => {
     expect(ranges(r.doc)).toEqual(
       ranges(pasted).map(m => ({ from: m.from + 1, to: m.to + 1 }))
     );
+  });
+
+  it('keeps the messages of a part copied without them', () => {
+    const read = fromMermaid(
+      [
+        'sequenceDiagram',
+        '  A->>B: one',
+        '  loop again',
+        '    A->>+B: two',
+        '    Note over A,B: both',
+        '    B->>-A: three',
+        '  end',
+        '  A->>B: four',
+      ].join('\n')
+    );
+    if (read.status !== 'ok') throw new Error('not read');
+    const seq = read.doc;
+    const parts = seq.nodes.filter(n => n.messageRange).map(n => n.id);
+    expect(parts).toHaveLength(3);
+    for (const id of parts) {
+      const r = pure(seq, duplicate, { ids: [id] });
+      const copy = r.doc.nodes.find(n => n.id === r.select?.[0]);
+      expect(copy?.messageRange).toEqual(node(seq, id)?.messageRange);
+      if (node(seq, id)?.lifeline)
+        expect(copy?.lifeline).toBe(node(seq, id)?.lifeline);
+    }
+    // A lifeline copied without its messages keeps where it starts.
+    const made: DiagramDoc = {
+      ...seq,
+      nodes: seq.nodes.map(n => (n.id === 'B' ? { ...n, createAt: 1 } : n)),
+    };
+    const lone = pure(made, duplicate, { ids: ['B'] });
+    expect(lone.doc.nodes.find(n => n.id === lone.select?.[0])).toMatchObject({
+      createAt: 1,
+    });
   });
 
   it('keeps references the document still has, and drops the rest', () => {

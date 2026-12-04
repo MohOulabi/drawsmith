@@ -24,7 +24,7 @@ import type { Id } from '../../model/types';
  * `none`. Numbers are canvas units, rounded to 0.01.
  */
 
-/** A path. */
+/** One path of a scene item, with its outline, fill and stroke. */
 export interface ScenePath {
   type: 'path';
   d: string;
@@ -34,6 +34,8 @@ export interface ScenePath {
   stroke: string;
   strokeWidth?: number;
   strokeDasharray?: string;
+  /** How far into the dash pattern the line starts. Absent: 0. */
+  strokeDashoffset?: number;
   strokeLinecap?: 'round' | 'butt';
   strokeLinejoin?: 'round';
   /** Which pieces of its element this is, for a mark's style (see

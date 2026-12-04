@@ -15,3 +15,9 @@ export {
   type DrawsmithFigureData,
   remarkDrawsmith,
 } from './remark';
+
+import { remarkDrawsmith } from './remark';
+
+/** `remarkDrawsmith`, for a host that names the plugin by the package's
+ *  name, as Next.js's MDX setup does under Turbopack. */
+export default remarkDrawsmith;

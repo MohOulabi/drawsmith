@@ -131,7 +131,7 @@ export const PALETTE_KEYS = [
   'sky',
 ] as const;
 
-/** Font keys. Each resolves to a font stack chosen by the renderer. */
+/** The names of the fonts a document may ask for, each drawn with the font stack the theme gives it. */
 export const FONT_KEYS = ['sans', 'serif', 'mono', 'rounded'] as const;
 
 /** Font weights the bundled fonts ship (decision 14.5). */

@@ -41,6 +41,8 @@ export type Target =
   | { kind: 'element'; hit: Hit }
   /** A resize handle round element `id`. */
   | { kind: 'handle'; id: Id; handle: SnapHandle }
+  /** The handle at the end of lifeline `id`'s tail. */
+  | { kind: 'tail'; id: Id }
   /** The handle that turns node `id`. */
   | { kind: 'rotate'; id: Id }
   /** A point on element `id` that edges attach to. */
@@ -136,12 +138,19 @@ export interface GestureRoutes {
    *  when `doc` does not draw the edge. For a preview that shows what a
    *  drop will give. */
   routeAfter(doc: DiagramDoc, id: Id): Point[] | null;
+  /** Every route that would differ from the picture were the document
+   *  `doc`, worked out as `routeAfter` does: for a preview of every line
+   *  a drop moves. Empty where nothing is routed while editing. */
+  routesAfter(doc: DiagramDoc): { id: Id; points: Point[] }[];
 }
 
 /** Connecting, and what is asked or told about it. */
 export interface GestureConnecting {
   /** The store's `canConnect`, if it has one. */
   canConnect(): CanConnect | undefined;
+  /** An end dropped on another line's end lands on its point (the
+   *  session's `mergeOnDrop`). */
+  readonly mergeOnDrop: boolean;
   /** Says that a connection was refused at a drop: the session keeps it
    *  for the host and says the reason in its announcement. */
   refuse(refusal: ConnectionRefusal): void;

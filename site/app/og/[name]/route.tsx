@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ImageResponse } from 'next/og';
 import { GALLERY } from '~/gallery/entries';
-import { MOVED_PAGES, shareName } from '~/lib/share';
+import { shareName } from '~/lib/share';
 import { SITE } from '~/lib/site';
 import { source } from '~/lib/source';
 
@@ -37,8 +37,6 @@ function cards(): Map<string, Card> {
     });
   for (const page of source.getPages())
     map.set(shareName(page.slugs), { title: page.data.title, foot: 'Docs' });
-  for (const moved of MOVED_PAGES)
-    map.set(moved.share, { title: moved.title, foot: 'Docs' });
   return map;
 }
 

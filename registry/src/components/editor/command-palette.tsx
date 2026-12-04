@@ -86,6 +86,8 @@ const PLAIN: Readonly<Record<string, CommandGroupName>> = {
   outdent: 'edit',
   clearWaypoints: 'lines',
   reverseEdge: 'lines',
+  mergeEnds: 'lines',
+  separateEnds: 'lines',
   matchSize: 'arrange',
   tidy: 'layout',
   tidySelection: 'layout',

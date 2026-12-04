@@ -1,0 +1,65 @@
+---
+title: Let people edit it
+description: Add an editor at /edit, with a canvas people drag stages on and three buttons of your own, Add, Undo and Redo.
+---
+
+By the end of this page your app has a page at `/edit` where people move the order flow's stages around, add new ones, and undo what they did.
+
+## Is this the one you want?
+
+- **Use this** to build a small editor of your own, with controls that look like the rest of your app.
+- **Want a whole editor in one go?** [Add the ready-made editor to your app](/docs/guides/ready-made-editor) gives you one with a rail of shapes, an inspector and export.
+
+## What you need
+
+- The app from [Use a document](/docs/learn/use-a-document), with `app/order-flow.json`.
+- Nothing new to install. The editing parts are in `@drawsmith/react/edit`, part of the package you have.
+
+## The example
+
+<Example name='edit' />
+
+Make the folder `app/edit` and the two new files in it. `app/order-flow.json` is the file from step 2, unchanged.
+
+## Steps
+
+**1. Hold the diagram in an `EditorRoot`.** `EditorRoot` keeps everything an editor needs in one place: the document, what is selected, and the list of changes undo walks back through. It starts from the order flow, given as `defaultDoc`, in <Lines example='edit' file='app/edit/order-editor.tsx' mark='editor' />. After that the editor keeps its own copy and changes it as people work. `defaultDoc` is read once, so changing it later does nothing.
+
+**2. Draw it on a `Canvas`.** `Canvas` is where people work: they select, drag, resize and connect stages there, with the mouse, the keyboard or a finger. A canvas fills the box it is in, and the `style` gives it a height of 480 pixels, which is also the height a canvas takes when it is given none. `pressToPan` lets the page scroll past the canvas until someone presses it. A canvas that fills a whole page drops it.
+
+**3. Build the buttons from hooks.** A hook reads the editor that holds it, in <Lines example='edit' file='app/edit/order-editor.tsx' mark='toolbar' />. `usePlace` adds things: `place.add({ label: 'New stage' })` puts a new stage beside the others. `useHistory` gives `undo` and `redo`, and says when there is nothing to undo or redo, so the buttons switch off. Every change people make is one step back, whether it came from your buttons or from the canvas.
+
+**4. Keep the hooks inside `EditorRoot`.** A hook finds its editor by looking above itself. `Toolbar` is rendered inside `EditorRoot`, so its hooks find it. Called in `OrderEditor` itself, which renders the `EditorRoot`, they find nothing and the page stops with an error.
+
+**5. Put the editor on a page.** `app/edit/page.tsx` renders `OrderEditor`, in <Lines example='edit' file='app/edit/page.tsx' mark='page' />. The page is a server component. The editor file starts with `'use client'`, because hooks and clicks run in the browser.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open `/edit`.
+2. You see the order flow on a canvas, with Add, Undo and Redo above it. Undo is switched off.
+3. Press Add. A stage called New stage appears.
+4. Press Undo. It goes. Press Redo. It comes back.
+5. Reload the page. The new stage is gone, since nothing saves it yet. Step 4 does.
+
+## If it does not work
+
+- **The page could not load, or the build stopped, with "usePlace was called outside an EditorRoot".** Under `npm run dev` the page says "This page couldn't load", and Next.js shows the message over it and in your terminal. `npm run build` stops with the same message. A hook is called in the component that renders `EditorRoot`. Move it into a child, as `Toolbar` is here.
+- **The editor is not the height you wanted.** A canvas given no height is 480 pixels tall. Give it one, as `style={{ height: 480 }}` does here, or with a class.
+
+[Troubleshooting](/docs/learn/troubleshooting) gathers what can go wrong on every step.
+
+## Reference used
+
+- [`EditorRoot`](/docs/reference/react-edit/editor-root#EditorRoot) and its props
+- [`Canvas`](/docs/reference/react-edit/canvas) and its props
+- [`usePlace`](/docs/reference/react-edit/hooks#usePlace) and [`useHistory`](/docs/reference/react-edit/hooks#useHistory)
+
+## You now have
+
+- `app/edit/order-editor.tsx`, an editor with a canvas and three buttons.
+- `app/edit/page.tsx`, which shows it at `/edit`.
+
+## Next
+
+- [Save it to your server](/docs/learn/save-to-your-server), so every change is kept and your home page shows it.
+- [Build your own editor](/docs/guides/own-editor) lists the other hooks, for selecting, styling and connecting.

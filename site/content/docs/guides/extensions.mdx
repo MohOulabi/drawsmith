@@ -1,0 +1,78 @@
+---
+title: Write an editor extension
+description: Change how people's hands work on the canvas with a small extension of your own, here one that adds a stage where someone clicks with Alt held.
+---
+
+By the end of this page your editor adds a new stage wherever someone holds Alt and clicks an empty part of the canvas. It does so through an extension: a small function you attach to the editor.
+
+## Is this the one you want?
+
+- **Use this** to change what a click, a drag or a key on the canvas does, in a way some apps want and others do not.
+- **A button or a panel of your own?** Those are built from hooks, not extensions. [Build your own editor](/docs/guides/own-editor) shows how.
+
+## What you need
+
+- An editor built from `EditorRoot` and `Canvas`, as in [Build your own editor](/docs/guides/own-editor). The ready-made editor takes the same `extensions` prop.
+- Nothing new to install.
+
+## The example
+
+<Example name='extensions-guide' />
+
+`app/edit/add-on-alt-click.ts` is new. `app/edit/order-editor.tsx` gives it to the editor.
+
+## Steps
+
+**1. Know what an extension is.** An extension is a function. It gets the canvas's `<svg>` element, the [store](/docs/learn/glossary#store) and a small context, sets up what it needs, and returns a function that takes it off again, in <Lines example='extensions-guide' file='app/edit/add-on-alt-click.ts' mark='extension' />. The editor calls it when the canvas starts and calls what it returned when the canvas stops.
+
+**2. Listen on the element.** This one listens for clicks on the canvas's element. It does nothing unless Alt is held, and nothing over a stage or a line, which carry `data-drawsmith-kind`, so clicking them keeps its usual meaning.
+
+**3. Act through the context.** `ctx.toCanvas` turns the point on screen into a point on the diagram. `ctx.perform` runs `addNode` there as a key would, in <Lines example='extensions-guide' file='app/edit/add-on-alt-click.ts' mark='place' />. So it is one undo step, it obeys what people may do, and in a read-only editor it does nothing. The stage's top left corner lands where the click was.
+
+**4. Give it to the editor.** `extensions` on `EditorRoot` takes a list, in <Lines example='extensions-guide' file='app/edit/order-editor.tsx' mark='editor' />. Make the list once, outside your components, in <Lines example='extensions-guide' file='app/edit/order-editor.tsx' mark='list' />. A changed list reaches the running editor in place: what was taken out is taken off and what was added is attached, and the selection, the history and the view stay.
+
+## Check it works
+
+1. Open `/edit`. Click an empty part of the canvas. Nothing is added.
+2. Hold Alt and click an empty part. A stage called New stage appears there.
+3. Hold Alt and click a stage. Nothing is added.
+4. Press Mod+Z. The new stage goes, in one step.
+
+## Options
+
+What the context gives an extension:
+
+| Field | What it is |
+| --- | --- |
+| `toCanvas(x, y)` | A point on screen as a point on the diagram |
+| `visibleRect()` | The part of the diagram in view |
+| `perform(action)` | Does what a key would, a command by name included |
+| `geometry()` | Where everything is drawn now, or `null` before the first picture |
+| `layoutContext()` | What the editor measures and lays out with now. Ask each time, since a theme given later changes it |
+| `onPortClick(listener, options)` | Each click or tap on a stage's connection point, with `{ ghost: true }` to show where a new stage would go |
+| `onShown(listener)` | Each picture the editor shows, with where everything is drawn in it |
+
+- **Extensions that come with Drawsmith.** `connectedCopy` adds a copy of a stage beyond the connection point clicked, connected to it. `makeRoom` moves the shapes below a stage that grew, so they keep their gap. Both are off until you put them in `extensions`. The clipboard is an extension too, the one that is on by default.
+- **Requests you answer with a hook.** A line dropped on empty canvas, a double click on empty canvas and a right click are raised for whoever listens, with `useNewNodeRequest`, `useDoubleClick` and `useContextMenu`. With nobody listening they do what they always did.
+- **Snapping.** It is not an extension but an option: `snapping` on `EditorRoot` takes `{ distance, align, spacing, sameSize }`, or `false` for none.
+- **With no framework.** `createEditor` from `@drawsmith/dom/edit` takes the same list, and `session.setDefinitions({ extensions })` changes it on a running editor.
+
+Here is `makeRoom` on its own, in an editor that holds a column of steps placed by hand and a note beside them:
+
+<Example name='make-room' />
+
+## What this does not do
+
+- An extension cannot change what a diagram can hold. A diagram made with one on opens the same with it off.
+- It is code on one editor. Two editors on a page each take their own list.
+
+## Reference used
+
+- [`EditorRoot`](/docs/reference/react-edit/editor-root#EditorRoot): `extensions` and `snapping`
+- [Session and extensions](/docs/reference/dom/session), with `EditorExtension` and its context
+- [Built-in commands](/docs/reference/command-list), for what `perform` can run
+
+## Next
+
+- **Change the diagram from your own code:** [Change a diagram from code](/docs/guides/change-in-code).
+- **An extension's sibling without React:** [An editor without React](/docs/guides/no-react).

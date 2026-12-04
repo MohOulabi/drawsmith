@@ -21,6 +21,7 @@ import {
   type RunOptions,
   reconnect,
 } from '@drawsmith/core/edit';
+import { busesOf } from '@drawsmith/core/routing/edit';
 import { lockedBy } from '@drawsmith/core/svg';
 import { type EndSetting, endFields, endSetting } from '@drawsmith/dom/edit';
 import { useMemo } from 'react';
@@ -31,7 +32,8 @@ export interface EdgeEndValue {
   /** The node or group the end is on. */
   readonly target: Id;
   /** Whether it is on a node, whose sides and ports it can be set to; an
-   *  end on a group or a frame has none. */
+   *  end on a group or a frame has none, and neither has a message's,
+   *  which always ends on its lifeline's stem. */
   readonly sided: boolean;
   /** The side or port it is set to; null when the router picks. */
   readonly port: PortName | null;
@@ -42,6 +44,10 @@ export interface EdgeEndValue {
   readonly setting: EndSetting;
   /** The ports the node's shape names, beside its four sides. */
   readonly ports: readonly string[];
+  /** How many other lines this end runs in with now, as one line with
+   *  one mark: like ends written on the same point of the node. Zero when
+   *  it is alone or does not merge. */
+  readonly mergedWith: number;
 }
 
 /** What `useEdgeEnds` returns. */
@@ -74,6 +80,8 @@ export interface EdgeEndsValue {
   giveBack(options?: RunOptions): void;
 }
 
+const NONE: readonly [number, number] = [0, 0];
+
 interface Slice {
   edge: DiagramEdge | null;
   doc: DiagramDoc;
@@ -81,24 +89,43 @@ interface Slice {
   connect: boolean;
   /** Whether the diagram draws a line's ends as the document says. */
   ends: boolean;
+  /** How many other lines each end runs in with. */
+  merged: readonly [number, number];
+}
+
+/** How many other lines each end of `edge` runs in with in `doc`. */
+function mergedOf(
+  doc: DiagramDoc,
+  edge: DiagramEdge,
+  shapes: ReturnType<typeof shapeRegistry>
+): [number, number] {
+  const buses = busesOf(doc, shapes);
+  const own = buses.get(edge.id);
+  const count = (bus: string | undefined): number => {
+    if (bus === undefined) return 0;
+    let n = -1;
+    for (const b of buses.values()) n += +(b.from === bus) + +(b.to === bus);
+    return n;
+  };
+  return [count(own?.from), count(own?.to)];
 }
 
 function endOf(
   doc: DiagramDoc,
   edge: DiagramEdge,
   end: 'from' | 'to',
-  shapes: ReturnType<typeof shapeRegistry>
+  shapes: ReturnType<typeof shapeRegistry>,
+  mergedWith: number
 ): EdgeEndValue {
   const target = end === 'from' ? edge.from : edge.to;
   const found = lookup(doc, target);
   const { port, at } = endFields(edge, end);
-  const sided = found?.kind === 'node';
-  const ports =
-    found?.kind === 'node'
-      ? nodeAnchors(shapes, found.el)
-          .map(a => a.name)
-          .filter(n => !isSide(n))
-      : [];
+  const sided = found?.kind === 'node' && edge.variant !== 'message';
+  const ports = sided
+    ? nodeAnchors(shapes, found.el)
+        .map(a => a.name)
+        .filter(n => !isSide(n))
+    : [];
   return {
     target,
     sided,
@@ -106,12 +133,14 @@ function endOf(
     at: port !== undefined && isSide(port) ? (at ?? null) : null,
     setting: endSetting(edge, end),
     ports,
+    mergedWith,
   };
 }
 
 /**
  * The ends and bends of the one selected line, with setters. Re-renders
- * when that line, its end nodes or the policy change. Each setter is one
+ * when that line, its end nodes, how many lines it merges with or the
+ * policy change. Each setter is one
  * `reconnect` (`giveBack` two in one undo step); give `options` from
  * `useUndoStep` to join a run of changes into one step.
  */
@@ -131,14 +160,17 @@ export function useEdgeEnds(): EdgeEndsValue {
         locked: edge !== null && lockedBy(s.doc, edge.id) !== undefined,
         connect: abilitiesOf(s.policy).connect,
         ends: edge !== null && editingOf(s.doc, edge.id, s).ends,
+        merged: edge ? mergedOf(s.doc, edge, shapes) : NONE,
       };
     },
-    [],
+    [shapes],
     (a, b) =>
       a.edge === b.edge &&
       a.locked === b.locked &&
       a.connect === b.connect &&
       a.ends === b.ends &&
+      a.merged[0] === b.merged[0] &&
+      a.merged[1] === b.merged[1] &&
       (a.edge === null ||
         (lookup(a.doc, a.edge.from)?.el === lookup(b.doc, a.edge.from)?.el &&
           lookup(a.doc, a.edge.to)?.el === lookup(b.doc, a.edge.to)?.el))
@@ -168,8 +200,14 @@ export function useEdgeEnds(): EdgeEndsValue {
       edge ? endFields(edge, end) : { port: undefined, at: undefined };
     return {
       id: edge?.id ?? null,
-      from: edge && slice.ends ? endOf(doc, edge, 'from', shapes) : null,
-      to: edge && slice.ends ? endOf(doc, edge, 'to', shapes) : null,
+      from:
+        edge && slice.ends
+          ? endOf(doc, edge, 'from', shapes, slice.merged[0])
+          : null,
+      to:
+        edge && slice.ends
+          ? endOf(doc, edge, 'to', shapes, slice.merged[1])
+          : null,
       bends: edge?.waypoints?.length ?? 0,
       enabled: edge !== null && !slice.locked && slice.connect,
       setPort(end, port, options) {

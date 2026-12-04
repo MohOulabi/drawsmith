@@ -43,7 +43,7 @@ import {
   useRootContext,
   useStoreSelector,
 } from './context';
-import { useEditorSession, useEditorValue } from './use-editor';
+import { useEditorValue, useSessionOf } from './use-editor';
 
 /** A command as a menu lists it. */
 export interface CommandInfo {
@@ -347,7 +347,7 @@ function withOutlook(
 export function useCommand(name: string, args?: unknown): CommandValue {
   const { store, commands, shortcut, labels, editors } =
     useRootContext('useCommand');
-  const editor = useEditorSession();
+  const editor = useSessionOf('useCommand');
   const phase = useEditorValue(editor, sessionPhase, 0);
   const entry = commands.get(name);
   if (!entry) throw new Error(`useCommand: no command is named ${name}`);
@@ -396,7 +396,7 @@ export function useCommands(
 ): readonly CommandValue[] {
   const { store, commands, shortcut, labels, editors } =
     useRootContext('useCommands');
-  const editor = useEditorSession();
+  const editor = useSessionOf('useCommands');
   const phase = useEditorValue(editor, sessionPhase, 0);
   const found = useMemo(
     () =>

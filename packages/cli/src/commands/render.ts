@@ -3,7 +3,7 @@
 
 import type { PreparedRender, RenderResult } from '@drawsmith/core/render';
 import type { RenderOptions } from '../args';
-import { type Encoder, loadEncoder, readFonts } from '../encode';
+import { type Encoded, type Encoder, loadEncoder, readFonts } from '../encode';
 import { commonFolder, type Input, OutputPlan, outputPath } from '../files';
 import { readMarks } from '../marks';
 import type { FileReport, Problem } from '../report';
@@ -189,9 +189,9 @@ async function renderOne(
       return failed(input, problems);
     }
 
-    let bytes: string | Uint8Array;
+    let encoded: Encoded;
     try {
-      bytes = await encode(result, {
+      encoded = await encode(result, {
         format: options.format,
         scale: options.scale ?? 1,
         ...(options.paper !== undefined ? { paper: options.paper } : {}),
@@ -207,6 +207,15 @@ async function renderOne(
       });
       return failed(input, problems, outputs);
     }
+    // A font that cannot be read, or a character no font has, is the same
+    // in every colour mode, so each is said once.
+    for (const w of encoded.warnings)
+      if (!problems.some(p => p.code === w.code && p.message === w.message))
+        problems.push({
+          severity: 'warning',
+          code: w.code,
+          message: w.message,
+        });
     const path = input.path
       ? outputPath(
           input,
@@ -216,7 +225,17 @@ async function renderOne(
           ctx.io.cwd
         )
       : undefined;
-    if (!(await writePlanned(ctx, plan, input, path, bytes, outputs, problems)))
+    if (
+      !(await writePlanned(
+        ctx,
+        plan,
+        input,
+        path,
+        encoded.bytes,
+        outputs,
+        problems
+      ))
+    )
       status = 'failed';
   }
   return { file: input.shown, status, outputs, problems };

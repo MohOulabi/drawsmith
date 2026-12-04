@@ -66,33 +66,44 @@ let shared:
   | { roots: string[]; program: ts.Program; checker: ts.TypeChecker }
   | undefined;
 
+/** Reads every file given into the shared program at once, so reading
+ *  many entries one after another makes one program rather than one per
+ *  file. */
+export function loadAll(paths: readonly string[]): void {
+  const missing = paths.filter(p => !shared?.roots.includes(join(ROOT, p)));
+  if (missing.length) remake(missing.map(p => join(ROOT, p)));
+}
+
+function remake(more: string[]): void {
+  const roots = [
+    ...new Set([
+      ...(shared?.roots ?? FIRST_ROOTS.map(p => join(ROOT, p))),
+      ...more,
+    ]),
+  ];
+  const program = ts.createProgram(roots, {
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    skipLibCheck: true,
+    strict: true,
+    noEmit: true,
+    jsx: ts.JsxEmit.ReactJSX,
+    // The registry's files reach each other as a host's copies do.
+    baseUrl: ROOT,
+    paths: { '@/*': ['registry/src/*'] },
+  });
+  shared = { roots, program, checker: program.getTypeChecker() };
+  programs.clear();
+}
+
 /** A built package's declaration file, read through the shared program. */
 export function load(path: string) {
   const full = join(ROOT, path);
   const known = programs.get(full);
   if (known) return known;
-  if (!shared?.roots.includes(full)) {
-    const roots = [
-      ...new Set([
-        ...(shared?.roots ?? FIRST_ROOTS.map(p => join(ROOT, p))),
-        full,
-      ]),
-    ];
-    const program = ts.createProgram(roots, {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-      skipLibCheck: true,
-      strict: true,
-      noEmit: true,
-      jsx: ts.JsxEmit.ReactJSX,
-      // The registry's files reach each other as a host's copies do.
-      baseUrl: ROOT,
-      paths: { '@/*': ['registry/src/*'] },
-    });
-    shared = { roots, program, checker: program.getTypeChecker() };
-    programs.clear();
-  }
+  if (!shared?.roots.includes(full)) remake([full]);
+  if (!shared) throw new Error(`${path} could not be read`);
   const file = shared.program.getSourceFile(full);
   if (!file) throw new Error(`${path} could not be read`);
   const made = { checker: shared.checker, file };

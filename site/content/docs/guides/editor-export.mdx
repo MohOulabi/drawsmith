@@ -1,0 +1,62 @@
+---
+title: Add export formats to the editor
+description: Put PNG and a format of your own, with choices of its own, in the ready-made editor's export dialog, beside the JSON, Mermaid, draw.io and SVG it has.
+---
+
+By the end of this page your ready-made editor's export dialog offers PNG pictures and a stage list as a CSV file, with a choice of separator, beside the formats it has already.
+
+## Is this the one you want?
+
+- **Use this** for the export dialog of the ready-made editor.
+- **A picture from a button or a route of yours?** [Export SVG and PNG in the browser](/docs/guides/export-browser) and [Export PNG on a server](/docs/guides/export-server) do it without the editor.
+
+## What you need
+
+- The ready-made editor in your app, from [Add the ready-made editor to your app](/docs/guides/ready-made-editor), and `@drawsmith/export` installed as that page says. This page changes its `app/editor/diagram-editor.tsx`.
+
+## The example
+
+<Example name='editor-export-guide' />
+
+`app/editor/node-list-exporter.ts` is new.
+
+## Steps
+
+**1. Give the dialog its formats.** An exporter is one format of the export dialog. `exporters` takes a function of the dialog's own list, Drawsmith JSON, Mermaid, draw.io and SVG, and gives back the list to offer, in <Lines example='editor-export-guide' file='app/editor/diagram-editor.tsx' mark='exporters' />. `pngExporter()` from `@drawsmith/export/browser` adds PNG. The dialog shows each format's preview, and the PNG takes the dialog's choices of colours, background, size and marks.
+
+**2. Write a format of your own.** An exporter has an `id`, a `label`, a file `extension`, a media `type`, and `create`, which gives the file's text, in <Lines example='editor-export-guide' file='app/editor/node-list-exporter.ts' mark='exporter' />. `create` gets the diagram, or only the selected part of it when people chose to export the selection. `grade: 'own'` says it is a format of yours, so the dialog lists nothing as lost.
+
+**3. Ask a question of your own.** `inputs` adds rows to the dialog while this format is chosen, in <Lines example='editor-export-guide' file='app/editor/node-list-exporter.ts' mark='input' />. A `choice` input offers values by their labels. Its value reaches `create` in `inputs`, under the input's `id`.
+
+## Check it works
+
+1. Open `/editor` and choose Export in the bar. The list ends with PNG picture and Stage list.
+2. Choose Stage list. A Separator row appears, and the preview shows one line per stage, from `cart,Cart` to `done,Order placed`.
+3. Choose Tab, then Download. A `.csv` file downloads, with a tab between each stage's id and its name.
+4. Choose PNG picture, then Download. A PNG of your diagram downloads.
+
+In a box narrower than 720 pixels, as the preview on this page is, the bar shows its buttons as icons. Export is the one that names itself Export when you point at it.
+
+## Options
+
+- **What `create` gets.** The diagram or the selection's part of it, the picture the dialog drew, the choices made, your `shapes` and the values of the inputs. It may give text or a file, and `warnings` to show.
+- **How much a format keeps.** `grade` is `whole` for a format that keeps everything, or `own` for yours. `nearest` is for one with a fixed set of words, as Mermaid and draw.io have, and the dialog lists its losses before the download.
+- **Mermaid's type.** With Mermaid chosen, the dialog shows a Diagram type row with the twelve types it can write. It starts at the type the diagram was read as, and the text and the list of what is lost are made again for another. The choice is kept while the editor is open and never written into the diagram.
+- **Choices are kept.** What people choose is kept for each format while the editor is open, and nowhere else. `inputsFor(exporter, context, chosen)` gives the values as `create` gets them, for a dialog of your own.
+- **Importing.** The import dialog reads Mermaid, PlantUML, Drawsmith JSON and draw.io files, dropped, chosen or pasted. It says what it found, lists the warnings, and replaces the diagram or adds what it read beside it, as one undo step. A paste on the canvas does the same without the dialog.
+
+## What this does not do
+
+- `pdfExporter` from `@drawsmith/export/pdf` adds PDF to the dialog. In a Vite app it needs nothing more. In a Next.js app it needs a few lines in `next.config.ts`, because the text shaper it loads names a Node module that a page does not have ([In a page or a Server Component](/docs/guides/export-pdf#in-a-page-or-a-server-component)).
+- `choice` is the one kind of input today.
+
+## Reference used
+
+- [The export dialog and `Exporter`](/docs/reference/editor/dialogs)
+- [`pngExporter`](/docs/reference/export/browser)
+- [The editor's props](/docs/reference/editor/editor#EditorProps): `exporters` and `exportFileName`
+
+## Next
+
+- **Change its colours:** [Restyle the editor](/docs/guides/editor-style).
+- **Leave parts out or replace them:** [Replace or remove the editor's panels](/docs/guides/editor-panels).

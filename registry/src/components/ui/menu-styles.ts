@@ -33,4 +33,4 @@ export const MENU_SEPARATOR: string = '-mx-1 my-1 h-(--lw-stroke-hair) bg-rule';
  *  Keys are set left to right, so their own sides are physical: the
  *  margin and padding are given by the page's direction instead. */
 export const MENU_SHORTCUT: string =
-  'ml-auto pl-4 rtl:mr-auto rtl:ml-0 rtl:pr-4 rtl:pl-0 font-sans text-meta text-ink-soft [unicode-bidi:isolate] group-data-[disabled]/menu-item:text-rule-strong';
+  'ml-auto pl-4 rtl:mr-auto rtl:ml-0 rtl:pr-4 rtl:pl-0 font-text text-meta text-ink-soft [unicode-bidi:isolate] group-data-[disabled]/menu-item:text-rule-strong';

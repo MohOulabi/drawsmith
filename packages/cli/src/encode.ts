@@ -36,11 +36,24 @@ export interface EncodeOptions {
   fontSet?: FontSet | undefined;
 }
 
+/** Something the PNG renderer or the PDF writer said about a drawing:
+ *  `font-unreadable`, `glyph-missing`, or for PDF `font-variable`. */
+export interface EncodeWarning {
+  code: string;
+  message: string;
+}
+
+/** File contents, with what the renderer said while making them. */
+export interface Encoded {
+  bytes: string | Uint8Array;
+  warnings: readonly EncodeWarning[];
+}
+
 /** Turns a drawn diagram into file contents. */
 export type Encoder = (
   drawn: Drawn,
   options: EncodeOptions
-) => Promise<string | Uint8Array>;
+) => Promise<Encoded>;
 
 /** What `@drawsmith/export/node` must export for `--to png`: a
  *  function from an SVG string (as renderDiagram writes it) to a PNG. */
@@ -52,7 +65,7 @@ export type RenderPng = (
     fallbackFonts?: readonly (string | Uint8Array)[];
     fontSet?: FontSet;
   }
-) => Promise<{ png: Uint8Array }>;
+) => Promise<{ png: Uint8Array; warnings?: readonly EncodeWarning[] }>;
 
 /** What `@drawsmith/export/pdf` must export for `--to pdf`. */
 export type RenderPdf = (
@@ -63,7 +76,7 @@ export type RenderPdf = (
     fallbackFonts?: readonly (string | Uint8Array)[];
     fontSet?: FontSet;
   }
-) => Promise<{ pdf: Uint8Array }>;
+) => Promise<{ pdf: Uint8Array; warnings?: readonly EncodeWarning[] }>;
 
 /** The entry the PNG renderer is loaded from, and its name there. */
 export const PNG_ENTRY = '@drawsmith/export/node';
@@ -73,8 +86,8 @@ export const PNG_EXPORT_NAME = 'renderPng';
 export const PDF_ENTRY = '@drawsmith/export/pdf';
 export const PDF_EXPORT_NAME = 'renderPdf';
 
-async function encodeSvg(drawn: Drawn): Promise<string> {
-  return drawn.svg;
+async function encodeSvg(drawn: Drawn): Promise<Encoded> {
+  return { bytes: drawn.svg, warnings: [] };
 }
 
 /**
@@ -104,15 +117,15 @@ export async function loadEncoder(
       'PNG output needs @drawsmith/export, which is not installed here; install it beside @drawsmith/cli, or use --to svg.'
     );
   const run = toPng as RenderPng;
-  return async (drawn, { scale, colors, fallbackFonts, fontSet }) =>
-    (
-      await run(drawn.svg, {
-        scale,
-        colors,
-        ...(fallbackFonts?.length ? { fallbackFonts } : {}),
-        ...(fontSet ? { fontSet } : {}),
-      })
-    ).png;
+  return async (drawn, { scale, colors, fallbackFonts, fontSet }) => {
+    const { png, warnings } = await run(drawn.svg, {
+      scale,
+      colors,
+      ...(fallbackFonts?.length ? { fallbackFonts } : {}),
+      ...(fontSet ? { fontSet } : {}),
+    });
+    return { bytes: png, warnings: warnings ?? [] };
+  };
 }
 
 /* Named apart, so a bundler does not look for a package that may well
@@ -142,17 +155,17 @@ async function loadPdf(
     );
   }
   const run = toPdf as RenderPdf;
-  return async (drawn, { colors, paper, fallbackFonts, fontSet }) =>
-    (
-      await run(drawn.svg, {
-        colors,
-        ...(paper === undefined || paper === 'fit'
-          ? {}
-          : { paper: { size: paper } }),
-        ...(fallbackFonts?.length ? { fallbackFonts } : {}),
-        ...(fontSet ? { fontSet } : {}),
-      })
-    ).pdf;
+  return async (drawn, { colors, paper, fallbackFonts, fontSet }) => {
+    const { pdf, warnings } = await run(drawn.svg, {
+      colors,
+      ...(paper === undefined || paper === 'fit'
+        ? {}
+        : { paper: { size: paper } }),
+      ...(fallbackFonts?.length ? { fallbackFonts } : {}),
+      ...(fontSet ? { fontSet } : {}),
+    });
+    return { bytes: pdf, warnings: warnings ?? [] };
+  };
 }
 
 /** The first four bytes of each kind of font file the PNG renderer reads:

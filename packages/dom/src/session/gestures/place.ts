@@ -13,11 +13,11 @@
 // A click places the node centred on the pointer and gives the pointer
 // back to the select tool; Shift held keeps the tool for another. Escape
 // lets go. The drag uses pointer events, captured by the palette item, so
-// a finger will drive it as a mouse does. `add` places a node in the
-// middle of what is in view, for a key or a host button.
+// a finger will drive it as a mouse does. `add` places a node at the free
+// spot nearest the middle of what is in view, for a key or a host button.
 
 import type { DiagramDoc, DiagramNode, Id, Point, Rect } from '@drawsmith/core';
-import { addNode, lookup } from '@drawsmith/core/edit';
+import { addNode, freeSpot, lookup } from '@drawsmith/core/edit';
 import {
   lockedBy,
   normalAngle,
@@ -43,13 +43,14 @@ function takers(doc: DiagramDoc, frames: Iterable<Id>): Id[] {
   return [...frames].filter(id => lockedBy(doc, id) === undefined);
 }
 
+/** The tool that adds a node where the pointer is pressed. */
 export const PLACE_TOOL = 'place';
 
 /** Where and how `PlaceControls.add` adds a node. */
 export interface PlaceOptions {
   /** The canvas point the node's middle goes on, in the innermost drawn
-   *  frame there, by the rule a moved node joins one. Absent: the middle
-   *  of what is in view. */
+   *  frame there, by the rule a moved node joins one. Absent: the free
+   *  spot nearest the middle of what is in view, clear of what is drawn. */
   at?: Point;
   /** Opens the node's text field at once, as a double click would once
    *  it is drawn; the add and what is typed are one undo step, and a text
@@ -71,8 +72,8 @@ export interface PlaceControls {
     event: PointerEvent,
     options?: Pick<PlaceOptions, 'field'>
   ): void;
-  /** Adds `spec` in the middle of what is in view, moved aside when a
-   *  node is exactly there, or centred on `options.at`, selects it and
+  /** Adds `spec` at the free spot nearest the middle of what is in view,
+   *  clear of every node and frame drawn, or centred on `options.at`, selects it and
    *  gives the canvas focus, so typing then replaces its label; with
    *  `options.field`, its text field opens at once. The new node's id, or
    *  null. */
@@ -87,6 +88,9 @@ export interface PlaceGesture extends SessionGesture {
 }
 
 const NO_GUIDES: readonly SnapGuide[] = [];
+/** The room a node added without a pointer keeps from what is drawn: the
+ *  layout keeper's gap between boxes. */
+const ADD_ROOM = 40;
 /** How far above a finger a node dragged in by touch is held, in screen
  *  pixels, so the finger does not hide where it will land. */
 export const TOUCH_LIFT = 48;
@@ -280,6 +284,37 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
     );
   }
 
+  /** The free spot nearest `at` (the top-left corner of `spec`) that
+   *  keeps `ADD_ROOM` from every node and frame drawn, by the layout
+   *  keeper's search, so nodes added one after another without a pointer
+   *  stand side by side; `at` itself when nothing is near it. */
+  function clearOf(picture: Picture, spec: NodeSpec, at: Point): Point {
+    const { w, h } = sizeOf(spec);
+    // A turned node keeps clear by the box it will be drawn in.
+    const want = rotatedBounds({
+      ...at,
+      w,
+      h,
+      angle: normalAngle(spec.angle ?? 0),
+    });
+    const still = stillBoxes(picture, picture.doc, [], ctx.store.getState());
+    const taker = (r: Rect): Rect | undefined =>
+      still.find(
+        o =>
+          r.x < o.x + o.w + ADD_ROOM &&
+          o.x < r.x + r.w + ADD_ROOM &&
+          r.y < o.y + o.h + ADD_ROOM &&
+          o.y < r.y + r.h + ADD_ROOM
+      );
+    const spot = freeSpot(want, taker, 1, 1, ADD_ROOM);
+    return spot
+      ? {
+          x: Math.round(at.x + spot.x - want.x),
+          y: Math.round(at.y + spot.y - want.y),
+        }
+      : at;
+  }
+
   /** With one stack, or one node in a stack, selected: that stack, and
    *  the turn after the node, or after its last member. */
   function selectedTurn(): { frame: Id; index: number | undefined } | null {
@@ -406,7 +441,7 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
         x: view.x + view.w / 2,
         y: view.y + view.h / 2,
       };
-      const at = {
+      let at = {
         x: Math.round(middle.x - w / 2),
         y: Math.round(middle.y - h / 2),
       };
@@ -433,6 +468,7 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
         // is selected: then into that stack, after the member or last.
         const after = selectedTurn();
         if (after) ({ frame, index } = after);
+        else if (picture) at = clearOf(picture, spec, at);
       }
       const id = commit(spec, at, frame, options.field === true, index, middle);
       if (id !== null) ctx.element.focus({ preventScroll: true });

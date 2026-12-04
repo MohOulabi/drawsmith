@@ -1,7 +1,9 @@
 // A sequence diagram edited by hand: a message drawn between two
 // lifelines at a place in time, a message's end moved, a message moved in
 // time, a lifeline moved sideways, and the arrow keys for the last two,
-// in a whole sequence document and in a sequence region beside a box.
+// in a whole sequence document and in a sequence region beside a box. Then
+// a fragment: its tab, condition and section words select it, a double
+// click on them adds nothing, and it goes with its only message.
 //
 // One part of the editing page's check, run in order with the others by
 // check-edit.ts, or on its own:
@@ -41,6 +43,38 @@ const CANVAS: DiagramDoc = {
     ...SEQ.nodes.map(n => ({ ...n, group: 'seq' })),
   ],
   edges: SEQ.edges,
+};
+
+/* A loop with a condition round one message, and an alt with a section
+   round the next two. */
+const PARTS: DiagramDoc = {
+  version: 1,
+  kind: 'sequence',
+  nodes: [
+    { id: 'a', label: 'Web app', shape: 'lifeline' },
+    { id: 'b', label: 'Orders', shape: 'lifeline' },
+    {
+      id: 'loop',
+      shape: 'fragment',
+      label: 'loop',
+      guard: 'every second',
+      messageRange: { from: 1, to: 1 },
+    },
+    {
+      id: 'alt',
+      shape: 'fragment',
+      label: 'alt',
+      guard: 'in stock',
+      messageRange: { from: 2, to: 3 },
+      branches: [{ at: 3, label: 'else sold out' }],
+    },
+  ],
+  edges: [
+    { id: 'm0', from: 'a', to: 'b', variant: 'message', label: 'order' },
+    { id: 'm1', from: 'a', to: 'b', variant: 'message', label: 'poll' },
+    { id: 'm2', from: 'b', to: 'a', variant: 'message', label: 'placed' },
+    { id: 'm3', from: 'b', to: 'a', variant: 'message', label: 'refused' },
+  ],
 };
 
 /** Draws, moves and reorders messages and lifelines with the pointer and
@@ -211,6 +245,85 @@ export async function run(page: EditPage): Promise<void> {
 
     check(
       `nothing was logged while editing ${name}`,
+      errors.length === errorsBefore,
+      errors.slice(errorsBefore, errorsBefore + 3).join(' | ')
+    );
+  }
+
+  console.log('\na fragment by its words');
+  {
+    const errorsBefore = errors.length;
+    await load(PARTS);
+    const { mouse } = page;
+    const dbl = async (at: Point) => {
+      await mouse('mouseMoved', at);
+      for (const clickCount of [1, 2])
+        for (const type of ['mousePressed', 'mouseReleased'] as const)
+          await mouse(type, at, 0, false, { clickCount });
+      await settle();
+    };
+    // The middle of each word the fragment draws, on the page.
+    const words = (id: string) =>
+      evaluate<{ text: string; x: number; y: number }[]>(
+        `[...document.querySelectorAll('.edit-canvas svg [data-drawsmith-kind="node"][data-drawsmith-id=${JSON.stringify(id)}] text')].map(t => { const r = t.getBoundingClientRect(); return { text: t.textContent, x: r.x + r.width / 2, y: r.y + r.height / 2 }; })`
+      );
+    const selection = () =>
+      evaluate<string[]>(`[...${STORE()}.getState().selection]`);
+    const found = await words('alt');
+    check(
+      'the alt draws its tab, its condition and its section words',
+      found.length === 3,
+      JSON.stringify(found)
+    );
+    for (const w of found) {
+      await evaluate(`${STORE()}.select([])`);
+      await page.click(w);
+      check(
+        `a click on the words ${w.text} selects the fragment`,
+        JSON.stringify(await selection()) === '["alt"]',
+        JSON.stringify(await selection())
+      );
+    }
+    const tab = found[0];
+    if (tab) {
+      const nodes = (await read()).nodes.length;
+      await dbl(tab);
+      const field = await evaluate<boolean>(
+        "!!document.querySelector('.drawsmith-text-field')"
+      );
+      await key('Escape', 'Escape', 27);
+      check(
+        'a double click on the tab adds no lifeline and edits the fragment',
+        (await read()).nodes.length === nodes &&
+          field &&
+          JSON.stringify(await selection()) === '["alt"]',
+        JSON.stringify({ nodes, field, selection: await selection() })
+      );
+    }
+    await shot('sequence-fragment-words');
+
+    // The loop holds poll alone: deleting poll takes the loop with it.
+    await evaluate(`${STORE()}.select(['m1'])`);
+    await evaluate(
+      "document.querySelector('.edit-canvas svg').focus({ preventScroll: true })"
+    );
+    await key('Delete', 'Delete', 46);
+    const after = await read();
+    check(
+      'deleting the only message of a loop takes the loop, and the alt stays on its messages',
+      !after.nodes.some(n => n.id === 'loop') &&
+        JSON.stringify(after.nodes.find(n => n.id === 'alt')?.messageRange) ===
+          '{"from":1,"to":2}',
+      JSON.stringify(after.nodes.map(n => [n.id, n.messageRange]))
+    );
+    await undo();
+    check(
+      'one undo brings the message and the loop back',
+      (await read()).nodes.some(n => n.id === 'loop') &&
+        (await messages()).length === 4
+    );
+    check(
+      'nothing was logged while editing a fragment',
       errors.length === errorsBefore,
       errors.slice(errorsBefore, errorsBefore + 3).join(' | ')
     );

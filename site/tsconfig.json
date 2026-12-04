@@ -17,8 +17,9 @@
     "plugins": [{ "name": "next" }],
     "paths": {
       "~/*": ["./*"],
+      "@/components/lineweight/lib/*": ["../registry/src/lib/*"],
+      "@/components/lineweight/*": ["../registry/src/components/*"],
       "@/*": ["../registry/src/*"],
-      "@workflow/*": ["../examples/workflow/src/*"],
       "collections/*": ["./.source/*"]
     }
   },

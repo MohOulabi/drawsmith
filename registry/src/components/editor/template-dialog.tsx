@@ -1,6 +1,7 @@
 'use client';
 
 import { coerceDoc, type DiagramDoc, type Point } from '@drawsmith/core';
+import type { DiagramStore } from '@drawsmith/core/edit';
 import type { IconSet, Theme } from '@drawsmith/core/svg';
 import {
   type EditorSession,
@@ -275,6 +276,7 @@ export function useApplyTemplate(): ApplyTemplate {
             if (how === 'replace') session?.viewport.fit({ animate: true });
             else if (options.at) session?.reveal(store.getState().selection);
             else session?.fitSelection();
+            if (how !== 'replace') unselectWholeDiagrams(store);
           });
           return '';
         },
@@ -540,4 +542,20 @@ export function TemplateDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+/** Leaves nothing selected when what is selected is all diagrams that
+ *  place their own parts (a sequence diagram, a mind map, a board), as
+ *  bringing one in selects it: a selected one moves whole under a drag
+ *  on any of its parts, so the first drag would move all of it. */
+function unselectWholeDiagrams(store: DiagramStore): void {
+  const { doc, selection } = store.getState();
+  const whole = (id: string) =>
+    (doc.groups ?? []).some(
+      g =>
+        g.id === id &&
+        g.layout !== undefined &&
+        (g.layout.name !== 'stack' || g.frame === false)
+    );
+  if (selection.length > 0 && selection.every(whole)) store.clearSelection();
 }

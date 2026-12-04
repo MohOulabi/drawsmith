@@ -1,12 +1,23 @@
-// Makes the reference's data once, before the site is built: the index of
-// names from the reference pages, and every name the pages show opened out,
-// read from the packages' built declarations with the TypeScript compiler.
-// The build's workers read the file it writes, so none of them loads a
-// compiler program of its own.
+// Makes the reference's data once, before the site is built: the reference
+// area (every public export of every entry, opened out), the index of
+// names, and every name a guide shows opened out, read from the packages'
+// built declarations and their source with the TypeScript compiler. The
+// build's workers read the file it writes, so none of them loads a
+// compiler program of its own. The file keeps a hash of everything it is
+// made from, and a run that finds the same hash keeps it as it is.
 //   bun scripts/reference-data.ts            (from site/, after the packages are built)
+//   bun scripts/reference-data.ts --fresh    (made again whatever the hash)
 
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { createHash } from 'node:crypto';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { BUILTIN_COMMANDS } from '@drawsmith/core/edit';
 import {
   readCommands,
@@ -14,6 +25,7 @@ import {
   readInterface,
   readUnexported,
 } from '../lib/reference/api.ts';
+import { buildModel } from '../lib/reference/build-model.ts';
 import {
   REFERENCE_DATA,
   type ReferenceData,
@@ -25,7 +37,9 @@ import { HOOK_ENTRIES } from '../lib/reference/sections.ts';
 import { ENTRIES, type TypeDoc } from '../lib/reference/type-doc.ts';
 import { describe } from '../lib/reference/types.ts';
 
-const CONTENT = join(process.cwd(), 'content/docs');
+const SITE = process.cwd();
+const ROOT = join(SITE, '..');
+const CONTENT = join(SITE, 'content/docs');
 
 /** Every MDX file of the docs. */
 function mdxFiles(dir: string): string[] {
@@ -41,8 +55,67 @@ function attribute(tag: string, name: string): string | undefined {
   return new RegExp(`\\b${name}=['"]([^'"]+)['"]`).exec(tag)?.[1];
 }
 
-/** The reference data, made from the pages and the declarations. */
-export function makeReferenceData(): ReferenceData {
+/** Every file under `dir` passing `keep`, sorted. */
+function filesUnder(dir: string, keep: (path: string) => boolean): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true })
+    .flatMap(entry => {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory())
+        return entry.name === 'node_modules' ? [] : filesUnder(path, keep);
+      return keep(path) ? [path] : [];
+    })
+    .sort();
+}
+
+/** What the data is made from: the packages' built declarations and
+ *  their source (for the defaults), the help the command line prints,
+ *  the registry's editor, the docs' pages and examples (for the index of
+ *  names and "Used in"), COMPATIBILITY.md, and the code that makes it. */
+export function referenceInputs(): string[] {
+  const code = (p: string) => /\.(ts|tsx)$/.test(p) && !/\.test\.tsx?$/.test(p);
+  return [
+    ...readdirSync(join(ROOT, 'packages')).flatMap(pkg => [
+      ...filesUnder(join(ROOT, 'packages', pkg, 'dist'), p =>
+        pkg === 'cli' ? /\.(d\.ts|js)$/.test(p) : /\.d\.ts$/.test(p)
+      ),
+      ...filesUnder(join(ROOT, 'packages', pkg, 'src'), code),
+    ]),
+    ...filesUnder(join(ROOT, 'registry/src'), code),
+    join(ROOT, 'registry/registry.json'),
+    join(ROOT, 'registry/README.md'),
+    join(ROOT, 'COMPATIBILITY.md'),
+    join(ROOT, 'tsconfig.base.json'),
+    join(ROOT, 'scripts/size-budgets.json'),
+    ...filesUnder(CONTENT, p => /\.(mdx|json)$/.test(p)),
+    ...filesUnder(join(SITE, 'examples'), () => true),
+    join(SITE, 'gallery/entries.ts'),
+    join(SITE, 'lib/packages.ts'),
+    ...filesUnder(join(SITE, 'lib/reference'), code),
+    join(SITE, 'scripts/reference-data.ts'),
+  ];
+}
+
+/** The hash of everything the data is made from: each file's path and
+ *  bytes. */
+export function referenceHash(): string {
+  const hash = createHash('sha256');
+  for (const file of referenceInputs()) {
+    if (!statSync(file, { throwIfNoEntry: false })?.isFile()) continue;
+    hash.update(relative(ROOT, file));
+    hash.update('\0');
+    hash.update(readFileSync(file));
+    hash.update('\0');
+  }
+  return hash.digest('hex');
+}
+
+/** The reference data, made from the pages, the declarations and the
+ *  source. */
+export async function makeReferenceData(
+  hash = referenceHash()
+): Promise<ReferenceData> {
+  const model = await buildModel();
   const docs: Record<string, TypeDoc> = {};
   const internal: Record<string, string[]> = {};
   const add = (name: string, entry?: string) => {
@@ -93,14 +166,41 @@ export function makeReferenceData(): ReferenceData {
   const sorted = Object.fromEntries(
     Object.entries(docs).sort(([a], [b]) => a.localeCompare(b))
   );
-  return { ...computeNameIndex(), docs: sorted, internal, records };
+  return {
+    ...computeNameIndex(model),
+    docs: sorted,
+    internal,
+    records,
+    model,
+    hash,
+  };
+}
+
+/** The hash the data file was made with, or none. */
+export function madeWith(): string | undefined {
+  if (!existsSync(REFERENCE_DATA)) return undefined;
+  // The hash is the file's last key, so it is read without parsing the
+  // whole file.
+  const text = readFileSync(REFERENCE_DATA, 'utf8');
+  return /"hash":"([0-9a-f]{64})"\}\s*$/.exec(text)?.[1];
 }
 
 if (import.meta.main) {
-  const data = makeReferenceData();
-  mkdirSync(dirname(REFERENCE_DATA), { recursive: true });
-  writeFileSync(REFERENCE_DATA, `${JSON.stringify(data)}\n`);
-  console.log(
-    `reference data: ${Object.keys(data.names).length} names, ${Object.keys(data.docs).length} opened out`
-  );
+  const started = performance.now();
+  const hash = referenceHash();
+  if (!process.argv.includes('--fresh') && madeWith() === hash) {
+    console.log(
+      `reference data: unchanged, kept (${Math.round(performance.now() - started)} ms)`
+    );
+  } else {
+    const data = await makeReferenceData(hash);
+    mkdirSync(dirname(REFERENCE_DATA), { recursive: true });
+    writeFileSync(REFERENCE_DATA, `${JSON.stringify(data)}\n`);
+    const items = data.model.packages.flatMap(p =>
+      p.pages.flatMap(page => page.groups.flatMap(g => g.items))
+    );
+    console.log(
+      `reference data: ${Object.keys(data.names).length} names, ${items.length} reference entries, ${Object.keys(data.docs).length} opened out for guides (${Math.round(performance.now() - started)} ms)`
+    );
+  }
 }

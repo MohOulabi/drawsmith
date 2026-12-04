@@ -69,7 +69,7 @@ export const GALLERY: GalleryEntry[] = [
     tryThis:
       'Drag to pan. Pinch, or hold Ctrl and scroll, to zoom. Press Tab to reach the drawing, then the arrow keys to walk from box to box.',
     example: 'first-diagram',
-    docs: ['/docs/use-cases/react-app', '/docs/packages/react/diagram'],
+    docs: ['/docs/guides/diagram', '/docs/guides/diagram'],
     github: 'site/examples/first-diagram.tsx',
   },
   {
@@ -80,7 +80,7 @@ export const GALLERY: GalleryEntry[] = [
     tryThis:
       'This diagram was drawn when the page was built. View the page source and the SVG is there, before any script runs.',
     example: 'server-diagram',
-    docs: ['/docs/use-cases/on-a-server', '/docs/packages/react/server'],
+    docs: ['/docs/guides/server', '/docs/guides/server'],
     github: 'site/examples/server-diagram.tsx',
   },
   {
@@ -91,7 +91,7 @@ export const GALLERY: GalleryEntry[] = [
     tryThis:
       'Turn scripts off in your browser and load this page again. The diagram is still here, because nothing runs for it.',
     example: 'static-diagram',
-    docs: ['/docs/use-cases/on-a-server', '/docs/packages/react/server'],
+    docs: ['/docs/guides/server', '/docs/guides/server'],
     github: 'site/examples/static-diagram.tsx',
   },
   {
@@ -102,7 +102,7 @@ export const GALLERY: GalleryEntry[] = [
     tryThis:
       'Watch the boxes arrive with the text, each staying where it first appeared. Press Write it again to replay the reply.',
     example: 'arriving-text',
-    docs: ['/docs/use-cases/from-a-model', '/docs/packages/react/streaming'],
+    docs: ['/docs/guides/model-output', '/docs/guides/model-output'],
     github: 'site/examples/arriving-text.tsx',
   },
   {
@@ -113,7 +113,7 @@ export const GALLERY: GalleryEntry[] = [
     tryThis:
       'Drag a box and its lines follow. Double click a box to change its words. Hover a box and drag from a dot on its side to draw a line.',
     example: 'kind-flowchart',
-    docs: ['/docs/start/first-diagram', '/docs/packages/core/mermaid'],
+    docs: ['/docs/learn/show-a-diagram', '/docs/reference/format-mermaid'],
     github: 'site/examples/kind-flowchart.tsx',
   },
   {
@@ -124,7 +124,7 @@ export const GALLERY: GalleryEntry[] = [
     tryThis:
       'Switch between the kinds: a sign in as a sequence, an order as classes and as a database schema, its states, a mind map and an architecture with icons.',
     example: 'more-kinds',
-    docs: ['/docs/packages/core/mermaid', '/docs/packages/core/mind-maps'],
+    docs: ['/docs/reference/format-mermaid', '/docs/guides/mind-maps'],
     github: 'site/examples/more-kinds.tsx',
   },
   {
@@ -135,7 +135,7 @@ export const GALLERY: GalleryEntry[] = [
     tryThis:
       'Add a shape from the rail, restyle it in the inspector, find it in the element list and export the diagram from the bar.',
     example: 'whole-editor',
-    docs: ['/docs/use-cases/ready-made-editor', '/docs/packages/editor'],
+    docs: ['/docs/guides/ready-made-editor', '/docs/guides/editor-panels'],
     github: 'site/examples/whole-editor.tsx',
   },
   {
@@ -146,7 +146,7 @@ export const GALLERY: GalleryEntry[] = [
     tryThis:
       'Every control above the canvas is a hook. Add a step, select a box and colour it rose, then undo, redo and zoom. Read only turns them off.',
     example: 'own-editor',
-    docs: ['/docs/use-cases/own-editor', '/docs/packages/react-edit/hooks'],
+    docs: ['/docs/guides/own-editor', '/docs/reference/react-edit/hooks'],
     github: 'site/examples/own-editor.tsx',
   },
   {
@@ -157,10 +157,7 @@ export const GALLERY: GalleryEntry[] = [
     tryThis:
       'Select a box and a bar of actions floats above it. Rest the pointer on another and a card appears beside it.',
     example: 'floating-editor',
-    docs: [
-      '/docs/packages/editor/floating',
-      '/docs/packages/react-edit/floating-parts',
-    ],
+    docs: ['/docs/guides/floating'],
     github: 'site/examples/floating-editor.tsx',
   },
   {
@@ -171,10 +168,7 @@ export const GALLERY: GalleryEntry[] = [
     tryThis:
       'Hover a box and click a dot on one of its sides. A copy appears beyond that side, connected, with its words ready to type.',
     example: 'connected-copy',
-    docs: [
-      '/docs/packages/react-edit/behaviours',
-      '/docs/use-cases/workflows/adding-steps',
-    ],
+    docs: ['/docs/guides/extensions', '/docs/guides/workflow-steps'],
     github: 'site/examples/connected-copy.tsx',
   },
   {
@@ -185,7 +179,7 @@ export const GALLERY: GalleryEntry[] = [
     tryThis:
       'Drag a new line from Order placed, or one into Cart. It is drawn refused, with the reason under it. Delete does nothing here.',
     example: 'connection-rule',
-    docs: ['/docs/use-cases/read-only', '/docs/packages/react-edit/policy'],
+    docs: ['/docs/guides/permissions'],
     github: 'site/examples/connection-rule.tsx',
   },
   {
@@ -196,7 +190,7 @@ export const GALLERY: GalleryEntry[] = [
     tryThis:
       'Switch between the themes, then switch the page between light and dark at the top.',
     example: 'theme-switch',
-    docs: ['/docs/use-cases/brand', '/docs/packages/core/themes'],
+    docs: ['/docs/guides/theme'],
     github: 'site/examples/theme-switch.tsx',
   },
   {
@@ -208,7 +202,7 @@ export const GALLERY: GalleryEntry[] = [
     tryThis:
       'Each person is a card from a component of the page. Pan and zoom: the cards move with the drawing.',
     example: 'node-cards',
-    docs: ['/docs/packages/react/content', '/docs/use-cases/own-shapes'],
+    docs: ['/docs/guides/custom-nodes', '/docs/guides/custom-shapes'],
     github: 'site/examples/node-cards.tsx',
   },
   {
@@ -219,7 +213,7 @@ export const GALLERY: GalleryEntry[] = [
     tryThis:
       'Press Run it. Each step lights up as it runs and its lines flow when it is done.',
     example: 'walk-the-drawing',
-    docs: ['/docs/packages/react/marks', '/docs/use-cases/workflows/live-run'],
+    docs: ['/docs/guides/live-status', '/docs/guides/workflow-live'],
     github: 'site/examples/walk-the-drawing.tsx',
   },
   {
@@ -229,9 +223,9 @@ export const GALLERY: GalleryEntry[] = [
     proves:
       'Step cards, rules for lines, checks and a run played on the drawing.',
     tryThis:
-      'Press Run to play the workflow step by step. Select a step and add the next one from the button below it, or drag a line between steps.',
-    example: 'workflow-builder',
-    docs: ['/docs/use-cases/workflows', '/docs/use-cases/workflows/run'],
+      'Press Run under the canvas to play the workflow step by step. Select a step and add the next one from the button below it, or change its settings under the canvas.',
+    example: 'workflow-live',
+    docs: ['/docs/guides/workflow-builder', '/docs/guides/workflow-run'],
     github: 'examples/workflow',
   },
   {
@@ -242,7 +236,7 @@ export const GALLERY: GalleryEntry[] = [
     tryThis:
       'The file was read when the page was built. Move its boxes, change its words, or read the file itself in the code.',
     example: 'drawio-file',
-    docs: ['/docs/use-cases/files', '/docs/packages/core/drawio'],
+    docs: ['/docs/guides/files', '/docs/reference/format-drawio-read'],
     github: 'site/examples/drawio-file.tsx',
   },
 ];

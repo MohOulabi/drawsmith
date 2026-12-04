@@ -1,7 +1,9 @@
 // Diagrams in the flow of a long page, sized by their own content, to show
 // that the page scrolls over them as over an image.
+import type { DiagramDoc } from '@drawsmith/core';
 import { builtinIconSet } from '@drawsmith/icons/all';
 import { Diagram } from '@drawsmith/react';
+import { useState } from 'react';
 import { SAMPLES } from './samples';
 
 function text(id: string): string {
@@ -15,6 +17,39 @@ const SMALL = `flowchart LR
   cache -->|no| origin[Ask the origin]
   origin --> store[Store for ten minutes]
   store --> hit`;
+
+/** Steps a reader can choose: a label long enough to run over two lines,
+ *  and one with an icon before it. */
+const STEPS: DiagramDoc = {
+  version: 1,
+  direction: 'LR',
+  nodes: [
+    { id: 'forgot', label: 'Send the customer a link to reset their password' },
+    {
+      id: 'mail',
+      label: 'Email sent',
+      icon: 'mail',
+      style: { iconPlace: 'before' },
+    },
+  ],
+  edges: [{ id: 'sent', from: 'forgot', to: 'mail' }],
+};
+
+/** The steps, each a button that says which was chosen. */
+function Steps() {
+  const [chosen, setChosen] = useState('nothing yet');
+  return (
+    <>
+      <Diagram
+        doc={STEPS}
+        className='inline steps'
+        icons={builtinIconSet}
+        onNodeClick={(id, node) => setChosen(node.label ?? id)}
+      />
+      <p className='chosen'>Chosen: {chosen}</p>
+    </>
+  );
+}
 
 export function Article() {
   return (
@@ -63,6 +98,12 @@ export function Article() {
         drawn with the same fonts its labels were measured with.
       </p>
       <Diagram source={text('k8s')} className='inline' icons={builtinIconSet} />
+      <p>
+        A diagram can also be a set of choices. Each step below is a button:
+        click one, or reach it with Tab and press Enter, and the line under it
+        says which.
+      </p>
+      <Steps />
       <p>
         Each diagram takes the height its drawing needs at the column's width,
         never more than its natural size, and this page caps that height so a

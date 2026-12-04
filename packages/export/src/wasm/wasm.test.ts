@@ -71,4 +71,23 @@ describe('renderPng in WebAssembly', () => {
         ).toBe(true);
       }
   });
+
+  it('says which bytes are not a font, and which characters no font has', async () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="30"><text x="4" y="20" font-family="Fustat">Hi 日本</text></svg>';
+    const given = fonts();
+    const plain = await renderPng(svg, { fonts: given });
+    expect(plain.warnings.map(w => w.code)).toEqual(['glyph-missing']);
+    expect(plain.warnings[0]?.message).toContain('U+65E5');
+    expect(plain.warnings[0]?.message).toContain('in fonts');
+    const junk = await renderPng(svg, {
+      fonts: [...given, new Uint8Array(64)],
+    });
+    expect(junk.warnings.map(w => [w.from, w.code])).toEqual([
+      ['png', 'font-unreadable'],
+      ['png', 'glyph-missing'],
+    ]);
+    expect(junk.warnings[0]?.message).toContain(`fonts[${given.length}]`);
+    expect(Buffer.compare(junk.png, plain.png)).toBe(0);
+  });
 });

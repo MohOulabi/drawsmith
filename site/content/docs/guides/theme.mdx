@@ -1,0 +1,111 @@
+---
+title: Colours, dark mode and your brand
+description: Give every diagram your brand's colours in light and dark from one stylesheet, your sizes and corners from one theme, and let one diagram look different from the rest.
+---
+
+By the end of this page every diagram in your app takes your brand's colours from one stylesheet, in light and dark, with your line weights and corners, and one diagram has a look of its own.
+
+## Is this the one you want?
+
+- **Use this** for the colours, lines and corners of the diagrams themselves.
+- **Your own font?** [Use your own fonts](/docs/guides/fonts) measures labels in it, so they still fit.
+- **Restyling the ready-made editor's panels and buttons?** [Restyle the editor](/docs/guides/editor-style) covers its own look and links back here for the diagram.
+
+## What you need
+
+- The app from [Show a diagram](/docs/learn/show-a-diagram), whose `app/layout.tsx` loads `@drawsmith/core/theme.css` and `fonts.css`.
+- A light and dark switch that puts the class `dark` on `<html>`, or `data-theme="dark"`, as most do. The page's own switch does it here.
+- Nothing new to install.
+
+## The example
+
+<Example name='theme' />
+
+Make the four new files. In `app/layout.tsx` add the marked line. `app/mode-buttons.tsx` stands in for the light and dark switch your app already has.
+
+## Steps
+
+**1. Write your colours as variables.** A diagram never writes a colour into its drawing. It names variables such as `--drawsmith-surface` for a box's fill and `--drawsmith-edge` for its lines, so your CSS decides every colour. The Harbour brand sets them in <Lines example='theme' file='app/brand.css' mark='harbour' />. Boxes with no colour of their own use the `slate` palette colour, so the brand gives `slate` its five forms: the colour itself for outlines, `-soft` for fills, `-faint` for frames, `-ink` for text in the colour, and `-on` for text on it. [Theme variables](/docs/reference/theme-variables) lists every variable with its default in both modes.
+
+**2. Give the dark colours too.** `theme.css` switches to its dark colours under a `dark` class or `data-theme="dark"` on any ancestor. Your brand does the same with one rule, in <Lines example='theme' file='app/brand.css' mark='harbour-dark' />. Clay is a second brand, written the same way in both modes. If your switch sets `data-theme="dark"` and no class, write `[data-theme='dark']` where these rules say `.dark`.
+
+**3. Put your sizes and corners in a theme.** Line widths, font weights and corners change how large each box is, so CSS cannot set them. They go in a theme. `createTheme` takes only what differs from the default and fills in the rest, in <Lines example='theme' file='lib/brand-theme.ts' mark='theme' />. Make a theme once, outside any component. A new theme object lays the diagram out again.
+
+**4. Wrap the diagrams in your brand.** Every diagram inside the element with the brand's class takes its colours, in <Lines example='theme' file='app/brand-diagrams.tsx' mark='wrapper' />. Changing the class changes every diagram inside, with no new layout. A diagram given a theme sets its colours on its own root, the element with `data-drawsmith-theme`, so the variables of the wrapper no longer reach it. That is why each rule in step 1 has a second selector that names that root inside your element.
+
+**5. Let one diagram look different.** The refund diagram in <Lines example='theme' file='app/brand-diagrams.tsx' mark='diagrams' /> takes `noticeTheme`, from <Lines example='theme' file='lib/brand-theme.ts' mark='notice' />, with square corners, heavy lines and rose boxes. It still takes the brand's ink and lines from the stylesheet, so it belongs to the same page. Two diagrams with different themes share a page without changing each other.
+
+**6. Load the stylesheet after the defaults.** Import `brand.css` in your root layout after `theme.css`, in <Lines example='theme' file='app/layout.tsx' mark='brand' />, so every page has your colours.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open `/brand`.
+2. You see the order in blue, with round corners and thin lines. The refund has rose boxes with heavy outlines and square corners, joined by lines in the brand's blue.
+3. Press Clay. The order turns to clay colours. The refund keeps its rose boxes and its shapes, and its lines turn clay.
+4. Press Dark. The page turns dark and the diagrams take the brand's dark colours.
+5. Press Harbour, then Light. You are back where you started.
+
+## If it does not work
+
+- **One diagram keeps the default grey while the others take your colours.** It has a theme, and your rule names only the wrapper. Add the second selector, `.brand-harbour [data-drawsmith-theme]`, as in step 1.
+- **No diagram takes your colours, and they stay grey in both modes.** The diagram has `colors='system'`, as the order flow from [Use a document](/docs/learn/use-a-document) does. A fixed mode puts the default colours on the diagram itself. Leave `colors` out, so the mode comes from your page.
+
+[Troubleshooting](/docs/learn/troubleshooting) gathers what can go wrong on every step.
+
+## Options
+
+### Where light and dark come from
+
+`colors` on `Diagram` says where the mode comes from. `page`, the default, follows a `dark` class or `data-theme` on any ancestor. It does not read the reader's system setting, because a page that never says its mode may be light whatever the system says: a page that turns dark by that setting alone, with no class or attribute, gets light diagrams under `page`, so give it `colors='system'`, or set the `dark` class from the same setting. `light` and `dark` fix one mode whatever the page does. `system` follows the reader's system setting. The last three put the default colours on the diagram's root, so use them only with the default colours or with a theme that holds your own.
+
+<Example name='diagram-colors' />
+
+### Your colours inside a theme
+
+A theme holds colours too, one set for `light` and one for `dark`, such as `createTheme({ light: { palette: { slate: '#1f6fb5' } }, dark: { palette: { slate: '#7db7ea' } } })`. Use that when a diagram has a fixed mode, or when the theme travels to a server or a picture with no stylesheet. The engine then works out `-soft`, `-faint`, `-ink` and `-on` for you, so text stays readable. When you set a palette colour with CSS, set those four forms yourself, or text drawn in them may no longer read.
+
+### Several looks for one diagram
+
+Keep each theme as a constant and pass the one chosen as `theme`. Switching changes sizes too, so the diagram is laid out again and its nodes glide to their new places. The [Themes of your own](/examples/themes) example switches between three.
+
+### Shadows
+
+A node or a group asks for a shadow with `style.shadow`, by a name the theme defines. The default theme has `low` and `high`. Where a shadow falls and how blurred it is are numbers of the theme, the same in both modes: `createTheme({ shadows: { glow: { x: 0, y: 0, blur: 12 } } })` adds `glow`, with `x`, `y` and `blur` each up to 64. Its colour and strength are one colour per mode, its alpha the strength, given as `light: { shadows: { glow: '#3f6e9455' } }`, and a mode you leave out takes the other mode's colour. Each is also the variable `--drawsmith-shadow-<name>`, so your stylesheet can change it, or switch it off with `transparent`.
+
+- Only the outline casts a shadow. Words, icons and the lines inside a shape do not, so a text element or an icon node casts none.
+- It is drawn as a few faint copies of the outline under the element, from three for a small blur to eight for a large one. No filter is used, so many shadowed nodes pan and zoom as smoothly as plain ones.
+- It fades with the element, and a group's shadow falls on the canvas and on groups beneath it, never on its own members.
+- The picture grows to hold it, in the viewer, in an SVG and in a PNG. The view from far away hides it.
+- On a dark ground a shadow can only darken a little. The default theme casts its shadows in full black there.
+- A name the theme does not define draws nothing, and the warning `shadow-not-drawn` says so ([Warnings](/docs/reference/warnings)).
+
+### Live states
+
+How each live state looks, such as `running` or `failed`, is part of the theme too, under `marks`. [Show live status on a diagram](/docs/guides/live-status) shows it, and [Show a run as it happens](/docs/guides/workflow-live) uses it for a workflow.
+
+### The same look everywhere
+
+`Diagram`, `ServerDiagram`, `StaticDiagram`, `Canvas`, `EditorRoot`, the ready-made editor, `renderDiagram`, every PNG export and the Markdown plugins take the same `theme`. The command line takes one as a JSON file with `render --theme <file>`. A theme given on a server sends its colours with the drawing, so the first paint has them before any script ([Draw on the server](/docs/guides/server)). Content you draw inside nodes sees the same variables, so a card styled with `var(--drawsmith-ink)` follows the brand ([Put your own React content in nodes](/docs/guides/custom-nodes)).
+
+### Without React
+
+`themeCss(theme)` writes a theme's variables as a whole stylesheet, as `theme.css` is, and `scopedThemeCss(theme, selector)` writes them for one element only.
+
+## What this does not do
+
+- CSS changes colours only. Sizes, weights, paddings and corners were used to lay the diagram out, so they come from the theme.
+- A colour a document gives as hex, such as `#e11d48`, stays that colour in every brand and mode. Use palette names such as `teal` in documents that should follow your brand.
+- An element that says light inside one that says dark is read as dark. Put the mode on `<html>`, once.
+- The default colours read at 4.5 to 1 in both modes. Colours you choose are yours to check, as [Keyboard, touch and screen readers](/docs/guides/accessibility) explains.
+- Mermaid has no shadows, so writing a diagram as Mermaid leaves `style.shadow` out and says so. A line casts no shadow.
+
+## Reference used
+
+- [Theme variables](/docs/reference/theme-variables), every variable with its light and dark value
+- [`createTheme`](/docs/reference/core/themes#createTheme), and [`themeCss`](/docs/reference/core/themes#themeCss) and [`scopedThemeCss`](/docs/reference/core/themes#scopedThemeCss)
+- [`Diagram`](/docs/reference/react/diagram#Diagram), its `theme` and `colors`
+
+## Next
+
+- [Use your own fonts](/docs/guides/fonts), so the brand's type is in every label and picture.
+- [Shapes of your own](/docs/guides/custom-shapes), for boxes drawn your way.

@@ -2,9 +2,11 @@
 
 import { coerceDoc, type DiagramDoc } from '@drawsmith/core';
 import type { DrawioFont, DrawioWarning } from '@drawsmith/core/drawio';
+import type { DiagramStore } from '@drawsmith/core/edit';
 import {
   MAX_PASTE_CHARS,
   useAbilities,
+  useDiagramStore,
   useImportDoc,
   useLabels,
   useViewport,
@@ -358,12 +360,29 @@ export function pageHasFont(family: string): boolean {
 const ACCEPT =
   '.mmd,.mermaid,.puml,.plantuml,.pu,.md,.txt,.json,.drawio,.xml,text/plain,text/markdown,application/json,application/xml,text/xml';
 
+/** Leaves nothing selected when what is selected is all diagrams that
+ *  place their own parts (a sequence diagram, a mind map, a board), as
+ *  bringing one in selects it: a selected one moves whole under a drag
+ *  on any of its parts, so the first drag would move all of it. */
+function unselectWholeDiagrams(store: DiagramStore): void {
+  const { doc, selection } = store.getState();
+  const whole = (id: string) =>
+    (doc.groups ?? []).some(
+      g =>
+        g.id === id &&
+        g.layout !== undefined &&
+        (g.layout.name !== 'stack' || g.frame === false)
+    );
+  if (selection.length > 0 && selection.every(whole)) store.clearSelection();
+}
+
 /** The body of the dialog, made each time it opens. */
 function ImportBody({ onDone }: { onDone(): void }): React.JSX.Element {
   const words = useEditorLabels();
   const labels = useLabels();
   const bring = useImportDoc();
   const view = useViewport();
+  const store = useDiagramStore();
   // A read-only editor brings nothing in, so neither choice is offered.
   const { readOnly } = useAbilities();
   const id = React.useId();
@@ -426,7 +445,10 @@ function ImportBody({ onDone }: { onDone(): void }): React.JSX.Element {
         }
         onDone();
         if (how === 'replace') view.fit();
-        else view.fitSelection();
+        else {
+          view.fitSelection();
+          unselectWholeDiagrams(store);
+        }
       },
       (error: unknown) => {
         setBusy(false);
@@ -492,7 +514,7 @@ function ImportBody({ onDone }: { onDone(): void }): React.JSX.Element {
             placeholder={'flowchart LR\n  a --> b'}
             onChange={e => setText(e.target.value)}
             className={cn(
-              'w-full min-w-0 resize-none rounded-soft border border-rule-strong bg-ground-raised p-2 font-mono text-[0.75rem] leading-[1.5] text-ink placeholder:text-ink-soft',
+              'w-full min-w-0 resize-none rounded-soft border border-rule-strong bg-ground-raised p-2 font-code text-[0.75rem] leading-[1.5] text-ink placeholder:text-ink-soft',
               'outline-none focus-visible:border-hand focus-visible:shadow-[0_0_0_1px_var(--lw-hand)]',
               'aria-invalid:edge-hand aria-invalid:border-ink'
             )}

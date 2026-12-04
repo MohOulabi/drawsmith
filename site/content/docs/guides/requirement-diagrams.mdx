@@ -1,0 +1,118 @@
+---
+title: Requirement diagrams
+description: Draw what a system must do and what meets, checks or refines each need, from a few lines of text, and edit it as an ordinary diagram.
+---
+
+By the end of this page your app shows the needs of a password reset as a requirement diagram. It has two requirements, the service that meets the first, the test that checks it, and the need that refines it.
+
+A requirement diagram shows what a system must do and what meets, checks or refines each need. Use it to trace a requirement to the parts of your system and the tests that answer for it.
+
+## Is this the one you want?
+
+- **Use this** when each box is a need or a part that answers for one, with its id, text, risk and how it is checked.
+- **Draw a C4 diagram instead** when you show the parts of a system and how they talk. [C4 diagrams](/docs/guides/c4) shows how.
+
+## What you need
+
+The app from [Show a diagram](/docs/learn/show-a-diagram): `@drawsmith/react` and `@drawsmith/core` installed, and the two stylesheets in your root layout.
+
+## Install
+
+Nothing new.
+
+## The example
+
+<Example name='type-requirement' />
+
+Replace your `app/page.tsx` with the one above, or put the same lines in any page of yours.
+
+## Steps
+
+**1. Write the needs as text.** The diagram is the text in <Lines example='type-requirement' file='app/page.tsx' mark='text' />. The first line, `requirementDiagram`, says what kind of diagram follows.
+
+`functionalRequirement reset { ... }` is a box for one need, named `reset`. Its kind is written above the name, here «Functional Requirement». The lines inside the braces are its fields. `id`, `text`, `risk` and `verifymethod` become the rows Id, Text, Risk and Verification. `risk` is low, medium or high, and `verifymethod` is analysis, inspection, test or demonstration.
+
+`element mailer { ... }` is a box for a part of your system, with the rows Type and Doc Ref. A name with a space goes in quotes, as `"reset test"` does.
+
+The last three lines are the lines between the boxes. `mailer - satisfies -> reset` is a dashed line from `mailer` to `reset`, labelled «satisfies». The word in the middle is the relation, and it is one of contains, copies, derives, satisfies, verifies, refines and traces.
+
+**2. Hand the text to `Diagram`.** In <Lines example='type-requirement' file='app/page.tsx' mark='diagram' />, `Diagram` lays the boxes out in layers for you, as it lays out a class diagram. You never give a box a place.
+
+## Make it editable
+
+Below, the same diagram opens in an editor. A requirement diagram has no editing of its own, so the toolbar uses the general commands every diagram has: copy the selected box with its fields, delete it, and undo. People can also drag a box, and double click it to change its words. That is all there is.
+
+<Example name='type-requirement-edit' />
+
+Two new files: an edit page at `app/edit/page.tsx`, and the editor it shows.
+
+**1. Read the text on your server.** An editor changes a document, the JSON a diagram is made of, never Mermaid text. So the edit page reads the same text with `fromMermaid` from `@drawsmith/core/mermaid`, in <Lines example='type-requirement-edit' file='app/edit/page.tsx' mark='read' />, and passes the document on when its `status` is `'ok'`. The document is plain JSON, so it travels from your server to the editor as a prop.
+
+**2. Give the document to an editor.** `EditorRoot` holds the document and the undo history, and `Canvas` draws it and takes every gesture, in <Lines example='type-requirement-edit' file='app/edit/password-reset-editor.tsx' mark='editor' />. `defaultDoc` is what it opens with. Give the canvas a height, or it is 480 pixels tall. `pressToPan` leaves the mouse wheel to your page until someone presses the canvas, and an editor that fills the page leaves it out. The toolbar sits inside `EditorRoot`, since the hooks it calls read the editor from above them.
+
+**3. Copy and delete with the general commands.** `useCommand` gives a command by name, with whether it can run now, in <Lines example='type-requirement-edit' file='app/edit/password-reset-editor.tsx' mark='commands' />. `duplicate` copies the selected box with every row it holds, and `deleteElements` deletes what is selected. Each button is turned off while its command cannot run, in <Lines example='type-requirement-edit' file='app/edit/password-reset-editor.tsx' mark='buttons' />. Nothing on this page is special to requirements. The same toolbar works on any diagram.
+
+This is [Build your own editor](/docs/guides/own-editor) cut down to one diagram. [Add the ready-made editor to your app](/docs/guides/ready-made-editor) gives a whole editor in one go. In the ready-made editor people can also paste the text into **Import**.
+
+A requirement diagram is an ordinary diagram to the editor, with nothing of its own. Every general tool works on it. People move boxes, draw lines between them, change a label and edit the rows as they edit a class box. The editor knows nothing of the relations. A line drawn by hand has no relation until its label names one.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open the page.
+2. You see four boxes. reset says «Functional Requirement» above its name, with its four rows under it.
+3. Three dashed lines run into reset, labelled «satisfies», «verifies» and «refines».
+4. Open `/edit`. Click the AUTH-5 box, then **Copy the selected box**. A copy appears and the count goes up by one. **Delete it** takes the copy away, and **Undo** brings it back.
+
+## If it does not work
+
+Each cause below comes with a warning that names its line. To read them, call `fromMermaid(text)` on your server and look at its `warnings`, or pass `onStateChange` to `Diagram` from a client file.
+
+- **A box appears with no fields, named after something you meant to declare.** A line names a box no block declares, often a typing slip. It is drawn as an element. The warning is `unknown-target`.
+- **A line has your word as its label but no relation.** The word in the middle is not a relation, such as `satisfy` for `satisfies`. It is kept as the label. The warning is `invalid-value`.
+- **A row you did not expect.** A field a box does not have, such as `owner:` in a requirement, stays as a row of its own. The warning is `unknown-field`.
+
+## What is not read
+
+- **The circled plus of `contains`.** It is drawn as a solid line with a circle at the container's end, the nearest head there is.
+- **Values Mermaid does not allow**, such as `risk: severe`. They are kept as written, with a warning.
+- **Markdown in quotes**, such as `"**fast**"`. It is read as plain text.
+- **Fields as data.** A box's fields are rows of text in the document, not values of their own.
+- **Mermaid's own look.** The boxes take the diagram's theme.
+
+## Writing it back
+
+`toMermaid(doc)` from `@drawsmith/core/mermaid/write` turns a document read from a requirement diagram back into text. It gives back `text` and `warnings`. For a document made any other way, name the type with `toMermaid(doc, { type: 'requirement' })`. Each box is written as a block of the kind its stereotype names. A box with no such stereotype is written as an element, or as a requirement when its rows are a requirement's, with an `approximate` warning. A row written `name: value` becomes a field of that name. A line's relation comes from its label. A line with none, such as one drawn by hand, is written as `traces` with a warning. Positions and sizes are left out.
+
+A document that was edited until it holds something a requirement diagram cannot say, but a flowchart can, is written as a flowchart with a `written-as` warning. Naming the type writes the requirement diagram anyway.
+
+## Reference used
+
+- [`Diagram`](/docs/reference/react/diagram#Diagram), with `source`, `title` and `colors`
+- [`fromMermaid`](/docs/reference/core/reading#fromMermaid) and [`toMermaid`](/docs/reference/core/writing#toMermaid)
+- [Warnings](/docs/reference/warnings), every code
+
+## Next
+
+- **The parts of the system itself:** [C4 diagrams](/docs/guides/c4).
+- **Every type that is read:** [Mermaid support](/docs/reference/format-mermaid).
+
+<details>
+<summary>The whole syntax</summary>
+
+| Text | What it draws |
+| --- | --- |
+| `requirementDiagram` | The first line. A requirement diagram follows |
+| `requirement name { ... }` | A box for a need, «Requirement» |
+| `functionalRequirement`, `interfaceRequirement`, `performanceRequirement`, `physicalRequirement`, `designConstraint` | The same box, with that kind above its name |
+| `element name { ... }` | A box for a part of your system, «Element» |
+| `id:`, `text:`, `risk:`, `verifymethod:` | A requirement's rows Id, Text, Risk and Verification. Field names are read in any case |
+| `type:`, `docref:` | An element's rows Type and Doc Ref |
+| `"a name"` | A name with spaces or other signs in it |
+| `a - satisfies -> b` | A dashed line from a to b with an open head, labelled «satisfies» |
+| `b <- satisfies - a` | The same line, written the other way round |
+| `contains`, `copies`, `derives`, `satisfies`, `verifies`, `refines`, `traces` | The relations |
+| `direction`, `classDef`, `class`, `style`, `:::` | Read as in every other type |
+
+In the document a requirement diagram is `kind: 'free'`. Each box is a node with its kind as `stereotype`, such as `Functional Requirement`, and its fields as the rows of one compartment, such as `Id: AUTH-4`. Each line is a dashed edge labelled with its relation in guillemets, such as `«satisfies»`, and named `link:<n>` when read from text. Boxes keep the names written in the text as their ids.
+
+</details>

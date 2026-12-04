@@ -95,6 +95,23 @@ const MAP = doc({
   ],
 });
 
+/** Two lines into one node: apart, and on one point. */
+const INTO = doc({
+  nodes: [
+    { id: 'a', x: 0, y: 0, w: 100, h: 40 },
+    { id: 'b', x: 0, y: 200, w: 100, h: 40 },
+    { id: 't', x: 300, y: 100, w: 100, h: 40 },
+  ],
+  edges: [
+    { id: 'at', from: 'a', to: 't', toPort: 'left', toAt: 0.3 },
+    { id: 'bt', from: 'b', to: 't' },
+  ],
+});
+const MERGED = doc({
+  ...INTO,
+  edges: INTO.edges.map(e => ({ ...e, toPort: 'left', toAt: 0.3 })),
+});
+
 interface Sample {
   doc?: DiagramDoc;
   selection?: readonly Id[];
@@ -163,6 +180,8 @@ const SAMPLES: Record<string, Sample> = {
     args: { ids: ['a', 'b'], to: { x: 0, y: 0, w: 600, h: 80 } },
   },
   reverseEdge: { args: { ids: ['e'] } },
+  mergeEnds: { doc: INTO, args: { ids: ['at', 'bt'] } },
+  separateEnds: { doc: MERGED, args: { ids: ['bt'] } },
   sendBackward: { args: { ids: ['b'] } },
   sendToBack: { args: { ids: ['b'] } },
   setBackdrop: { args: { ids: ['a'] } },

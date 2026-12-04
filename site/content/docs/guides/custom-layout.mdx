@@ -1,0 +1,95 @@
+---
+title: Use your own layout engine
+description: Write a layout of your own, or put a layout library behind one, and give it to the viewer and the editor so every diagram that names no layout is laid out by it.
+---
+
+By the end of this page your app has a page at `/steps` where a list of steps is laid out in a grid by a layout you wrote, and a step you add takes the next free cell while the others stay where they are.
+
+## Is this the one you want?
+
+- **Use this** when none of the built-in layouts fits: a grid, a timeline of your own, or a library such as dagre or d3.
+- **Only choosing between the built-in layouts, or turning a diagram another way?** [Choose how a diagram is laid out](/docs/guides/layout).
+- **Using a library you already know?** Each of these is a whole example you can copy: [dagre](/docs/guides/layout-dagre), [d3-hierarchy](/docs/guides/layout-d3-hierarchy), [ELK with your own options](/docs/guides/layout-elk) and [d3-force](/docs/guides/layout-d3-force). Read this page first for what the parts mean.
+
+## What you need
+
+- The app from [Show a diagram](/docs/learn/show-a-diagram), with `@drawsmith/react` installed and its two stylesheets loaded.
+- Nothing new to install. The type of a layout is in `@drawsmith/core`.
+
+## The example
+
+<Example name='custom-layout' />
+
+Make the three files. `lib/grid-layout.ts` is the layout, and the two files in `app/steps` show it at `/steps`.
+
+## Steps
+
+**1. Name the layout.** A layout engine is an object with a `name` and a `run` function. Its name starts with `custom:`, so it can never clash with a built-in one, in <Lines example='custom-layout' file='lib/grid-layout.ts' mark='name' />. A function that makes it, here `gridLayout`, holds the layout's own settings, such as the number of columns.
+
+**2. Place every node.** `run` gets a copy of the diagram and how big each part of it is. It gives back the diagram with `x` and `y` on every node, the top left corner of its box, in <Lines example='custom-layout' file='lib/grid-layout.ts' mark='result' />. `run` is asynchronous, so it can load a library the first time it is asked, or do its work in a worker of yours. A hidden node has no size, so it is left without a place.
+
+**3. Keep what was drawn before.** When the diagram changes on screen, `previous` holds where everything was drawn, in <Lines example='custom-layout' file='lib/grid-layout.ts' mark='run' />. The grid keeps each node in its cell, in <Lines example='custom-layout' file='lib/grid-layout.ts' mark='kept' />, and puts a new node in the first free cell, in <Lines example='custom-layout' file='lib/grid-layout.ts' mark='new' />. So nothing people were looking at jumps. A layout may ignore `previous` and start afresh each time.
+
+**4. Draw some lines yourself.** A line you return in `edges` is drawn through its points exactly as given. A line you leave out is routed round the nodes by Drawsmith's own router. The grid draws the lines between neighbours itself, across a row or down a column. It leaves every other line to the router, such as the one from Stock, at the end of the first row, to Packing, at the start of the second, in <Lines example='custom-layout' file='lib/grid-layout.ts' mark='lines' />.
+
+**5. Say what an editor may offer.** The grid sets every place each time it runs, so dragging a node somewhere would mean nothing. `editing` tells an editor so, in <Lines example='custom-layout' file='lib/grid-layout.ts' mark='editing' />. A layout that runs once and then leaves nodes where people drag them leaves `editing` out.
+
+**6. Give it to the diagram.** Make the list of your layouts once, outside any component, in <Lines example='custom-layout' file='app/steps/steps.tsx' mark='list' />. Then give it as `layouts`, and name the grid in `defaultLayout`, in <Lines example='custom-layout' file='app/steps/steps.tsx' mark='diagram' />. Every diagram that names no layout of its own is laid out by the grid, and the diagram itself is never changed.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open `/steps`.
+2. You see four steps in a grid of three columns. Straight lines join the neighbours, a line marked "again" runs from Packing up to Order, and the line from Stock bends round to Packing.
+3. Press Add a step. Courier appears in the next free cell. The other four do not move.
+4. Press Remove the second step. Payment goes, and its cell stays empty.
+5. Press Start again. The four steps are laid out afresh.
+
+## If it does not work
+
+- **The diagram is laid out in layers, not in your grid.** The diagram names a layout of its own in its `layout` field, which wins over `defaultLayout`. Take the field out, or set it to your layout's name.
+- **The diagram is drawn exactly as saved and your layout never runs.** Every node in it already has `x` and `y`. A diagram whose nodes all have places is drawn as it stands.
+
+[Troubleshooting](/docs/learn/troubleshooting) gathers what can go wrong on every step.
+
+## Auto layout in an editor
+
+`EditorRoot` and `Canvas` take the same `layouts` and `defaultLayout`. The editor runs your layout once when it opens a diagram whose nodes have no places, and each time people press Auto layout.
+
+- Auto layout runs your layout again and writes the places it gives as one undo step. Your routes are drawn as well.
+- A locked node keeps its place. Your layout is then run a second time, with `previous` set to its own first result moved to where the locked nodes are. A layout that holds to `previous` lands the rest round them.
+- Auto layout of a selection gives your layout the selected nodes alone, with the lines among them, and puts the result back where the selection was.
+- With `editing: { byPosition: false }`, as the grid has, the editor lays the diagram out again after every change, so Auto layout has nothing left to do.
+
+[Choose how a diagram is laid out](/docs/guides/layout) puts an Auto layout button in your own editor. Each library example has one too.
+
+## Options
+
+- **By kind of diagram.** `defaultLayout={{ flowchart: 'custom:dagre', org: 'custom:tidy-tree' }}` gives each kind its own. The kinds left out keep the layout Drawsmith would pick.
+- **For one diagram.** A diagram with `"layout": "custom:grid"` gets your layout wherever it is drawn with your list.
+- **Change its settings.** Make a new list, for example with `gridLayout({ columns: 4 })`, and give the new array. A viewer lays the diagram out again at once. An editor keeps its places until Auto layout runs.
+- **On a server.** `renderDiagram`, `ServerDiagram` and the PNG export take `layouts` and `defaultLayout` too. A server does not send them to the browser, so give the browser the same list.
+- **What to tell the caller.** Return `notes`, each `{ message }`. They arrive among the diagram's warnings with the code `custom-layout-note`.
+- **Labels on your own lines.** A route may carry the box of its middle label as `label`, and of its end labels as `fromLabel` and `toLabel`. A box you leave out is set on the route for you.
+- **No bends in the editor.** `editing: { bends: false }` says your layout draws every line, so the editor offers no bend handles.
+- **Stop when asked.** `signal` in the second argument fires when the result is no longer wanted. Long work can stop there.
+- **Shapes and ports.** `shapes` in the second argument is the list of shapes the diagram is drawn with, for a default size or a named port.
+
+## What this does not do
+
+- A sequence diagram is always laid out as one. Your layout is never asked for it.
+- A layout cannot change a node's size. Sizes come first, from the text and the theme.
+- A result that leaves a visible node without a place is not used, and neither is one from a layout that throws. The diagram is then laid out in layers, with a note that says why.
+- A list with a name that does not start with `custom:`, or two layouts of one name, is refused whole. The viewer shows the error, and the editor throws it.
+- A route with fewer than two points is handed to the router, with the note `custom-route-unusable`.
+- Folding a branch and the mind map's look belong to the built-in `radial` and `tree` layouts.
+
+## Reference used
+
+- [`LayoutEngine`](/docs/reference/core/layout#LayoutEngine), what `run` is given and what it returns, from `@drawsmith/core`
+- [`Diagram`](/docs/reference/react/diagram#Diagram), whose `layouts` and `defaultLayout` are used here
+- [`autoLayout`](/docs/reference/command-list#command-autolayout), the editor's Auto layout
+
+## Next
+
+- [Lay out with dagre](/docs/guides/layout-dagre), the same contract around a library.
+- [Choose how a diagram is laid out](/docs/guides/layout), for Auto layout and direction buttons in your editor.

@@ -1,5 +1,6 @@
 // Snapping and its guides: each kind of guide while moving, resizing,
-// placing and bending, at three zooms, by touch, and switched off.
+// placing and bending, at three zooms, in frames and groups, along a
+// side, on a right to left page, by touch, and switched off.
 //
 // One part of the editing page's check, run in order with the others by
 // check-edit.ts, or on its own:
@@ -34,6 +35,37 @@ const GUIDES: DiagramDoc = {
     { id: 'q', label: 'Q', x: 980, y: 500, w: 100, h: 60 },
   ],
   edges: [{ id: 'pq', from: 'p', to: 'q', routing: 'straight' }],
+};
+
+/* Frames and groups: `sized` has bounds of its own round `m1` and `m2`;
+   `fitted` is fitted round `f1` and `f2`, with `k` outside it to line its
+   left edge up with; `hidden` is a group that is not drawn round `h1` and
+   `h2`, with `n` to line `h1` up with. A line runs from `s1` down to `s2`,
+   for its first end to slide along `s1`'s bottom. No two boxes share a line by
+   accident. */
+const PLACES: DiagramDoc = {
+  version: 1,
+  kind: 'flowchart',
+  groups: [
+    { id: 'sized', label: 'Sized', x: 0, y: 0, w: 500, h: 200 },
+    { id: 'fitted', label: 'Fitted' },
+    { id: 'hidden', frame: false },
+  ],
+  nodes: [
+    { id: 'm1', label: 'M1', x: 30, y: 70, w: 110, h: 50, group: 'sized' },
+    { id: 'm2', label: 'M2', x: 310, y: 70, w: 100, h: 50, group: 'sized' },
+    { id: 'f1', label: 'F1', x: 700, y: 50, w: 120, h: 60, group: 'fitted' },
+    { id: 'f2', label: 'F2', x: 870, y: 50, w: 90, h: 60, group: 'fitted' },
+    { id: 'k', label: 'K', x: 630, y: 290, w: 130, h: 70 },
+    { id: 's1', label: 'S1', x: 900, y: 420, w: 120, h: 50 },
+    { id: 's2', label: 'S2', x: 920, y: 540, w: 160, h: 60 },
+    { id: 'h1', label: 'H1', x: 90, y: 420, w: 100, h: 40, group: 'hidden' },
+    { id: 'h2', label: 'H2', x: 245, y: 500, w: 100, h: 40, group: 'hidden' },
+    { id: 'n', label: 'N', x: 395, y: 290, w: 140, h: 44 },
+  ],
+  edges: [
+    { id: 'st', from: 's1', to: 's2', fromPort: 'bottom', toPort: 'top' },
+  ],
 };
 
 interface Shown {
@@ -94,14 +126,13 @@ export async function run(page: EditPage): Promise<void> {
   async function load(
     zoom = 1,
     query = '',
-    corner: Point = { x: 0, y: -30 }
+    corner: Point = { x: 0, y: -30 },
+    which: DiagramDoc = GUIDES
   ): Promise<void> {
     await browser.goto(`${ORIGIN}/edit.html${query}`);
     await ready();
-    await evaluate(`${STORE()}.load(${JSON.stringify(GUIDES)})`);
-    await need(
-      `${ED()}.getGeometry()?.nodes.length === ${GUIDES.nodes.length}`
-    );
+    await evaluate(`${STORE()}.load(${JSON.stringify(which)})`);
+    await need(`${ED()}.getGeometry()?.nodes.length === ${which.nodes.length}`);
     await evaluate(
       `${ED()}.viewport.set({ x: ${80 - corner.x * zoom}, y: ${80 - corner.y * zoom}, zoom: ${zoom} })`
     );
@@ -548,6 +579,181 @@ export async function run(page: EditPage): Promise<void> {
     );
     await mouse('mouseReleased', wide);
     await settle();
+  }
+
+  // Inside frames and groups, as a person meets them.
+  console.log('\nin frames and groups');
+  {
+    const place = () => load(1, '', { x: -20, y: -60 }, PLACES);
+    /** The ids on the shown lines of `axis`, by side. */
+    const linesOf = (axis: 'x' | 'y') =>
+      evaluate<string[]>(
+        `${ED()}.getOverlay().guides.filter(g => g.kind === 'align' && g.axis === '${axis}').map(g => g.side + ' ' + g.boxes.map(b => b.id).join(' '))`
+      );
+
+    // A member set in the middle of a frame with bounds of its own.
+    await place();
+    // Its middle three units right of the frame's.
+    const by = { x: 253 - 360, y: 0 };
+    const to = await dragNode('m2', by);
+    const held = await linesOf('x');
+    const at = await nodeOf('m2');
+    check(
+      'a node in a frame with bounds of its own lines up with the middle of the frame',
+      held.join() === 'center sized' && at.x === 200,
+      `${JSON.stringify(at)} ${JSON.stringify(held)}`
+    );
+    await shot('20-frame-middle');
+    await mouse('mouseReleased', to);
+    await settle();
+    check('and the line goes on release', none(await shown()));
+    await evaluate(`${STORE()}.undo()`);
+    await settle();
+    const free = await dragNode('m2', by, EXACT);
+    check(
+      'and with Cmd or Ctrl held it goes where the pointer is, with no line',
+      (await nodeOf('m2')).x === 203 && none(await shown()),
+      JSON.stringify(await nodeOf('m2'))
+    );
+    await letGo();
+    await mouse('mouseReleased', free, EXACT);
+    await settle();
+
+    // A fitted frame dragged by its title, its members going with it.
+    await place();
+    const box = (await geometry()).groups.find(g => g.id === 'fitted');
+    if (!box) throw new Error('no fitted frame');
+    const title = await toScreen({ x: box.x + 30, y: box.y + 10 });
+    // Its left edge three units right of k's.
+    const end = { x: title.x + 633 - box.x, y: title.y + 120 };
+    await drag(title, end, 8, { hold: true });
+    await settle();
+    const moved = (await geometry()).groups.find(g => g.id === 'fitted');
+    const on = await linesOf('x');
+    check(
+      'a frame dragged with its members lines up with a box outside, never with its own members',
+      moved?.x === 630 &&
+        on.some(l => l.split(' ').includes('k')) &&
+        !on.some(l => / f[12]\b/.test(l)),
+      `${JSON.stringify(moved)} ${JSON.stringify(on)}`
+    );
+    await shot('21-frame-with-members');
+    await mouse('mouseReleased', end);
+    await settle();
+
+    // A group that is not drawn, dragged by one of its members.
+    await place();
+    // h1's left edge three units right of n's.
+    const group = await dragNode('h1', { x: 308, y: 0 });
+    const lined = await linesOf('x');
+    const h1 = await nodeOf('h1');
+    check(
+      'a group that is not drawn moves by what it holds, onto the line its member reaches',
+      h1.x === 395 && lined.join() === 'start n',
+      `${JSON.stringify(h1)} ${JSON.stringify(lined)}`
+    );
+    await shot('22-group-not-drawn');
+    await mouse('mouseReleased', group);
+    await settle();
+
+    // A line's end slid along a side: its own marks, no helper lines.
+    await place();
+    await evaluate(`${STORE()}.select(['st'])`);
+    await settle();
+    const k = await nodeOf('s1');
+    const m1 = await nodeOf('s2');
+    const endAt = await evaluate<Point>(
+      `(() => { const p = ${ED()}.getGeometry().edges.find(e => e.id === 'st').points[0]; return { x: p.x, y: p.y }; })()`
+    );
+    const fromEnd = await toScreen(endAt);
+    // Two units right of straight over s2's top middle.
+    const straight = m1.x + m1.w / 2;
+    const slideTo = await toScreen({ x: straight + 2, y: k.y + k.h });
+    await drag(fromEnd, slideTo, 10, { hold: true });
+    await settle();
+    const slide = await evaluate<{ active: number; ticks: number }>(
+      `(() => { const s = ${ED()}.getOverlay().connect?.slide; return { ticks: s?.ticks.length ?? 0, active: s?.ticks.findIndex(t => t.active) ?? -2 }; })()`
+    );
+    const quiet = none(await shown());
+    await shot('23-end-slide');
+    await mouse('mouseReleased', slideTo);
+    await settle();
+    const slid = (JSON.parse(await doc()) as DiagramDoc).edges[0];
+    const want = (straight - k.x) / k.w;
+    check(
+      "an end slid along a side catches the place that makes its line straight on the side's own mark, and draws no helper line",
+      slide.ticks === 2 &&
+        slide.active === 1 &&
+        quiet &&
+        slid?.fromPort === 'bottom' &&
+        Math.abs((slid.fromAt ?? -1) - want) < 0.01,
+      `${JSON.stringify(slide)} ${JSON.stringify(slid)} want ${want}`
+    );
+  }
+
+  // A right to left page: the canvas is not turned round, so every guide
+  // stands where it does on a left to right page.
+  console.log('\nright to left');
+  {
+    const drawnOf = () =>
+      evaluate<string[]>(
+        "[...document.querySelectorAll('.drawsmith-guides path')].map(p => p.getAttribute('data-drawsmith-guide') + ' ' + p.getAttribute('d'))"
+      );
+    const cases = async (rtl: boolean) => {
+      const out: string[][] = [];
+      const fresh = async () => {
+        await load();
+        if (!rtl) return;
+        await evaluate(
+          "document.documentElement.dir = 'rtl'; document.documentElement.lang = 'ar'; true"
+        );
+        await settle();
+      };
+      for (const [name, by] of [
+        ['three-lines', { x: -297, y: -50 }],
+        ['gaps', { x: 18, y: 233 }],
+      ] as const) {
+        await fresh();
+        const to = await dragNode('move', by);
+        out.push(await drawnOf());
+        if (rtl) await shot(`24-rtl-${name}`);
+        await mouse('mouseReleased', to);
+        await settle();
+      }
+      await fresh();
+      await evaluate(`${STORE()}.select(['size'])`);
+      await settle();
+      const from = await handleAt('e');
+      const wide = { x: from.x + 57, y: from.y };
+      await drag(from, wide, 8, { hold: true });
+      await settle();
+      out.push(await drawnOf());
+      if (rtl) await shot('24-rtl-same-width');
+      await mouse('mouseReleased', wide);
+      await settle();
+      const said = await evaluate<string>(
+        "[...document.querySelectorAll('[role=status], [aria-live]')].map(e => e.textContent).join('|')"
+      );
+      out.push([said]);
+      return out;
+    };
+    const ltr = await cases(false);
+    const rtl = await cases(true);
+    const dir = await evaluate<string>(
+      `getComputedStyle(document.querySelector('.edit-canvas') ?? document.body).direction`
+    );
+    check(
+      'with the page right to left, lines, gap marks and size marks are drawn where they are left to right',
+      rtl
+        .slice(0, 3)
+        .every((r, i) => r.length > 0 && r.join() === ltr[i]?.join()),
+      `${dir} ${JSON.stringify(rtl.slice(0, 3))} vs ${JSON.stringify(ltr.slice(0, 3))}`
+    );
+    check(
+      'and a screen reader is told nothing about guides in either direction',
+      !/guide|line up|aligned/i.test(`${ltr[3]?.join()} ${rtl[3]?.join()}`),
+      `${ltr[3]?.join()} / ${rtl[3]?.join()}`
+    );
   }
 
   // A finger: no key to hold, so only what it shows and where it lands.

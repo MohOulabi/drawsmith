@@ -165,13 +165,21 @@ describe('a document with regions on a free canvas', () => {
     for (const id of OWN) expect(path(editor, id)).toEqual(branches.get(id));
   });
 
-  it('gives a topic and a lifeline no handles, a free node its own', async () => {
+  it('gives a topic no handles, a lifeline its header and tail handles, a free node its own', async () => {
     const { store, editor } = await sessions.open(MIXED);
-    for (const id of ['t1', 'p']) {
-      store.select([id]);
-      sessions.runFrames();
-      expect(editor.getOverlay().handles, id).toEqual([]);
-    }
+    store.select(['t1']);
+    sessions.runFrames();
+    expect(editor.getOverlay().handles).toEqual([]);
+    store.select(['p']);
+    sessions.runFrames();
+    expect(editor.getOverlay().handles.map(h => h.handle)).toEqual([
+      'se',
+      'sw',
+      'e',
+      's',
+      'w',
+      'tail',
+    ]);
     store.select(['a']);
     sessions.runFrames();
     expect(editor.getOverlay().handles.length).toBeGreaterThan(0);

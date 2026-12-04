@@ -40,6 +40,7 @@ function roundEdge(e: EdgePath): EdgePath {
   if (e.label) out.label = roundRect(e.label);
   if (e.fromLabel) out.fromLabel = roundRect(e.fromLabel);
   if (e.toLabel) out.toLabel = roundRect(e.toLabel);
+  if (e.dashFrom) out.dashFrom = e.dashFrom;
   return out;
 }
 

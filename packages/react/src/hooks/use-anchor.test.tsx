@@ -10,7 +10,6 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Canvas } from '../canvas';
-import { repoFile } from '../diagram/test-files';
 import { EditorRoot } from '../parts/root';
 import { placeBeside } from './anchor-place';
 import { doc } from './test-root';
@@ -307,9 +306,8 @@ describe('useAnchor', () => {
   });
 });
 
-/* The part the docs site's guide to floating parts shows, as it is there. */
+/* A small part of a host's own, placed by the selection. */
 
-// docs:start
 function SelectionNote() {
   const { ids } = useSelection();
   const anchor = useAnchor({
@@ -324,20 +322,8 @@ function SelectionNote() {
     </div>
   );
 }
-// docs:end
 
-describe('the guide to floating parts', () => {
-  it('shows the part this test runs', async () => {
-    const own = repoFile('packages/react/src/hooks/use-anchor.test.tsx');
-    const snippet = own
-      .slice(own.indexOf('// docs:start\n') + 14, own.indexOf('// docs:end'))
-      .trim();
-    expect(snippet.length).toBeGreaterThan(100);
-    expect(
-      repoFile('site/content/docs/packages/react-edit/floating-parts.mdx')
-    ).toContain(snippet);
-  });
-
+describe("a part of a host's own", () => {
   it('places the part above the selection', async () => {
     const store = createDiagramStore({ doc: D });
     const view = render(

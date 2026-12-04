@@ -1,8 +1,8 @@
 'use client';
 
 import { usePlace } from '@drawsmith/react/edit';
-import { DRAWIO_BINDINGS } from '@/components/editor/drawio-bindings';
-import { Editor } from '@/components/editor/editor';
+import { DRAWIO_BINDINGS } from '@/components/lineweight/editor/drawio-bindings';
+import { Editor } from '@/components/lineweight/editor/editor';
 import doc from './checkout.drawsmith.json';
 
 // Rail items of your own, in place of the shapes: each adds a node.
@@ -33,6 +33,8 @@ export function EditorRegions() {
         defaultDoc={doc}
         lists={false}
         minimap={false}
+        compact
+        pressToPan
         railItems={<Stamps />}
         bindings={defaults => [...defaults, ...DRAWIO_BINDINGS]}
       />

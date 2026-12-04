@@ -6,6 +6,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { importsOf, packageName } from './lib/graph';
+import { INSTALL_ROOT, installTarget, stageSource } from './lib/registry-stage';
 
 const REGISTRY = join(import.meta.dirname, '..', 'registry');
 const NAMESPACE = '@lineweight/';
@@ -74,7 +75,7 @@ describe('registry.json', () => {
           if (name !== 'react' && name !== 'react-dom') packages.add(name);
         }
       }
-      if (item.type === 'registry:style')
+      if (item.name === 'lineweight')
         expect(item.dependencies ?? []).toEqual([
           '@fontsource-variable/fustat',
           '@fontsource/cascadia-mono',
@@ -84,7 +85,7 @@ describe('registry.json', () => {
           [...packages].sort()
         );
       // Utilities carry the stylesheet, so every component brings it.
-      if (item.name === 'utils') items.add(`${NAMESPACE}lineweight`);
+      if (item.name === 'lw-utils') items.add(`${NAMESPACE}lineweight`);
       expect([...(item.registryDependencies ?? [])].sort(), item.name).toEqual(
         [...items].sort()
       );
@@ -110,5 +111,60 @@ describe('registry.json', () => {
     for (const item of manifest.items)
       for (const dependency of item.dependencies ?? [])
         expect(dependency).not.toMatch(icons);
+  });
+
+  /* What a stock shadcn project gets from `shadcn add --all`, on either
+     base: the names of the official registry's items. */
+  const STOCK_NAMES = new Set([
+    ...'accordion alert alert-dialog aspect-ratio attachment avatar badge breadcrumb bubble button button-group calendar card carousel chart checkbox code-block collapsible combobox command context-menu dialog direction drawer dropdown-menu empty field highlighter hover-card index input input-group input-otp item kbd label marker menubar message message-scroller native-select navigation-menu pagination popover progress questionnaire radio-group resizable scroll-area select separator sheet sidebar skeleton slider sonner spinner style switch table tabs textarea toast toggle toggle-group tooltip trace use-highlighted-code use-mobile utils'.split(
+      ' '
+    ),
+  ]);
+
+  it('names no item as the official registry names one', () => {
+    for (const item of manifest.items)
+      expect(STOCK_NAMES.has(item.name), item.name).toBe(false);
+  });
+
+  it('puts every file in one folder of its own, written as given', () => {
+    for (const item of manifest.items) {
+      expect(item.type, item.name).not.toBe('registry:style');
+      for (const file of item.files) {
+        // `registry:file` is written as it is: the shadcn command applies
+        // none of the rewrites it makes for a project's own base.
+        expect(file.type, file.path).toBe('registry:file');
+        expect(file.target, file.path).toBe(installTarget(file.path));
+        expect(file.target?.startsWith(`${INSTALL_ROOT}/`)).toBe(true);
+      }
+    }
+    const targets = manifest.items.flatMap(i => i.files.map(f => f.target));
+    expect(new Set(targets).size).toBe(targets.length);
+  });
+
+  it('reaches its own files relative to where they land', () => {
+    const listed = new Set(
+      manifest.items.flatMap(item => item.files.map(f => f.path))
+    );
+    const landed = new Set(
+      [...listed].map(p => installTarget(p).replace(/\.tsx?$/, ''))
+    );
+    for (const path of listed) {
+      if (!/\.tsx?$/.test(path)) continue;
+      const staged = stageSource(
+        path,
+        readFileSync(join(REGISTRY, path), 'utf8'),
+        listed
+      );
+      const from = installTarget(path).split('/').slice(0, -1).join('/');
+      for (const specifier of importsOf(staged)) {
+        expect(specifier.startsWith('@/'), `${path}: ${specifier}`).toBe(false);
+        if (!specifier.startsWith('.')) continue;
+        const to = join(from, specifier);
+        expect(
+          landed.has(to) || landed.has(`${to}/index`),
+          `${path}: ${specifier}`
+        ).toBe(true);
+      }
+    }
   });
 });

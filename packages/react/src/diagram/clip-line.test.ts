@@ -68,4 +68,21 @@ describe('clipEdgeElements', () => {
     );
     expect(near).toEqual([]);
   });
+
+  it("adds the cut to a line's own dash offset", () => {
+    const out = clipEdgeElements(
+      [
+        {
+          type: 'path',
+          d: 'M-1000,50 L1000,50',
+          fill: 'none',
+          stroke: 'x',
+          strokeDasharray: '6 4',
+          strokeDashoffset: 3,
+        },
+      ],
+      BOX
+    );
+    expect(out[0]).toMatchObject({ strokeDashoffset: -997 });
+  });
 });

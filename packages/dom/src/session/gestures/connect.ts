@@ -56,6 +56,7 @@ import {
   type ConnectionEnd,
   connect,
   createDiagramStore,
+  type DiagramStore,
   editingOf,
   isSide,
   lookup,
@@ -78,6 +79,7 @@ import type {
   EndHandle,
   EndSlide,
   Ghost,
+  MergeRing,
   PortHandle,
   RefusedNode,
 } from '../overlay';
@@ -91,6 +93,14 @@ import {
   previewLine,
 } from './connect-drop';
 import { HANDLE_HIT } from './handles';
+import {
+  type LineEnd,
+  type MergePoint,
+  type MergeWrite,
+  mergePoints,
+  mergeResult,
+  mergeWrite,
+} from './merge-point';
 import {
   connectable,
   PORT_HIT,
@@ -194,6 +204,8 @@ interface Run {
   pressedAt?: Point | undefined;
   /** The end sliding along a side of `own` now. */
   slide: Slid | null;
+  /** The end of other lines the drop lands on (`mergeOnDrop`). */
+  merge: MergeRing | null;
 }
 
 /** An end slid along a side of its node: the side, the place (null on the
@@ -206,6 +218,12 @@ interface Slid {
   /** The way the outline runs at the end. */
   along: Point;
   overlay: EndSlide;
+}
+
+/** A drop on the end of other lines: what it writes, and its ring. */
+interface Planned {
+  drop: Drop;
+  ring: MergeRing;
 }
 
 /** How many places along a side its drawn line is made of. */
@@ -381,7 +399,7 @@ export const createConnect: GestureFactory = ctx => {
   function dropAt(
     r: Run,
     at: Point
-  ): Pick<Run, 'drop' | 'shown' | 'allowed' | 'refused' | 'slide'> {
+  ): Pick<Run, 'drop' | 'shown' | 'allowed' | 'refused' | 'slide' | 'merge'> {
     const picture = ctx.picture();
     const index = ctx.hits.index();
     if (!picture || !index)
@@ -391,6 +409,7 @@ export const createConnect: GestureFactory = ctx => {
         allowed: undefined,
         refused: null,
         slide: null,
+        merge: null,
       };
     const asking = ctx.connecting.canConnect() !== undefined;
     const d = doc();
@@ -419,6 +438,27 @@ export const createConnect: GestureFactory = ctx => {
     const snap = r.exact
       ? { port: null }
       : snapPort(at, ports, { zoom, distance: SNAP_REACH });
+    // The end of other lines in reach: the nearer of it and a point wins,
+    // a tie or a finger going to the point.
+    const merged =
+      ctx.connecting.mergeOnDrop && !r.exact && mergeAt(r, at, shown);
+    if (merged) {
+      const p = ports.find(q => q.id === snap.port);
+      if (
+        !p ||
+        (ctx.pointerType() !== 'touch' &&
+          merged.far < Math.hypot(p.x - at.x, p.y - at.y))
+      ) {
+        return {
+          drop: merged.drop,
+          shown,
+          allowed,
+          refused: null,
+          slide: null,
+          merge: merged.ring,
+        };
+      }
+    }
     if (snap.port !== null) {
       const cut = snap.port.indexOf('\n');
       return {
@@ -427,6 +467,7 @@ export const createConnect: GestureFactory = ctx => {
         allowed,
         refused: null,
         slide: null,
+        merge: null,
       };
     }
     // Along a side of the node the end is on: that side, at that place.
@@ -442,6 +483,7 @@ export const createConnect: GestureFactory = ctx => {
         allowed,
         refused: null,
         slide,
+        merge: null,
       };
     // A backdrop takes a line only at its connection points: a drop on
     // its body, which other nodes stand on, joins it to nothing.
@@ -455,11 +497,19 @@ export const createConnect: GestureFactory = ctx => {
           !backdrops.has(h.id) &&
           ok(h.id)
       );
-    if (!body) return { drop: null, shown, allowed, refused: null, slide };
+    if (!body)
+      return { drop: null, shown, allowed, refused: null, slide, merge: null };
     if (!shown.includes(body.id)) shown.push(body.id);
     const said = answer(r, { id: body.id });
     if (said === true)
-      return { drop: { id: body.id }, shown, allowed, refused: null, slide };
+      return {
+        drop: { id: body.id },
+        shown,
+        allowed,
+        refused: null,
+        slide,
+        merge: null,
+      };
     // The body is refused: the nearest point on the node that is allowed,
     // else the node is shown as refused, with the first reason given.
     const own = placesOf([body.id]);
@@ -479,6 +529,7 @@ export const createConnect: GestureFactory = ctx => {
         allowed: [...(allowed ?? []).filter(p => p.id !== body.id), ...open],
         refused: null,
         slide,
+        merge: null,
       };
     // A refused node is marked round the box it is drawn in.
     const box = picture.bounds(body.id);
@@ -499,7 +550,144 @@ export const createConnect: GestureFactory = ctx => {
           }
         : null,
       slide,
+      merge: null,
     };
+  }
+
+  /** What a drop on each merge point writes and gives, kept while the
+   *  picture stays: worked out once a point comes in reach. */
+  let plans: { picture: Picture; map: Map<string, Planned | null> } | null =
+    null;
+
+  /** The end of the dragged line in the document `after` a drop. */
+  function draggedIn(
+    r: Run,
+    after: { doc: DiagramDoc; id: Id }
+  ): LineEnd | null {
+    const edge = after.doc.edges.find(e => e.id === after.id);
+    return edge
+      ? { edge, end: r.kind === 'new' ? 'to' : (r.end ?? 'to') }
+      : null;
+  }
+
+  /** The drop on merge point `m`, with its ring; null when it would give
+   *  no side, write a locked line, or be refused by `canConnect`. */
+  function planOf(r: Run, m: MergePoint): Planned | null {
+    const picture = ctx.picture();
+    if (!picture) return null;
+    if (plans?.picture !== picture) plans = { picture, map: new Map() };
+    const key = `${r.kind}\n${m.id}\n${m.x}\n${m.y}`;
+    const kept = plans.map.get(key);
+    if (kept !== undefined) return kept;
+    const target = m.ends[0] as LineEnd;
+    const result = (w: MergeWrite) => {
+      const drop: Drop = {
+        id: m.id,
+        port: w.port,
+        ...(w.at !== undefined ? { at: w.at } : {}),
+        also: w.also,
+      };
+      const after = afterDrop(r, drop);
+      const dragged = after && draggedIn(r, after);
+      return {
+        drop,
+        result:
+          after && dragged
+            ? mergeResult(after.doc, ctx.shapes, dragged, target, m.ends.length)
+            : null,
+      };
+    };
+    const write = mergeWrite(
+      m,
+      picture,
+      ctx.shapes,
+      doc(),
+      w => result(w).result?.merges === true
+    );
+    let planned: Planned | null = null;
+    const asked = ctx.connecting.canConnect();
+    if (
+      write &&
+      answer(r, { id: m.id, port: write.port }) === true &&
+      (!asked ||
+        write.also.every(w => {
+          const e = m.ends.find(x => x.edge.id === w.id)?.edge;
+          if (!e) return true;
+          const here = { id: w.target, port: w.port };
+          return (
+            askCanConnect(asked, {
+              from: w.end === 'from' ? here : { id: e.from, port: e.fromPort },
+              to: w.end === 'to' ? here : { id: e.to, port: e.toPort },
+              dragging: w.end,
+              edge: e,
+              doc: doc(),
+            }) === true
+          );
+        }))
+    ) {
+      const { drop, result: got } = result(write);
+      if (got?.merges) drop.merges = m.ends.map(e => e.edge.id);
+      if (got) {
+        const words = ctx.labels();
+        planned = {
+          drop,
+          ring: {
+            x: m.x,
+            y: m.y,
+            count: got.count,
+            merges: got.merges,
+            text: got.merges
+              ? words.hints.mergesWith(got.count)
+              : words.hints.samePoint(
+                  got.reason ? words.mergeReasons[got.reason] : undefined
+                ),
+          },
+        };
+      }
+    }
+    plans.map.set(key, planned);
+    return planned;
+  }
+
+  /** The nearest end of other lines within reach of `at` on the nodes
+   *  `nodes` that a drop may land on, with how far it is. Inside a node's
+   *  box it counts only close to the outline, by the slide's rule, so
+   *  the body stays the body. */
+  function mergeAt(
+    r: Run,
+    at: Point,
+    nodes: readonly Id[]
+  ): (Planned & { far: number }) | null {
+    const picture = ctx.picture();
+    if (!picture) return null;
+    const zoom = ctx.view.zoom();
+    const reach = SNAP_REACH / zoom;
+    let best: (Planned & { far: number }) | null = null;
+    for (const m of mergePoints(
+      doc(),
+      picture,
+      ctx.store.getState(),
+      nodes.filter(id => id !== r.fixed),
+      r.edge?.id
+    )) {
+      const far = Math.hypot(m.x - at.x, m.y - at.y);
+      if (far > reach || (best && far >= best.far)) continue;
+      const box = picture.node(m.id);
+      if (box) {
+        const q = toOwn(box, at);
+        if (
+          q.x > box.x &&
+          q.x < box.x + box.w &&
+          q.y > box.y &&
+          q.y < box.y + box.h &&
+          far > Math.min(reach, box.w / 4, box.h / 4)
+        )
+          continue;
+      }
+      const planned = planOf(r, m);
+      if (planned) best = { ...planned, far };
+    }
+    return best;
   }
 
   /**
@@ -627,42 +815,81 @@ export const createConnect: GestureFactory = ctx => {
   /** The route a drop would give, by what it would drop on: worked out
    *  once each time the target changes, through the editing router as
    *  the picture drawn after the drop routes it. */
-  let routed: { key: string; picture: Picture; points: Point[] | null } | null =
-    null;
+  let routed: {
+    key: string;
+    picture: Picture;
+    points: Point[] | null;
+    moved?: Point[][];
+  } | null = null;
 
-  /** What the document would be after a drop now, and the edge drawn. */
-  function afterDrop(r: Run): { doc: DiagramDoc; id: Id } | null {
+  /** What the document would be after a drop at `drop` now, and the
+   *  edge drawn. */
+  function afterDrop(
+    r: Run,
+    drop: Drop | null = r.drop
+  ): { doc: DiagramDoc; id: Id } | null {
     const action =
       r.kind === 'new'
-        ? newEdgeDrop(r.fixed, r.fixedPort, r.drop, r.left)
+        ? newEdgeDrop(r.fixed, r.fixedPort, drop, r.left)
         : r.edge && r.end
-          ? moveEndDrop(r.edge, r.end, r.drop)
+          ? moveEndDrop(r.edge, r.end, drop)
           : ({ type: 'none' } as DropAction);
+    const scratch = createDiagramStore({ doc: doc() });
+    const id = perform(scratch, action, true);
+    return id === null ? null : { doc: scratch.getState().doc, id };
+  }
+
+  /** Runs what a drop does on `store`, as one undo step: the command, then
+   *  the ends of other lines it writes. The line drawn, or null when
+   *  nothing ran or, unless `same` allows it, nothing changed. */
+  function perform(
+    store: DiagramStore,
+    action: DropAction,
+    same = false
+  ): Id | null {
     if (action.type === 'none') return null;
-    const before = doc();
-    const scratch = createDiagramStore({ doc: before });
-    if (action.type === 'reconnect') {
-      scratch.run(reconnect, {
-        id: action.id,
-        end: action.end,
-        target: action.target,
-        ...(action.port !== undefined ? { port: action.port } : {}),
-        ...(action.at !== undefined ? { at: action.at } : {}),
-      });
-      return { doc: scratch.getState().doc, id: action.id };
-    }
-    const edge = {
-      ...(action.fromPort !== undefined ? { fromPort: action.fromPort } : {}),
-      ...(action.toPort !== undefined ? { toPort: action.toPort } : {}),
-    };
-    scratch.run(connect, {
-      from: action.from,
-      to: action.to,
-      ...(Object.keys(edge).length > 0 ? { edge } : {}),
-    });
-    const had = new Set(before.edges.map(e => e.id));
-    const made = scratch.getState().doc.edges.find(e => !had.has(e.id));
-    return made ? { doc: scratch.getState().doc, id: made.id } : null;
+    // A drop that merges is named as Merge lines, with every line merged.
+    const ids = action.merges ? [...action.merges] : undefined;
+    return store.transact(
+      () => {
+        let id: Id | null = null;
+        if (action.type === 'reconnect') {
+          const out = store.run(reconnect, {
+            id: action.id,
+            end: action.end,
+            target: action.target,
+            ...(action.port !== undefined ? { port: action.port } : {}),
+            ...(action.at !== undefined ? { at: action.at } : {}),
+          });
+          if (!out.ok) return null;
+          if (same || out.changed) id = action.id;
+        } else {
+          const edge = {
+            ...(action.fromPort !== undefined
+              ? { fromPort: action.fromPort }
+              : {}),
+            ...(action.toPort !== undefined ? { toPort: action.toPort } : {}),
+            ...(action.toAt !== undefined ? { toAt: action.toAt } : {}),
+          };
+          const had = new Set(store.getState().doc.edges.map(e => e.id));
+          store.run(connect, {
+            from: action.from,
+            to: action.to,
+            ...(Object.keys(edge).length > 0 ? { edge } : {}),
+          });
+          id = store.getState().doc.edges.find(e => !had.has(e.id))?.id ?? null;
+          if (id === null) return null;
+        }
+        for (const w of action.also ?? []) {
+          const out = store.run(reconnect, w);
+          if (out.ok && out.changed && action.type === 'reconnect')
+            id = action.id;
+        }
+        if (id !== null) ids?.unshift(id);
+        return id;
+      },
+      ids && { step: { command: 'mergeEnds', ids } }
+    );
   }
 
   /** The route the drop will give, when there is a drop and the session
@@ -683,12 +910,20 @@ export const createConnect: GestureFactory = ctx => {
     if (routed?.key === key && routed.picture === picture) return routed.points;
     const next = afterDrop(r);
     let points: Point[] | null = null;
-    if (next)
+    let moved: Point[][] | undefined;
+    if (next && next.doc !== doc() && r.merge) {
+      // Onto the end of other lines: every line the drop moves.
+      moved = [];
+      for (const e of ctx.routes.routesAfter(next.doc))
+        if (e.id === next.id) points = e.points;
+        else moved.push(e.points);
+      points ??= picture.edge(next.id)?.points.map(p => ({ ...p })) ?? null;
+    } else if (next)
       points =
         next.doc === doc()
           ? (picture.edge(next.id)?.points.map(p => ({ ...p })) ?? null)
           : ctx.routes.routeAfter(next.doc, next.id);
-    routed = { key, picture, points };
+    routed = { key, picture, points, ...(moved ? { moved } : {}) };
     return points;
   }
 
@@ -833,6 +1068,12 @@ export const createConnect: GestureFactory = ctx => {
         head: headOf(r),
         refused: r.refused,
         slide: slid?.overlay ?? null,
+        ...(r.merge
+          ? {
+              merge: r.merge,
+              ...(routed?.moved?.length ? { moved: routed.moved } : {}),
+            }
+          : {}),
       };
     }
     const ports: PortHandle[] = placesOf(shownNodes()).map(p => ({
@@ -960,6 +1201,7 @@ export const createConnect: GestureFactory = ctx => {
       | 'pending'
       | 'exact'
       | 'slide'
+      | 'merge'
     >,
     exact = false
   ): void {
@@ -973,6 +1215,7 @@ export const createConnect: GestureFactory = ctx => {
       refused: null,
       pending: false,
       slide: null,
+      merge: null,
     };
     settling = null;
   }
@@ -1013,29 +1256,9 @@ export const createConnect: GestureFactory = ctx => {
         reason: r.refused.reason,
       });
     }
-    let changed = false;
-    if (action.type === 'connect') {
-      const edge = {
-        ...(action.fromPort !== undefined ? { fromPort: action.fromPort } : {}),
-        ...(action.toPort !== undefined ? { toPort: action.toPort } : {}),
-      };
-      const out = ctx.store.run(connect, {
-        from: action.from,
-        to: action.to,
-        ...(Object.keys(edge).length > 0 ? { edge } : {}),
-      });
-      changed = out.ok && out.changed;
-      if (changed && ctx.tool() === CONNECT_TOOL) ctx.setTool('select');
-    } else if (action.type === 'reconnect') {
-      const out = ctx.store.run(reconnect, {
-        id: action.id,
-        end: action.end,
-        target: action.target,
-        ...(action.port !== undefined ? { port: action.port } : {}),
-        ...(action.at !== undefined ? { at: action.at } : {}),
-      });
-      changed = out.ok && out.changed;
-    }
+    const changed = perform(ctx.store, action) !== null;
+    if (changed && action.type === 'connect' && ctx.tool() === CONNECT_TOOL)
+      ctx.setTool('select');
     if (changed && picture && preview && ctx.picture() === picture)
       settling = { picture, preview, head };
     // A new line let go over empty canvas: a host may say what to make
@@ -1261,10 +1484,14 @@ export const createConnect: GestureFactory = ctx => {
         hp && !run && !asking && handles?.ports.some(p => p.hovered)
           ? ctx.connecting.portGhost(hp.id, hp.port)
           : null;
+      const ring = handles?.merge;
       if (!handles && !ghost) return null;
       return {
         ...(handles ? { connect: handles } : {}),
         ...(ghost ? { ghost } : {}),
+        ...(ring
+          ? { hint: { x: ring.x, y: ring.y, text: ring.text, back: null } }
+          : {}),
       };
     },
     cursor(t) {

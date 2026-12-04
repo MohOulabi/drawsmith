@@ -3,30 +3,32 @@
  * Tailwind, from the stylesheet Tailwind builds:
  *
  *   @import 'tailwindcss';
- *   @import './lineweight.css';
+ *   @import '../components/lineweight/lineweight.css';
  *
- * Every value the system has is a custom property here, by what it does:
- * ground, rule, ink, generated, hand and the eight named pigments for
- * colour; stroke, radius, space, type and motion for the rest. Galley is the
- * light mode and Lampblack the dark one. They are chosen as the engine's
- * own theme.css chooses its modes: light on the root, `.light` or
- * `data-theme="light"`; dark on `.dark` or `data-theme="dark"`, on any
- * ancestor.
+ * Every value the system has is a custom property here named `--lw-*`, by
+ * what it does: ground, rule, ink, generated, hand and the eight named
+ * pigments for colour; stroke, radius, space, type and motion for the
+ * rest. Galley is the light mode and Lampblack the dark one. They are
+ * chosen as the engine's own theme.css chooses its modes: light on the
+ * root, `.light` or `data-theme="light"`; dark on `.dark` or
+ * `data-theme="dark"`, on any ancestor.
  *
- * Below the values: the names Tailwind's utilities read, the variables a
- * stock shadcn component reads, and the engine's `--drawsmith-*` colours, so
- * a diagram on a Lineweight page is drawn in the system's colours.
+ * Those values change nothing on a page by themselves. The system's look
+ * is drawn inside an element with the class `lineweight`: the editor puts
+ * it on its own root, so the rest of the page keeps its own look. There,
+ * and only there, the names other code reads are given the system's
+ * values: the variables a stock shadcn component reads, Tailwind's radius
+ * and font variables, and the engine's `--drawsmith-*` colours. To give a
+ * whole page the system's look, put the class on its root element:
+ *
+ *   <html className="lineweight">
  */
-
-@custom-variant dark (
-  &:where(.dark, .dark *, [data-theme='dark'], [data-theme='dark'] *)
-);
 
 /* ------------------------------------------------------------ Galley */
 :root,
 .light,
 [data-theme='light'] {
-  color-scheme: light;
+  --lw-scheme: light;
 
   /* ground: what everything sits on. raised for panels, inputs and the
      diagram's surface; sunk for toolbars, rails and code; float for what
@@ -66,68 +68,56 @@
   --lw-pigment-iron-gall: #3a4763;
   --lw-pigment-folium: #7a5283;
 
-  /* The engine's colours. The tints are the engine's own mixes of each
-     pigment into the surface (soft) and the background (faint); -ink is
-     the pigment's text form, the least mix towards the ink that reads on
-     its tints and the ground, and -on the ink that reads on the pigment
-     as a fill. */
-  --drawsmith-bg: var(--lw-ground-raised);
-  --drawsmith-surface: var(--lw-ground-raised);
-  --drawsmith-ink: var(--lw-ink);
-  --drawsmith-muted: var(--lw-ink-soft);
-  --drawsmith-edge: var(--lw-generated);
-  --drawsmith-selection: var(--lw-hand);
-  --drawsmith-guide: var(--lw-hand);
-  --drawsmith-slate: var(--lw-pigment-graphite);
-  --drawsmith-slate-soft: #f2f1f0;
-  --drawsmith-slate-faint: #faf9f9;
-  --drawsmith-slate-ink: #726d6c;
-  --drawsmith-slate-on: #191514;
-  --drawsmith-rose: var(--lw-pigment-madder);
-  --drawsmith-rose-soft: #f7eaea;
-  --drawsmith-rose-faint: #fcf7f7;
-  --drawsmith-rose-ink: #a03e46;
-  --drawsmith-rose-on: #ece8e8;
-  --drawsmith-amber: var(--lw-pigment-ochre);
-  --drawsmith-amber-soft: #f6f0ea;
-  --drawsmith-amber-faint: #fcf9f7;
-  --drawsmith-amber-ink: #8c6730;
-  --drawsmith-amber-on: #191514;
-  --drawsmith-emerald: var(--lw-pigment-terre-verte);
-  --drawsmith-emerald-soft: #ecf1ed;
-  --drawsmith-emerald-faint: #f8f9f8;
-  --drawsmith-emerald-ink: #497758;
-  --drawsmith-emerald-on: #191514;
-  --drawsmith-teal: var(--lw-pigment-verdigris);
-  --drawsmith-teal-soft: #ebf1f1;
-  --drawsmith-teal-faint: #f8f9f9;
-  --drawsmith-teal-ink: #377777;
-  --drawsmith-teal-on: #ece8e8;
-  --drawsmith-sky: var(--lw-pigment-woad);
-  --drawsmith-sky-soft: #ebeff3;
-  --drawsmith-sky-faint: #f8f9fa;
-  --drawsmith-sky-ink: #3f6e94;
-  --drawsmith-sky-on: #ece8e8;
-  --drawsmith-indigo: var(--lw-pigment-iron-gall);
-  --drawsmith-indigo-soft: #e9eaee;
-  --drawsmith-indigo-faint: #f7f7f8;
-  --drawsmith-indigo-ink: #3a4763;
-  --drawsmith-indigo-on: #ece8e8;
-  --drawsmith-violet: var(--lw-pigment-folium);
-  --drawsmith-violet-soft: #f1ecf1;
-  --drawsmith-violet-faint: #faf8fa;
-  --drawsmith-violet-ink: #7a5283;
-  --drawsmith-violet-on: #ece8e8;
+  /* The drawing's colours, given to the engine's `--drawsmith-*` names
+     inside a `lineweight` element. The tints are the engine's own mixes
+     of each pigment into the surface (soft) and the background (faint);
+     -ink is the pigment's text form, the least mix towards the ink that
+     reads on its tints and the ground, and -on the ink that reads on the
+     pigment as a fill. */
+  --lw-drawing-edge: var(--lw-generated);
+  --lw-drawing-slate: var(--lw-pigment-graphite);
+  --lw-drawing-slate-soft: #f2f1f0;
+  --lw-drawing-slate-faint: #faf9f9;
+  --lw-drawing-slate-ink: #726d6c;
+  --lw-drawing-slate-on: #191514;
+  --lw-drawing-rose-soft: #f7eaea;
+  --lw-drawing-rose-faint: #fcf7f7;
+  --lw-drawing-rose-ink: #a03e46;
+  --lw-drawing-rose-on: #ece8e8;
+  --lw-drawing-amber-soft: #f6f0ea;
+  --lw-drawing-amber-faint: #fcf9f7;
+  --lw-drawing-amber-ink: #8c6730;
+  --lw-drawing-amber-on: #191514;
+  --lw-drawing-emerald-soft: #ecf1ed;
+  --lw-drawing-emerald-faint: #f8f9f8;
+  --lw-drawing-emerald-ink: #497758;
+  --lw-drawing-emerald-on: #191514;
+  --lw-drawing-teal-soft: #ebf1f1;
+  --lw-drawing-teal-faint: #f8f9f9;
+  --lw-drawing-teal-ink: #377777;
+  --lw-drawing-teal-on: #ece8e8;
+  --lw-drawing-sky-soft: #ebeff3;
+  --lw-drawing-sky-faint: #f8f9fa;
+  --lw-drawing-sky-ink: #3f6e94;
+  --lw-drawing-sky-on: #ece8e8;
+  --lw-drawing-indigo-soft: #e9eaee;
+  --lw-drawing-indigo-faint: #f7f7f8;
+  --lw-drawing-indigo-ink: #3a4763;
+  --lw-drawing-indigo-on: #ece8e8;
+  --lw-drawing-violet-soft: #f1ecf1;
+  --lw-drawing-violet-faint: #faf8fa;
+  --lw-drawing-violet-ink: #7a5283;
+  --lw-drawing-violet-on: #ece8e8;
   /* The drawing's shadows: the colour each is cast in, its strength as
      the colour's alpha. */
-  --drawsmith-shadow-low: #19151438;
-  --drawsmith-shadow-high: #1915142e;
+  --lw-drawing-shadow-low: #19151438;
+  --lw-drawing-shadow-high: #1915142e;
 }
 
 /* --------------------------------------------------------- Lampblack */
 .dark,
 [data-theme='dark'] {
-  color-scheme: dark;
+  --lw-scheme: dark;
 
   --lw-ground: #120e0e;
   --lw-ground-raised: #1d1817;
@@ -155,58 +145,45 @@
   --lw-pigment-iron-gall: #95a5c5;
   --lw-pigment-folium: #bb95c4;
 
-  --drawsmith-bg: var(--lw-ground-raised);
-  --drawsmith-surface: var(--lw-ground-raised);
-  --drawsmith-ink: var(--lw-ink);
-  --drawsmith-muted: var(--lw-ink-soft);
   /* The drawing's graphite is lifted to the lightness of the quietest
      pigment, as it sits in Galley: at the interface's graphite its lines
      read faint on this ground. */
-  --drawsmith-edge: #a29d9c;
-  --drawsmith-selection: var(--lw-hand);
-  --drawsmith-guide: var(--lw-hand);
-  --drawsmith-slate: #a29d9c;
-  --drawsmith-slate-soft: #292322;
-  --drawsmith-slate-faint: #211c1b;
-  --drawsmith-slate-ink: #a29d9c;
-  --drawsmith-slate-on: #191514;
-  --drawsmith-rose: var(--lw-pigment-madder);
-  --drawsmith-rose-soft: #2d2120;
-  --drawsmith-rose-faint: #231b1a;
-  --drawsmith-rose-ink: #da8184;
-  --drawsmith-rose-on: #191514;
-  --drawsmith-amber: var(--lw-pigment-ochre);
-  --drawsmith-amber-soft: #2d251f;
-  --drawsmith-amber-faint: #221c1a;
-  --drawsmith-amber-ink: #d6ac72;
-  --drawsmith-amber-on: #191514;
-  --drawsmith-emerald: var(--lw-pigment-terre-verte);
-  --drawsmith-emerald-soft: #272622;
-  --drawsmith-emerald-faint: #201d1b;
-  --drawsmith-emerald-ink: #88b898;
-  --drawsmith-emerald-on: #191514;
-  --drawsmith-teal: var(--lw-pigment-verdigris);
-  --drawsmith-teal-soft: #262624;
-  --drawsmith-teal-faint: #201d1c;
-  --drawsmith-teal-ink: #79b8b7;
-  --drawsmith-teal-on: #191514;
-  --drawsmith-sky: var(--lw-pigment-woad);
-  --drawsmith-sky-soft: #272527;
-  --drawsmith-sky-faint: #201c1c;
-  --drawsmith-sky-ink: #86b0d5;
-  --drawsmith-sky-on: #191514;
-  --drawsmith-indigo: var(--lw-pigment-iron-gall);
-  --drawsmith-indigo-soft: #282426;
-  --drawsmith-indigo-faint: #211c1c;
-  --drawsmith-indigo-ink: #95a5c5;
-  --drawsmith-indigo-on: #191514;
-  --drawsmith-violet: var(--lw-pigment-folium);
-  --drawsmith-violet-soft: #2a2326;
-  --drawsmith-violet-faint: #221c1c;
-  --drawsmith-violet-ink: #bb95c4;
-  --drawsmith-violet-on: #191514;
-  --drawsmith-shadow-low: #000000;
-  --drawsmith-shadow-high: #000000;
+  --lw-drawing-edge: #a29d9c;
+  --lw-drawing-slate: #a29d9c;
+  --lw-drawing-slate-soft: #292322;
+  --lw-drawing-slate-faint: #211c1b;
+  --lw-drawing-slate-ink: #a29d9c;
+  --lw-drawing-slate-on: #191514;
+  --lw-drawing-rose-soft: #2d2120;
+  --lw-drawing-rose-faint: #231b1a;
+  --lw-drawing-rose-ink: #da8184;
+  --lw-drawing-rose-on: #191514;
+  --lw-drawing-amber-soft: #2d251f;
+  --lw-drawing-amber-faint: #221c1a;
+  --lw-drawing-amber-ink: #d6ac72;
+  --lw-drawing-amber-on: #191514;
+  --lw-drawing-emerald-soft: #272622;
+  --lw-drawing-emerald-faint: #201d1b;
+  --lw-drawing-emerald-ink: #88b898;
+  --lw-drawing-emerald-on: #191514;
+  --lw-drawing-teal-soft: #262624;
+  --lw-drawing-teal-faint: #201d1c;
+  --lw-drawing-teal-ink: #79b8b7;
+  --lw-drawing-teal-on: #191514;
+  --lw-drawing-sky-soft: #272527;
+  --lw-drawing-sky-faint: #201c1c;
+  --lw-drawing-sky-ink: #86b0d5;
+  --lw-drawing-sky-on: #191514;
+  --lw-drawing-indigo-soft: #282426;
+  --lw-drawing-indigo-faint: #211c1c;
+  --lw-drawing-indigo-ink: #95a5c5;
+  --lw-drawing-indigo-on: #191514;
+  --lw-drawing-violet-soft: #2a2326;
+  --lw-drawing-violet-faint: #221c1c;
+  --lw-drawing-violet-ink: #bb95c4;
+  --lw-drawing-violet-on: #191514;
+  --lw-drawing-shadow-low: #000000;
+  --lw-drawing-shadow-high: #000000;
 }
 
 /* ------------------------------------------- the same in both modes */
@@ -273,15 +250,21 @@
   }
 }
 
-/* The shadcn variables, so a component taken from the registry as it comes
-   already wears the system. They are set again wherever a mode is chosen,
-   because a variable that names another is worked out where it is set.
-   Errors are ink, never a second hue. */
-:root,
-.light,
-[data-theme='light'],
-.dark,
-[data-theme='dark'] {
+/* --------------------------------------------------------- the look */
+/* Inside a `lineweight` element, the names other code reads take the
+   system's values: the variables a stock shadcn component reads, so one
+   taken from shadcn's registry as it comes wears the system; Tailwind's
+   radius and font variables; and the engine's colours, so a diagram is
+   drawn in the system's. They are set again wherever a mode is chosen
+   inside, because a variable that names another is worked out where it
+   is set. `html.lineweight` outweighs a page's own `:root` and `.dark`
+   rules, which come later in its stylesheet. Errors are ink, never a
+   second hue. */
+html.lineweight,
+.lineweight,
+.lineweight :is(.light, .dark, [data-theme]) {
+  color-scheme: var(--lw-scheme);
+
   --radius: var(--lw-radius-soft);
   --background: var(--lw-ground);
   --foreground: var(--lw-ink);
@@ -314,6 +297,70 @@
   --sidebar-accent-foreground: var(--lw-ink);
   --sidebar-border: var(--lw-rule);
   --sidebar-ring: var(--lw-hand);
+
+  /* Tailwind's own scales, for classes such as `rounded-md` and
+     `font-sans` that read them as variables. */
+  --radius-xs: var(--lw-radius-soft);
+  --radius-sm: var(--lw-radius-soft);
+  --radius-md: var(--lw-radius-soft);
+  --radius-lg: var(--lw-radius-soft);
+  --radius-xl: var(--lw-radius-soft);
+  --radius-2xl: var(--lw-radius-soft);
+  --radius-3xl: var(--lw-radius-soft);
+  --radius-4xl: var(--lw-radius-soft);
+  --font-sans: var(--lw-font-text);
+  --font-mono: var(--lw-font-code);
+
+  /* The engine's colours. */
+  --drawsmith-bg: var(--lw-ground-raised);
+  --drawsmith-surface: var(--lw-ground-raised);
+  --drawsmith-ink: var(--lw-ink);
+  --drawsmith-muted: var(--lw-ink-soft);
+  --drawsmith-edge: var(--lw-drawing-edge);
+  --drawsmith-selection: var(--lw-hand);
+  --drawsmith-guide: var(--lw-hand);
+  --drawsmith-slate: var(--lw-drawing-slate);
+  --drawsmith-slate-soft: var(--lw-drawing-slate-soft);
+  --drawsmith-slate-faint: var(--lw-drawing-slate-faint);
+  --drawsmith-slate-ink: var(--lw-drawing-slate-ink);
+  --drawsmith-slate-on: var(--lw-drawing-slate-on);
+  --drawsmith-rose: var(--lw-pigment-madder);
+  --drawsmith-rose-soft: var(--lw-drawing-rose-soft);
+  --drawsmith-rose-faint: var(--lw-drawing-rose-faint);
+  --drawsmith-rose-ink: var(--lw-drawing-rose-ink);
+  --drawsmith-rose-on: var(--lw-drawing-rose-on);
+  --drawsmith-amber: var(--lw-pigment-ochre);
+  --drawsmith-amber-soft: var(--lw-drawing-amber-soft);
+  --drawsmith-amber-faint: var(--lw-drawing-amber-faint);
+  --drawsmith-amber-ink: var(--lw-drawing-amber-ink);
+  --drawsmith-amber-on: var(--lw-drawing-amber-on);
+  --drawsmith-emerald: var(--lw-pigment-terre-verte);
+  --drawsmith-emerald-soft: var(--lw-drawing-emerald-soft);
+  --drawsmith-emerald-faint: var(--lw-drawing-emerald-faint);
+  --drawsmith-emerald-ink: var(--lw-drawing-emerald-ink);
+  --drawsmith-emerald-on: var(--lw-drawing-emerald-on);
+  --drawsmith-teal: var(--lw-pigment-verdigris);
+  --drawsmith-teal-soft: var(--lw-drawing-teal-soft);
+  --drawsmith-teal-faint: var(--lw-drawing-teal-faint);
+  --drawsmith-teal-ink: var(--lw-drawing-teal-ink);
+  --drawsmith-teal-on: var(--lw-drawing-teal-on);
+  --drawsmith-sky: var(--lw-pigment-woad);
+  --drawsmith-sky-soft: var(--lw-drawing-sky-soft);
+  --drawsmith-sky-faint: var(--lw-drawing-sky-faint);
+  --drawsmith-sky-ink: var(--lw-drawing-sky-ink);
+  --drawsmith-sky-on: var(--lw-drawing-sky-on);
+  --drawsmith-indigo: var(--lw-pigment-iron-gall);
+  --drawsmith-indigo-soft: var(--lw-drawing-indigo-soft);
+  --drawsmith-indigo-faint: var(--lw-drawing-indigo-faint);
+  --drawsmith-indigo-ink: var(--lw-drawing-indigo-ink);
+  --drawsmith-indigo-on: var(--lw-drawing-indigo-on);
+  --drawsmith-violet: var(--lw-pigment-folium);
+  --drawsmith-violet-soft: var(--lw-drawing-violet-soft);
+  --drawsmith-violet-faint: var(--lw-drawing-violet-faint);
+  --drawsmith-violet-ink: var(--lw-drawing-violet-ink);
+  --drawsmith-violet-on: var(--lw-drawing-violet-on);
+  --drawsmith-shadow-low: var(--lw-drawing-shadow-low);
+  --drawsmith-shadow-high: var(--lw-drawing-shadow-high);
 }
 
 /* ------------------------------------------------- Tailwind's names */
@@ -362,23 +409,11 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  --default-border-width: var(--lw-stroke-hair);
-  --default-outline-width: var(--lw-stroke-hand);
-  --default-ring-width: var(--lw-stroke-hand);
-
   --radius-soft: var(--lw-radius-soft);
   --radius-round: var(--lw-radius-round);
-  --radius-xs: var(--lw-radius-soft);
-  --radius-sm: var(--lw-radius-soft);
-  --radius-md: var(--lw-radius-soft);
-  --radius-lg: var(--lw-radius-soft);
-  --radius-xl: var(--lw-radius-soft);
-  --radius-2xl: var(--lw-radius-soft);
-  --radius-3xl: var(--lw-radius-soft);
-  --radius-4xl: var(--lw-radius-soft);
 
-  --font-sans: var(--lw-font-text);
-  --font-mono: var(--lw-font-code);
+  --font-text: var(--lw-font-text);
+  --font-code: var(--lw-font-code);
 
   --text-key: var(--lw-type-key);
   --text-key--line-height: 1.4;
@@ -494,14 +529,9 @@
   }
 }
 
-/* --------------------------------------------- the page's own surfaces */
+/* ---------------------------------------------- the surfaces it draws */
 @layer base {
-  *,
-  ::before,
-  ::after {
-    border-color: var(--lw-rule);
-  }
-  html {
+  .lineweight {
     background: var(--lw-ground);
     color: var(--lw-ink);
     font-family: var(--lw-font-text);
@@ -510,27 +540,33 @@
     scrollbar-color: var(--lw-rule-strong) var(--lw-ground);
     -webkit-text-size-adjust: 100%;
   }
-  ::selection {
+  .lineweight,
+  .lineweight *,
+  .lineweight ::before,
+  .lineweight ::after {
+    border-color: var(--lw-rule);
+  }
+  .lineweight ::selection {
     background: var(--lw-hand-wash);
     color: var(--lw-ink);
   }
-  :focus-visible {
+  .lineweight :focus-visible {
     outline: var(--lw-stroke-hand) solid var(--lw-hand);
     outline-offset: 2px;
   }
-  code,
-  kbd,
-  pre,
-  samp {
+  .lineweight :is(code, kbd, pre, samp) {
     font-family: var(--lw-font-code);
     font-variant-ligatures: none;
   }
   /* Light type on a dark ground reads a touch tighter, so Lampblack opens
      it a little; Arabic is never tracked. */
-  :where(.dark, [data-theme='dark']) {
+  .lineweight:where(.dark, [data-theme='dark']),
+  .lineweight :where(.dark, [data-theme='dark']),
+  :where(.dark, [data-theme='dark']) .lineweight {
     letter-spacing: 0.01em;
   }
-  :where(:lang(ar)) {
+  .lineweight:where(:lang(ar)),
+  .lineweight :where(:lang(ar)) {
     letter-spacing: 0;
   }
   /* A diagram's text is set by the engine's measures, never by the page's

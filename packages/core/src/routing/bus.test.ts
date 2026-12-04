@@ -82,7 +82,6 @@ describe('busKey', () => {
     ['a cross', { fromHead: 'cross' as const }],
     ['a lollipop', { fromHead: 'lollipop' as const }],
     ['an end label there', { fromLabel: '1' }],
-    ['bends set by hand', { waypoints: [{ x: 260, y: 150 }] }],
     ['a hidden line', { hidden: true }],
     ['a message', { variant: 'message' as const }],
     ['no named side', { fromPort: undefined }],
@@ -90,6 +89,11 @@ describe('busKey', () => {
     expect(key(line('x', 'a', more as Partial<DiagramEdge>), 'from')).toBe(
       undefined
     );
+  });
+
+  it('names the end of a line bent by hand as it names the line unbent', () => {
+    const bent = line('x', 'a', { waypoints: [{ x: 260, y: 150 }] });
+    expect(key(bent, 'from')).toBe(key(line('x', 'a'), 'from'));
   });
 
   it('names no self-loop and no end on a group', () => {

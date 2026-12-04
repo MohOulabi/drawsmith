@@ -176,8 +176,12 @@ export const moveBy: Command<MoveArgs> = (ctx, args) => {
 export interface ResizeArgs extends DrawnBoxesArgs {
   /** A node, or a group whose frame is resized. */
   id: Id;
-  /** The new box. */
-  box: Rect;
+  /** The new box. Absent: the box stays, as when only `stem` is given. */
+  box?: Rect;
+  /** For a lifeline of a sequence diagram: how long its tail is below its
+   *  header, in canvas units (the document's `stem`); null gives the
+   *  length back to the layout. Absent: the tail stays as it is. */
+  stem?: number | null;
 }
 
 /** Gives a node or a group frame a new box. The node's lines keep their
@@ -185,12 +189,22 @@ export interface ResizeArgs extends DrawnBoxesArgs {
  *  covers. A stack and its members are sized and placed by the stack,
  *  and left as they are, and so is everything in a diagram whose layout
  *  sets every place itself (`editingOf(doc, id).byPosition` false), where a
- *  box written would move a topic out of its map or be drawn nowhere. */
+ *  box written would move a topic out of its map or be drawn nowhere. A
+ *  lifeline of a sequence diagram is the one exception: its header takes
+ *  the width and height of `box` and never its place, which the layout
+ *  gives, and its tail the length `stem` says. */
 export const resize: Command<ResizeArgs> = (ctx, args) => {
   const { id, box } = args;
   const found = lookup(ctx.doc, id);
   if (!found || found.kind === 'edge' || isLocked(ctx, id)) return NOTHING;
-  if (!editingOf(ctx.doc, id, ctx).byPosition) return NOTHING;
+  const editing = editingOf(ctx.doc, id, ctx);
+  if (
+    found.kind === 'node' &&
+    found.el.shape === 'lifeline' &&
+    editing.model === 'sequence'
+  )
+    return lifelineSized(id, box, args.stem);
+  if (!editing.byPosition || !box) return NOTHING;
   if (stackOf(ctx.doc, id) || (found.kind === 'group' && isStack(found.el)))
     return NOTHING;
   const { x, y, w, h } = box;
@@ -207,6 +221,26 @@ export const resize: Command<ResizeArgs> = (ctx, args) => {
   }
   return { ops };
 };
+
+/* A lifeline's header size and tail length, as `resize` writes them: a
+   whole positive size, a whole length of at least 0, never a place. */
+function lifelineSized(
+  id: Id,
+  box: Rect | undefined,
+  stem: number | null | undefined
+): CommandResult {
+  const set: Record<string, number> = {};
+  if (box && box.w > 0 && box.h > 0) {
+    set.w = Math.round(box.w) || 1;
+    set.h = Math.round(box.h) || 1;
+  }
+  if (typeof stem === 'number' && Number.isFinite(stem))
+    set.stem = Math.max(0, Math.round(stem));
+  const op: Op = { op: 'update', id };
+  if (Object.keys(set).length > 0) op.set = set;
+  if (stem === null) op.unset = ['stem'];
+  return op.set || op.unset ? { ops: [op] } : NOTHING;
+}
 
 /** Arguments of `rotate`. */
 export interface RotateArgs extends TargetArgs, DrawnBoxesArgs {

@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "kind": "org",
+  "nodes": [
+    { "id": "ceo", "label": "Sara Haddad\nChief executive" },
+    { "id": "cto", "label": "Omar Nasser\nEngineering" },
+    { "id": "coo", "label": "Lina Farah\nOperations" },
+    { "id": "cfo", "label": "Yusuf Karim\nFinance", "collapsed": true },
+    { "id": "web", "label": "Web team" },
+    { "id": "app", "label": "App team" },
+    { "id": "s1", "label": "Support" },
+    { "id": "s2", "label": "Delivery" },
+    { "id": "s3", "label": "Warehouse" },
+    { "id": "s4", "label": "Buying" },
+    { "id": "s5", "label": "Returns" },
+    { "id": "f1", "label": "Payroll" },
+    { "id": "f2", "label": "Accounts" }
+  ],
+  "edges": [
+    { "id": "e1", "from": "ceo", "to": "cto" },
+    { "id": "e2", "from": "ceo", "to": "coo" },
+    { "id": "e3", "from": "ceo", "to": "cfo" },
+    { "id": "e4", "from": "cto", "to": "web" },
+    { "id": "e5", "from": "cto", "to": "app" },
+    { "id": "e6", "from": "coo", "to": "s1" },
+    { "id": "e7", "from": "coo", "to": "s2" },
+    { "id": "e8", "from": "coo", "to": "s3" },
+    { "id": "e9", "from": "coo", "to": "s4" },
+    { "id": "e10", "from": "coo", "to": "s5" },
+    { "id": "e11", "from": "cfo", "to": "f1" },
+    { "id": "e12", "from": "cfo", "to": "f2" }
+  ]
+}

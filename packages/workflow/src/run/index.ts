@@ -7,6 +7,7 @@ export { eventMarks, RUN_MARKS, type RunMark } from './marks';
 export {
   type FailReason,
   MAX_STEP_RUNS,
+  missingHandlers,
   type RunEnded,
   type RunEvent,
   type RunEventBase,

@@ -2,12 +2,44 @@
 
 import dynamic from 'next/dynamic';
 import { type ComponentType, useState } from 'react';
+import { EDITOR_GUIDE_LIVE } from './editor-guides-live';
+import { FILES_GUIDE_LIVE } from './files-guides-live';
 
 /* The examples that run in the browser, each loaded only by a page that
    shows it: every docs page is one route, and a plain import here would
    send the editor's code to a page that only shows a table. Each is still
    drawn into the HTML when the site is built. */
 const LIVE: Record<string, ComponentType> = {
+  ...EDITOR_GUIDE_LIVE,
+  ...FILES_GUIDE_LIVE,
+  'ready-made-editor': dynamic(() =>
+    import('./ready-made-editor-live').then(m => m.ReadyMadeEditorLive)
+  ),
+  'draw-model-output': dynamic(() =>
+    import('./draw-model-output-live').then(m => m.DrawModelOutputLive)
+  ),
+  'large-service-map': dynamic(() =>
+    import('./large-service-map-live').then(m => m.LargeServiceMapLive)
+  ),
+  'save-to-your-server': dynamic(() =>
+    import('./save-to-your-server-live').then(m => m.SaveToYourServerLive)
+  ),
+  'use-a-document': dynamic(() =>
+    import('./use-a-document/app/order-flow').then(m => m.OrderFlow)
+  ),
+  edit: dynamic(() =>
+    import('./edit/app/edit/order-editor').then(m => m.OrderEditor)
+  ),
+  export: dynamic(() => import('./export-live').then(m => m.ExportLive)),
+  'drawing-steps': dynamic(() =>
+    import('./drawing-steps').then(m => m.DrawingSteps)
+  ),
+  'newer-document': dynamic(() =>
+    import('./newer-document').then(m => m.NewerDocument)
+  ),
+  'who-holds-the-document': dynamic(() =>
+    import('./who-holds-the-document').then(m => m.WhoHoldsTheDocument)
+  ),
   'first-diagram': dynamic(() =>
     import('./first-diagram').then(m => m.FirstDiagram)
   ),
@@ -52,22 +84,9 @@ const LIVE: Record<string, ComponentType> = {
   'large-diagram': dynamic(() =>
     import('./large-diagram').then(m => m.LargeDiagram)
   ),
-  'dagre-layout': dynamic(() =>
-    import('./dagre-example').then(m => m.DagreExample)
-  ),
-  'tidy-tree-layout': dynamic(() =>
-    import('./tidy-tree-example').then(m => m.TidyTreeExample)
-  ),
-  'elk-layout': dynamic(() => import('./elk-example').then(m => m.ElkExample)),
-  'force-layout': dynamic(() =>
-    import('./force-example').then(m => m.ForceExample)
-  ),
   'own-view': dynamic(() => import('./own-view').then(m => m.OwnView)),
   'arriving-text': dynamic(() =>
     import('./arriving-text').then(m => m.ArrivingText)
-  ),
-  'themed-diagram': dynamic(() =>
-    import('./themed-diagram').then(m => m.ThemedDiagram)
   ),
   'document-diagram': dynamic(() =>
     import('./document-diagram').then(m => m.DocumentDiagram)
@@ -83,9 +102,6 @@ const LIVE: Record<string, ComponentType> = {
   ),
   'whole-editor': dynamic(() =>
     import('./whole-editor').then(m => m.WholeEditor)
-  ),
-  'editor-icons': dynamic(() =>
-    import('./editor-icons').then(m => m.EditorIcons)
   ),
   'selection-note': dynamic(() =>
     import('./selection-note').then(m => m.SelectionNoteExample)
@@ -106,55 +122,34 @@ const LIVE: Record<string, ComponentType> = {
   'new-node-request': dynamic(() =>
     import('./new-node-request').then(m => m.NewNodeRequest)
   ),
-  'workflow-package': dynamic(() =>
-    import('./workflow-package-frame').then(m => m.WorkflowPackageFrame)
-  ),
   'workflow-builder': dynamic(() =>
-    import('./workflow-builder').then(m => m.WorkflowBuilder)
-  ),
-  'workflow-steps': dynamic(() =>
-    import('./workflow-steps').then(m => m.WorkflowSteps)
-  ),
-  'workflow-rules': dynamic(() =>
-    import('./workflow-rules').then(m => m.WorkflowRules)
-  ),
-  'workflow-settings': dynamic(() =>
-    import('./workflow-settings').then(m => m.WorkflowSettings)
-  ),
-  'workflow-adding': dynamic(() =>
-    import('./workflow-adding').then(m => m.WorkflowAdding)
-  ),
-  'workflow-graph': dynamic(() =>
-    import('./workflow-graph').then(m => m.WorkflowGraph)
+    import('./workflow-live-examples').then(m => m.WorkflowBuilderLive)
   ),
   'workflow-run': dynamic(() =>
-    import('./workflow-run').then(m => m.WorkflowRun)
+    import('./workflow-live-examples').then(m => m.WorkflowRunLive)
   ),
-  'brand-theme': dynamic(() => import('./brand-theme').then(m => m.BrandTheme)),
+  'workflow-steps': dynamic(() =>
+    import('./workflow-live-examples').then(m => m.WorkflowStepsLive)
+  ),
+  'workflow-connections': dynamic(() =>
+    import('./workflow-live-examples').then(m => m.WorkflowConnectionsLive)
+  ),
+  'workflow-live': dynamic(() =>
+    import('./workflow-live-examples').then(m => m.WorkflowLiveLive)
+  ),
+  'workflow-save': dynamic(() =>
+    import('./workflow-live-examples').then(m => m.WorkflowSaveLive)
+  ),
   'layout-switch': dynamic(() =>
     import('./layout-switch').then(m => m.LayoutSwitch)
   ),
-  'own-layout': dynamic(() => import('./own-layout').then(m => m.OwnLayout)),
-  lines: dynamic(() => import('./lines').then(m => m.Lines)),
-  'turned-nodes': dynamic(() =>
-    import('./turned-nodes').then(m => m.TurnedNodes)
-  ),
-  'own-shape': dynamic(() => import('./own-shape').then(m => m.OwnShape)),
   'own-editor': dynamic(() => import('./own-editor').then(m => m.OwnEditor)),
-  'editor-arabic': dynamic(() =>
-    import('./editor-arabic').then(m => m.EditorArabic)
-  ),
   'editor-regions': dynamic(() =>
     import('./editor-regions').then(m => m.EditorRegions)
   ),
-  'png-in-page': dynamic(() => import('./png-in-page').then(m => m.PngInPage)),
   'node-cards': dynamic(() => import('./node-cards').then(m => m.NodeCards)),
   'context-menu': dynamic(() =>
     import('./context-menu').then(m => m.ContextMenuExample)
-  ),
-  autosave: dynamic(() => import('./autosave').then(m => m.Autosave)),
-  'side-by-side': dynamic(() =>
-    import('./side-by-side').then(m => m.SideBySide)
   ),
   'kanban-board': dynamic(() =>
     import('./kanban-board').then(m => m.KanbanBoard)
@@ -163,12 +158,6 @@ const LIVE: Record<string, ComponentType> = {
     import('./own-shortcuts').then(m => m.OwnShortcuts)
   ),
   'own-labels': dynamic(() => import('./own-labels').then(m => m.OwnLabels)),
-  'icon-nodes': dynamic(() => import('./icon-nodes').then(m => m.IconNodes)),
-  'icon-places': dynamic(() => import('./icon-places').then(m => m.IconPlaces)),
-  'icon-styles': dynamic(() => import('./icon-styles').then(m => m.IconStyles)),
-  'icon-in-document': dynamic(() =>
-    import('./icon-in-document').then(m => m.IconInDocument)
-  ),
   'kind-flowchart': dynamic(() =>
     import('./kind-flowchart').then(m => m.FlowchartKind)
   ),
@@ -177,6 +166,43 @@ const LIVE: Record<string, ComponentType> = {
     import('./theme-switch').then(m => m.ThemeSwitch)
   ),
   'editor-png': dynamic(() => import('./editor-png').then(m => m.EditorPng)),
+  'choose-layout': dynamic(() =>
+    import('./choose-layout/app/edit/order-editor').then(m => m.OrderEditor)
+  ),
+  'custom-layout': dynamic(() =>
+    import('./custom-layout/app/steps/steps').then(m => m.Steps)
+  ),
+  'layout-dagre': dynamic(() =>
+    import('./layout-dagre/app/services/services').then(m => m.Services)
+  ),
+  'layout-d3-hierarchy': dynamic(() =>
+    import('./layout-d3-hierarchy/app/team/team').then(m => m.Team)
+  ),
+  'layout-elk': dynamic(() =>
+    import('./layout-elk/app/network/network').then(m => m.Network)
+  ),
+  'layout-d3-force': dynamic(() =>
+    import('./layout-d3-force/app/people/people').then(m => m.People)
+  ),
+  edges: dynamic(() =>
+    import('./edges/app/edit/order-editor').then(m => m.OrderEditor)
+  ),
+  rotate: dynamic(() =>
+    import('./rotate/app/edit/order-editor').then(m => m.OrderEditor)
+  ),
+  'several-diagrams': dynamic(() =>
+    import('./several-diagrams/app/edit/order-editor').then(m => m.OrderEditor)
+  ),
+  trees: dynamic(() =>
+    import('./trees/app/org/org-chart').then(m => m.OrgChart)
+  ),
+  icons: dynamic(() => import('./icons-live').then(m => m.IconsLive)),
+  'custom-shapes': dynamic(() =>
+    import('./custom-shapes-live').then(m => m.CustomShapesLive)
+  ),
+  rtl: dynamic(() => import('./rtl-live').then(m => m.RtlLive)),
+  theme: dynamic(() => import('./theme-live').then(m => m.ThemeLive)),
+  fonts: dynamic(() => import('./fonts-live').then(m => m.FontsLive)),
 };
 
 /** The names of the examples that run in the browser. */

@@ -1,0 +1,4 @@
+{
+  "title": "@drawsmith/react",
+  "pages": ["index", "diagram", "drawing", "content", "server"]
+}

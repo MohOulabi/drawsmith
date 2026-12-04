@@ -1,0 +1,58 @@
+---
+title: What an exported picture keeps
+description: A look survives an export when it is in the scene. The theme, a shape of your own and transformScene put it there. A page's stylesheet and React content do not.
+---
+
+This page explains one rule: which parts of the look on your page reach an SVG file, a PNG, a PDF and the command line's pictures, and which stay behind.
+
+## One list draws everything
+
+Every output is drawn from one thing, the scene. The scene is a plain list of what to draw, built from the document, the theme and the definitions you give. The viewer, the editor's canvas, an SVG string, a PNG, a PDF, the Markdown plugins and the command line all draw that same list. So one rule decides what an export keeps.
+
+**A look survives an export when it is in the scene.**
+
+What the document says is always there: a node's colour, its fill, its opacity, its shadow, its link. Beyond the document, three things put a look into the scene, and two things people reach for first do not.
+
+| Where the look lives | In the scene | In an SVG file, a PNG, a PDF and the command line |
+| --- | --- | --- |
+| A theme, given as `theme` | Yes | Kept, when you give the same theme to the export |
+| A shape definition, given in `shapes` | Yes | Kept |
+| A function given as `transformScene` | Yes | Kept |
+| A rule in your page's stylesheet | No | Lost |
+| React content from `renderNode` | No | Lost. The plain shape and label are drawn |
+
+A PNG is pixels, so it holds no link. An SVG file and a PDF keep a node's link.
+
+## A look that survives
+
+The card below is a shape of your own. Its `parts` draw a tinted band on its outline, and each part gives its own `opacity`, so the band is in the scene and in every picture made from it.
+
+<Example name='kept-looks' />
+
+The picture above is markup made when this page was built. No script draws it, and a PNG of the same document shows the same card. [Shapes of your own](/docs/guides/custom-shapes) covers the whole definition.
+
+A theme works the same way: it holds every size, weight, corner and colour a drawing uses. Give the same theme to everything that draws and every picture agrees with the page ([Colours, dark mode and your brand](/docs/guides/theme)).
+
+`transformScene` is a function from the built scene to the scene to draw. It runs where the scene is built, so what it changes is changed in every output. Use it for a look that depends on the document in a way a theme and a shape cannot say. This one fades every node the document tags as a draft in its `meta`:
+
+<Source file='site/examples/kept-looks-transform.ts' />
+
+It must be pure, and it cannot change a size layout has already used. Sizes belong in the theme, or in `nodeSize`.
+
+## A look that stays behind
+
+**A stylesheet of your page.** CSS your page puts on `.drawsmith-node` or any other class styles the live view and nothing else. A saved SVG opened in another program, a PNG and the command line never load your page's stylesheet. Move the look into the theme: a colour into the palette, a line width into the node's or the edge's, a corner into the corner scale. One picture still follows the page: an SVG drawn with `colors: 'page'` and placed inline takes its colours from the theme stylesheet the page loads. That carries colours only.
+
+**React content.** A card drawn by `renderNode` is React, and React content runs only in a browser. `ServerDiagram`, `StaticDiagram`, an SVG string, a PNG and a PDF draw such a node as its plain shape and label. Where a picture must show what the card shows, draw it with a shape of your own, and keep `renderNode` for what only a live page can do, such as a button or an input. Both can be given at once: the shape is drawn beneath, and the content lies over it on the page. The steps of the workflow builder are made this way, in [Define the steps people can add](/docs/guides/workflow-steps).
+
+## When a definition is missing
+
+A node whose shape is `custom:<name>` is drawn as a plain rectangle wherever the definition for that name was not given. The document keeps the name, so nothing is lost, and the drawing says what happened: one `shape-not-drawn` warning for each such name, with the nodes that use it. `renderDiagram` and `useDiagramScene` give it in their `warnings`, `Diagram` hands the same list to `onStateChange`, and the command line prints it among a file's problems ([Warnings](/docs/reference/warnings)).
+
+The cure is always the same. Give the definition to the thing that draws. The command line takes your shapes with `--pack`, as [Draw your own shapes](/docs/guides/cli#draw-your-own-shapes) shows.
+
+## Next
+
+- [Export SVG and PNG in the browser](/docs/guides/export-browser), with the theme your editor draws with.
+- [Shapes of your own](/docs/guides/custom-shapes), for a look every picture keeps.
+- [Colours, dark mode and your brand](/docs/guides/theme), for one theme everywhere.

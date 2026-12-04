@@ -58,7 +58,7 @@ function Picker() {
 export function PortClickPicker() {
   return (
     <EditorRoot defaultDoc={doc}>
-      <Canvas style={{ height: 320 }} />
+      <Canvas style={{ height: 320 }} pressToPan />
       <Picker />
     </EditorRoot>
   );

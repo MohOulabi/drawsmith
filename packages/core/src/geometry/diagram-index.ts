@@ -34,7 +34,14 @@ import {
   segmentTouchesBox,
 } from './measure';
 import { boundsOf, grow, unionAll } from './rect';
-import type { EdgePath, Geometry, NodeBox, Rect, Sizes } from './types';
+import type {
+  EdgePath,
+  Geometry,
+  NodeBox,
+  NodeSize,
+  Rect,
+  Sizes,
+} from './types';
 
 /** The kind of document element a hit or an item is. */
 export type IndexKind = 'node' | 'edge' | 'group';
@@ -245,6 +252,55 @@ function boxesShape(boxes: readonly Rect[], radius = 0): Shape {
   };
 }
 
+/** Room the scene leaves between a fragment's tab or side and its
+ *  condition or a section's words, and round those words on their backing. */
+const FRAGMENT_WORDS_INSET = 8;
+const FRAGMENT_WORDS_PAD = 4;
+
+/** Where a fragment draws its words, as the scene places them: the tab
+ *  with the condition beside it along the top, and each later section's
+ *  words just under its line, all on the tab's side. Empty without the
+ *  sizes the document was laid out from. */
+function fragmentWords(
+  n: DiagramNode,
+  box: NodeBox,
+  size: NodeSize | undefined
+): Rect[] {
+  if (!size?.tab) return [];
+  const right = n.style?.align === 'right';
+  const from = (w: number, y: number, h: number): Rect => {
+    const wide = Math.min(box.w, w);
+    return { x: right ? box.x + box.w - wide : box.x, y, w: wide, h };
+  };
+  const th = Math.min(box.h, size.tab.h);
+  const guard = size.guard;
+  const out = [
+    from(
+      size.tab.w +
+        (guard ? FRAGMENT_WORDS_INSET + guard.w + FRAGMENT_WORDS_PAD : 0),
+      box.y + Math.min(0, (th - (guard?.h ?? 0)) / 2),
+      Math.max(th, guard?.h ?? 0)
+    ),
+  ];
+  (n.branches ?? []).forEach((_, i) => {
+    const y = box.sections?.[i];
+    const words = size.sections?.[i];
+    if (y === undefined || !words) return;
+    out.push(
+      from(FRAGMENT_WORDS_INSET + words.w + FRAGMENT_WORDS_PAD, y + 2, words.h)
+    );
+  });
+  return out;
+}
+
+/** Two shapes as one: the nearer of the two, touching where either does. */
+function eitherShape(a: Shape, b: Shape): Shape {
+  return {
+    distance: p => Math.min(a.distance(p), b.distance(p)),
+    touches: r => a.touches(r) || b.touches(r),
+  };
+}
+
 /** The outline of a box and nothing inside it: frames and fragments. */
 function borderShape(box: Rect, radius: number, half: number): Shape {
   const inner = grow(box, -half);
@@ -335,6 +391,7 @@ export function createDiagramIndex(
   const labelSizes = new Map(
     (options.sizes?.edgeLabels ?? []).map(t => [t.id, t])
   );
+  const nodeSizes = new Map((options.sizes?.nodes ?? []).map(t => [t.id, t]));
   const bottom =
     geometry.bounds.w > 0 || geometry.bounds.h > 0
       ? geometry.bounds.y + geometry.bounds.h
@@ -477,15 +534,19 @@ export function createDiagramIndex(
     const half = sw / 2;
     if (def.name === 'fragment') {
       // A fragment, or a highlighted band (a fragment with no operator),
-      // covers the messages it spans; only its outline is its own.
+      // covers the messages it spans; only its outline is its own, with
+      // the words it draws: its tab, its condition and its sections'.
       const band = !n.label?.trim();
+      const outline = borderShape(box, n.style?.radius ?? 0, half);
+      const words = band ? [] : fragmentWords(n, box, nodeSizes.get(n.id));
       (band ? bands : nodes).push({
         kind: 'node',
         id: n.id,
         part: band ? 'band' : 'node',
-        box: grow(box, half),
+        box: unionAll([grow(box, half), ...words]),
         half,
-        shape: borderShape(box, n.style?.radius ?? 0, half),
+        shape:
+          words.length > 0 ? eitherShape(outline, boxesShape(words)) : outline,
       });
       return;
     }

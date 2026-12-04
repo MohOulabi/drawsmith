@@ -1,0 +1,173 @@
+---
+title: Use Drawsmith with an AI assistant
+description: Where the docs are as Markdown, a rules file for your coding assistant that heads off the usual mistakes, and three prompts to paste.
+packages: ['@drawsmith/react', '@drawsmith/core']
+runs: Wherever your assistant works
+---
+
+## Give your assistant the docs
+
+Every docs page has a Markdown version at its own address with `.md` added. This page is at `<site-url>/docs/learn/ai.md`. Examples there are whole files, each under the name it has in an app, with the lines that matter and the notes said after it. An assistant reads that better than the page.
+
+| What | Where |
+| --- | --- |
+| A page as Markdown | The page's address with `.md` added |
+| Every page, one link each | `<site-url>/llms.txt` |
+| Every page in one file | `<site-url>/llms-full.txt` |
+| One package's pages | The package's address with `/llms.txt` added, such as `<site-url>/docs/reference/core/llms.txt` |
+
+Paste the address of the page for your task into the chat. An assistant that can read the web fetches it. One that cannot needs the text itself, which the menu beside each page's title copies. The same menu opens the page in ChatGPT or in the Claude app with a prompt that names it.
+
+## Rules for your coding assistant
+
+Save this file in your project, where your assistant reads its instructions: `AGENTS.md`, `CLAUDE.md` or your editor's rules file. Each rule says why in a few words, so the assistant can judge a case the rule does not name.
+
+```md title="AGENTS.md"
+# Drawsmith in this project
+
+Docs: <site-url>/llms.txt lists every page. Each page has a Markdown
+version at its address with `.md` added. Read the page for the task
+before writing code, and copy its files rather than guessing props.
+
+## Setup
+- The packages need React 19 and React DOM 19. Their peer is `^19`,
+  so they do not install into a React 18 app.
+- Import `@drawsmith/core/theme.css` and `@drawsmith/core/fonts.css`
+  once, in the root layout. Without `theme.css` a diagram is drawn
+  in plain black. Without `fonts.css` labels are drawn in another font
+  than they were measured in, and no longer fit their boxes as meant.
+- `'use client'`: the client entries are marked already, so a Server
+  Component may render `<Diagram source={text} />` as it is. Add
+  `'use client'` only to a file of ours that calls a hook, keeps state
+  or passes a function as a prop (`onChange`, `onNodeClick`,
+  `renderNode`). Never add it to an async page or to a file that
+  exports `metadata` or `generateStaticParams`: those must stay on the
+  server. A page that awaits `params` renders an editor from a client
+  file of its own.
+- Vite's dev server needs `optimizeDeps: { exclude: ['@drawsmith/core'],
+  include: ['@drawsmith/core > elkjs/lib/elk.bundled.js'] }`, or layout
+  runs on the main thread. Next.js needs nothing more.
+
+## Which entry runs where
+- In the browser: `Diagram` from `@drawsmith/react`. Editing:
+  `EditorRoot`, `Canvas` and the editing hooks from
+  `@drawsmith/react/edit`.
+- In a React server: `ServerDiagram` and `prepareDiagram` from
+  `@drawsmith/react/server`, so the first picture comes in the HTML.
+- An SVG string anywhere, Node, Bun, edge functions and workers
+  included: `renderDiagram` from `@drawsmith/core/render`.
+- PNG: `@drawsmith/export/browser` in a page, `@drawsmith/export/node`
+  in Node or Bun, `@drawsmith/export/wasm` at the edge and in workers,
+  since they read no files. PDF: `@drawsmith/export/pdf`.
+- The ready-made editor is not on npm. The shadcn command copies it
+  into `components/lineweight` and changes nothing else. Import
+  `Editor` from `@/components/lineweight/editor/editor`, never from a
+  `@drawsmith/` package. Its stylesheet is
+  `components/lineweight/lineweight.css`, imported once from the
+  global stylesheet, and it styles only what is inside the editor.
+
+## Documents
+- A diagram is JSON: `{ "version": 1, "nodes": [], "edges": [] }`.
+  A node has an `id` and usually a `label`. Its place is `x`, `y`,
+  `w` and `h`, never `position`. An edge has its own `id` and joins
+  two node ids with `from` and `to`, never `source` and `target`.
+- `Diagram` and `EditorRoot` read any JSON through `coerceDoc`
+  themselves, so hand them what the server sent. Where our own code
+  reads a document from a request, a file or a model, call
+  `coerceDoc(json).doc` from `@drawsmith/core` first. It always gives a
+  valid document and lists what it repaired in `notes`. Write no checks
+  of our own.
+- `Diagram` takes Mermaid text as `source` or a document as `doc`.
+  `EditorRoot` takes a document only. To edit Mermaid, read it with
+  `fromMermaid(text)` from `@drawsmith/core/mermaid` and use its `doc`
+  when `status` is `'ok'`.
+
+## Results and errors
+- These never throw. They return a result with a `status`, so check
+  `status === 'ok'` before reading `svg`, `png`, `pdf` or `doc`:
+  `renderDiagram`, `renderDiagramPng` (`@drawsmith/export/node`),
+  `renderDiagramPdf`, `fromMermaid`, `fromDrawio`, `fromPlantUML`.
+- These throw, so call them in `try`: `renderPng` in every export
+  entry, `renderPdf`, and any editing hook called outside `EditorRoot`.
+- Colours have three defaults. `Diagram` uses `'page'`, the page's
+  `theme.css`. `renderDiagram` uses `'system'`, both modes in the SVG,
+  following the reader's setting. `renderDiagramPng` uses `'light'`.
+  For a file shown outside our pages, pass `colors: 'light'` or
+  `'dark'`.
+
+## Editing
+- Call `useHistory`, `usePlace`, `useSelection` and every other editing
+  hook in a component rendered inside `EditorRoot`, never in the
+  component that renders it: outside one they throw an error that names
+  the hook.
+- `defaultDoc` is read once. Changing it later does nothing. To show
+  another document, use `doc`, or give `EditorRoot` a new `key`.
+- With `doc`, keep it in state and set it from `onChange`. A `doc` that
+  differs from the one shown is a load: it empties undo and clears the
+  selection. So never build `doc` afresh from the first data each render.
+- `onChange` also reports what is not a person's edit, by its
+  `source`. `'layout'` is the editor placing a document that had no
+  places yet, so a handler that saves skips it:
+  `if (source !== 'layout') save(doc)`. Opening a diagram then writes
+  nothing. `'load'` is a whole new document. A template or an import
+  is worth saving. A new `doc` our own code passed in is reported as
+  `'load'` too, and need not be saved again.
+- `readOnly`, `abilities` and `canConnect` on `EditorRoot` limit what
+  people may do, and every control follows. Do not hide controls by
+  hand.
+- `Canvas` and the ready-made `Editor` fill their box. Give the box a
+  height: a `Canvas` given none is 480 pixels tall. `Diagram` sizes
+  itself.
+- Make `theme`, `labels`, `bindings` and lists of shapes once, outside
+  the component. A new one each render makes the editor do its work
+  again.
+```
+
+## Prompts to paste
+
+Each prompt names the page it follows, so the assistant reads the page first. Fill in what is in square brackets.
+
+### Add a diagram to a page
+
+```md
+Add a Drawsmith diagram to [the page, such as app/page.tsx]. First read
+<site-url>/docs/guides/diagram.md and follow it: install the two
+packages, import the two stylesheets once in my root layout, and render
+`Diagram` with this Mermaid as its `source`: [your Mermaid]. Keep the rest of
+my page as it is. When you finish, list the files you changed and the
+install command.
+```
+
+### Add an editor that saves to my server
+
+```md
+Add a Drawsmith diagram editor at [the page, such as /edit] that saves to
+my server through [my API, for example PUT /api/diagram]. First read
+<site-url>/docs/learn/save-to-your-server.md and use its files, the change
+to my root layout included. If I want the whole ready-made editor rather
+than a canvas with a few buttons, follow
+<site-url>/docs/guides/ready-made-editor.md instead. Its
+`lib/diagram-store.ts` is a stand-in: keep `readDiagram` and
+`writeDiagram` and call my database in them, and keep the check
+`source !== 'layout'` in the change handler so that opening a diagram
+writes nothing. When you finish, list the files you created or changed.
+```
+
+### Restyle diagrams to my brand
+
+```md
+Make every Drawsmith diagram in this app match my brand: [colours, font,
+corners]. First read <site-url>/docs/guides/theme.md. Set the colours
+as the `--drawsmith-` variables on an element round the diagrams, as the
+page does. Make one theme with `createTheme` from `@drawsmith/core/svg` for
+sizes and corners, once, outside any component, and pass it to each
+`Diagram` as `theme`. Keep light and dark working. When you finish, list
+the variables you set.
+```
+
+## What to check in what comes back
+
+- The two stylesheets are imported once, at the root.
+- Documents use `from` and `to` on edges, and JSON from outside passes through `coerceDoc`.
+- Hooks sit in a child of `EditorRoot`, and a `Canvas` has the height you want.
+- No file that renders a page on the server starts with `'use client'`.

@@ -34,7 +34,9 @@ export interface BuildFontOptions {
   weight?: number;
   /** Whether the face is italic. Absent: the font's own. */
   italic?: boolean;
-  /** How the module is written. Absent: `ts`. */
+  /** How the module is written. `js` is an ES module, named `.mjs` so
+   *  Node reads it as one in a project without `"type": "module"`.
+   *  Absent: `ts`. */
   format?: 'ts' | 'js' | 'json';
   /** The exported constant. Absent: from the family, weight and style. */
   constant?: string;
@@ -51,7 +53,8 @@ export interface BuiltFontModule {
   face: FaceData;
   /** The module (or JSON) text. */
   module: string;
-  /** A file name for it: `fustat-700.ts`, `brand-sans-400-italic.json`. */
+  /** A file name for it: `fustat-700.ts`, `brand-sans-400-italic.json`,
+   *  and `.mjs` for `js`. */
   fileName: string;
   /** What went into each file's table. */
   reports: FaceReport[];
@@ -160,7 +163,7 @@ export async function buildFontModule(
   const out: BuiltFontModule = {
     face,
     module,
-    fileName: `${kebab(face.family)}-${face.weight}${face.italic ? '-italic' : ''}.${format}`,
+    fileName: `${kebab(face.family)}-${face.weight}${face.italic ? '-italic' : ''}.${format === 'js' ? 'mjs' : format}`,
     reports: built.map(b => b.report),
     gzipBytes: gzipSync(module, { level: 9 }).length,
   };

@@ -508,7 +508,6 @@ const ar: Copy = {
       pages: 'الصفحات',
       rotation: 'قلب الأشكال',
       'mermaid-format': 'ترتيب نص Mermaid وتلوينه',
-      pdf: 'PDF',
       freehand: 'الرسم الحر',
       charts: 'مخططات بيانية من Mermaid',
       venn: 'مخططات فن',
@@ -521,6 +520,7 @@ const ar: Copy = {
       'assistant-skills': 'مهارات لمساعدات البرمجة',
       'more-docs': 'مزيد من الأدلة وصفحات المرجع',
       'online-sandbox': 'الأمثلة في بيئة تجريب على الإنترنت',
+      'docs-arabic': 'التوثيق بالعربية',
     },
   },
   flow: {

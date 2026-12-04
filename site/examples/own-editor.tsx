@@ -18,7 +18,11 @@ import doc from './checkout.drawsmith.json';
 function Tools() {
   const { tool, tools, setTool } = useTool();
   return (
-    <div role='toolbar' aria-label='Tools' className='example-controls'>
+    <div
+      role='toolbar'
+      aria-label='Tools'
+      className='mb-2 flex flex-wrap gap-2'
+    >
       {tools.map(t => (
         <button
           key={t.name}
@@ -44,7 +48,11 @@ function Actions() {
   const { zoom, zoomIn, zoomOut, fit } = useViewport();
   const { readOnly } = useAbilities();
   return (
-    <div role='toolbar' aria-label='Diagram' className='example-controls'>
+    <div
+      role='toolbar'
+      aria-label='Diagram'
+      className='mb-2 flex flex-wrap gap-2'
+    >
       <button
         type='button'
         disabled={readOnly}
@@ -68,7 +76,9 @@ function Actions() {
       <button type='button' onClick={zoomOut}>
         Zoom out
       </button>
-      <span className='example-readout'>{Math.round(zoom * 100)}%</span>
+      <span className='min-w-[3.5em] self-center text-center text-sm tabular-nums'>
+        {Math.round(zoom * 100)}%
+      </span>
       <button type='button' onClick={zoomIn}>
         Zoom in
       </button>
@@ -93,7 +103,7 @@ export function OwnEditor() {
         />{' '}
         Read only
       </label>
-      <Canvas style={{ height: 340 }} />
+      <Canvas style={{ height: 340 }} pressToPan />
     </EditorRoot>
   );
 }

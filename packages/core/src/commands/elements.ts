@@ -1,6 +1,7 @@
 /* Commands that add, connect, remove and edit single elements. */
 
 import { isSequenceDoc } from '../model/backdrop';
+import { isActivationBar } from '../model/bar';
 import { isSide } from '../model/constants';
 import { editingOf } from '../model/editing';
 import { END_FIELDS } from '../model/ends';
@@ -288,6 +289,7 @@ export const deleteElements: Command<DeleteArgs> = (ctx, args) => {
       p = lookup(doc, up);
     }
   const doomed = all.filter(id => !keep.has(id));
+  for (const id of emptiedParts(ctx, doomed)) doomed.push(id);
   // A region holds its members as a frame does, and is nothing without
   // them: one emptied by this delete goes with its last member, and so
   // does a region round it that it leaves empty. A plain group stays.
@@ -332,6 +334,45 @@ export const deleteElements: Command<DeleteArgs> = (ctx, args) => {
   if (ops.length === 0) return NOTHING;
   return { ops, select: ctx.selection.filter(id => keep.has(id)) };
 };
+
+/** The fragments, activation bars and notes not tied to a lifeline whose
+ *  every message goes with `doomed` (a message goes when it is named or
+ *  when a node at one of its ends goes), so none is left behind to wrap
+ *  the messages that close up under it. A note tied to a lifeline keeps
+ *  its row, and a locked part stays. */
+function emptiedParts(ctx: CommandContext, doomed: readonly Id[]): Id[] {
+  const doc = ctx.doc;
+  const named = new Set(doomed);
+  const nodes = new Set<Id>();
+  const take = (id: Id) => {
+    nodes.add(id);
+    for (const n of doc.nodes)
+      if (n.lifeline === id && !nodes.has(n.id)) take(n.id);
+  };
+  for (const id of doomed) if (lookup(doc, id)?.kind === 'node') take(id);
+  const going: boolean[] = [];
+  for (const e of doc.edges)
+    if (e.variant === 'message')
+      going.push(named.has(e.id) || nodes.has(e.from) || nodes.has(e.to));
+  if (!going.includes(true)) return [];
+  const byId = new Map(doc.nodes.map(n => [n.id, n]));
+  const out: Id[] = [];
+  for (const n of doc.nodes) {
+    const r = n.messageRange;
+    if (!r || nodes.has(n.id) || isLocked(ctx, n.id)) continue;
+    const part =
+      n.shape === 'fragment' ||
+      (n.shape === 'note' && n.lifeline === undefined) ||
+      isActivationBar(n, byId);
+    if (!part) continue;
+    const last = Math.min(r.to, going.length - 1);
+    if (r.from > last) continue;
+    let all = true;
+    for (let k = r.from; k <= last && all; k++) all = going[k] === true;
+    if (all) out.push(n.id);
+  }
+  return out;
+}
 
 /** The ops that hang the children of the nodes in `going` that stay
  *  under the nearest node above them that stays, each line in the place

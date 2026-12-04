@@ -127,8 +127,15 @@ export function styleOf(
     const style = (el.style ?? {}) as Fields;
     for (const key of STYLE_KEYS[found.kind]) take(key, style[key]);
     if (found.kind === 'node') {
-      // A lifeline keeps its shape, so it does not show one to change.
-      if (el.shape !== 'lifeline') take('shape', el.shape);
+      // A lifeline keeps its shape, and so do a fragment and a bar or note
+      // tied to a lifeline or to messages, as `styleSelection` keeps
+      // them, so they do not show one to change.
+      const keeps =
+        el.shape === 'lifeline' ||
+        el.shape === 'fragment' ||
+        el.lifeline !== undefined ||
+        el.messageRange !== undefined;
+      if (!keeps) take('shape', el.shape);
       take('icon', el.icon);
       take('align', style.align);
       take('valign', style.valign);

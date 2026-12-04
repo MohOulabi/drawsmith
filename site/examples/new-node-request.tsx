@@ -40,7 +40,7 @@ export function NewNodeRequest() {
     <EditorRoot defaultDoc={doc}>
       <AnswerNewLines />
       <PlaceOnDoubleClick />
-      <Canvas style={{ height: 320 }} />
+      <Canvas style={{ height: 320 }} pressToPan />
     </EditorRoot>
   );
 }

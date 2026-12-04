@@ -29,7 +29,7 @@ export function SelectionNoteExample() {
   return (
     <EditorRoot defaultDoc={doc}>
       <div style={{ position: 'relative' }}>
-        <Canvas style={{ height: 320 }} />
+        <Canvas style={{ height: 320 }} pressToPan />
         <SelectionNote />
       </div>
     </EditorRoot>

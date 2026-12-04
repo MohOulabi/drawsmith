@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "kind": "flowchart",
+  "direction": "TB",
+  "nodes": [
+    { "id": "signup", "label": "Sign up" },
+    { "id": "invite", "label": "Invitation" },
+    { "id": "import", "label": "Import" },
+    { "id": "account", "label": "Account" },
+    { "id": "welcome", "label": "Welcome mail" }
+  ],
+  "edges": [
+    { "id": "signup-account", "from": "signup", "to": "account", "toPort": "top", "toAt": 0.5 },
+    { "id": "invite-account", "from": "invite", "to": "account", "toPort": "top", "toAt": 0.5 },
+    { "id": "import-account", "from": "import", "to": "account", "toPort": "top", "toAt": 0.5 },
+    { "id": "account-welcome", "from": "account", "to": "welcome" }
+  ]
+}

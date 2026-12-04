@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTheme } from 'next-themes';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { CloseIcon } from '@/components/icons/close';
 import { MoonIcon } from '@/components/icons/moon';
 import { PanelIcon } from '@/components/icons/panel';
@@ -38,7 +38,15 @@ export function ModeToggle({ words = FRAME_WORDS }: { words?: FrameWords }) {
       aria-label={dark ? words.toLight : words.toDark}
       title={dark ? words.toLight : words.toDark}
     >
-      {dark ? <SunIcon /> : <MoonIcon />}
+      {/* Both icons are in the page and the mode's class on <html>, set
+          before the first paint, shows one, so the server's guess never
+          flips once the page runs. */}
+      <span className='mode-icon to-light' aria-hidden='true'>
+        <SunIcon />
+      </span>
+      <span className='mode-icon to-dark' aria-hidden='true'>
+        <MoonIcon />
+      </span>
     </button>
   );
 }
@@ -96,6 +104,8 @@ export function Masthead({
         type='button'
         className='search-field'
         onClick={() => search.setOpen(true)}
+        onPointerEnter={search.warm}
+        onFocus={search.warm}
         aria-haspopup='dialog'
       >
         <SearchIcon />
@@ -106,6 +116,8 @@ export function Masthead({
         type='button'
         className='icon-button search-button'
         onClick={() => search.setOpen(true)}
+        onPointerEnter={search.warm}
+        onFocus={search.warm}
         aria-haspopup='dialog'
         aria-label={words.search}
       >
@@ -152,58 +164,107 @@ export function BetaNote({ words = FRAME_WORDS }: { words?: FrameWords }) {
       <b>{words.betaLead}</b>
       <span>
         {words.betaRest}{' '}
-        <Link href='/docs/start/compatibility'>{words.stable}</Link>
+        <Link href='/docs/learn/stability'>{words.stable}</Link>
       </span>
     </aside>
   );
 }
 
-/** The links of one section of the sidebar, the page in view marked. */
-function SideSection({ section, here }: { section: NavSection; here: string }) {
+/** Where the sidebar keeps which groups a reader opened or shut. */
+const GROUPS_KEY = 'drawsmith-docs-groups';
+
+/** The groups a reader opened or shut, by area and title. */
+function readGroups(): Record<string, boolean> {
+  try {
+    const value = JSON.parse(localStorage.getItem(GROUPS_KEY) ?? '{}');
+    return value && typeof value === 'object' ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+function keepGroup(key: string, open: boolean): void {
+  try {
+    localStorage.setItem(
+      GROUPS_KEY,
+      JSON.stringify({ ...readGroups(), [key]: open })
+    );
+  } catch {
+    // Storage may be shut: the group still opens and shuts.
+  }
+}
+
+/** The links of one group, the page in view marked. */
+function SideLinks({ section, here }: { section: NavSection; here: string }) {
   return (
-    <div>
-      {section.title ? <h2>{section.title}</h2> : null}
-      <ul>
-        {section.items.map(item => (
-          <li
-            key={`${item.name} ${item.url}`}
-            data-depth={item.depth || undefined}
-          >
-            {item.soon ? (
-              <Link href={item.url} className='soon'>
-                <span>{item.name}</span>
-                <span className='soon-tag'>soon</span>
-              </Link>
-            ) : (
-              <Link
-                href={item.url}
-                aria-current={item.url === here ? 'page' : undefined}
-              >
-                {item.name}
-              </Link>
-            )}
-          </li>
-        ))}
-      </ul>
-    </div>
+    <ul>
+      {section.items.map(item => (
+        <li key={`${item.name} ${item.url}`}>
+          {item.soon ? (
+            <Link href={item.url} className='soon'>
+              <span>{item.name}</span>
+              <span className='soon-tag'>soon</span>
+            </Link>
+          ) : (
+            <Link
+              href={item.url}
+              aria-current={item.url === here ? 'page' : undefined}
+            >
+              {item.name}
+            </Link>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 
-/** The area a page is in, by its address: a package's pages are in
- *  Packages, the use cases in Use cases, everything else in Start. */
+/**
+ * One group of the sidebar. A group with a head opens and shuts, and
+ * remembers which for the next page; the group of the page in view is
+ * always open. A group with no head is always open.
+ */
+function SideSection({
+  area,
+  section,
+  here,
+  stored,
+}: {
+  area: string;
+  section: NavSection;
+  here: string;
+  stored: Record<string, boolean>;
+}) {
+  const holds = section.items.some(i => i.url === here);
+  const key = `${area}:${section.title ?? ''}`;
+  if (!section.title) return <SideLinks section={section} here={here} />;
+  return (
+    <details
+      className='nav-group'
+      open={holds || stored[key] === true}
+      onToggle={event => {
+        const open = (event.currentTarget as HTMLDetailsElement).open;
+        if (open !== (holds || stored[key] === true)) keepGroup(key, open);
+      }}
+    >
+      <summary>{section.title}</summary>
+      <SideLinks section={section} here={here} />
+    </details>
+  );
+}
+
+/** The area a page is in: the one whose list holds it, else Learn. */
 function areaOf(areas: NavArea[], here: string): NavArea | undefined {
-  const id = here.startsWith('/docs/packages')
-    ? 'packages'
-    : here.startsWith('/docs/use-cases')
-      ? 'use-cases'
-      : 'start';
-  return areas.find(a => a.id === id);
+  return (
+    areas.find(a =>
+      a.sections.some(s => s.items.some(i => i.url === here && !i.soon))
+    ) ?? areas.find(a => a.id === 'learn')
+  );
 }
 
 /** The bar, the sidebar and the page between them. The sidebar shows the
- *  three areas as a row of links and then only the area the reader is in.
- *  In Packages it lists the packages, and inside one it shows that
- *  package's own pages. */
+ *  four areas as tabs that stand still and, under them in a list of its
+ *  own that scrolls, the one fixed list of the area the reader is in. */
 export function DocsFrame({
   areas,
   children,
@@ -213,10 +274,28 @@ export function DocsFrame({
 }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
-  // A page chosen in the sidebar closes it.
+  const [stored, setStored] = useState<Record<string, boolean>>({});
+  const list = useRef<HTMLDivElement>(null);
+  const here = path?.replace(/\/$/, '') || '/';
+  // A page chosen in the sidebar closes it, and the groups the reader
+  // opened before are read again.
   useEffect(() => {
     if (path) setOpen(false);
+    setStored(readGroups());
   }, [path]);
+  // The page in view stays in view in the list, which scrolls on its own.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: run again when the page or the open groups change, which move the link
+  useEffect(() => {
+    const box = list.current;
+    const link = box?.querySelector<HTMLElement>('a[aria-current="page"]');
+    if (!box || !link) return;
+    const top = link.offsetTop - box.offsetTop;
+    if (
+      top < box.scrollTop ||
+      top + link.offsetHeight > box.scrollTop + box.clientHeight
+    )
+      box.scrollTop = top - box.clientHeight / 3;
+  }, [here, stored]);
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
@@ -225,11 +304,7 @@ export function DocsFrame({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
-  const here = path?.replace(/\/$/, '') || '/';
   const area = areaOf(areas, here);
-  const pkg = area?.packages.find(p =>
-    p.sections.some(s => s.items.some(i => i.url === here))
-  );
   return (
     <>
       <Masthead
@@ -255,38 +330,18 @@ export function DocsFrame({
                 </Link>
               </li>
             ))}
-            <li>
-              <Link
-                href='/docs/roadmap'
-                aria-current={here === '/docs/roadmap' ? 'page' : undefined}
-              >
-                Roadmap
-              </Link>
-            </li>
           </ul>
-          {pkg ? (
-            <>
-              <Link className='nav-back' href={area?.url ?? '/docs/packages'}>
-                All packages
-              </Link>
-              <p className='nav-package'>{pkg.title}</p>
-              {pkg.sections.map(section => (
-                <SideSection
-                  key={section.title ?? 'overview'}
-                  section={section}
-                  here={here}
-                />
-              ))}
-            </>
-          ) : (
-            area?.sections.map(section => (
+          <div className='side-list' ref={list}>
+            {area?.sections.map(section => (
               <SideSection
                 key={section.title ?? area.id}
+                area={area.id}
                 section={section}
                 here={here}
+                stored={stored}
               />
-            ))
-          )}
+            ))}
+          </div>
         </nav>
         <main id='main' className='docs-main'>
           {children}

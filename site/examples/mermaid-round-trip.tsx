@@ -17,16 +17,16 @@ export function MermaidRoundTrip() {
   return (
     <div>
       <StaticDiagram source={written.text} title='Read and written back' />
-      <h3 className='example-subhead'>Reading said</h3>
-      <ul className='example-list'>
+      <h3 className='mt-4 mb-2 text-sm font-semibold'>Reading said</h3>
+      <ul className='list-disc ps-5 text-sm'>
         {read.warnings.map(w => (
           <li key={`${w.line}:${w.column} ${w.code}`}>
             <code>{w.code}</code> at line {w.line}, column {w.column}
           </li>
         ))}
       </ul>
-      <h3 className='example-subhead'>Writing said</h3>
-      <ul className='example-list'>
+      <h3 className='mt-4 mb-2 text-sm font-semibold'>Writing said</h3>
+      <ul className='list-disc ps-5 text-sm'>
         {written.warnings.length ? (
           written.warnings.map(w => (
             <li key={w.code}>

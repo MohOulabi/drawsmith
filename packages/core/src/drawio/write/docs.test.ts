@@ -4,13 +4,13 @@ import { here, readText } from '../../schema/test-files';
 import { DRAWIO_WRITE_WARNING_CODES, toDrawio } from '.';
 import { writtenHeadsTable, writtenShapesTable } from './docs-tables';
 
-/** The guide, the docs site's page site/content/docs/packages/core/drawio-write.mdx. */
+/** The docs site's reference page site/content/docs/reference/format-drawio-write.mdx. */
 const PAGE = readText(
-  here('../../../../site/content/docs/packages/core/drawio-write.mdx')
+  here('../../../../site/content/docs/reference/format-drawio-write.mdx')
 );
 
 /** The lines of this file between `// docs:<name>` and `// docs:end`,
- *  their common indent taken off, as the guide quotes them. */
+ *  their common indent taken off, as the page quotes them. */
 function quoted(name: string): string {
   const source = readText(here('../drawio/write/docs.test.ts'));
   const start = source.indexOf(`// docs:${name}\n`);
@@ -25,8 +25,8 @@ function quoted(name: string): string {
   return lines.map(l => l.slice(indent)).join('\n');
 }
 
-describe('the guide to writing draw.io files', () => {
-  it('writes a file from code as the guide shows', async () => {
+describe('the page on writing draw.io files', () => {
+  it('writes a file from code as the page shows', async () => {
     const doc: DiagramDoc = {
       version: 1,
       nodes: [

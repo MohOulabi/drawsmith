@@ -1,0 +1,77 @@
+---
+title: Put your own React content in nodes
+description: Draw some nodes as cards, avatars or controls of your own with renderNode, size them for layout with nodeSize, and leave the rest to the library.
+---
+
+By the end of this page your diagram draws each service as a card with its owner and a Restart button, the person on call as an avatar, and every other node as the library draws it.
+
+## Is this the one you want?
+
+- **Use this** for rich content inside nodes in a page: cards, avatars, buttons, inputs.
+- **The look must survive a server picture or an export.** Content of your own runs only in the browser. [Shapes of your own](/docs/guides/custom-shapes) draws in every picture.
+- **Only colours and fonts should change.** [Colours, dark mode and your brand](/docs/guides/theme) does that with no code in nodes.
+
+## What you need
+
+The app from [Show a diagram](/docs/learn/show-a-diagram).
+
+## Install
+
+Nothing new.
+
+## The example
+
+<Example name='cards-in-nodes' />
+
+Four files. `app/service-map.tsx`, its stylesheet and `app/services.json` are new. `app/page.tsx` replaces your home page.
+
+## Steps
+
+**1. Keep your own data on the nodes.** The document's nodes carry what the cards show under `meta`, a place in each node for your own data, which the library keeps and never reads. `serviceOf` reads it back with a type, in <Lines example='cards-in-nodes' file='app/service-map.tsx' mark='meta' />. A node is one entry in the document, the JSON the diagram is made of. [What is a document?](/docs/learn/document) explains it.
+
+**2. Return content for the nodes you want to change.** `renderNode` is given each node and returns what to draw in its box, in <Lines example='cards-in-nodes' file='app/service-map.tsx' mark='render' />. It chooses by anything the node holds: a service in `meta` gets a card, a `circle` gets an avatar. It returns `undefined` for the diamond and the store, so the library draws them as usual. The shape is still drawn under your content, so lines end on its edge and a click still reaches the node. `renderNode` is written outside the component, so it is the same function on every render. A new function on each render would draw every node again.
+
+**3. Tell layout how large each card is.** Layout places every node before anything is on the page, so it cannot measure your card. `nodeSize` gives the size instead, in <Lines example='cards-in-nodes' file='app/service-map.tsx' mark='size' />. A node it returns nothing for is sized by its words. Make the content fit the size you give, since the box does not grow to fit it.
+
+**4. Let a control take its own clicks.** A press on your content goes to the node beneath it, so the view moves and a click reaches `onNodeClick`. A button must keep its clicks, so it carries `data-drawsmith-own-input`, in <Lines example='cards-in-nodes' file='app/service-map.tsx' mark='control' />. `Restart` is an ordinary component with state of its own. `renderNode` only returns it, so the component may use hooks.
+
+**5. Hand both functions to `Diagram`.** <Lines example='cards-in-nodes' file='app/service-map.tsx' mark='props' /> gives the diagram your renderer and your sizes. The file starts with `'use client'`, since both are functions, which run in the browser.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open its home page.
+2. Checkout and Stock are cards with their owner. Sara is a circle with her role under her name. The diamond and the store look as they always do.
+3. Press **Restart** on the Stock card. It says "Restarting Stock", and the view does not move.
+4. Drag the diagram by a card. The view moves, as it does from anywhere else.
+5. Switch your computer to dark. The cards turn dark with the diagram, since `service-map.css` uses the diagram's own colour variables.
+
+## If it does not work
+
+- **The cards are squeezed, and Restart presses against the bottom edge of its card.** `nodeSize` is not given to `Diagram`, so each node is as large as its words. Pass `nodeSize`, and return a size for every node you draw.
+- **Pressing Restart does nothing.** The button lacks `data-drawsmith-own-input`, so the press goes to the node beneath it and the button never hears it. Add the attribute.
+
+## Options
+
+- **Content inside a shape that is not a box.** Your content is laid out in the node's box, the rectangle round its shape. For a diamond or a circle, the corners of that box lie outside the outline. The second thing `renderNode` is given, its state, holds `inner`: the area inside the outline where the node's words would go. Place your content on `inner.x`, `inner.y`, `inner.width` and `inner.height` to keep it inside.
+- **Selected and hovered looks.** In an editor, `state.selected` and `state.hovered` say whether the node is selected or under the pointer, and the renderer runs again when either changes. In `Diagram` both are always false.
+- **Light and dark.** `state.colorMode` is `light` or `dark` when the diagram fixes its colours with `colors`, and `undefined` when it takes them from the page. Content that uses the `--drawsmith-*` variables follows either way.
+- **Live status in a card.** `state.mark` holds the node's mark, a status your app sets while it runs. [Show live status on a diagram](/docs/guides/live-status) explains marks.
+- **What lies under your content.** Return `{ content, under: 'all' }` to keep the node's words drawn under your content, so they stay editable in an editor. `under` takes the values that `ContentUnder` lists.
+- **Labels on lines and frame titles.** `renderEdgeLabel` draws a line's middle label, `renderEndLabel` the words at its two ends, and `renderFrameTitle` a frame's title, each with your own content, in the same way.
+- **In an editor.** `Canvas` takes `renderNode` and `nodeSize` too. A node whose words your content replaces has no text field, so double click and typing leave it alone.
+
+## What this does not do
+
+- Your content runs only in the browser. `ServerDiagram`, `StaticDiagram`, an SVG from `renderDiagram` and every PNG export draw such nodes as their plain shape and words, in the boxes `nodeSize` gives. For a look that must be in every picture, draw it with [your own shapes](/docs/guides/custom-shapes).
+- A backdrop, a node drawn beneath the lines, is never given content, since your content lies above the whole drawing and would hide the lines.
+- From far away, when nodes are a few pixels across, content is hidden and the plain shape is drawn, as [Large diagrams](/docs/guides/large-diagrams) explains.
+
+## Reference used
+
+- [`RenderNode` and the state it is given](/docs/reference/react/content#RenderNode)
+- [`Diagram`](/docs/reference/react/diagram#Diagram), with `renderNode` and `nodeSize`
+
+## Next
+
+- **Status on each card while your app runs:** [Show live status on a diagram](/docs/guides/live-status).
+- **A shape drawn in every picture:** [Shapes of your own](/docs/guides/custom-shapes).

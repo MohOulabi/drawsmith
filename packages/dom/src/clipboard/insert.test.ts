@@ -6,7 +6,7 @@ import { measure } from '@drawsmith/core/svg';
 import { createTableMeasurer } from '@drawsmith/core/text';
 import { DEFAULT_FACES } from '@drawsmith/core/text/faces/default';
 import { describe, expect, it } from 'vitest';
-import { addBeside } from './insert';
+import { addBeside, replaceDoc } from './insert';
 
 /* A mind map or a sequence diagram added beside a diagram arrives as one
    region: its members take no place of their own, the region keeps its
@@ -150,5 +150,50 @@ describe('a diagram that seats its nodes, added beside', () => {
       { from: 2, to: 3 },
       { from: 3, to: 4 },
     ]);
+  });
+});
+
+describe('a sequence diagram put in place of the diagram', () => {
+  it('arrives as one region whose lifelines and messages hold no place', async () => {
+    const store = createDiagramStore({ doc: FLOW });
+    const seq = read(
+      [
+        'sequenceDiagram',
+        '  actor U as User',
+        '  box Shop',
+        '    participant W as Web',
+        '    participant A as API',
+        '  end',
+        '  U->>W: open',
+        '  W->>+A: load',
+        '  loop every second',
+        '    A->>A: poll',
+        '  end',
+        '  A-->>-W: done',
+        '  Note over W,A: cached',
+      ].join('\n')
+    );
+    const out = await replaceDoc(store, seq, context);
+    expect(out.status).toBe('ok');
+    const doc = store.getState().doc;
+    const region = doc.groups?.find(g => g.layout?.name === 'sequence');
+    expect(region).toBeDefined();
+    for (const k of ['x', 'y', 'w', 'h'] as const)
+      expect(region?.[k]).toBeTypeOf('number');
+    expect(
+      doc.nodes.filter(n => n.x !== undefined || n.y !== undefined)
+    ).toEqual([]);
+    expect(doc.edges.filter(e => e.y !== undefined)).toEqual([]);
+    // Laid out, it says nothing of places it ignored.
+    const measurer = createTableMeasurer(DEFAULT_FACES);
+    const shapes = shapeRegistry();
+    const sizes = measure(doc, { shapes, measurer }).sizes;
+    const laid = await layoutDoc(doc, sizes, { shapes, worker: false });
+    expect(laid.notes.map(n => n.code)).not.toContain(
+      'sequence-positions-ignored'
+    );
+    expect(store.getState().history.undo).toHaveLength(1);
+    expect(store.undo()).toBe(true);
+    expect(store.getState().doc).toEqual(FLOW);
   });
 });

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { ReferenceModel } from './model';
 import type { TypeDoc } from './type-doc';
 
 /*
@@ -39,6 +40,11 @@ export interface ReferenceData {
   /** What the other reference pages read from the declarations (the
    *  commands, the hooks, a type's fields), by `recordKey`. */
   records: Record<string, unknown>;
+  /** The reference area: every package, its pages and every entry. */
+  model: ReferenceModel;
+  /** A hash of everything the data is made from, so a run with nothing
+   *  changed keeps the file it made before. */
+  hash: string;
 }
 
 /** The data file, from the site's folder. */
@@ -58,6 +64,11 @@ export function referenceData(): ReferenceData {
     );
   data = JSON.parse(readFileSync(REFERENCE_DATA, 'utf8')) as ReferenceData;
   return data;
+}
+
+/** The reference area, from the data. */
+export function referenceModel(): ReferenceModel {
+  return referenceData().model;
 }
 
 /** A name opened out, from the data: `entry` when given, else the first

@@ -1,0 +1,11 @@
+---
+title: Shapes
+description: Every built-in shape, drawn by the engine at its default size, with its name, its size and the named points lines can end at. Made from the shapes themselves when this site is built.
+packages: ['@drawsmith/core']
+---
+
+A node names its shape in `shape`, one of `BUILTIN_SHAPES` from `@drawsmith/core`. Every shape takes a line on each of its four sides, and some name ports of their own, which a line names in `fromPort` or `toPort`. Each picture is the engine's own drawing.
+
+Shapes of your own are named `custom:<name>` ([Shapes of your own](/docs/guides/custom-shapes)). Mermaid's names for its shapes are read into these ([Mermaid support](/docs/reference/format-mermaid)).
+
+<ShapeReference />

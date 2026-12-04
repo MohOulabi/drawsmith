@@ -1,0 +1,67 @@
+---
+title: Show a diagram in a Vite app
+description: Step 1 of the path in a Vite and React app, with the lines Vite's dev server needs.
+---
+
+In ten minutes your Vite app will show an order flow that people can zoom into and move around. It is [Show a diagram](/docs/learn/show-a-diagram) for Vite, with two differences: a setting in `vite.config.ts`, and a width on the box round the diagram.
+
+## Is this the one you want?
+
+- **Use this** for an app made with Vite and React, such as one from `npm create vite@latest` with the React and TypeScript template.
+- **Using Next.js?** [Show a diagram](/docs/learn/show-a-diagram) is the same page for Next.js.
+
+## What you need
+
+- A Vite app with React 19. A new one from the React template already has it.
+
+## Install
+
+```npm
+npm install @drawsmith/react @drawsmith/core
+```
+
+`@drawsmith/react` gives you the `Diagram` component. `@drawsmith/core` holds the two stylesheets `src/main.tsx` loads.
+
+## The example
+
+<Example name='vite' />
+
+Replace your `src/App.tsx` with the one above. In `src/main.tsx` and `vite.config.ts`, add only the marked lines and keep the rest of each file as it is.
+
+## Steps
+
+**1. Load the diagram's styles once.** Every diagram needs its colours and its font. `src/main.tsx` runs once for the whole app, so the two lines go there, in <Lines example='vite' file='src/main.tsx' mark='styles' />. `theme.css` holds every colour the diagram is drawn in. `fonts.css` loads the font each box was sized for.
+
+**2. Keep the dev server from moving the layout's helper.** Drawsmith lays a diagram out in a Web Worker, a script that runs beside the page so the page never freezes. Its file sits next to the rest of `@drawsmith/core`. Vite's dev server copies packages into a cache of its own, and the worker's file is not copied with them. The lines in <Lines example='vite' file='vite.config.ts' mark='optimize' /> leave `@drawsmith/core` where it is, and let Vite prepare `elkjs`, the layout engine it loads, in its place. A production build needs neither line. Without them the diagram still draws, but in development its layout runs on the page's own thread, where a large diagram can hold the page still while it is laid out. The browser's console then says so once, with the two lines to add, and the diagram's `warnings` say it too.
+
+**3. Write the diagram as text, and hand it to `Diagram`.** The Mermaid text in <Lines example='vite' file='src/App.tsx' mark='mermaid' /> is the order flow, as in the Next.js step. `Diagram` draws it in <Lines example='vite' file='src/App.tsx' mark='diagram' />. `colors='system'` makes it light or dark with the computer, as Vite's starter page is.
+
+**4. Give the diagram a width.** `Diagram` is as wide as the box it is in, and Vite's starter styles make `#root` a column that shrinks a centred box to its content. So the box round the diagram says `width: '100%'`, and the diagram spans the column. Without it the box shrinks to the diagram, which is then drawn at its own width, never wider than the page.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open the address it prints.
+2. You see the order flow: five stages, from Cart to Order placed, with a decision in between.
+3. Hold Ctrl and scroll over the diagram. It zooms in. Drag it to move around.
+4. Run `npm run build`, then `npm run preview`, and open that address. The same diagram shows.
+
+## If it does not work
+
+- **The browser's console says the layout ran on the page's main thread.** `vite.config.ts` lacks the two lines of step 2. Add them and start the dev server again.
+
+[Troubleshooting](/docs/learn/troubleshooting) gathers what can go wrong on every step.
+
+## The rest of the path in Vite
+
+Steps 2 and 3 work the same in Vite. Put their files in `src/` and render them from `App`. The `'use client'` line can stay or go, since Vite does not read it. A Vite app has no server of its own, so step 4, saving, and the PNG route of step 5 need a server you add, such as a small Node.js one. The SVG and PNG buttons of step 5 run in the browser and work as they are.
+
+## You now have
+
+- `src/main.tsx` loading the diagram's colours and font.
+- `vite.config.ts` keeping the layout's worker where it belongs in development.
+- `src/App.tsx` showing the order flow.
+
+## Next
+
+- [Use a document](/docs/learn/use-a-document), step 2, draws the same order flow from JSON.
+- [Show a diagram in React](/docs/guides/diagram) shows how to size the diagram, choose its colours and answer clicks.

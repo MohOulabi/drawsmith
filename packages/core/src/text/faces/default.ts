@@ -9,6 +9,7 @@ import { FUSTAT_500 } from './500';
 import { FUSTAT_600 } from './600';
 import { FUSTAT_700 } from './700';
 
+/** Every bundled face, one per weight, for a measurer that draws in all of them. */
 export const DEFAULT_FACES: readonly FaceData[] = [
   FUSTAT_400,
   FUSTAT_500,

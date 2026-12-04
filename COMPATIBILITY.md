@@ -45,6 +45,8 @@ A document is at format version 1 (`version: 1`). Its types and their comments, 
 
 **A node's icon and its label are one block.** The icon stands above the label, or before or after it (`style.iconPlace`, added since the first release), `style.iconGap` apart, and the block is placed in the node by `style.align` and `style.valign`, in the middle both ways by default. `style.iconGap` is the room between the icon and the label. A shape whose definition says `icon: false` (words alone, the parts of a sequence diagram, a figure with its label under it) draws no icon, and a node of such a shape that names one is drawn without it.
 
+**Like arrows on one point merge.** Ends of like lines (the same mark at that end, dash, stroke width and routing) written on the same side and place of one node (`toPort` with `toAt`, or `fromPort` with `fromAt`), or on the same named port, are drawn as one line into the node with one mark. Before this, only arrow tails, triangles, diamonds and an org chart's lines did so, and other arrowheads on one point were drawn on top of each other with their own corners. No field was added: an older release draws the same ends on one point, heads on each other.
+
 **A text element keeps a height it was given.** A node of shape `text` is as tall as its words, or as tall as its `h` when that is more, and its words are placed in that room by both alignments.
 
 **Icons a document carries.** `icons` on the document (added since the first release) is a list of glyphs as checked path data, never SVG markup: each has an `id`, a `viewBox`, one to 64 `paths` and, for a logo, `colors: 'keep'`. A node draws one by naming it `doc:<id>`, so the diagram draws the same on a page, on a server and in every export with no icon set given. A document carries at most 256, each path's data is at most 32,768 characters of SVG path commands and numbers, and ids are unique among them. The editor names an icon it adds by its content, so the same glyph is kept once however many nodes draw it, takes out icons no node draws when another is added, and brings the icons copied nodes draw into the document they are pasted into. A reader from before the field keeps it under `meta.$drawsmith` and draws those nodes without an icon.
@@ -113,6 +115,7 @@ Every warning and note carries a `code` from one of these lists and a `message` 
 | `RenderWarning.from` | `packages/core/src/render/render.ts` | May grow | Show the warning without saying where it came from. |
 | `RenderWarning.severity`, `Severity` | `packages/core/src/render/render.ts`, `packages/cli/src/report.ts` | May grow | Treat it as `warning`. |
 | `PdfWarning.code` | `packages/export/src/pdf/index.ts` | May grow | Show its `message`. `glyph-missing` (a character no font given has, drawn as an empty box), `font-variable` (a variable font, drawn at its default instance) and `font-unreadable` (a font file passed over) are each given once for a PDF. |
+| `PngWarning.code` | `packages/export/src/png/fonts.ts` | May grow | Show its `message`. `font-unreadable` (a font file or bytes passed over, named in the message) and `glyph-missing` (characters no font given has, drawn as empty boxes) are each given once for a PNG. |
 
 The command line's own problem codes (`unsupported-diagram` and the rest) are strings in its report, with the same promise: stable codes, messages that may be reworded. Its `--json` report carries `reportVersion`, which changes only when a field changes meaning or goes away.
 
@@ -161,7 +164,6 @@ A renderer of its own draws what it is given. The scene's records name SVG tags 
 | `ColorMode` | `packages/core/src/theme/theme.ts` | Fixed | |
 | `SceneFocus.role`, `SceneFocus.tabIndex` | `packages/react/src/diagram/scene.tsx` | May grow | Written as the ARIA role and tab index they name. |
 | `ContentUnder` | `packages/react/src/diagram/content.tsx` | May grow | An option you give. |
-| `RenderEndLabel(end)` | same | Fixed | |
 
 The records layout gives (`Geometry` and the boxes in it, in `packages/core/src/geometry/types.ts`) may gain optional fields in a minor release. A reader of a geometry reads the fields it knows and leaves the rest. `Geometry.regions` is one: the box and origin of every region whose rule places its members (a group with a `layout` of `radial`, `sequence` or a host's own), drawn as a frame or not, absent for a document with none. A renderer of its own draws nothing for it; the region's frame, when it is drawn, is among `groups` as any frame is.
 
@@ -172,29 +174,28 @@ The records layout gives (`Geometry` and the boxes in it, in `packages/core/src/
 | `Ability`, `ABILITIES` | `packages/core/src/commands/policy.ts` | May grow | A new ability is on unless given as `false`, as every ability is. An editor that must change nothing uses `readOnly`, which turns every ability off, later ones included. |
 | `PolicyRefusal.by` | `packages/core/src/store/gate.ts` | May grow | Treat it as refused. |
 | `TurnRefusal` | `packages/core/src/model/angle.ts` | May grow | The node may not be turned; say so without naming why. |
-| `CanConnectQuestion.dragging` | `packages/core/src/commands/policy.ts` | Fixed | |
-| `OpSource`, `ChangeEvent.source`, `ApplyOptions.source`, `RunOptions.source` | `packages/core/src/store/store.ts` | May grow | A change from somewhere else: treat it as `host`. |
+| `MergeRefusal` | `packages/core/src/model/ends.ts` | May grow | The lines cannot be merged; say so without naming why. |
+| `EndName` | same | Fixed | One end of a line, `from` or `to`. Every place that names an end takes it: the end a `RenderEndLabel` draws, the end `CanConnectQuestion.dragging` and `ReconnectArgs.end` move, the end `Labels.messageEndMoved` says, the end under a point (`Target.end`) and of an end handle (`EndHandle.end`), the end `EdgeEndsValue.setPort` and `setPlace` change, and in `@drawsmith/workflow` the end of a refused line that is full (`RefusalAbout.full`). |
+| `OpSource`, `ChangeEvent.source`, `ApplyOptions.source`, `RunOptions.source` | `packages/core/src/store/store.ts` | May grow | A change from somewhere else: treat it as `host`. `layout` is an editor writing the places it drew what the document left unplaced: a host that saves on a change skips it. |
 | `ElementKind` | `packages/core/src/commands/types.ts` | May grow | Leave the element alone. |
 | `AlignEdge` | `packages/core/src/commands/geometry.ts` | May grow | Options you give. |
 | `DistributeArgs.axis` | same | Fixed | |
-| `ReconnectArgs.end` | `packages/core/src/commands/elements.ts` | Fixed | |
 | `MatchSizeArgs.size` | `packages/core/src/commands/geometry.ts` | Fixed | |
 | `kindSelection(kind)` | `packages/core/src/commands/connected.ts` | Fixed | |
 | `EndPair.from`, `EndPair.to` | `packages/core/src/commands/ends.ts` | May grow | The fields of an edge that belong to one end, in pairs (`END_PAIRS`). Swap a pair you do not know as you swap the rest. |
 | `ReorderByOneArgs.dir`, `ElementListValue.reorderByOne(dir)` | `packages/core/src/commands/structure.ts`, `packages/react/src/hooks/use-element-list.ts` | Fixed | |
 | `MoveSiblingArgs.dir` | `packages/core/src/commands/tree.ts` | Fixed | |
 | `DeleteArgs.children` | `packages/core/src/commands/elements.ts` | Fixed | |
-| `Labels.messageEndMoved(end)` | `packages/dom/src/labels/labels.ts` | Fixed | |
 | `BuiltinCommandName` | `packages/dom/src/labels/labels.ts` | May grow | Commands are added in minor releases. Take a command's shown words from `useCommand`'s `label`, which falls back to words made from its name. |
 | `SessionActionName`, `SessionKeyActionName`, `WalkActionName`, `ToolName` | same | May grow | The same, for the session's actions and tools. |
 | `countKinds(kindOf)()` | same | May grow | The kinds a function you give `countKinds` answers with: a drawn frame is `frame`, a group that is not drawn `group`. Return undefined for an element the counts have no word for. |
 | `ActionValue.name`, `useAction(name)` | `packages/react/src/hooks/use-action.ts` | May grow | The same. |
 | `Crossing` | `packages/react/src/hooks/use-command.ts` | May grow | What a command's `crossing` says about its next run. Use the command's plain `label`. |
 | `MatchField` | `packages/react/src/hooks/find-elements.ts` | May grow | Which of an element's words a find matched. Show the match's text and leave the field unsaid. |
-| `Target.kind`, `Target.end` | `packages/dom/src/session/gestures/types.ts` | May grow (`end` fixed) | What is under a point. Treat an unknown kind as `empty`. |
-| `Outline.kind`, `EndHandle.end` | `packages/dom/src/session/overlay.ts` | May grow (`end` fixed) | `node`, `group`, `region` (a group whose rule places its members, round all it draws) and `edge`. Draw an outline you do not know as a node's. |
+| `Target.kind` | `packages/dom/src/session/gestures/types.ts` | May grow | What is under a point. Treat an unknown kind as `empty`. |
+| `Outline.kind` | `packages/dom/src/session/overlay.ts` | May grow | `node`, `group`, `region` (a group whose rule places its members, round all it draws) and `edge`. Draw an outline you do not know as a node's. |
+| `ResizeHandle.handle` | same | May grow | A `SnapHandle`, or `tail` for the handle at the end of the selected lifeline's tail. Draw a handle you do not know as a resize handle at its point. |
 | `EndSetting` | `packages/dom/src/session/ends.ts` | May grow | How an end of a line is held (`automatic`, `side`, `fixed`). Draw an end you do not know as `automatic`. |
-| `EdgeEndsValue.setPort(end)`, `EdgeEndsValue.setPlace(end)` | `packages/react/src/hooks/use-edge-ends.ts` | Fixed | Which end of the selected line a setter changes. |
 | `ContextMenuRequest.input` | `packages/dom/src/session/reports.ts` | May grow | Treat it as `pointer`. |
 | `DoubleClickRequest.input` | same | May grow | Treat it as `pointer`. |
 | `NewNodeRequest.input` | `packages/dom/src/session/connected.ts` | May grow | Treat it as `pointer`. |
@@ -239,7 +240,6 @@ The step kinds, the rules and the runner of `@drawsmith/workflow`. A reason, a c
 | List | Where | | A value you do not know |
 | --- | --- | --- | --- |
 | `ConnectRefusal` | `packages/workflow/src/types.ts` | May grow | Show the reason the answer gives. |
-| `RefusalAbout.full` | same | Fixed | Which end of a refused line is full. |
 | `StepFindingCode` | same | May grow | Show the finding's `message`. |
 | `StepKindsOptions.loops` | same | May grow | An option you give. |
 | `FailReason` | `packages/workflow/src/run/runner.ts` | May grow | Treat it as a failure. |
@@ -295,6 +295,8 @@ Opacity is said in one place for each thing. An element's own opacity is on its 
 | `drawsmith-diagram` | the `<svg>` of `renderSvg`, the viewer, the canvas and the server's markup | |
 | `drawsmith-view` | the viewer's root | |
 | `drawsmith-static` | `StaticDiagram`'s root | |
+| `drawsmith-sizer` | an empty `<svg>` after the viewer's own, of the drawing's size | It gives the viewer its height and its natural width. It draws nothing and is not meant to be styled. |
+| `data-drawsmith-stalled` | a sentence in the server's markup of the default loading view | Shown after 20 seconds when the page's script never starts, and taken out once it does. |
 | `data-drawsmith-status` | the viewer's, the canvas's and the server's root | The drawing's status: `loading`, `ok`, `unsupported`, `empty` or `error`; on the canvas an `EditorStatus`. May grow. |
 | `data-drawsmith-mode` | a root given `colors` of `light`, `dark` or `system` | `light` or `dark`. Absent for `page`. |
 | `data-drawsmith-theme` | a root given a `theme` | The theme's print, for its scoped variables. Its value is not meant to be read. |
@@ -306,18 +308,21 @@ Opacity is said in one place for each thing. An element's own opacity is on its 
 | `data-drawsmith-part` | each piece of that layer, and each chunk of the merged drawing | A `ScenePart`. |
 | `data-drawsmith-own-input` | written by a host, on an element of its own content | Present: the element takes its own pointer and keys. |
 | `data-drawsmith-busy` | the canvas's root while an auto layout runs | Present or absent. |
+| `data-drawsmith-press-to-pan` | the canvas's `<svg>` given `pressToPan` | Present or absent. |
+| `data-drawsmith-engaged` | the canvas's `<svg>` given `pressToPan`, from a press on it until Escape or a press outside | Present or absent. |
 | `data-drawsmith-grid` | the canvas's `<svg>` while the document shows a grid | `dots` or `lines` (a `GridStyle`). |
 | `drawsmith-grid` | the canvas's grid | |
 | `drawsmith-text-layer`, `drawsmith-text-field` | the layer and the field where text is edited | |
-| `drawsmith-overlay` | the editor's overlay, and inside it `drawsmith-marquee`, `drawsmith-guides`, `drawsmith-resize-box`, `drawsmith-handles`, `drawsmith-rotate` (the handle that turns the selected node, with its line to the corner), `drawsmith-ghost`, `drawsmith-bends`, `drawsmith-connect`, `drawsmith-connect-side`, `drawsmith-connect-preview`, `drawsmith-refused`, `drawsmith-drop`, `drawsmith-insert` (where a topic dragged in a mind map will land among its new parent's children), `drawsmith-hold`, `drawsmith-entered`, `drawsmith-regions` (the regions shown, each a `drawsmith-region` with its hairline and its `drawsmith-region-chip`), `drawsmith-focus`, `drawsmith-label-place`, `drawsmith-slide` (the marks along a side an end slides on), `drawsmith-end-side` (the bar of an end on a side), `drawsmith-end-tick` (the mark of a fixed end) and `drawsmith-hint` (the words near the pointer over a handle) | May grow. |
+| `drawsmith-overlay` | the editor's overlay, and inside it `drawsmith-marquee`, `drawsmith-guides`, `drawsmith-resize-box`, `drawsmith-handles`, `drawsmith-rotate` (the handle that turns the selected node, with its line to the corner), `drawsmith-ghost`, `drawsmith-bends`, `drawsmith-connect`, `drawsmith-connect-side`, `drawsmith-connect-preview`, `drawsmith-refused`, `drawsmith-drop`, `drawsmith-insert` (where a topic dragged in a mind map will land among its new parent's children), `drawsmith-stop` (the bar where a drag stops, as a tail at the last thing on its lifeline), `drawsmith-hold`, `drawsmith-entered`, `drawsmith-regions` (the regions shown, each a `drawsmith-region` with its hairline and its `drawsmith-region-chip`), `drawsmith-focus`, `drawsmith-label-place`, `drawsmith-slide` (the marks along a side an end slides on), `drawsmith-merge` (the ring on the end of other lines a dragged end lands on, given `mergeOnDrop`), `drawsmith-connect-moved` (each other line that drop moves), `drawsmith-end-side` (the bar of an end on a side), `drawsmith-end-tick` (the mark of a fixed end) and `drawsmith-hint` (the words near the pointer over a handle) | May grow. |
 | `data-drawsmith-outline` | an entered group's outline | The group's id. |
 | `data-drawsmith-guide` | each path inside `drawsmith-guides`, which holds every guide of one kind | A `SnapGuide.kind`: `align` (lines), `gap` (gap markers) or `size` (size markers). May grow as that list does. |
-| `data-drawsmith-handle` | a resize handle | A `SnapHandle` (`n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`). |
+| `data-drawsmith-handle` | a resize handle | A `SnapHandle` (`n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`), or `tail` for the end of a selected lifeline's tail. |
 | `data-drawsmith-rotate` | the rotate handle | The id of the node it turns. |
 | `data-drawsmith-bend`, `data-drawsmith-bend-index` | a bend handle | `bend` or `middle`; its place among the line's handles. |
 | `data-drawsmith-label-place` | the mark at a line's label placed by hand, and the label's automatic spot while it is dragged | `set` or `automatic`. |
 | `data-drawsmith-bend-set` | a bend handle at a bend a person set | `true`; absent on the router's own corners and the middles. |
 | `data-drawsmith-slide-tick` | a mark along a side an end slides on | `active` when the end is snapped to it, else `idle`. |
+| `data-drawsmith-merge` | the ring on the end of other lines a dragged end lands on | `merges` when the lines will merge there, `apart` when they will only share the point. |
 | `data-drawsmith-port`, `data-drawsmith-port-node` | a connection point | The side or port; the node's id. |
 | `data-drawsmith-end`, `data-drawsmith-end-setting` | an edge's end handle | `from` or `to`; how the end is held, an `EndSetting`. |
 | `data-drawsmith-refused` | a node drawn refused while connecting | The node's id. |
@@ -353,9 +358,10 @@ A page that sets the colour variables itself sets the `-soft`, `-faint`, `-ink` 
 
 ## The design system in `registry/`
 
-Lineweight, in `registry/`, is not a package and has no version. A host copies its parts into its own project with the shadcn command line and owns that code from then on: a later copy may differ, and nothing updates a copy already made. Two things are promised all the same:
+Lineweight, in `registry/`, is not a package and has no version. A host copies its parts into its own project with the shadcn command line and owns that code from then on: a later copy may differ, and nothing updates a copy already made. Three things are promised all the same:
 
 - **The `data-slot` table** in `registry/README.md`: the slots and states listed there are stable, so a stylesheet or a test a host wrote against them keeps working on a newer copy of the part. `scripts/registry-slots.test.ts` and the gallery's page check fail when a part loses one.
+- **Where its files land and what its items are called**: every file under `components/lineweight/` in the host's project (in `src/` where the project keeps its code there), and no item named as one of shadcn's own (the primitives are `lw-button` and the like), so adding a part never overwrites a file a stock shadcn project has. `scripts/registry.test.ts` fails when a file or a name leaves that.
 - **It reaches the engine only through published entries**, by their names (the `published` rule in `scripts/module-boundaries.json`), so a copied part goes on working against any later minor release of the packages it names.
 
 ## What is not promised

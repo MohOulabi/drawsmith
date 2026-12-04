@@ -1,9 +1,10 @@
 import type { DiagramDoc, DiagramEdge, DiagramNode } from '@drawsmith/core';
-import { defineStepKinds } from '@drawsmith/workflow';
+import { defineStepKinds, type StepKinds } from '@drawsmith/workflow';
 import { describe, expect, it } from 'vitest';
 import {
   eventMarks,
   MAX_STEP_RUNS,
+  missingHandlers,
   RUN_MARKS,
   type RunEvent,
   type RunOptions,
@@ -71,7 +72,11 @@ const BRANCH = doc(
   ]
 );
 
-const BRANCH_HANDLERS: StepHandlers<K> = {
+/** Handlers for the kinds a test's document uses, which are not all of
+ *  them: the runner is held to what it does without one. */
+type Some = Partial<StepHandlers<K>>;
+
+const BRANCH_HANDLERS: Some = {
   start: ({ initial }) => ({ next: initial }),
   check: ({ values, settings }) =>
     Number(values.in) >= Number(settings.min)
@@ -81,14 +86,10 @@ const BRANCH_HANDLERS: StepHandlers<K> = {
 };
 
 /** Runs to the end and gives the events and the last one. */
-async function run(
-  d: DiagramDoc,
-  handlers: StepHandlers<K>,
-  options: RunOptions = {}
-) {
+async function run(d: DiagramDoc, handlers: Some, options: RunOptions = {}) {
   const events: RunEvent[] = [];
   let t = 0;
-  const r = runWorkflow(kinds, d, handlers, {
+  const r = runWorkflow(kinds, d, handlers as StepHandlers<K>, {
     now: () => t++,
     ...options,
     onEvent: e => {
@@ -157,7 +158,7 @@ describe('runWorkflow', () => {
 
   it('emits nothing before it returns', async () => {
     const events: RunEvent[] = [];
-    const r = runWorkflow(kinds, BRANCH, BRANCH_HANDLERS, {
+    const r = runWorkflow(kinds, BRANCH, BRANCH_HANDLERS as StepHandlers<K>, {
       onEvent: e => events.push(e),
     });
     expect(events).toEqual([]);
@@ -176,7 +177,7 @@ describe('runWorkflow', () => {
       ],
       [edge('a', 's1', 'next', 'e1'), edge('b', 's2', 'next', 'e2')]
     );
-    const handlers: StepHandlers<K> = {
+    const handlers: Some = {
       start: async () => ({ next: 1 }),
       end: () => {},
     };
@@ -317,7 +318,7 @@ describe('runWorkflow', () => {
 
   it('starts from entries in place of the starts, resumed', async () => {
     const calls: unknown[] = [];
-    const handlers: StepHandlers<K> = {
+    const handlers: Some = {
       ...BRANCH_HANDLERS,
       check: call => {
         calls.push([call.port, call.values, call.resumed, call.edge]);
@@ -523,7 +524,7 @@ describe('runWorkflow', () => {
           settled = true;
           return { yes: 1 };
         },
-      },
+      } as StepHandlers<K>,
       {
         onEvent: e => {
           events2.push(e);
@@ -671,13 +672,73 @@ describe('marks', () => {
 });
 
 describe('the handlers’ types', () => {
-  it('refuses a handler for a kind there is not', () => {
+  const every: StepHandlers<K> = {
+    start: () => ({ next: 1 }),
+    check: () => ({ yes: 1 }),
+    join: () => ({ out: 1 }),
+    wait: () => ({ next: 1 }),
+    end: () => {},
+  };
+
+  it('take a handler for every kind', () => {
+    const r = runWorkflow(kinds, BRANCH, every);
+    r.cancel();
+    expect(r.runId).toBe('run');
+  });
+
+  it('refuse a handler for a kind there is not', () => {
     const r = runWorkflow(kinds, BRANCH, {
-      ...BRANCH_HANDLERS,
+      ...every,
       // @ts-expect-error: no step kind is named so
       nothing: () => {},
     });
     r.cancel();
     expect(r.runId).toBe('run');
+  });
+
+  it('refuse a set that misses a kind, or names one wrongly', () => {
+    const { wait: _wait, ...withoutWait } = every;
+    // @ts-expect-error: no handler for `wait`
+    const missing: StepHandlers<K> = withoutWait;
+    const misnamed = { ...withoutWait, wiat: () => ({ next: 1 }) };
+    // @ts-expect-error: `wiat` is not `wait`, so `wait` has none
+    const r = runWorkflow(kinds, BRANCH, misnamed);
+    r.cancel();
+    expect(missing).toBe(withoutWait);
+  });
+
+  it('take any set where the kinds are known only when it runs', () => {
+    const loose = kinds as unknown as StepKinds;
+    const r = runWorkflow(loose, BRANCH, { start: () => ({ next: 1 }) });
+    r.cancel();
+    expect(r.runId).toBe('run');
+  });
+});
+
+describe('missingHandlers', () => {
+  it('names each kind a document uses with no handler, in order, once', () => {
+    const d = doc(
+      [
+        node('s', 'start'),
+        node('w1', 'wait'),
+        node('c', 'check'),
+        node('w2', 'wait'),
+        node('note', 'rect'),
+      ],
+      []
+    );
+    expect(missingHandlers(kinds, d, { start: () => ({ next: 1 }) })).toEqual([
+      'wait',
+      'check',
+    ]);
+    expect(missingHandlers(kinds, d, BRANCH_HANDLERS)).toEqual(['wait']);
+    expect(missingHandlers(kinds, BRANCH, BRANCH_HANDLERS)).toEqual([]);
+    // a value that is not a function runs nothing
+    expect(
+      missingHandlers(kinds, BRANCH, {
+        ...BRANCH_HANDLERS,
+        end: 'end' as never,
+      })
+    ).toEqual(['end']);
   });
 });

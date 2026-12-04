@@ -1,3 +1,4 @@
+import { formerAddress } from '../moved';
 import { referenceData } from './data';
 import { isRebuilt } from './standard';
 
@@ -14,43 +15,14 @@ export type { NameEntry } from './data';
 import type { NameEntry } from './data';
 
 /**
- * Names the sections not yet rebuilt describe in a guide rather than in a
- * reference entry, with the heading that describes them. Each goes when
- * its section gains a reference entry for it, which then wins.
+ * Names a guide describes rather than a reference entry, with the heading
+ * that describes them. A name of the API has its entry in the reference,
+ * which wins: these are the words of a style, the same in a node's, a
+ * line's, a frame's and a mark's, which the format page lists.
  */
 export const GUIDE_ENTRIES: Readonly<Record<string, string>> = {
-  Canvas: '/docs/packages/react-edit/editor-root#canvas',
-  EditorRoot: '/docs/packages/react-edit/editor-root#editorroot',
-  createTheme: '/docs/packages/core/themes',
-  Theme: '/docs/packages/core/themes',
-  renderDiagram: '/docs/packages/core/svg-string',
-  coerceDoc: '/docs/packages/core/document',
-  fromMermaid: '/docs/packages/core/mermaid',
-  loadMermaid: '/docs/packages/core/mermaid',
-  fromPlantUML: '/docs/packages/core/plantuml',
-  loadPlantUML: '/docs/packages/core/plantuml',
-  layoutDoc: '/docs/packages/core/layouts',
-  ShapeDefinition: '/docs/packages/core/shapes-of-your-own',
-  SceneTransform: '/docs/packages/core/shapes-of-your-own',
-  IconSet: '/docs/packages/icons/reference#props-icon-set',
-  FontSet: '/docs/packages/core/fonts',
-  createFontSet: '/docs/packages/core/fonts',
-  LayoutEngine: '/docs/packages/core/layouts-of-your-own',
-  NodeSizer:
-    '/docs/packages/react/content#sizes-and-why-layout-needs-them-first',
-  DrawingOptions: '/docs/packages/react/hooks#api-diagramsceneoptions',
-  ShowingOptions: '/docs/packages/react/components#api-diagramprops',
-  renderSvg: '/docs/packages/core/svg-string',
-  fontFaceCss: '/docs/packages/core/fonts',
-  combineIcons: '/docs/packages/icons/iconify',
-  createDiagramIndex: '/docs/packages/core',
-  MermaidEmpty: '/docs/packages/core/mermaid',
-  LayoutDocOptions: '/docs/packages/core/layouts',
-  'LayoutDocOptions.stackLeaves': '/docs/packages/core/layouts',
-  // The words of a style, the same in a node's, a line's, a frame's and a
-  // mark's.
-  textColor: '/docs/packages/core/format#node-style',
-  strokeWidth: '/docs/packages/core/format#node-style',
+  textColor: '/docs/reference/document-format#node-style',
+  strokeWidth: '/docs/reference/document-format#node-style',
 };
 
 /** The names an `<ApiEntries>` tag lists in its `names`. */
@@ -62,9 +34,15 @@ export function namesIn(tag: string): string[] {
 let index: Map<string, NameEntry> | undefined;
 let fields: readonly { section: string; name: string; entry: NameEntry }[] = [];
 
-/** The package section a page is in: `packages/react` for its pages. */
+/** The package section a page is in, `packages/react`: the reference
+ *  pages of a package, and the guides that were that package's own pages
+ *  before the docs were laid out by task, which still link a bare field
+ *  name as that package's until they are written again. */
 export function sectionOf(page: string): string {
-  return /^\/docs\/(packages\/[^/]+|[^/]+)/.exec(page)?.[1] ?? '';
+  const at = formerAddress(page) ?? page;
+  const reference = /^\/docs\/reference\/([^/]+)/.exec(at)?.[1];
+  if (reference) return `packages/${reference}`;
+  return /^\/docs\/(packages\/[^/]+|[^/]+)/.exec(at)?.[1] ?? '';
 }
 
 /** The index of names, read from the data made before the build. */
@@ -107,6 +85,9 @@ export function looksLikeApi(code: string): boolean {
 /** Names of React, the DOM, the language and the tools a page shows
  *  beside the library, which have entries in their own docs and not here. */
 export const FOREIGN_NAMES: ReadonlySet<string> = new Set([
+  // Vite's own setting, named where a Vite app needs it.
+  'optimizeDeps.exclude',
+  'optimizeDeps.include',
   'useState',
   'useEffect',
   'useMemo',
@@ -115,6 +96,7 @@ export const FOREIGN_NAMES: ReadonlySet<string> = new Set([
   'useTransition',
   'useCompletion',
   'streamText',
+  'textStream',
   'toUIMessageStream',
   'createUIMessageStreamResponse',
   'isLoading',
@@ -155,7 +137,78 @@ export const FOREIGN_NAMES: ReadonlySet<string> = new Set([
   'flowchart',
   'cacheComponents',
   'import',
+  // Next.js, Vite, React and the language, named in the glossary and the
+  // guides.
+  'connection',
+  'optimizeDeps',
+  'serverExternalPackages',
+  'allowedDevOrigins',
+  'outputFileTracingIncludes',
+  'renderToStaticMarkup',
+  'Intl.PluralRules',
+  // elkjs's own option.
+  'workerFactory',
+  // unified, Fumadocs, Astro and Docusaurus, which take the Markdown
+  // plugin.
+  'processSync',
+  'mdxOptions.remarkPlugins',
+  'markdown.remarkPlugins',
+  'beforeDefaultRemarkPlugins',
+  'customCss',
+  // Words of Mermaid's own text: directives, front matter, requirement
+  // kinds and the C4 macros.
+  'classDef',
+  'accTitle',
+  'accDescr',
+  'ticketBaseUrl',
+  'disableMulticolor',
+  'interfaceRequirement',
+  'physicalRequirement',
+  'designConstraint',
+  'C4Context',
+  'C4Component',
+  'C4Dynamic',
+  'C4Deployment',
+  'AddElementTag',
+  'RoundedBoxShape',
+  'UpdateLayoutConfig',
+  'UpdateRelStyle',
+  'UpdateElementStyle',
+  'Node_L',
+  'Node_R',
+  'Person_Ext',
+  'SystemDb',
+  'SystemDb_Ext',
+  'ContainerQueue',
+  '_Ext',
+  'Enterprise_Boundary',
+  'Container_Boundary',
+  'Deployment_Node',
+  'BiRel',
+  'Rel_Back',
+  'Rel_U',
+  'Rel_L',
+  'Rel_R',
+  'RelIndex',
+  // A participant's name misspelt in a sample of Mermaid text.
+  'APi',
+  // Names in the workflow step card a reader copies into the app, which
+  // the reference has no entry for yet.
+  'onSwitch',
+  'isStepOff',
 ]);
+
+/** The document's own types, in the order a field named alone is looked
+ *  for in them. */
+const DOCUMENT_TYPES: readonly string[] = [
+  'DiagramDoc',
+  'DiagramNode',
+  'DiagramEdge',
+  'DiagramGroup',
+  'NodeStyle',
+  'EdgeStyle',
+  'GroupStyle',
+];
 
 /**
  * Where a code name on `page` links to, or undefined: its entry, or for a
@@ -200,15 +253,30 @@ function linkForName(code: string, page?: string): string | undefined {
       if (key.endsWith(`.${name}`) && key.split('.').length === 2)
         owners.add(entry.href);
     if (owners.size === 1) return [...owners][0];
-    // Where several types have it, the document's own is the one meant.
-    const ofDoc = all.get(`DiagramDoc.${name}`)?.href;
-    if (ofDoc) return ofDoc;
+    // Where several types have it, the document's own is the one meant:
+    // the document's, then a node's, a line's or a group's, then their
+    // styles'.
+    for (const type of DOCUMENT_TYPES) {
+      const own = all.get(`${type}.${name}`)?.href;
+      if (own) return own;
+    }
     // Otherwise a field of the format (an edge's `fromPort`, say) is meant
     // before a field of the same name another package's type has.
     const ofFormat = [...owners].filter(href =>
-      href.startsWith('/docs/packages/core/format#')
+      href.startsWith('/docs/reference/document-format#')
     );
     if (ofFormat.length === 1) return ofFormat[0];
+    // Otherwise the first package's own, in the reference's order, and a
+    // component's prop before the same field of its props type: a prop
+    // such as `defaultDoc` that EditorRoot and the editors built on it
+    // all take is meant as EditorRoot's.
+    for (const [key, entry] of all) {
+      const [type, field, more] = key.split('.');
+      if (field !== name || more !== undefined || !type) continue;
+      if (type.endsWith('Props') && all.has(`${type.slice(0, -5)}.${name}`))
+        continue;
+      if (entry.page.startsWith('/docs/reference/')) return entry.href;
+    }
   }
   return undefined;
 }

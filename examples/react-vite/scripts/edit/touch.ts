@@ -361,6 +361,46 @@ export async function run(page: EditPage): Promise<void> {
     await key('Escape', 'Escape', 27);
     await rested('double tap');
 
+    // A finger drags a lifeline's tail longer by the handle at its end,
+    // found 15 pixels below its middle.
+    const SEQ_DOC: DiagramDoc = {
+      version: 1,
+      kind: 'sequence',
+      nodes: [
+        { id: 'sa', label: 'Web app', shape: 'lifeline' },
+        { id: 'sb', label: 'API', shape: 'lifeline' },
+      ],
+      edges: [
+        { id: 'sm', from: 'sa', to: 'sb', variant: 'message', label: 'ask' },
+      ],
+    };
+    await evaluate(`${STORE()}.load(${JSON.stringify(SEQ_DOC)})`);
+    await need(`${ED()}.getGeometry()?.edges.length === 1`);
+    await evaluate(`${STORE()}.select(['sb'])`);
+    await settle();
+    const tailAt = await evaluate<{ x: number; y: number } | null>(
+      `(() => { const h = ${ED()}.getOverlay().handles.find(h => h.handle === 'tail'); return h ? { x: h.x, y: h.y } : null; })()`
+    );
+    const stemOf = () =>
+      evaluate<number | null>(
+        `${STORE()}.getState().doc.nodes.find(n => n.id === 'sb')?.stem ?? null`
+      );
+    const drawnStem = (await geometry()).nodes.find(n => n.id === 'sb')?.stem;
+    if (tailAt) {
+      const p = await toScreen(tailAt);
+      await touchDrag({ x: p.x, y: p.y + 15 }, { x: p.x, y: p.y + 95 });
+    }
+    const grown = await stemOf();
+    check(
+      "a finger drags a lifeline's tail longer by its handle",
+      !!tailAt &&
+        drawnStem !== undefined &&
+        grown !== null &&
+        Math.abs(grown - (drawnStem + 80)) <= 1,
+      `drawn ${drawnStem}, now ${grown}`
+    );
+    await rested('tail');
+
     check(
       'after every touch sequence the session is at rest',
       rests.length === 0,

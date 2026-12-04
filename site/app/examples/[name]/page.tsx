@@ -4,7 +4,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { BetaNote, Masthead } from '~/components/docs-frame';
-import { CodeTabs, tabsFor } from '~/components/example';
+import { CodeTabs, tabsOfEntry } from '~/components/example';
 import { EXAMPLES } from '~/examples';
 import { LiveExample } from '~/examples/live';
 import { GALLERY, GROUPS, galleryEntry, galleryGroup } from '~/gallery/entries';
@@ -46,7 +46,7 @@ export default async function Page({ params }: Params) {
   const at = siblings.indexOf(entry);
   const previous = siblings[at - 1];
   const next = siblings[at + 1];
-  const tabs = await tabsFor(example.files, example.doc);
+  const tabs = await tabsOfEntry(entry.example, example);
   const install = await highlightCode(installLines(entry.example), 'sh');
   const { packages } = needsOf(entry.example);
   const Server = example.component;

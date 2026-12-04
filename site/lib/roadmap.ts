@@ -288,7 +288,7 @@ export const ROADMAP: RoadmapItem[] = [
     area: 'engine',
     description:
       'Without the two `optimizeDeps` lines in Vite’s dev server, layout runs on the main thread. It still works. Install shows the two lines to add.',
-    links: [{ label: 'Install', href: '/docs/start/install' }],
+    links: [{ label: 'Install', href: '/docs/learn/show-a-diagram' }],
   },
   {
     id: 'large-drag',
@@ -401,15 +401,6 @@ export const ROADMAP: RoadmapItem[] = [
       'Mermaid text tidied and coloured as a formatter would, for a page that shows the text beside the drawing.',
   },
   {
-    id: 'pdf',
-    title: 'PDF',
-    status: 'planned',
-    kind: 'feature',
-    area: 'export',
-    description:
-      'Export to PDF, beside SVG and PNG. Until then a browser can print the SVG to PDF.',
-  },
-  {
     id: 'guide-lines',
     title: 'Guide lines, checked in every case',
     status: 'planned',
@@ -453,6 +444,15 @@ export const ROADMAP: RoadmapItem[] = [
     area: 'docs',
     description:
       'How to set the project up, run its checks, propose a change and add a shape, a diagram kind or a Mermaid type, with issue templates and a place to discuss larger ideas. Until it is here, open an issue on GitHub with what you would like to change.',
+  },
+  {
+    id: 'docs-arabic',
+    title: 'The docs in Arabic',
+    status: 'planned',
+    kind: 'improvement',
+    area: 'docs',
+    description:
+      'Every docs page in Arabic, read from the right, with the same examples. The home page and the ready-made editor already have Arabic. Until then the docs are in English only.',
   },
   {
     id: 'online-sandbox',

@@ -1,0 +1,69 @@
+---
+title: Replace or remove the editor's panels
+description: Leave parts of the ready-made editor out, put your own items in its rail and your own section in its inspector, offer your own templates, and choose what a double click places.
+---
+
+By the end of this page your ready-made editor has no element list and no minimap, and offers your own two stages in its rail. Its inspector has an Owner field, your template comes first, and a double click starts a text.
+
+## Is this the one you want?
+
+- **Use this** to change what the ready-made editor offers while keeping the rest of it.
+- **Only a few buttons round a canvas?** [Build your own editor](/docs/guides/own-editor) starts from nothing instead.
+
+## What you need
+
+- The ready-made editor in your app, from [Add the ready-made editor to your app](/docs/guides/ready-made-editor). This page changes its `app/editor/diagram-editor.tsx`. The page, the route and the store stay as they are.
+
+## The example
+
+<Example name='editor-panels-guide' />
+
+`rail-stamps.tsx`, `owner-section.tsx` and `templates.ts` are new, in `app/editor`.
+
+## Steps
+
+**1. Leave parts out.** The editor is made of parts, such as the rail, the lists or the minimap, and each has a prop of its own. Every such prop takes `false` to leave its part out, in <Lines example='editor-panels-guide' file='app/editor/diagram-editor.tsx' mark='regions' />. `lists={false}` takes away the element list and the history beside the rail, and `minimap={false}` the map in the canvas's corner, so the drawing has the room.
+
+**2. Put a part of yours in its place.** The same prop also takes an element in place of the editor's own part, in <Lines example='editor-panels-guide' file='app/editor/diagram-editor.tsx' mark='slots' />. `railItems` replaces the shapes in the rail. `panels` replaces the inspector column, here with the editor's `Inspector` holding a section of yours and then its own sections.
+
+**3. Make rail items.** `RailItem` takes the stage it adds as `spec`, its name and its icon, in <Lines example='editor-panels-guide' file='app/editor/rail-stamps.tsx' mark='stamps' />. A click arms the canvas, so the next click there places the stage. A drag from the rail drops it where it is let go.
+
+**4. Add an inspector section.** `InspectorSection` draws a titled section in the inspector's own look, in <Lines example='editor-panels-guide' file='app/editor/owner-section.tsx' mark='section' />. This one shows for one selected stage, and `patch` keeps the owner in the stage's `meta`, which every reader and writer keeps as it is. `InspectorSections` gives back the inspector's own sections to put after yours.
+
+**5. Offer your own templates.** A template has an `id`, a `name`, a one-line `description` and the `doc` it starts, in <Lines example='editor-panels-guide' file='app/editor/templates.ts' mark='templates' />. Positions may be left out. `templates` takes the list. Yours come first here, then `DEFAULT_TEMPLATES`, the editor's own.
+
+**6. Choose what a double click places.** `placeOnDoubleClick='text'` makes a double click on empty canvas start a text element there, with its field open. It is one undo step.
+
+## Check it works
+
+1. Open `/editor`. There is no list beside the rail and no map in the corner. The rail offers A step and A question.
+2. Select Card payment. The inspector starts with Owner. Type `Sales` and press Enter. Reload, select Card payment again: the owner is still there.
+3. Choose New from template. Review is the first template, before Flowchart.
+4. Close the dialog and double-click an empty part of the canvas. A text field opens there. Type, then press Escape.
+
+These steps are for the editor at full size in your app. In a box narrower than 720 pixels, as the preview on this page is, the bar shows its buttons as icons that name themselves when you point at them, and the inspector opens over the canvas from the last button of the bar.
+
+## Options
+
+- **Every part.** `header`, `toolbar`, `toolRail`, `lists` (with `elementList` and `historyList` in it), `panels`, `minimap`, `zoomControl`, `contextMenu`, `nodePicker` and `commandPalette` each take an element or `false`. In the bar, `importButton`, `exportButton` and `primaryAction` take controls of yours. `children` go inside the editor's `EditorRoot`, for controls that use its hooks.
+- **Rows of your own.** `ElementList` and `HistoryList` take `renderRow` and `rowClassName`, `ToolRail` takes `renderShape`, and `EditorContextMenu` takes `extraRows(request)` for rows after its own.
+- **Templates.** Leave `templates` out for the English list, or give `DEFAULT_TEMPLATES_AR` for the Arabic one. `null` or an empty list removes the New from template button, the palette row, the card on an empty canvas and the templates under More shapes. `EditorShell`, the frame on its own, offers templates only when given a list.
+- **The double click.** `true`, the default, places the shape last added. `'text'` places a text element. A function from the request gives the stage to place, or nothing. `false` places nothing.
+- **A line dropped on empty canvas.** `nodePicker` asks what to make there. `nodePicker={false}` makes nothing.
+- **In a narrow column.** Below 720 pixels of its own width, or with `compact`, the editor takes its narrow layout. The bar's buttons show only their icons, and the lists and panels open over the canvas from their buttons. The bar puts `fileState` in small type under `fileName`, so "Saving" and "Saved" stay in sight. Wider than that, a bar whose words do not fit folds the same way and is marked `data-folded`.
+
+## What this does not do
+
+- A table's rows and a class's members are kept in a stage's `compartments`. The canvas does not edit them. Your code or the JSON does.
+
+## Reference used
+
+- [The editor's templates](/docs/reference/editor-templates): the default list and what a person does with each
+- [The editor's props](/docs/reference/editor/editor#EditorProps): the parts, `railItems`, `templates` and `placeOnDoubleClick`
+- [The inspector](/docs/reference/editor/inspector) and [the rail and lists](/docs/reference/editor/lists)
+- [Slots and states](/docs/reference/editor/slots#slots)
+
+## Next
+
+- **Add export formats:** [Add export formats to the editor](/docs/guides/editor-export).
+- **Change its colours:** [Restyle the editor](/docs/guides/editor-style).

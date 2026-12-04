@@ -59,33 +59,49 @@ interface Attribute {
   name: string;
   type: string;
   comment: string;
+  /** What the key column holds when it is not keys, which is left out. */
+  notKeys?: string;
 }
 
+/** The type written for a row that names none: Mermaid needs one. */
+const NO_TYPE = 'unknown';
+
 /**
- * Reads rows written as aligned columns back into attributes, cutting
- * every row where any row has text after a run of two or more blanks, as
- * the drawing code does. Null when the rows are not in that form.
+ * Reads rows back into attributes. Rows written as aligned columns are cut
+ * where any row has text after a run of two or more blanks, as the drawing
+ * code does, so an empty cell keeps its column. When such a cut would fall
+ * inside a word, the rows are not aligned, and each is cut by its own runs.
+ * A row may lack its name or its type.
  */
-function attributes(rows: readonly string[]): Attribute[] | null {
+function attributes(rows: readonly string[]): Attribute[] {
   const plain = rows.map(r => r.replace(/\t/g, '  ').trimEnd());
   const cuts = new Set<number>([0]);
   for (const r of plain)
     for (const m of r.matchAll(/ {2,}(?=\S)/g))
       cuts.add((m.index ?? 0) + m[0].length);
   const at = [...cuts].sort((a, b) => a - b);
-  const cells = plain.map(r =>
-    at.map((c, i) => r.slice(c, at[i + 1] ?? r.length).trim())
+  const aligned = plain.every(r =>
+    at.every(c => c === 0 || c >= r.length || r[c - 1] === ' ')
   );
+  const cells = plain.map(r =>
+    aligned
+      ? at.map((c, i) => r.slice(c, at[i + 1] ?? r.length).trim())
+      : r.split(/ {2,}/)
+  );
+  // The first column holds keys when at least half its filled cells are.
+  const firsts = cells.map(r => r[0] as string).filter(Boolean);
   const keyed =
-    cells.every(r => KEYS.test(r[0] as string)) && cells.some(r => r[0]);
+    firsts.length > 0 &&
+    firsts.filter(c => KEYS.test(c)).length * 2 >= firsts.length;
   const out: Attribute[] = [];
   for (const r of cells) {
     const [keys, name, type, ...comment] = keyed ? r : ['', ...r];
-    if (!name || !type) return null;
+    const valid = KEYS.test(keys as string);
     out.push({
-      keys: (keys as string).replace(/\s*,\s*/g, ', '),
-      name,
-      type,
+      ...(valid ? {} : { notKeys: keys }),
+      keys: valid ? (keys as string).replace(/\s*,\s*/g, ', ') : '',
+      name: name ?? '',
+      type: type ?? '',
       comment: comment.filter(Boolean).join(' '),
     });
   }
@@ -193,18 +209,33 @@ function writeEntity(
     out.line(head);
     return;
   }
-  const attrs = attributes(all);
-  if (!attrs) {
-    notes.add(
-      'skipped',
-      `The rows of "${n.id}" are not keys, name, type and comment in aligned columns; they were left out.`,
-      n.id
-    );
+  const attrs = attributes(all).filter((a, i) => {
+    if (!a.name)
+      notes.add(
+        'skipped',
+        `A Mermaid attribute needs a name; row ${i + 1} of "${n.id}" has none and was left out.`,
+        n.id
+      );
+    return a.name;
+  });
+  if (!attrs.length) {
     out.line(head);
     return;
   }
   out.open(`${head} {`);
   for (const a of attrs) {
+    if (a.notKeys !== undefined)
+      notes.add(
+        'dropped',
+        `Mermaid keys are PK, FK and UK; "${a.notKeys}" in the key column of "${a.name}" in "${n.id}" is none of them and was left out.`,
+        n.id
+      );
+    if (!a.type)
+      notes.add(
+        'not-reimported',
+        `A Mermaid attribute needs a type; "${a.name}" in "${n.id}" has none and is written as "${NO_TYPE}", which is read back as its type.`,
+        n.id
+      );
     const word = (s: string): string => {
       const w = s.replace(/\s+/g, '_').replace(/["{}|,]/g, '_');
       if (w !== s)
@@ -215,9 +246,11 @@ function writeEntity(
         );
       return w;
     };
-    const type = /^[^\s{}"|()]+(\([^()]*\))?(\[\])?$/.test(a.type)
-      ? a.type
-      : word(a.type);
+    const type = !a.type
+      ? NO_TYPE
+      : /^[^\s{}"|()]+(\([^()]*\))?(\[\])?$/.test(a.type)
+        ? a.type
+        : word(a.type);
     const comment = a.comment.replace(/"/g, "'");
     if (comment !== a.comment)
       notes.add(

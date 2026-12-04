@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "nodes": [
+    { "id": "draft", "label": "Draft", "shape": "custom:card" },
+    { "id": "review", "label": "Review", "shape": "custom:card" }
+  ],
+  "edges": [{ "id": "go", "from": "draft", "to": "review" }]
+}

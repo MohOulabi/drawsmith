@@ -4,7 +4,8 @@
      checked with the registry's own settings (the DOM, JSX, and the
      packages by their published names). The tests of the site's layout
      examples are checked here too, since the examples name the packages
-     as a host does. */
+     as a host does, and the test of the site's reference area, which
+     imports the site's own reference code. */
   "compilerOptions": {
     "target": "ES2023",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
@@ -27,6 +28,8 @@
     "registry-icon-picker.test.tsx",
     "registry-templates.test.ts",
     "site-layout-example.test.ts",
-    "site-layout-recipes.test.ts"
+    "site-layout-recipes.test.ts",
+    "site-reference.test.ts",
+    "site-reference-lists.test.ts"
   ]
 }

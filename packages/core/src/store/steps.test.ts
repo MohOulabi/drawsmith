@@ -65,6 +65,23 @@ describe('the steps of a history', () => {
     ]);
   });
 
+  it("says the length a lifeline's tail was given, and null when given back", () => {
+    const store = createDiagramStore({
+      doc: doc({
+        kind: 'sequence',
+        nodes: [{ id: 'l', shape: 'lifeline', label: 'API' }],
+      }),
+    });
+    store.run(C.resize, { id: 'l', stem: 120 });
+    store.run(C.resize, { id: 'l', stem: null });
+    store.run(C.resize, { id: 'l', box: { x: 0, y: 0, w: 90, h: 40 } });
+    expect(names(store)).toEqual([
+      { command: 'resize', ids: ['l'], names: ['API'] },
+      { command: 'resize', ids: ['l'], names: ['API'], value: null },
+      { command: 'resize', ids: ['l'], names: ['API'], value: 120 },
+    ]);
+  });
+
   it('says when a reconnect only moved an end along its side', () => {
     const store = createDiagramStore({
       doc: {

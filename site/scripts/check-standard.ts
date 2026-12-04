@@ -5,19 +5,20 @@
 // is a bare list of facts. The sections are listed in
 // `lib/reference/standard.ts`, so the next one is added there by a line.
 
-import { readdirSync, readFileSync, readFileSync as readText } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isCodeFile } from '../lib/example-files.ts';
-import { REFERENCE_DATA } from '../lib/reference/data.ts';
+import { FINISHED } from '../lib/reference/catalog.ts';
+import { referenceData } from '../lib/reference/data.ts';
+import { defaultStillWritten } from '../lib/reference/defaults.ts';
 import {
   FOREIGN_NAMES,
   linkFor,
   looksLikeApi,
   nameIn,
 } from '../lib/reference/names.ts';
-import { publicNames } from '../lib/reference/names-build.ts';
 import { GUIDE_PARTS, REBUILT_SECTIONS } from '../lib/reference/standard.ts';
-import { makeReferenceData } from './reference-data.ts';
+import { madeWith, referenceHash } from './reference-data.ts';
 
 const HERE = join(import.meta.dir, '..');
 const CONTENT = join(HERE, 'content/docs');
@@ -28,58 +29,165 @@ export interface StandardResult {
   problems: string[];
 }
 
-/** A section's pages in the sidebar's order, split by its separators. */
-function sectionPages(folder: string): {
-  overview: string[];
-  guides: string[];
-  reference: string[];
-  examples: string[];
-} {
-  const meta = JSON.parse(
-    readFileSync(join(CONTENT, folder, 'meta.json'), 'utf8')
-  ) as { pages: string[] };
-  const out = {
-    overview: [] as string[],
-    guides: [] as string[],
-    reference: [] as string[],
-    examples: [] as string[],
-  };
-  let into: keyof typeof out = 'overview';
-  for (const page of meta.pages) {
-    const separator = /^---(.+)---$/.exec(page)?.[1]?.toLowerCase();
-    if (separator) {
-      if (separator in out) into = separator as keyof typeof out;
-      continue;
-    }
-    out[into].push(page);
-  }
-  return out;
-}
-
-/** The address of a page of a section. */
-function addressOf(folder: string, page: string): string {
-  return page === 'index' ? `/docs/${folder}` : `/docs/${folder}/${page}`;
+/** The MDX file of a docs page, by its address. */
+function fileOf(address: string): string {
+  const rest = address.replace(/^\/docs\/?/, '');
+  return join(CONTENT, rest ? `${rest}.mdx` : 'index.mdx');
 }
 
 /* --------------------------------------------- the reference is whole */
 
+/** Every entry of the reference area, by the page it is on. */
+function referenceItems() {
+  return referenceData().model.packages.flatMap(pkg =>
+    pkg.pages.flatMap(page =>
+      page.groups.flatMap(group =>
+        group.items.map(item => ({ pkg: pkg.id, page, item }))
+      )
+    )
+  );
+}
+
+/** Every public export of every entry point has an entry on the page the
+ *  reference places it on, as built: read from the built types when the
+ *  data was made, and found here in the built HTML by its anchor. */
 function referenceWhole(pages: Map<string, string>): StandardResult[] {
-  return REBUILT_SECTIONS.flatMap(section => {
-    const { reference } = sectionPages(section.folder);
-    const html = reference
-      .map(p => pages.get(addressOf(section.folder, p)) ?? '')
-      .join('\n');
-    return section.entries.map(entry => {
-      const names = publicNames(entry);
-      const missing = names.filter(
-        name => !html.includes(`data-api="${name}"`)
+  const model = referenceData().model;
+  const missing: string[] = model.unplaced.map(
+    u => `${u.entry}: ${u.name} is in no group of the reference`
+  );
+  for (const { page, item } of referenceItems()) {
+    const html = pages.get(page.address) ?? '';
+    if (
+      !html.includes(`data-api="${item.name}"`) ||
+      !html.includes(` id="${item.name}"`)
+    )
+      missing.push(`${page.address}: no entry for ${item.entry} ${item.name}`);
+  }
+  return [
+    {
+      title: `the reference has an entry for every one of the ${model.exports} public exports of every entry point, read from the built types (${referenceItems().length} entries)`,
+      problems: missing,
+    },
+  ];
+}
+
+/** Whether a page of the reference is held to having a sentence for
+ *  every entry. */
+function finished(pkg: string, page: string): boolean {
+  return FINISHED.some(f => f.pkg === pkg && (!f.page || f.page === page));
+}
+
+/** Every entry has a one sentence description from its doc comment. The
+ *  check fails for the pages marked finished, and lists the rest as the
+ *  names that need a doc comment. */
+function describedResults(): StandardResult[] {
+  const wanted = referenceData().model.undescribed;
+  const held = wanted.filter(u => finished(u.pkg, u.page));
+  const rest = wanted.filter(u => !finished(u.pkg, u.page));
+  if (rest.length)
+    console.log(
+      `  names that need a one sentence doc comment (${rest.length}, not yet held):\n     ${rest.map(u => `${u.entry} ${u.name}`).join('\n     ')}`
+    );
+  return [
+    {
+      title: `every entry on the finished reference pages (${FINISHED.map(f => (f.page ? `${f.pkg}/${f.page}` : f.pkg)).join(', ')}) has a one sentence description from its doc comment`,
+      problems: held.map(u => `${u.entry} ${u.name}`),
+    },
+  ];
+}
+
+/** Every default a reference page prints is one the model read from the
+ *  code, and the line it was read from still states it. */
+function defaultsTrue(pages: Map<string, string>): StandardResult {
+  const problems: string[] = [];
+  let count = 0;
+  for (const { page, item } of referenceItems()) {
+    const html = pages.get(page.address) ?? '';
+    const printed = [
+      ...html.matchAll(
+        new RegExp(
+          `data-default="${item.name.replace(/\$/g, '\\$')}:([^"]+)"`,
+          'g'
+        )
+      ),
+    ].map(m => m[1] ?? '');
+    for (const path of printed) {
+      count++;
+      const source = item.defaults[path];
+      if (!source)
+        problems.push(
+          `${page.address}: ${item.name} ${path} prints a default the code does not state`
+        );
+      else if (!defaultStillWritten(source))
+        problems.push(
+          `${page.address}: ${item.name} ${path} default ${source.value} is no longer at ${source.file}:${source.line}`
+        );
+    }
+    for (const path of Object.keys(item.defaults))
+      if (!printed.includes(path))
+        problems.push(
+          `${page.address}: ${item.name} ${path} default is not printed`
+        );
+  }
+  return {
+    title: `every default the reference prints (${count}) is a default constant, a destructuring default, a fallback or a tag the code states, at the line it was read from`,
+    problems,
+  };
+}
+
+/** Every link a reference page makes resolves to a built page and, when
+ *  it names one, an element of it. */
+function referenceLinks(pages: Map<string, string>): StandardResult {
+  const problems: string[] = [];
+  let count = 0;
+  const idsOf = new Map<string, Set<string>>();
+  const ids = (path: string) => {
+    let known = idsOf.get(path);
+    if (!known) {
+      known = new Set(
+        [...(pages.get(path) ?? '').matchAll(/\sid="([^"]+)"/g)].map(m =>
+          fromHtml(m[1] ?? '')
+        )
       );
-      return {
-        title: `${section.folder}: the reference has an entry for all ${names.length} public exports of ${entry}, read from its built types`,
-        problems: names.length ? missing : ['the entry exports nothing'],
-      };
-    });
-  });
+      idsOf.set(path, known);
+    }
+    return known;
+  };
+  for (const [address, html] of pages) {
+    if (!address.startsWith('/docs/reference')) continue;
+    for (const m of articleOf(html).matchAll(/\shref="(\/[^"]*|#[^"]*)"/g)) {
+      count++;
+      const href = fromHtml(m[1] ?? '');
+      const [path = '', hash] = href.split('#');
+      const target = path === '' ? address : path.replace(/\/$/, '');
+      if (
+        !pages.has(target) &&
+        !target.startsWith('/examples') &&
+        !target.startsWith('/r/')
+      )
+        problems.push(`${address} -> ${href}: no such page`);
+      else if (
+        hash &&
+        pages.has(target) &&
+        !ids(target).has(decodeURIComponent(hash))
+      )
+        problems.push(`${address} -> ${href}: no such anchor`);
+    }
+  }
+  return {
+    title: `every link the reference pages make resolves (${count} links)`,
+    problems: [...new Set(problems)],
+  };
+}
+
+function fromHtml(text: string): string {
+  return text
+    .replace(/&quot;/g, '"')
+    .replace(/&#x27;|&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
 }
 
 /* ------------------------------------- guides have their parts in order */
@@ -88,13 +196,14 @@ function partsInOrder(pages: Map<string, string>): StandardResult[] {
   return REBUILT_SECTIONS.map(section => {
     const problems: string[] = [];
     const want = GUIDE_PARTS.map(p => p.id);
-    for (const page of sectionPages(section.folder).guides) {
-      const address = addressOf(section.folder, page);
+    for (const address of section.guides) {
       const html = articleOf(pages.get(address) ?? '');
       const parts = [...html.matchAll(/data-part="([a-z]+)"/g)].map(
         m => m[1] ?? ''
       );
-      if (parts.join(',') !== want.join(','))
+      // A task page has no parts: it is held to its opening words and its
+      // live result, and to the code rule every rewritten page is held to.
+      if (section.pattern === 'parts' && parts.join(',') !== want.join(','))
         problems.push(
           `${address}: parts ${parts.join(', ') || 'none'}, wants ${want.join(', ')}`
         );
@@ -108,7 +217,10 @@ function partsInOrder(pages: Map<string, string>): StandardResult[] {
         problems.push(`${address}: no opening words before the first heading`);
     }
     return {
-      title: `${section.folder}: every guide opens with what it is and a live result, then has its parts in order (${want.join(', ')})`,
+      title:
+        section.pattern === 'parts'
+          ? `${section.name}: every guide opens with what it is and a live result, then has its parts in order (${want.join(', ')})`
+          : `${section.name}: every guide opens with what it is and has a live result`,
       problems,
     };
   });
@@ -117,28 +229,30 @@ function partsInOrder(pages: Map<string, string>): StandardResult[] {
 /* ------------------------------------------- the overview maps the rest */
 
 function overviewMaps(pages: Map<string, string>): StandardResult[] {
-  return REBUILT_SECTIONS.map(section => {
-    const all = sectionPages(section.folder);
-    const address = addressOf(section.folder, 'index');
+  return REBUILT_SECTIONS.flatMap(section => {
+    const address = section.overview;
+    // The reference hub maps a section with no overview of its own.
+    if (address === undefined) return [];
     const html = articleOf(pages.get(address) ?? '');
     const problems: string[] = [];
-    for (const page of [...all.guides, ...all.reference, ...all.examples]) {
-      const target = addressOf(section.folder, page);
+    for (const target of [
+      ...section.guides,
+      ...section.reference,
+      ...section.examples,
+    ])
       if (!html.includes(`href="${target}"`))
         problems.push(`${address} does not link ${target}`);
-    }
-    const source = readFileSync(
-      join(CONTENT, section.folder, 'index.mdx'),
-      'utf8'
-    );
+    const source = readFileSync(fileOf(address), 'utf8');
     if (!/^npm install /m.test(source))
       problems.push(`${address}: no install line`);
     if (!/<svg|class="example"/.test(html))
       problems.push(`${address}: no picture of the package's parts`);
-    return {
-      title: `${section.folder}: the overview installs the package, pictures its parts and links every page of the section`,
-      problems,
-    };
+    return [
+      {
+        title: `${section.name}: the overview installs the package, pictures its parts and links every page of the section`,
+        problems,
+      },
+    ];
   });
 }
 
@@ -187,28 +301,39 @@ function namesLinked(pages: Map<string, string>): StandardResult[] {
   return REBUILT_SECTIONS.flatMap(section => {
     const unlinked: string[] = [];
     const unknown: string[] = [];
+    const own = [section.overview, ...section.guides, ...section.examples];
     for (const [address, html] of pages) {
-      if (
-        address !== `/docs/${section.folder}` &&
-        !address.startsWith(`/docs/${section.folder}/`)
-      )
-        continue;
+      if (!own.includes(address)) continue;
+      const shown = new Set(
+        [...html.matchAll(/<pre\b[\s\S]*?<\/pre>/g)].flatMap(
+          m =>
+            fromHtml(m[0].replace(/<[^>]+>/g, '')).match(/[A-Za-z_$][\w$]*/g) ??
+            []
+        )
+      );
       for (const { code, linked } of proseCode(html)) {
         if (!looksLikeApi(code)) continue;
         const name = nameIn(code) ?? code;
         if (FOREIGN_NAMES.has(name)) continue;
         const href = linkFor(code, address);
+        // A name a code block's own list already links has its entry.
+        if (linked) continue;
+        // A name the page's own example declares or imports from another
+        // package is the reader's, or that package's: the reference has an
+        // entry for every export of ours, so one with no entry that the
+        // example shows is not ours to link.
+        if (!href && shown.has(name.replace(/\(\)$/, ''))) continue;
         if (!href) unknown.push(`${address}: ${code}`);
-        else if (!linked) unlinked.push(`${address}: ${code}`);
+        else unlinked.push(`${address}: ${code}`);
       }
     }
     return [
       {
-        title: `${section.folder}: every name of the API in prose links to its entry`,
+        title: `${section.name}: every name of the API in prose links to its entry`,
         problems: [...new Set(unlinked)],
       },
       {
-        title: `${section.folder}: every name of the API a page uses has an entry somewhere in the docs`,
+        title: `${section.name}: every name of the API a page uses has an entry somewhere in the docs`,
         problems: [...new Set(unknown)],
       },
     ];
@@ -297,10 +422,12 @@ export const TEXT_RULES = {
 } as const;
 
 function notBareFacts(): StandardResult[] {
-  return REBUILT_SECTIONS.map(section => {
+  // A task page's code is its one whole example, so the count of code
+  // blocks says nothing about it.
+  return REBUILT_SECTIONS.filter(s => s.pattern === 'parts').map(section => {
     const problems: string[] = [];
-    for (const page of sectionPages(section.folder).guides) {
-      const file = join(CONTENT, section.folder, `${page}.mdx`);
+    for (const page of section.guides) {
+      const file = fileOf(page);
       const blocks = blocksOf(readFileSync(file, 'utf8'));
       // A run of code blocks one after another (the code, then its live
       // result) is one unit, explained when words come before it and words
@@ -333,7 +460,7 @@ function notBareFacts(): StandardResult[] {
           blocks[i - 1]?.kind !== 'prose' &&
           (next < 0 || i < next)
       ).length;
-      const where = `${section.folder}/${page}`;
+      const where = page;
       if (code.length < TEXT_RULES.codeBlocks)
         problems.push(
           `${where}: ${code.length} code blocks, at least ${TEXT_RULES.codeBlocks}`
@@ -353,22 +480,23 @@ function notBareFacts(): StandardResult[] {
         problems.push(`${where}: ${bareLists} lists with no words before them`);
     }
     return {
-      title: `${section.folder}: no guide is a bare list of facts: at least ${TEXT_RULES.codeBlocks} code blocks, ${TEXT_RULES.explained * 100}% of them with words before and after, prose at least ${TEXT_RULES.proseOverLists} times the words in lists, and no list without words before it`,
+      title: `${section.name}: no guide is a bare list of facts: at least ${TEXT_RULES.codeBlocks} code blocks, ${TEXT_RULES.explained * 100}% of them with words before and after, prose at least ${TEXT_RULES.proseOverLists} times the words in lists, and no list without words before it`,
       problems,
     };
   });
 }
 
-/** The reference data the build read is the data the packages and pages
- *  give now, so no page was drawn from stale types. */
+/** The reference data the build read was made from what the packages,
+ *  their source and the pages hold now, so no page was drawn from stale
+ *  types: the hash it was made with is the hash of those files now. */
 function dataCurrent(): StandardResult {
-  const made = `${JSON.stringify(makeReferenceData())}\n`;
-  const used = readText(REFERENCE_DATA, 'utf8');
   return {
     title:
-      'the reference data the build read matches the packages’ built types and the reference pages',
+      'the reference data the build read was made from the packages’ built types, their source and the pages as they are now',
     problems:
-      made === used ? [] : ['made again, it differs: build the site again'],
+      madeWith() === referenceHash()
+        ? []
+        : ['the files it is made from have changed: build the site again'],
   };
 }
 
@@ -377,6 +505,9 @@ export function standardResults(pages: Map<string, string>): StandardResult[] {
   return [
     dataCurrent(),
     ...referenceWhole(pages),
+    ...describedResults(),
+    defaultsTrue(pages),
+    referenceLinks(pages),
     ...partsInOrder(pages),
     ...overviewMaps(pages),
     ...namesLinked(pages),
@@ -388,8 +519,10 @@ export function standardResults(pages: Map<string, string>): StandardResult[] {
 /** The MDX files of the rebuilt sections, for other checks. */
 export function rebuiltFiles(): string[] {
   return REBUILT_SECTIONS.flatMap(section =>
-    readdirSync(join(CONTENT, section.folder))
-      .filter(f => f.endsWith('.mdx'))
-      .map(f => join(CONTENT, section.folder, f))
+    [
+      ...(section.overview === undefined ? [] : [section.overview]),
+      ...section.guides,
+      ...section.examples,
+    ].map(fileOf)
   );
 }

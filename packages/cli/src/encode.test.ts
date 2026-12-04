@@ -13,7 +13,7 @@ describe('loadEncoder', () => {
         { svg: '<svg/>', width: 1, height: 1 },
         { format: 'svg', scale: 1, colors: 'light' }
       )
-    ).toBe('<svg/>');
+    ).toEqual({ bytes: '<svg/>', warnings: [] });
   });
 
   it('is a usage mistake when the export package is not installed', async () => {
@@ -34,11 +34,12 @@ describe('loadEncoder', () => {
         return { png: new Uint8Array([1, 2, 3]) };
       },
     }));
-    const bytes = await encode(
+    const { bytes, warnings } = await encode(
       { svg: '<svg/>', width: 10, height: 10 },
       { format: 'png', scale: 2, colors: 'dark' }
     );
     expect([...(bytes as Uint8Array)]).toEqual([1, 2, 3]);
+    expect(warnings).toEqual([]);
     expect(seen).toEqual([['<svg/>', { scale: 2, colors: 'dark' }]]);
     await encode(
       { svg: '<svg/>', width: 10, height: 10 },
@@ -53,6 +54,33 @@ describe('loadEncoder', () => {
       '<svg/>',
       { scale: 1, colors: 'light', fallbackFonts: ['/f/cjk.ttf'] },
     ]);
+  });
+});
+
+describe('the warnings of the PNG and PDF writers', () => {
+  const said = [
+    { from: 'png', code: 'font-unreadable', message: 'Cannot read x.ttf.' },
+    { from: 'png', code: 'glyph-missing', message: 'No font has 漢.' },
+  ];
+
+  it('are carried with the bytes', async () => {
+    const drawn = { svg: '<svg/>', width: 10, height: 10 };
+    const png = await loadEncoder('png', async () => ({
+      renderPng: async () => ({ png: new Uint8Array([1]), warnings: said }),
+    }));
+    expect(
+      (await png(drawn, { format: 'png', scale: 1, colors: 'light' })).warnings
+    ).toEqual(said);
+    const pdf = await loadEncoder(
+      'pdf',
+      async () => ({
+        renderPdf: async () => ({ pdf: new Uint8Array([1]), warnings: said }),
+      }),
+      async () => ({})
+    );
+    expect(
+      (await pdf(drawn, { format: 'pdf', scale: 1, colors: 'light' })).warnings
+    ).toEqual(said);
   });
 });
 

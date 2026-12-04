@@ -14,11 +14,25 @@ interface FileSystem {
 
 let fs: Promise<FileSystem | undefined> | undefined;
 
+/** Node's own way to a built-in module, which no bundler rewrites
+ *  (Node 20.16 and 22.3 on, Bun, Deno). */
+interface BuiltIns {
+  getBuiltinModule?(name: string): unknown;
+}
+
 function fileSystem(): Promise<FileSystem | undefined> {
-  fs ??= import(FS_PROMISES).then(
-    m => m as FileSystem,
-    () => undefined
-  );
+  /* A server bundle (Next.js's webpack and Turbopack) cannot import a
+     module whose name it cannot see, so the built-in is asked for first. */
+  const process = (globalThis as { process?: BuiltIns }).process;
+  const builtIn = process?.getBuiltinModule?.(FS_PROMISES) as
+    | FileSystem
+    | undefined;
+  fs ??= builtIn
+    ? Promise.resolve(builtIn)
+    : import(FS_PROMISES).then(
+        m => m as FileSystem,
+        () => undefined
+      );
   return fs;
 }
 

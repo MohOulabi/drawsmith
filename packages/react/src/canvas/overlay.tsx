@@ -515,7 +515,11 @@ export function OverlayLayer(props: {
         <Guides guides={overlay.guides} zoom={zoom} />
       ) : null}
       {overlay.connect ? (
-        <ConnectLayer connect={overlay.connect} zoom={handleZoom} />
+        <ConnectLayer
+          connect={overlay.connect}
+          zoom={handleZoom}
+          touch={overlay.touch}
+        />
       ) : null}
       {overlay.resizeBox ? (
         <ResizeBox box={overlay.resizeBox} zoom={zoom} />
@@ -550,6 +554,19 @@ export function OverlayLayer(props: {
           y2={overlay.insert.to.y}
           stroke='var(--drawsmith-selection)'
           strokeWidth={3}
+          strokeLinecap='round'
+          vectorEffect='non-scaling-stroke'
+        />
+      ) : null}
+      {overlay.stop ? (
+        <line
+          className='drawsmith-stop'
+          x1={overlay.stop.from.x}
+          y1={overlay.stop.from.y}
+          x2={overlay.stop.to.x}
+          y2={overlay.stop.to.y}
+          stroke='var(--drawsmith-selection)'
+          strokeWidth={2}
           strokeLinecap='round'
           vectorEffect='non-scaling-stroke'
         />
@@ -663,6 +680,13 @@ function LabelPlaceLayer(props: {
   );
 }
 
+/** The radius of the ring on the end of other lines a dragged end lands
+ *  on, in screen pixels: clear of the end handle drawn inside it. */
+const MERGE_RING = 10;
+/** The same for a finger, before handles are drawn larger for one: a
+ *  ring that shows round a fingertip. */
+const MERGE_RING_TOUCH = 18;
+
 /** How much larger the connection point under the pointer is drawn. */
 const HOT_PORT = 1.25;
 
@@ -681,6 +705,7 @@ const HEAD_HALF = 6;
 function ConnectLayer(props: {
   connect: ConnectOverlay;
   zoom: number;
+  touch: boolean;
 }): ReactElement {
   const { connect, zoom } = props;
   const line = connect.preview;
@@ -766,6 +791,35 @@ function ConnectLayer(props: {
           />
           {head ? <path d={head} fill='var(--drawsmith-selection)' /> : null}
         </g>
+      ) : null}
+      {connect.moved?.map(m => (
+        // Every other line the drop moves, as it will be drawn.
+        <path
+          key={m.map(p => `${p.x} ${p.y}`).join()}
+          className='drawsmith-connect-moved'
+          d={m.map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join('')}
+          fill='none'
+          stroke='var(--drawsmith-selection)'
+          strokeWidth={STROKE}
+          strokeOpacity={0.6}
+          strokeLinejoin='round'
+          vectorEffect='non-scaling-stroke'
+        />
+      ))}
+      {connect.merge ? (
+        // The point the end lands on, open when the lines do not merge.
+        <circle
+          className='drawsmith-merge'
+          data-drawsmith-merge={connect.merge.merges ? 'merges' : 'apart'}
+          cx={connect.merge.x}
+          cy={connect.merge.y}
+          r={(props.touch ? MERGE_RING_TOUCH : MERGE_RING) / zoom}
+          fill='none'
+          stroke='var(--drawsmith-selection)'
+          strokeWidth={2}
+          strokeDasharray={connect.merge.merges ? undefined : '3 3'}
+          vectorEffect='non-scaling-stroke'
+        />
       ) : null}
       {connect.ports.map(p => (
         // The point under the pointer grows a little and takes a faint

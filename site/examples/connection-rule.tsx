@@ -21,7 +21,7 @@ export function ConnectionRule() {
       canConnect={canConnect}
       abilities={{ delete: false }}
     >
-      <Canvas style={{ height: 320 }} />
+      <Canvas style={{ height: 320 }} pressToPan />
     </EditorRoot>
   );
 }

@@ -1,0 +1,70 @@
+---
+title: Use a document
+description: Draw the same order flow from a JSON document, with a colour on each stage and a click that names it.
+---
+
+By the end of this page your home page draws the order flow from a JSON file, with its own colours, and says which stage someone clicked.
+
+## What you need
+
+- The app from [Show a diagram](/docs/learn/show-a-diagram), with the two stylesheets in `app/layout.tsx`.
+- Nothing new to install.
+
+## What a document is
+
+A **document** is the JSON a Drawsmith diagram is made of.
+
+- It is one object with `"version": 1`.
+- `nodes` lists the boxes. Each has an `id` and a `label`.
+- `edges` lists the lines. Each joins two nodes, named in `from` and `to`.
+- Anything else, such as a shape or a colour, is optional.
+- Mermaid text is read into a document too, so everything you can draw is a document in the end.
+
+Why use one when Mermaid text works? Mermaid has no place for a colour from the palette, or for where a person dragged a box. A document keeps both. It is also what an editor changes and what you save, so the next steps all use it. [What is a document?](/docs/learn/document) says more.
+
+## The example
+
+<Example name='use-a-document' />
+
+Make the two new files, then replace your `app/page.tsx` with the one above. `app/layout.tsx` stays as step 1 left it.
+
+## Steps
+
+**1. Write the order flow as a document.** `app/order-flow.json` holds the same five stages and five lines as the Mermaid text in step 1. A stage that should look different says so in its own fields: `"shape": "diamond"` for the decision, `"style": { "color": "teal" }` for card payment. A colour is a name from the palette, so it suits light and dark pages alike. The line from the invoice has `"dash": true`, so it is drawn dashed.
+
+**2. Give the document to `Diagram`.** The file imports the JSON in <Lines example='use-a-document' file='app/order-flow.tsx' mark='import' /> and hands it to `Diagram` as `doc`, in <Lines example='use-a-document' file='app/order-flow.tsx' mark='doc' />, where step 1 gave `source`. `Diagram` repairs whatever it is given into a valid document before it draws, so a missing field never breaks the page.
+
+**3. Answer a click.** `onNodeClick` is called with the clicked node's `id` and the node itself, in <Lines example='use-a-document' file='app/order-flow.tsx' mark='click' />. Here it writes the stage's label under the diagram. A drag that moves the diagram is not a click, so moving around never names a stage.
+
+**4. Run the file in the browser.** `onNodeClick` is a function, and a function cannot travel from your server to the browser. So the file starts with `'use client'`, in <Lines example='use-a-document' file='app/order-flow.tsx' mark='client' />, and runs in the browser. The page stays a server component and renders `OrderFlow`, in <Lines example='use-a-document' file='app/page.tsx' mark='page' />.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open its home page.
+2. You see the order flow, with the decision outlined in amber and each way to pay in a colour of its own.
+3. The line from Send an invoice to Order placed is dashed.
+4. Click Card payment. The line under the diagram says "You picked Card payment."
+
+## If it does not work
+
+- **The build stops with "Event handlers cannot be passed to Client Component props".** `onNodeClick` is passed from a file without `'use client'`. Keep the `Diagram` in `app/order-flow.tsx`, and keep that file's first line.
+- **A black box where the diagram should be.** `app/layout.tsx` lost the first stylesheet line from step 1, `theme.css`. Put it back.
+
+[Troubleshooting](/docs/learn/troubleshooting) gathers what can go wrong on every step.
+
+## Reference used
+
+- [`Diagram`](/docs/reference/react/diagram) and its props, `doc` and `onNodeClick` among them
+- [The document format](/docs/reference/document-format), every field a document may hold
+
+## You now have
+
+- `app/order-flow.json`, the order flow as a document.
+- `app/order-flow.tsx`, which draws it and answers a click.
+- `app/page.tsx`, which shows it on your home page.
+
+## Next
+
+- **Want people to change the diagram?** Choose your editor on [Your own editor, or the ready-made one](/docs/learn/ready-made-editor).
+- **Only showing diagrams?** [Show a diagram in React](/docs/guides/diagram) shows how to size it, choose its colours and answer clicks on lines.
+- **Using Vite?** [Show a diagram in a Vite app](/docs/learn/vite) has the one difference.

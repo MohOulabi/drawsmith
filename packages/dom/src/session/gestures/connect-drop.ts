@@ -3,6 +3,7 @@
 // turns into one `connect` or `reconnect`.
 
 import type { DiagramEdge, Id, Point } from '@drawsmith/core';
+import type { EndWrite } from './merge-point';
 
 /** How far the preview runs straight out of a side, in canvas units. */
 const STUB = 16;
@@ -44,16 +45,31 @@ export function previewLine(
 }
 
 /** Where a drag would end: a node, and the port on it when it snapped to
- *  one, with the place along that side when the end was slid along it. */
+ *  one, with the place along that side when the end was slid along it or
+ *  dropped on the end of other lines, and then the ends of those lines
+ *  that take the same place. */
 export interface Drop {
   id: Id;
   port?: string;
   at?: number;
+  also?: EndWrite[];
+  /** The lines on that point the end will merge with, when it will. */
+  merges?: readonly Id[];
 }
 
-/** What a drop does: the command to run, or nothing. */
+/** What a drop does: the command to run, with the ends of other lines it
+ *  writes in the same step, or nothing. */
 export type DropAction =
-  | { type: 'connect'; from: Id; to: Id; fromPort?: string; toPort?: string }
+  | {
+      type: 'connect';
+      from: Id;
+      to: Id;
+      fromPort?: string;
+      toPort?: string;
+      toAt?: number;
+      also?: EndWrite[];
+      merges?: readonly Id[];
+    }
   | {
       type: 'reconnect';
       id: Id;
@@ -61,6 +77,8 @@ export type DropAction =
       target: Id;
       port?: string;
       at?: number;
+      also?: EndWrite[];
+      merges?: readonly Id[];
     }
   | { type: 'none' };
 
@@ -80,6 +98,9 @@ export function newEdgeDrop(
     to: drop.id,
     ...(fromPort !== undefined ? { fromPort } : {}),
     ...(drop.port !== undefined ? { toPort: drop.port } : {}),
+    ...(drop.at !== undefined ? { toAt: drop.at } : {}),
+    ...(drop.also ? { also: drop.also } : {}),
+    ...(drop.merges ? { merges: drop.merges } : {}),
   };
 }
 
@@ -98,5 +119,7 @@ export function moveEndDrop(
     target: drop.id,
     ...(drop.port !== undefined ? { port: drop.port } : {}),
     ...(drop.at !== undefined ? { at: drop.at } : {}),
+    ...(drop.also ? { also: drop.also } : {}),
+    ...(drop.merges ? { merges: drop.merges } : {}),
   };
 }

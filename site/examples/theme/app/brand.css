@@ -1,0 +1,53 @@
+/* [!mark harbour:12] [!note The second selector reaches a diagram given a theme, which sets its colours on itself.] */
+.brand-harbour,
+.brand-harbour [data-drawsmith-theme] {
+  --drawsmith-surface: #ffffff;
+  --drawsmith-ink: #0f2a44;
+  --drawsmith-muted: #4a6178;
+  --drawsmith-edge: #1f6fb5;
+  --drawsmith-slate: #1f6fb5;
+  --drawsmith-slate-soft: #e3eef8;
+  --drawsmith-slate-faint: #f2f7fc;
+  --drawsmith-slate-ink: #1a5f9c;
+  --drawsmith-slate-on: #ffffff;
+}
+
+.brand-clay,
+.brand-clay [data-drawsmith-theme] {
+  --drawsmith-surface: #fffaf5;
+  --drawsmith-ink: #3a2417;
+  --drawsmith-muted: #6e5444;
+  --drawsmith-edge: #8a5a3c;
+  --drawsmith-slate: #b5522b;
+  --drawsmith-slate-soft: #f6e3d6;
+  --drawsmith-slate-faint: #fbf1ea;
+  --drawsmith-slate-ink: #a2481f;
+  --drawsmith-slate-on: #ffffff;
+}
+
+/* [!mark harbour-dark:12] */
+.dark .brand-harbour,
+.dark .brand-harbour [data-drawsmith-theme] {
+  --drawsmith-surface: #0f1b27;
+  --drawsmith-ink: #e4eef8;
+  --drawsmith-muted: #9fb4c8;
+  --drawsmith-edge: #7db7ea;
+  --drawsmith-slate: #7db7ea;
+  --drawsmith-slate-soft: #1b3044;
+  --drawsmith-slate-faint: #132231;
+  --drawsmith-slate-ink: #9ccaf0;
+  --drawsmith-slate-on: #0f1b27;
+}
+
+.dark .brand-clay,
+.dark .brand-clay [data-drawsmith-theme] {
+  --drawsmith-surface: #1f1712;
+  --drawsmith-ink: #f4e6da;
+  --drawsmith-muted: #c9b2a2;
+  --drawsmith-edge: #c99a7a;
+  --drawsmith-slate: #eb9a6e;
+  --drawsmith-slate-soft: #3d2619;
+  --drawsmith-slate-faint: #2a1d15;
+  --drawsmith-slate-ink: #f0ad88;
+  --drawsmith-slate-on: #1f1712;
+}

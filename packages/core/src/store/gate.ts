@@ -7,7 +7,7 @@ import {
   connectedNodePlan,
 } from '../commands/add-connected';
 import type { TargetArgs } from '../commands/elements';
-import { reversible } from '../commands/ends';
+import { type MergeEndsArgs, mergeable, reversible } from '../commands/ends';
 import { contextFor, lookup, targets } from '../commands/model';
 import {
   ABILITIES,
@@ -209,6 +209,39 @@ function connections(
             edge: e,
             doc,
           },
+        });
+      }
+      return out;
+    }
+    case 'mergeEnds': {
+      // Each end the merge would put on another side or port, asked
+      // about as moving that end there.
+      const out: Asked[] = [];
+      for (const w of mergeable(ctx, args as MergeEndsArgs)) {
+        const found = lookup(doc, w.id);
+        if (found?.kind !== 'edge') continue;
+        const e = found.el;
+        const node = w.end === 'from' ? e.from : e.to;
+        if ((w.end === 'from' ? e.fromPort : e.toPort) === w.port) continue;
+        const moving: ConnectionEnd = { id: node, port: w.port };
+        out.push({
+          line: e.id,
+          question:
+            w.end === 'from'
+              ? {
+                  from: moving,
+                  to: { id: e.to, port: e.toPort },
+                  dragging: 'from',
+                  edge: e,
+                  doc,
+                }
+              : {
+                  from: { id: e.from, port: e.fromPort },
+                  to: moving,
+                  dragging: 'to',
+                  edge: e,
+                  doc,
+                },
         });
       }
       return out;

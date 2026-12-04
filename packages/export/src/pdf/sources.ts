@@ -40,13 +40,63 @@ const EMOJI_PARTS: readonly string[] = [
   'emoji',
 ];
 
+/* Each bundled file by its own literal URL, so a bundler that copies the
+   files a module names (Vite, webpack, Turbopack) copies and maps each
+   one: Turbopack gives every file of a URL with a part filled in at run
+   time the first match. A server bundle may give the copy a page's
+   address, which a server cannot read (webpack in a route, either of
+   Next.js's bundlers in a Server Component), so there the file beside the
+   module comes next. */
+const BUNDLED: Record<string, () => URL> = {
+  'Fustat-Regular.ttf': () =>
+    new URL('../fonts/Fustat-Regular.ttf', import.meta.url),
+  'Fustat-Medium.ttf': () =>
+    new URL('../fonts/Fustat-Medium.ttf', import.meta.url),
+  'Fustat-SemiBold.ttf': () =>
+    new URL('../fonts/Fustat-SemiBold.ttf', import.meta.url),
+  'Fustat-Bold.ttf': () => new URL('../fonts/Fustat-Bold.ttf', import.meta.url),
+  'InterArabicFallback-Regular.ttf': () =>
+    new URL('../fonts/InterArabicFallback-Regular.ttf', import.meta.url),
+  'InterArabicFallback-Medium.ttf': () =>
+    new URL('../fonts/InterArabicFallback-Medium.ttf', import.meta.url),
+  'InterArabicFallback-SemiBold.ttf': () =>
+    new URL('../fonts/InterArabicFallback-SemiBold.ttf', import.meta.url),
+  'InterArabicFallback-Bold.ttf': () =>
+    new URL('../fonts/InterArabicFallback-Bold.ttf', import.meta.url),
+  'NotoEmoji-0.ttf': () => new URL('../fonts/NotoEmoji-0.ttf', import.meta.url),
+  'NotoEmoji-1.ttf': () => new URL('../fonts/NotoEmoji-1.ttf', import.meta.url),
+  'NotoEmoji-2.ttf': () => new URL('../fonts/NotoEmoji-2.ttf', import.meta.url),
+  'NotoEmoji-3.ttf': () => new URL('../fonts/NotoEmoji-3.ttf', import.meta.url),
+  'NotoEmoji-4.ttf': () => new URL('../fonts/NotoEmoji-4.ttf', import.meta.url),
+  'NotoEmoji-5.ttf': () => new URL('../fonts/NotoEmoji-5.ttf', import.meta.url),
+  'NotoEmoji-6.ttf': () => new URL('../fonts/NotoEmoji-6.ttf', import.meta.url),
+  'NotoEmoji-7.ttf': () => new URL('../fonts/NotoEmoji-7.ttf', import.meta.url),
+  'NotoEmoji-8.ttf': () => new URL('../fonts/NotoEmoji-8.ttf', import.meta.url),
+  'NotoEmoji-9.ttf': () => new URL('../fonts/NotoEmoji-9.ttf', import.meta.url),
+  'NotoEmoji-10.ttf': () =>
+    new URL('../fonts/NotoEmoji-10.ttf', import.meta.url),
+  'NotoEmoji-emoji.ttf': () =>
+    new URL('../fonts/NotoEmoji-emoji.ttf', import.meta.url),
+};
+
+/* The module's own URL, held apart so that no bundler reads the URLs
+   made from it as files to copy. */
+const HERE: string = import.meta.url;
+
 /** The folder of the bundled font files, as this module finds it: beside
  *  the built entry, or, running from source, where a build wrote them. */
 function defaultFolders(): Folder[] {
   // running from source, the fonts are where a build wrote them
-  if (/\/src\/pdf\/[^/]*$/.test(import.meta.url))
-    return [file => new URL(`../../dist/fonts/${file}`, import.meta.url)];
-  return [file => new URL(`../fonts/${file}`, import.meta.url)];
+  if (/\/src\/pdf\/[^/]*$/.test(HERE))
+    return [file => new URL(`../../dist/fonts/${file}`, HERE)];
+  return [
+    file => {
+      const url = BUNDLED[file];
+      if (!url) throw new Error(`renderPdf: no bundled font ${file}`);
+      return url();
+    },
+    file => new URL(`../fonts/${file}`, HERE),
+  ];
 }
 
 /** Where a file of a folder is. */
@@ -78,9 +128,12 @@ async function readBundled(
     } catch (error) {
       failure ??= error;
     }
-  throw failure instanceof Error
-    ? failure
-    : new Error(`renderPdf: the bundled font ${file} could not be read`);
+  // A bundler that copied the file may have given it an address only a
+  // page can read, as Next.js does in a Server Component.
+  throw new Error(
+    `the bundled font ${file} could not be read: ${(failure instanceof Error ? failure.message : String(failure)).replace(/\.+$/, '')}. A server bundle that moves it stops it: in Next.js, list '@drawsmith/export' in serverExternalPackages, or give fontFolder`,
+    { cause: failure }
+  );
 }
 
 function unpack(bytes: Uint8Array): Uint8Array {

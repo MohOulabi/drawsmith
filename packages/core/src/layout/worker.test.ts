@@ -1,8 +1,13 @@
 import ELK from 'elkjs/lib/elk.bundled.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { DiagramDoc } from '../model/types';
-import type { LayoutWorker } from './elk-runner';
+import {
+  inViteDevCache,
+  type LayoutWorker,
+  mainThreadNote,
+  VITE_WORKER_ADVICE,
+} from './elk-runner';
 import type { ElkWorkerReply, ElkWorkerRequest } from './elk-worker';
 import { layoutDoc } from './layout-doc';
 import { controller, later } from './test-runtime';
@@ -123,5 +128,54 @@ describe('layout in a worker', () => {
     expect(again.notes.map(n => n.code)).toEqual(['main-thread']);
     // A worker that failed before ever answering is not tried again.
     expect(started).toBe(1);
+  });
+
+  it('says nothing on the console when a worker of the host fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const laid = await layoutDoc(DOC, SIZES, {
+        worker: () => fakeWorker({ broken: true }),
+      });
+      expect(laid.notes.map(n => n.message)).toEqual([
+        'The layout worker could not start here, so the layout ran on the main thread. Pass a worker factory to keep it off the main thread.',
+      ]);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("names Vite's two lines, once on the console, when its dev server moved the module", () => {
+    const at =
+      'http://localhost:5173/node_modules/.vite/deps/@drawsmith_core_internal_layout_layered.js?v=1';
+    expect(inViteDevCache(at)).toBe(true);
+    expect(inViteDevCache('http://localhost:5173/assets/layered-Bq3x.js')).toBe(
+      false
+    );
+    expect(
+      inViteDevCache(
+        'file:///app/node_modules/@drawsmith/core/dist/layout/layered.js'
+      )
+    ).toBe(false);
+    expect(inViteDevCache(undefined)).toBe(false);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const first = mainThreadNote(at);
+      const again = mainThreadNote(at);
+      expect(first.code).toBe('main-thread');
+      expect(first.message).toBe(VITE_WORKER_ADVICE);
+      expect(again.message).toBe(VITE_WORKER_ADVICE);
+      expect(VITE_WORKER_ADVICE).toContain("exclude: ['@drawsmith/core']");
+      expect(VITE_WORKER_ADVICE).toContain(
+        "include: ['@drawsmith/core > elkjs/lib/elk.bundled.js']"
+      );
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]?.[0]).toBe(`drawsmith: ${VITE_WORKER_ADVICE}`);
+      // Anywhere else it says what it always said, and nothing on the console.
+      expect(mainThreadNote(undefined).message).not.toBe(VITE_WORKER_ADVICE);
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

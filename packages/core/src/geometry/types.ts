@@ -118,6 +118,11 @@ export interface EdgePath {
   fromLabel?: Rect;
   /** The box of the label at the `to` end. */
   toLabel?: Rect;
+  /** `to` for a dashed line whose `to` end is merged with other lines and
+   *  whose `from` end is not: its dashes are counted from the `to` end, so
+   *  they fall in step with the others' on the stretch they share. Absent:
+   *  counted from the `from` end. */
+  dashFrom?: 'to';
 }
 
 /** Where one region is drawn: a group whose own rule (a mind map, a

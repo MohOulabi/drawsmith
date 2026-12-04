@@ -563,7 +563,8 @@ try {
       text === 'Clicked 3 times',
       text
     );
-    if (view === '.custom-editor') {
+    const where = view === '.custom-editor' ? 'editor' : 'viewer';
+    if (view === '.custom-editor')
       check(
         'and the node is neither selected nor moved',
         (await evaluate<string[]>(`[...${STORE}.getState().selection]`))
@@ -572,25 +573,35 @@ try {
             `JSON.stringify(${STORE}.getState().doc)`
           )) === doc0
       );
-      // A drag that starts on the button moves nothing either.
-      await mouse('mouseMoved', at);
-      await mouse('mousePressed', at);
-      for (let i = 1; i <= 8; i++) {
-        await mouse(
-          'mouseMoved',
-          { x: at.x + i * 10, y: at.y + i * 5 },
-          { pressed: true }
-        );
-        await settle();
-      }
-      await mouse('mouseReleased', { x: at.x + 80, y: at.y + 40 });
+    // A drag that starts on the button moves nothing either, and selects
+    // no text of the page.
+    await evaluate('window.getSelection()?.removeAllRanges()');
+    await mouse('mouseMoved', at);
+    await mouse('mousePressed', at);
+    for (let i = 1; i <= 8; i++) {
+      await mouse(
+        'mouseMoved',
+        { x: at.x + i * 10, y: at.y + i * 5 },
+        { pressed: true }
+      );
       await settle();
+    }
+    await mouse('mouseReleased', { x: at.x + 80, y: at.y + 40 });
+    await settle();
+    const selected = await evaluate<string>(
+      `window.getSelection()?.toString() ?? ''`
+    );
+    check(
+      `a drag from the button selects no text (${where})`,
+      selected === '',
+      JSON.stringify(selected)
+    );
+    if (view === '.custom-editor')
       check(
         'a drag from the button moves nothing',
         (await evaluate<string>(`JSON.stringify(${STORE}.getState().doc)`)) ===
           doc0
       );
-    }
   }
 
   // A card's label is not drawn, so a double click opens no field over it;

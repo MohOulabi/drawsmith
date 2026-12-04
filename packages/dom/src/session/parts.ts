@@ -36,6 +36,13 @@ export interface EditorBaseOptions extends EditingOptions, MarkOptions {
    *  instead. A changed value reaches a running session in place
    *  (`setSnapping`), from the next pointer move. */
   snapping?: SnappingOptions | false | undefined;
+  /** Copy, cut and paste on the element: an extension the session
+   *  attaches itself, after the host's own. Absent or true: on. False:
+   *  off, for a host with a clipboard of its own, which it passes in
+   *  `extensions`. This is the one way to turn it off. Read when the
+   *  session starts: a later value reaches only a session started after
+   *  it, so a canvas keeps the clipboard it started with. */
+  clipboard?: boolean | undefined;
 }
 
 /** What a running session takes again in place (`setDefinitions`): the

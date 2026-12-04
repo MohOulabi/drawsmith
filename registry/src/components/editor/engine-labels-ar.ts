@@ -255,6 +255,8 @@ export const EDITOR_AR: Labels = {
     rotate: 'تدوير',
     resizeSelection: 'تغيير الحجم معًا',
     reverseEdge: 'عكس اتجاه الخط',
+    mergeEnds: 'دمج الخطوط',
+    separateEnds: 'فصل الخطوط',
     sendBackward: 'إرجاع خطوة',
     sendToBack: 'إرسال إلى أقصى الخلف',
     setBackdrop: 'إرسال خلف الخطوط أو إحضار أمامها',
@@ -380,11 +382,16 @@ export const EDITOR_AR: Labels = {
     renameGroup: w =>
       w.value ? `إعادة التسمية إلى ${w.value}` : `مسح عنوان ${els(w)}`,
     reorderElement: w => `إعادة ترتيب ${els(w)}`,
-    resize: w => `تغيير حجم ${els(w)}`,
+    resize: w =>
+      w.value === undefined
+        ? `تغيير حجم ${els(w)}`
+        : `تغيير طول ذيل ${w.name || 'خط الحياة'}`,
     resizeBy: w => `تغيير حجم ${els(w)}`,
     rotate: w => `تدوير ${els(w)}`,
     resizeSelection: w => `تغيير حجم ${els(w)}`,
     reverseEdge: w => `عكس اتجاه ${els(w)}`,
+    mergeEnds: w => `دمج ${arabicCount(w.count, LINES_AFTER)} في خط واحد`,
+    separateEnds: w => `فصل ${arabicCount(w.count, LINES_AFTER)}`,
     sendBackward: w =>
       w.value === true ? `إرسال ${els(w)} خلف الخطوط` : `إرجاع ${els(w)} خطوة`,
     sendToBack: w =>
@@ -437,6 +444,8 @@ export const EDITOR_AR: Labels = {
     `«${message || 'الرسالة'}» الآن ${end === 'to' ? 'إلى' : 'من'} ${lifeline || 'خط حياة آخر'}`,
   connectionRefused: reason =>
     reason ? `لم يتم التوصيل: ${reason}` : 'لم يتم التوصيل.',
+  mergeRefused: reason =>
+    reason ? `لم تُدمج الخطوط: ${reason}.` : 'لم تُدمج الخطوط.',
   hints: {
     sides: { top: 'العلوي', right: 'الأيمن', bottom: 'السفلي', left: 'الأيسر' },
     automatic: 'تلقائي',
@@ -449,6 +458,29 @@ export const EDITOR_AR: Labels = {
     bends: n => `${arabicCount(n, BENDS)} بوضع يدوي`,
     bendsBack: 'مسح الانحناءات يعيدها',
     angle: degrees => `${degrees.toLocaleString('ar')}°`,
+    mergesWith: n => `يندمج مع ${arabicCount(n, LINES_AFTER)}`,
+    samePoint: reason =>
+      reason
+        ? `على النقطة نفسها. لم يندمج: ${reason}.`
+        : 'على النقطة نفسها. لم يندمج.',
+    tail: length => `الذيل ${length.toLocaleString('ar')}`,
+    stopsAt: name => (name ? `يتوقف عند ${name}` : 'يتوقف هنا'),
+  },
+  mergeReasons: {
+    off: 'التوصيل متوقف',
+    'one-line': 'لم يُحدَّد إلا خط واحد',
+    'no-shared-node': 'لا تشترك الخطوط في شكل',
+    locked: 'الخط مقفل',
+    'no-side': 'لا جانب للدمج عليه',
+    mark: 'رؤوس الأسهم مختلفة',
+    dash: 'نمط التقطيع مختلف',
+    width: 'السماكة مختلفة',
+    routing: 'الخطوط مرسومة بطرق مختلفة',
+    'end-label': 'للطرف تسمية',
+    layout: 'التخطيط يرسم هذه الخطوط بنفسه',
+    'not-merged': 'الطرف غير مدموج',
+    'named-port': 'الطرف على نقطة مسماة من الشكل',
+    'by-itself': 'هذه الخطوط تندمج من تلقاء نفسها',
   },
   mindMapKeys:
     'خريطة ذهنية. يضيف مفتاح Tab فرعًا، ومفتاح Enter عقدة مجاورة، ومفتاح المسافة يطوي الفرع. للخروج من الخريطة اضغط Escape ثم Tab.',

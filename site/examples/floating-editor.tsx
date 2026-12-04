@@ -1,6 +1,6 @@
 'use client';
 
-import { Editor } from '@/components/editor/editor';
+import { Editor } from '@/components/lineweight/editor/editor';
 import doc from './checkout.drawsmith.json';
 
 // The ready-made editor with its two floating parts turned on: a bar of
@@ -8,8 +8,15 @@ import doc from './checkout.drawsmith.json';
 // on. Alt+F10 takes the keyboard to them from the canvas.
 export function FloatingEditor() {
   return (
-    <div style={{ height: 520 }}>
-      <Editor defaultDoc={doc} minimap={false} selectionBar hoverCard />
+    <div style={{ height: 700 }}>
+      <Editor
+        defaultDoc={doc}
+        minimap={false}
+        selectionBar
+        hoverCard
+        compact
+        pressToPan
+      />
     </div>
   );
 }

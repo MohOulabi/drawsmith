@@ -26,6 +26,7 @@ import type { LayoutSignal, LayoutWorkerFactory } from './elk-runner';
 import type { ElkInstance } from './elk-types';
 import { finish } from './finish';
 import { isSequence, prepare } from './graph';
+import { LoadLimitError, RELOAD_ADVICE, withinLoadLimit } from './load-limit';
 import {
   aborted,
   failed,
@@ -156,7 +157,7 @@ function messageOf(error: unknown): string {
 /** Why a layout loaded on demand could not be used: its file did not load,
  *  as can happen in a page whose network dropped. */
 function notLoaded(name: string, error: unknown): string {
-  return `The ${name} layout could not be loaded: ${messageOf(error)}`;
+  return `The ${name} layout could not be loaded (${messageOf(error)}). ${RELOAD_ADVICE}`;
 }
 
 /**
@@ -238,7 +239,7 @@ export async function layoutDoc(
       // loaded on first use.
       let part: typeof import('./regions');
       try {
-        part = await import('./regions');
+        part = await withinLoadLimit(import('./regions'), 'it');
       } catch (error) {
         return failed(notes, notLoaded('region', error));
       }
@@ -254,7 +255,12 @@ export async function layoutDoc(
     } else out = await run(read, sizes, options, notes);
     return out;
   } catch (error) {
-    return failed(notes, `Layout failed: ${messageOf(error)}`);
+    return failed(
+      notes,
+      error instanceof LoadLimitError
+        ? `Layout failed: ${messageOf(error)}. ${RELOAD_ADVICE}`
+        : `Layout failed: ${messageOf(error)}`
+    );
   }
 }
 
@@ -271,7 +277,7 @@ async function run(
     // (`@drawsmith/core/internal/layout/sequence`), loaded on first use.
     let sequence: typeof import('./sequence');
     try {
-      sequence = await import('./sequence');
+      sequence = await withinLoadLimit(import('./sequence'), 'it');
     } catch (error) {
       return failed(notes, notLoaded('sequence', error));
     }
@@ -323,7 +329,10 @@ async function run(
     // Some nodes may have a place: the layout keeper, its own entry
     // (`@drawsmith/core/internal/layout/arranged`) loaded on first use, places the
     // rest, or gives nothing when no visible node has one after all.
-    const { layoutKept } = await import('./arranged');
+    const { layoutKept } = await withinLoadLimit(
+      import('./arranged'),
+      'the layout keeper'
+    );
     const out = await layoutKept(doc, sizes, shapes, o, notes, routed);
     if (out) return out;
   }
@@ -346,7 +355,7 @@ async function run(
     // is a layout engine as a host's is, and is run as one.
     let part: typeof import('./radial');
     try {
-      part = await import('./radial');
+      part = await withinLoadLimit(import('./radial'), 'it');
     } catch (error) {
       return failed(notes, notLoaded(asked, error));
     }
@@ -366,7 +375,7 @@ async function run(
     // (`@drawsmith/core/internal/layout/tree`), loaded on first use.
     let part: typeof import('./tree');
     try {
-      part = await import('./tree');
+      part = await withinLoadLimit(import('./tree'), 'it');
     } catch (error) {
       return failed(notes, notLoaded(asked, error));
     }
@@ -384,7 +393,7 @@ async function run(
   // (`@drawsmith/core/internal/layout/layered`), loaded on first use as ELK is.
   let layered: typeof import('./layered');
   try {
-    layered = await import('./layered');
+    layered = await withinLoadLimit(import('./layered'), 'it');
   } catch (error) {
     return failed(notes, notLoaded('layered', error));
   }
@@ -400,7 +409,10 @@ async function routed(
   sizes: Sizes,
   shapes: ShapeRegistry
 ): Promise<EdgePath[]> {
-  const { routeDoc } = await import('../routing');
+  const { routeDoc } = await withinLoadLimit(
+    import('../routing'),
+    'the edge router'
+  );
   return routeDoc(doc, { nodes, groups }, sizes, { shapes });
 }
 

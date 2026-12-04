@@ -19,7 +19,7 @@ const doc = read.status === 'ok' ? read.doc : undefined;
 export function FlowchartKind() {
   return (
     <EditorRoot defaultDoc={doc}>
-      <Canvas style={{ height: 440 }} />
+      <Canvas style={{ height: 440 }} pressToPan />
     </EditorRoot>
   );
 }

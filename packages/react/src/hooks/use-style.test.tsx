@@ -15,6 +15,8 @@ const D = doc({
     { id: 'c', style: { fill: 'amber' }, locked: true },
     { id: 'd', group: 'g', style: { fill: 'teal', textColor: 'slate' } },
     { id: 'l', shape: 'lifeline' },
+    { id: 'bar', lifeline: 'l', messageRange: { from: 0, to: 0 } },
+    { id: 'frag', shape: 'fragment', messageRange: { from: 0, to: 0 } },
     { id: 'm', group: 'u', shape: 'circle', style: { fill: 'teal' } },
     { id: 'n', group: 'u', style: { fill: 'teal' }, locked: true },
   ],
@@ -95,6 +97,12 @@ describe('useStyle', () => {
     const { result } = setup(['l']);
     expect('shape' in result.current.values).toBe(false);
     expect(result.current.values.icon).toBeNull();
+  });
+
+  it('shows no shape for a bar or a fragment, which keep theirs too', () => {
+    expect('shape' in setup(['bar']).result.current.values).toBe(false);
+    cleanup();
+    expect('shape' in setup(['frag']).result.current.values).toBe(false);
   });
 
   it('sets a patch on the selection as one undo step', () => {

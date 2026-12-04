@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { DiagramDoc, Point } from '@drawsmith/core';
+import type { DiagramDoc, Point, Rect } from '@drawsmith/core';
 import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
 import { fromMermaid } from '@drawsmith/core/mermaid';
 import { toMermaid } from '@drawsmith/core/mermaid/write';
@@ -295,23 +295,68 @@ describe('dragging in from outside the canvas', () => {
 });
 
 describe('without a pointer', () => {
-  it('adds in the middle of the view, moved aside from a node exactly there', async () => {
-    const { store, editor } = await open();
-    const first = editor.place.add({ label: 'One' });
-    const second = editor.place.add({ label: 'One' });
-    const [a, b] = added(store);
-    expect(a?.id).toBe(first);
-    expect(b?.id).toBe(second);
-    expect(store.getState().selection).toEqual([second]);
-    expect(b?.x).toBe((a?.x ?? 0) + 24);
-    expect(b?.y).toBe((a?.y ?? 0) + 24);
-    // Its middle is the middle of what is in view.
-    const box = await drawn(editor, first as string);
+  const EMPTY: DiagramDoc = {
+    version: 1,
+    kind: 'flowchart',
+    nodes: [],
+    edges: [],
+  };
+
+  /** Whether two boxes overlap or come closer than `room`. */
+  function near(a: Rect, b: Rect, room: number): boolean {
+    return (
+      a.x < b.x + b.w + room &&
+      b.x < a.x + a.w + room &&
+      a.y < b.y + b.h + room &&
+      b.y < a.y + a.h + room
+    );
+  }
+
+  it('adds in the middle of the view, and the next beside it, clear of it', async () => {
+    const { store, editor } = await open(EMPTY);
     const view = editor.viewport.visibleRect();
+    const first = editor.place.add({ label: 'One' }) as string;
+    const one = await drawn(editor, first);
+    // Its middle is the middle of what is in view.
     expect(
-      Math.abs((box?.x ?? 0) + (box?.w ?? 0) / 2 - (view.x + view.w / 2))
+      Math.abs((one?.x ?? 0) + (one?.w ?? 0) / 2 - (view.x + view.w / 2))
+    ).toBeLessThan(1);
+    expect(
+      Math.abs((one?.y ?? 0) + (one?.h ?? 0) / 2 - (view.y + view.h / 2))
     ).toBeLessThan(1);
     expect(document.activeElement).toBe(svg);
+    const second = editor.place.add({ label: 'One' }) as string;
+    expect(store.getState().selection).toEqual([second]);
+    const two = await drawn(editor, second);
+    const third = editor.place.add({ label: 'One' }) as string;
+    const three = await drawn(editor, third);
+    const boxes = [one, two, three] as Rect[];
+    for (const [i, a] of boxes.entries())
+      for (const b of boxes.slice(i + 1)) expect(near(a, b, 1)).toBe(false);
+    // The second is the nearest free spot: straight below or above the
+    // first, in line with it.
+    expect(two?.x).toBe(one?.x);
+    expect(Math.abs((two?.y ?? 0) - (one?.y ?? 0))).toBeLessThan(
+      (one?.h ?? 0) * 2 + 60
+    );
+    // One undo step each.
+    store.undo();
+    expect(added(store).map(n => n.id)).toEqual([first, second]);
+  });
+
+  it('keeps clear of the nodes and frames drawn round the middle of the view', async () => {
+    const { store, editor } = await open();
+    const id = editor.place.add({ label: 'One' }) as string;
+    const box = (await drawn(editor, id)) as Rect;
+    const geometry = editor.getGeometry();
+    for (const other of [
+      ...(geometry?.nodes ?? []).filter(n => n.id !== id),
+      ...(geometry?.groups ?? []),
+    ])
+      expect(near(box, other, 1)).toBe(false);
+    expect(store.getState().doc.nodes.find(n => n.id === id)?.group).toBe(
+      undefined
+    );
   });
 });
 

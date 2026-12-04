@@ -44,7 +44,7 @@ export function useRead<T>(read: (state: StoreState) => T): T {
 /** The frame every field is drawn in: the input's own look. */
 export const FIELD = cn(
   'h-8 w-full min-w-0 rounded-soft border border-rule-strong bg-ground-raised px-2',
-  'font-sans text-ui font-medium text-ink placeholder:font-normal placeholder:text-ink-soft',
+  'font-text text-ui font-medium text-ink placeholder:font-normal placeholder:text-ink-soft',
   'transition-[border-color,box-shadow] duration-(--lw-duration-state) ease-calm',
   'hover:border-ink-soft outline-none focus:border-hand focus:shadow-[0_0_0_1px_var(--lw-hand)]',
   'aria-invalid:edge-hand aria-invalid:border-ink aria-invalid:focus:border-hand',

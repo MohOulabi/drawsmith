@@ -1,9 +1,11 @@
 // The second half of the site's check, run after `check.ts` by `site check`
 // with a time limit of its own: every live example on the site is used, not
 // only loaded (a node and a line clicked, every disclosure, tab and menu it
-// shows opened, with no error), and the rebuilt sections of the docs are
+// shows opened, with no error), the code blocks are driven by key and by
+// mouse (`check-code-blocks.ts`), and the rebuilt sections of the docs are
 // pictured light and dark and at a phone's width. Run after a build:
 //   bun scripts/check-examples.ts [--pictures <dir>]   (from site/)
+//   bun scripts/check-examples.ts --code-only          (the code blocks)
 
 import {
   mkdirSync,
@@ -26,6 +28,7 @@ import { createChecks, startWatchdog } from '@drawsmith/checks/checks';
 import { needOf, waitInPage } from '@drawsmith/checks/chrome';
 import { argument } from '@drawsmith/checks/command-line';
 import { isRebuilt } from '../lib/reference/standard.ts';
+import { checkCodeBlocks } from './check-code-blocks.ts';
 import { driveExamples } from './check-live-examples.ts';
 import { serveSite } from './serve.ts';
 
@@ -50,7 +53,8 @@ function pagesWithExamples(): { all: string[]; rebuilt: string[] } {
         const html = readFileSync(path, 'utf8');
         if (/class="example"|class="gallery-stage"/.test(html))
           all.push(address);
-        if (isRebuilt(address)) rebuilt.push(address);
+        if (isRebuilt(address) && !/data-moved-to="/.test(html))
+          rebuilt.push(address);
       }
     }
   };
@@ -96,6 +100,10 @@ async function main(): Promise<void> {
   }
 
   try {
+    const code = join(pictures, 'code');
+    mkdirSync(code, { recursive: true });
+    await checkCodeBlocks(browser, open, check, code);
+    if (process.argv.includes('--code-only')) return;
     const { all, rebuilt } = pagesWithExamples();
     const driven: string[] = [];
     for (const path of all)

@@ -1,0 +1,22 @@
+name: Diagrams
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  diagrams:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci
+      # Exits with 1 on a broken diagram, and marks each problem on the pull request.
+      - run: npx drawsmith check 'docs/**/*.drawsmith.json' 'docs/**/*.mmd'
+      - run: npx drawsmith render 'docs/**/*.mmd' 'docs/**/*.drawsmith.json' --out docs/img --colors light,dark
+      # The same diagram always gives the same bytes, so any difference means
+      # a picture was not drawn again after its diagram changed.
+      - run: git diff --exit-code -- docs/img

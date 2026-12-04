@@ -145,6 +145,85 @@ export function edgePathData(
   return polyline(points);
 }
 
+/* Five-point Gauss-Legendre nodes on [0, 1] and their weights: enough
+   for the length of a corner's quadratic or a curve's cubic to well under
+   a hundredth of a unit. Square roots and arithmetic only. */
+const GAUSS: readonly (readonly [number, number])[] = [
+  [0.04691007703066802, 0.11846344252809454],
+  [0.23076534494715845, 0.23931433524968324],
+  [0.5, 0.28444444444444444],
+  [0.7692346550528415, 0.23931433524968324],
+  [0.9530899229693319, 0.11846344252809454],
+];
+
+/* The length of the curve whose velocity at t is `speed(t)`, t from 0 to
+   1. */
+function integrate(speed: (t: number) => Point): number {
+  let sum = 0;
+  for (const [t, w] of GAUSS) {
+    const v = speed(t);
+    sum += w * Math.sqrt(v.x * v.x + v.y * v.y);
+  }
+  return sum;
+}
+
+/** How long the line `edgePathData` draws through the same points is:
+ *  its straight stretches, its rounded corners and its curves, as a dash
+ *  pattern runs along it. */
+export function edgePathLength(
+  points: readonly Point[],
+  routing: Routing,
+  cornerRadius: number
+): number {
+  if (routing === 'curved') {
+    let from = points[0] as Point;
+    let total = 0;
+    for (const { c1, c2, to } of curvePieces(points)) {
+      const a = from;
+      total += integrate(t => {
+        const u = 1 - t;
+        return {
+          x:
+            3 * u * u * (c1.x - a.x) +
+            6 * u * t * (c2.x - c1.x) +
+            3 * t * t * (to.x - c2.x),
+          y:
+            3 * u * u * (c1.y - a.y) +
+            6 * u * t * (c2.y - c1.y) +
+            3 * t * t * (to.y - c2.y),
+        };
+      });
+      from = to;
+    }
+    return total;
+  }
+  let total = 0;
+  for (let i = 1; i < points.length; i++)
+    total += dist(points[i - 1] as Point, points[i] as Point);
+  if (routing !== 'orthogonal') return total;
+  // Each rounded corner leaves its two straight stretches `r` short of the
+  // corner and joins them with a quadratic through it, as `rounded` draws.
+  for (let i = 1; i < points.length - 1; i++) {
+    const a = points[i - 1] as Point;
+    const p = points[i] as Point;
+    const b = points[i + 1] as Point;
+    const ua = unit(p.x - a.x, p.y - a.y);
+    const ub = unit(b.x - p.x, b.y - p.y);
+    const r = Math.min(cornerRadius, dist(a, p) / 2, dist(p, b) / 2);
+    if (!ua || !ub || r < 0.5 || Math.abs(ua.x * ub.y - ua.y * ub.x) < 1e-6)
+      continue;
+    // From p - ua r through p to p + ub r: its velocity is
+    // 2 (1 - t) ua r + 2 t ub r.
+    total +=
+      integrate(t => ({
+        x: 2 * r * ((1 - t) * ua.x + t * ub.x),
+        y: 2 * r * ((1 - t) * ua.y + t * ub.y),
+      })) -
+      2 * r;
+  }
+  return total;
+}
+
 /** The point halfway along a polyline, and the direction there. */
 export function midpoint(points: readonly Point[]): { p: Point; dir: Dir } {
   let total = 0;

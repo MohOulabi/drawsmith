@@ -352,7 +352,7 @@ export const makeRoom: EditorExtension = (_element, store, ctx) => {
     // after an edit are part of that edit.
     if (
       event.source !== 'user' &&
-      !(event.source === 'host' && boundsOnly(event.previous, event.doc))
+      !(event.source === 'layout' && boundsOnly(event.previous, event.doc))
     )
       byPerson = false;
   });

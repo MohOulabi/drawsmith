@@ -180,6 +180,28 @@ describe('drawsmith font add', () => {
   });
 
   it(
+    'writes JavaScript as .mjs, which Node reads as a module anywhere',
+    async () => {
+      writeFileSync(join(dir, 'fustat-700.js'), '// written before\n');
+      const io = world(dir);
+      expect(
+        await run(['font', 'add', 'Brand.ttf', '--format', 'js'], io)
+      ).toBe(0);
+      const module = readFileSync(join(dir, 'fustat-700.mjs'), 'utf8');
+      expect(module).toContain('export const FUSTAT_700 = {');
+      expect(io.out()).toContain('Fustat 700: fustat-700.mjs');
+      // the file from before is named, and left alone
+      expect(io.out()).toContain(
+        'fustat-700.js, written before, is left as it was: import fustat-700.mjs in its place'
+      );
+      expect(readFileSync(join(dir, 'fustat-700.js'), 'utf8')).toBe(
+        '// written before\n'
+      );
+    },
+    BUILD
+  );
+
+  it(
     'is a function a build script can call',
     async () => {
       const built = await buildFontModule(
@@ -191,7 +213,7 @@ describe('drawsmith font add', () => {
         ],
         { family: 'Brand Sans', format: 'js' }
       );
-      expect(built.fileName).toBe('brand-sans-700.js');
+      expect(built.fileName).toBe('brand-sans-700.mjs');
       expect(built.face.tables).toEqual(FUSTAT_700.tables.slice(0, 1));
       expect(built.module).toContain('export const BRAND_SANS_700 = {');
     },

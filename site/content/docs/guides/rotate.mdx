@@ -1,0 +1,99 @@
+---
+title: Turn nodes
+description: Add Turn left, Turn right and Upright buttons to your editor, learn what turns with a node and which nodes stay upright, and switch turning off.
+---
+
+By the end of this page your editor has buttons that turn the selected stage a quarter left or right and stand it upright again, and people can turn a stage by its handle on the canvas.
+
+## Is this the one you want?
+
+- **Use this** to turn single nodes, by hand or from your own controls.
+- **Want the whole diagram to run another way, top to bottom or right to left?** That is its direction, in [Choose how a diagram is laid out](/docs/guides/layout).
+
+## What you need
+
+- The app from [Let people edit it](/docs/learn/edit), with the editor in `app/edit/order-editor.tsx`.
+- Nothing new to install.
+
+## The example
+
+<Example name='rotate' />
+
+Make `app/edit/turn-buttons.tsx`. In `app/edit/order-editor.tsx`, add the two marked lines. `app/order-flow.json` is the file from [Use a document](/docs/learn/use-a-document), unchanged.
+
+## Steps
+
+**1. Read the selected node's angle.** A node's `angle` is how far it is turned, in degrees clockwise about the middle of its box. A node without one is upright, which is 0. `useSelection` gives what is selected and `useDoc` the document, so the buttons find the one selected node and its angle, in <Lines example='rotate' file='app/edit/turn-buttons.tsx' mark='angle' />.
+
+**2. Make the three commands.** The `rotate` command gives every selected node the angle you pass it, as one undo step. A quarter right is the angle plus 90, and a quarter left the angle plus 270, both kept below 360, in <Lines example='rotate' file='app/edit/turn-buttons.tsx' mark='commands' />. `0` stands it upright and takes the field out of the document.
+
+**3. Switch a button off when it would do nothing.** `useCommand` says whether its command would change the document now, as `enabled`. Upright is off for a node that is already upright, and all three are off for a node that may not turn, in <Lines example='rotate' file='app/edit/turn-buttons.tsx' mark='buttons' />.
+
+**4. Put the buttons in the editor.** `TurnButtons` uses hooks, so it goes inside `EditorRoot`: one import, in <Lines example='rotate' file='app/edit/order-editor.tsx' mark='import' />, and one line, in <Lines example='rotate' file='app/edit/order-editor.tsx' mark='controls' />.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open `/edit`.
+2. Click "Card payment". The words after the buttons say "Card payment is turned 0 degrees", and Upright is switched off.
+3. Press **Turn right**. The stage stands on its side, its lines follow it, and the words say 90 degrees.
+4. Drag the round handle off the stage's top right corner. It turns freely, and settles on a quarter turn when you come within 3 degrees of one. Hold Shift to turn in steps of 15 degrees.
+5. Press **Upright**. The stage stands as it did.
+6. Press **Undo**. It goes back to the angle you dragged it to.
+
+## If it does not work
+
+- **The buttons stay switched off for every stage.** The diagram places its nodes itself, as a mind map or a sequence diagram does, or the stage is locked. See "Nodes that stay upright" below.
+- **The page could not load, or the build stopped, with "useSelection was called outside an EditorRoot".** Under `npm run dev` the page says "This page couldn't load", and Next.js shows the message over it and in your terminal. `npm run build` stops with the same message. `TurnButtons` is rendered outside `EditorRoot`. Put it inside, as in step 4.
+
+[Troubleshooting](/docs/learn/troubleshooting) gathers what can go wrong on every step.
+
+## What turns with a node
+
+- Its outline and fill, its icon and its label. The label turns with the shape and is never flipped, so a node turned upside down shows its words upside down.
+- Its sides and the ports its shape names. A line set to leave from the `right` side of a node turned a quarter leaves from what is now its bottom.
+- In the editor, its connection points, its resize handles and the field its text is typed in.
+- Its lines. A line with free ends meets the turned outline, a slanted side included. Several lines on one side spread along the shape's own side. Where the way out of a named side runs back through the node, the line leaves by the nearest clear side. Bends that the turned node now covers are taken off.
+
+What stays with the page:
+
+- A shadow still falls down the page, the same way at every angle.
+- Lining up, snapping, the selection rectangle and fitting a frame use the box the turned node takes up on the page.
+- A fresh layout gives a turned node the room it takes up turned, and stands it in the middle of that room, so no two nodes overlap.
+- Frames and groups never turn.
+
+`x`, `y`, `w` and `h` stay the box before turning. A node turned a quarter keeps its width and height as written, and its place is where the upright box would stand. draw.io keeps a turned shape the same way, so a file opened from draw.io keeps its turns.
+
+## Nodes that stay upright
+
+Some nodes keep their angle in the document and are drawn upright, because something else decides how they stand.
+
+- A member of a stack, such as a card in a kanban column. Its angle comes back when it leaves the stack.
+- A fork or join bar.
+- Every node of a sequence diagram or a mind map, and of a layout of your own that sets every place.
+
+The drawing's warnings say `angle-not-drawn` for these, except for stack members. A locked node, or one in a locked group, is drawn turned but cannot be turned by hand. `turnRefusal(doc, node)` from `@drawsmith/core/svg` gives the reason a node may not turn as a short code: `off`, `sequence`, `mindmap`, `host-layout`, `bar`, `stack` or `locked`.
+
+## Options
+
+- **Switch turning off.** Pass `abilities={{ rotate: false }}` to `EditorRoot`. The handle is not shown and the `rotate` command changes nothing, so your buttons switch off by themselves. [Limit what people can change](/docs/guides/permissions) lists the other switches.
+- **Keep the place exactly.** On a quarter turn, `rotate` moves the node so the box it is drawn in starts on whole units, and a quarter turn and back puts it where it stood. Pass `whole: false` to leave the place as it is.
+- **Turn freely by hand.** Hold Cmd on a Mac, or Ctrl elsewhere, while dragging the handle, or switch snapping off. Escape during the drag puts the node back. On a touch screen the handle sits further out and pulls to a quarter turn within 5 degrees.
+- **The ready-made editor** has an Angle section in its inspector: a number field in degrees, quarter turn buttons and a reset. For a node that cannot turn it says why.
+- **In the document.** Write `"angle": 30` on a node. A value is kept from 0 up to but not 360, so `-90` reads as `270`.
+
+## What this does not do
+
+- It does not turn frames, groups, or several nodes about one point. Each node turns about its own middle.
+- It has no keys for turning. Use the handle, your buttons or the `rotate` command.
+- Mermaid cannot say a turn, so a turned node is written upright as Mermaid, with one `dropped` warning.
+
+## Reference used
+
+- [`rotate`](/docs/reference/command-list#command-rotate), in the list of commands
+- [`useCommand`](/docs/reference/react-edit/hooks#useCommand), [`useSelection`](/docs/reference/react-edit/hooks#useSelection) and [`useDoc`](/docs/reference/react-edit/hooks#useDoc), from `@drawsmith/react/edit`
+- [A node's fields](/docs/reference/document-format#node), among them `angle`
+
+## Next
+
+- [Lines and arrows](/docs/guides/edges), for where the lines of a turned node start and end.
+- [Limit what people can change](/docs/guides/permissions), for `abilities` and `readOnly`.

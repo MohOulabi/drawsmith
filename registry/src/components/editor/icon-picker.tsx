@@ -653,7 +653,7 @@ function CustomIcon({ icons }: { icons: IconsValue }): React.JSX.Element {
           aria-describedby={message ? `${id}-problem` : undefined}
           className={cn(
             FIELD,
-            'h-auto resize-none py-1.5 font-mono text-meta leading-snug'
+            'h-auto resize-none py-1.5 font-code text-meta leading-snug'
           )}
           value={text}
           onChange={event => {

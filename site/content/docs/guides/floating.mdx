@@ -1,0 +1,86 @@
+---
+title: Toolbars and cards that follow the selection
+description: Put a bar of your own above whatever is selected, kept beside it while people pan, zoom and drag, or turn on the ready-made editor's own bar and hover card.
+---
+
+By the end of this page your editor shows a small bar with Duplicate and Delete above the selection. It stays with the selection while people drag, pan and zoom, and it never leaves the canvas.
+
+## Is this the one you want?
+
+- **Use this** for a part of your own that sits by something drawn: a bar above the selection, a card beside a stage, an "add next step" button.
+- **A menu where people right-click?** [Add a right-click menu](/docs/guides/context-menu) opens one at the pointer.
+
+## What you need
+
+- An editor built from `EditorRoot` and `Canvas`, as in [Build your own editor](/docs/guides/own-editor). For the ready-made editor, see the second example below.
+- Nothing new to install.
+
+## The example
+
+<Example name='floating-guide' />
+
+`app/edit/selection-bar.tsx` is new. `app/edit/order-editor.tsx` puts the bar beside the canvas.
+
+## Steps
+
+**1. Put the bar and the canvas in one box.** `useAnchor` places the part from the corner of the box it is in, so that box holds both and has `position: relative`, in <Lines example='floating-guide' file='app/edit/order-editor.tsx' mark='box' />. Both sit inside `EditorRoot`.
+
+**2. Say what the bar sits by.** `useAnchor` takes what the part follows and where, and gives a `ref`, in <Lines example='floating-guide' file='app/edit/selection-bar.tsx' mark='anchor' />. `by: 'selection'` is the box round everything selected, and `null` hides the part. `gap: 32` keeps it clear of the handles the editor draws round a selected stage. `hideWhileEditing` hides it while someone drags, resizes or types.
+
+**3. Hand it the element.** The `ref` goes on the bar's element, in <Lines example='floating-guide' file='app/edit/selection-bar.tsx' mark='bar' />. The hook moves that element with `transform` as the view and the drawing change, outside React, so panning and dragging render nothing. When there is no room above, the bar takes the side below. While what it sits by is out of view, it is hidden.
+
+## Check it works
+
+1. Open `/edit` and click a stage. The bar appears above it.
+2. Drag the stage. The bar hides while you drag and comes back above it when you let go.
+3. Hold Ctrl and scroll to zoom, then drag the empty canvas. The bar stays above the stage.
+4. Press Delete in the bar. The stage goes and the bar hides.
+
+## If it does not work
+
+- **The page could not load, or the build stopped, with "useSelection was called outside an EditorRoot".** Under `npm run dev` the page says "This page couldn't load", and Next.js shows the message over it and in your terminal. `npm run build` stops with the same message. `SelectionBar` is rendered outside `EditorRoot`, and `useSelection` is the first hook it calls. Put it inside, in the box that holds the `Canvas`, as `order-editor.tsx` does.
+
+## The ready-made editor's own parts
+
+The ready-made editor has two parts built on the same hook, off until you ask for them. `selectionBar` is a bar of actions above the selection, and `hoverCard` a card beside what the pointer rests on. Each takes `true` for the ready part, or an element in its place. Below both are on, in the editor from [Add the ready-made editor to your app](/docs/guides/ready-made-editor), with a button of your own in the bar and the card's own words.
+
+<Example name='floating-ready-made' />
+
+The changed props are in <Lines example='floating-ready-made' file='app/editor/diagram-editor.tsx' mark='parts' />. To check them, open `/editor` and select Card payment: the bar appears above it, with Review at its end. Then rest the pointer on Order placed for half a second: a card beside it says Order placed.
+
+- **`SelectionBar`** holds the colour, a connected stage for one stage, reverse and clear bends for one line, align and group for several, duplicate, delete, and the context menu's rows. Every action is a command, off when the editor's rules say no, with its keys in its tooltip. `actions(subject, defaults)` returns `defaults` beside `BarButton`s of your own, or only yours. `subject` is `node`, `edge` or `many`. It is not drawn in a read-only editor.
+- **`HoverCard`** appears half a second after the pointer rests on an element (`delay`). By default it shows the element's name, its kind and its link. `render(card)` shows your own content, where `card` is `{ kind, element }`. The pointer can move into the card to follow a link. It shows in a read-only editor too, and never for a finger, which does not rest.
+
+## Options
+
+| Option of `useAnchor` | What it does | Default |
+| --- | --- | --- |
+| `by` | `'selection'`, `{ id }` for one node, frame, line or group, or `null` to hide the part | |
+| `side` | `top`, `bottom`, `start` or `end`. `start` and `end` follow the reading direction. Without room, it takes the opposite side | `top` |
+| `gap` | Screen pixels between the box and the part. The editor draws handles and points up to about 28 px outside a selected node | `8` |
+| `inset` | Screen pixels the part keeps from the canvas's edges | `8` |
+| `hideWhileEditing` | Hides it while a press moves something, a text field is open or a node is being placed | `false` |
+
+- **What it gives.** `{ ref, side }`, where `side` is the side the part is on now, or `null` while it is hidden. It changes only when the part changes side, shows or hides.
+- **The keyboard.** Neither ready part is a stop on Tab's way, so the canvas stays one tab stop. Alt+F10 (the host action [`focusFloating`](/docs/reference/editor/shared#FLOATING_ACTION)) moves focus from the canvas to the bar, then to the card, then back. Arrow keys move along the bar, and Escape goes back to the canvas. A part of your own joins this order with `useFloatingPart({ order, element, focus })` from `FloatingHostContext` in the editor's `floating.ts`.
+- **The keyboard walk.** The ready card also appears, after the same delay, for an element the keyboard reached with Alt+. and the other walk keys.
+- **Several editors.** Each canvas places its own parts. A part follows the canvas of the `EditorRoot` it is inside.
+- **Large diagrams.** Following the view costs one placement a frame, whatever the diagram's size.
+- **Fingers.** For a selection made by a tap, the bar stands 44 px off, since handles are drawn larger then.
+- **Motion.** The ready parts appear with an opacity change, and none under reduced motion. After a tidy, a part glides to its new place with the drawing.
+
+## What this does not do
+
+- It works in the editor only. `Diagram`, the viewer, has no [session](/docs/learn/glossary#session) for the hook to read.
+- A part is placed by the box of what it sits by, not its outline. A card beside a diamond sits by the diamond's box.
+- The ready card does not appear for an element drawn smaller than 5 px across, where far-away drawing merges shapes.
+
+## Reference used
+
+- [`useAnchor`](/docs/reference/react-edit/hooks#useAnchor)
+- [The ready-made editor's props](/docs/reference/editor/editor#EditorProps): `selectionBar` and `hoverCard`
+
+## Next
+
+- **A right-click menu:** [Add a right-click menu](/docs/guides/context-menu).
+- **A product that floats an "add next step" button:** [Build a workflow builder](/docs/guides/workflow-builder).

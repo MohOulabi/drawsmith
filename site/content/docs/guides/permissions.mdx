@@ -1,0 +1,85 @@
+---
+title: Limit what people can change
+description: Give viewers an editor that changes nothing, turn single actions such as deleting off, refuse some lines with a reason, and lock stages in place.
+---
+
+By the end of this page your editor follows what each person may do. A viewer can look but change nothing. An editor cannot delete, cannot draw a line the rule refuses, and cannot move a locked stage.
+
+## Is this the one you want?
+
+- **Use this** when some people may edit and others only look, or when your product has rules about what may be drawn.
+- **Only showing diagrams?** `Diagram` from `@drawsmith/react` changes nothing and carries no editing code. [Show a diagram in React](/docs/guides/diagram) uses it.
+
+## What you need
+
+- An editor built from `EditorRoot` and `Canvas`, as in [Build your own editor](/docs/guides/own-editor). The ready-made editor takes the same props.
+- A way to know on your server who is signed in. `lib/session.ts` stands in for it.
+
+## The example
+
+<Example name='permissions' />
+
+`app/review/page.tsx` and `app/review/flow-editor.tsx` are new. In `app/order-flow.json`, Card payment gains `"locked": true`.
+
+## Steps
+
+**1. Read the role on your server.** The page asks who is signed in before the editor starts, in <Lines example='permissions' file='app/review/page.tsx' mark='role' />, and hands the role down. The browser never decides what it may do.
+
+**2. Turn every change off for viewers.** `readOnly` on `EditorRoot` turns off every change a person can make, in <Lines example='permissions' file='app/review/flow-editor.tsx' mark='editor' />. Moving, typing, deleting, pasting, undo and your own commands all do nothing. Selecting, panning, zooming and copying still work, so a viewer can still find their way round.
+
+**3. Turn single actions off.** `abilities` turns actions off one by one. Here `{ delete: false }` keeps Delete, Backspace and the `deleteElements` command from doing anything. A control built on `useCommand` turns off by itself, since its command gives nothing to run.
+
+**4. Refuse some lines.** `canConnect` is asked about each line a person would draw, in <Lines example='permissions' file='app/review/flow-editor.tsx' mark='rule' />. It answers `true`, `false`, or `{ allowed: false, reason }`. Only the points a line may reach are offered, and a refused line is drawn refused with its reason under it.
+
+**5. Lock a stage.** `locked: true` on a node in the diagram's JSON holds that one node still. No action applies to it, so it cannot be moved, resized, renamed or deleted, even by someone who may edit everything else. Card payment is locked here.
+
+**6. Say what is allowed.** `useAbilities` gives each switch as it stands now, for controls and words that are not commands, in <Lines example='permissions' file='app/review/flow-editor.tsx' mark='notice' />. While `readOnly` is on, every switch reads off.
+
+## Check it works
+
+1. Open `/review`. It says "You can edit this diagram. Deleting is off."
+2. Select Send an invoice and press Delete. It stays.
+3. Drag a line from Pay now? to Cart. It is refused, with "The cart is where an order starts" under it.
+4. Try to drag Card payment. It stays where it is.
+5. In `lib/session.ts`, return `'viewer'` and reload. The page says you can look. Dragging a stage does nothing, and a click still selects it.
+
+## If it does not work
+
+- **A viewer can still change the diagram.** `readOnly` was given a value that is not `true`. Check the role your server read.
+- **The rule is not asked.** Your own code changed the diagram with `applyOps`, or ran a command with `ignorePolicy`. Those go round every rule, which is what a program's own edits are for.
+
+## Options
+
+The six switches of `abilities`, each on unless you give it as `false`:
+
+| Switch | What it turns off |
+| --- | --- |
+| `move` | Dragging, the arrow keys, bends, align, tidy and auto layout |
+| `resize` | The resize handles and the resize commands |
+| `rotate` | The rotate handle, the angle field and the `rotate` command ([Turn nodes](/docs/guides/rotate)) |
+| `connect` | Drawing lines from the points, moving a line's ends, and Alt+C |
+| `editText` | Text fields on the canvas, renaming, and the rows of a table |
+| `delete` | Delete, Backspace and the `deleteElements` command |
+
+Adding, grouping, styling, hiding and locking are not switches. Only `readOnly` turns them off.
+
+- **A locked group.** `locked` on a group, a frame, a [stack](/docs/learn/glossary#stack) or a [region](/docs/learn/glossary#region) holds everything inside it, at any depth. Its members cannot be moved, restyled, renamed, reconnected or deleted. Nothing can be added into it or dragged in or out, and a pasted copy of a member lands outside it. Members can still be selected, and each keeps its own `locked`, so unlocking the group leaves locked only what was locked on its own. `lockedBy(doc, id)` from `@drawsmith/core/svg` says what holds an element still.
+- **Change the rules while it runs.** A new `readOnly`, `abilities` or `canConnect` reaches the running editor in place, keeping the selection and the history. A new `canConnect` on every render is fine, since the last one given is asked.
+- **Commands of your own.** A command you add names the switches it needs in `needs`. One that names none is governed only by `readOnly`, even when it calls a built-in command inside ([Commands of your own](/docs/reference/command-list#commands-of-your-own)).
+
+## What this does not do
+
+- It does not keep anyone from saving. Your save route must check the role again on the server, since a browser can send anything.
+- A program's own edits are never asked: `applyOps`, or `store.run` with `ignorePolicy`.
+- A function given as `canConnect` that throws counts as yes, with one warning on the console.
+
+## Reference used
+
+- [`EditorRoot`](/docs/reference/react-edit/editor-root#EditorRoot): `readOnly`, `abilities` and `canConnect`
+- [`useAbilities`](/docs/reference/react-edit/hooks#useAbilities)
+- [Which commands each switch governs](/docs/reference/command-list)
+
+## Next
+
+- **Your own keys for what is allowed:** [Keyboard shortcuts](/docs/guides/shortcuts).
+- **Check a whole diagram against your rules:** [Check a diagram for mistakes](/docs/guides/check).

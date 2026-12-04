@@ -49,15 +49,42 @@ export const MISSING_HARFBUZZ: string =
 
 let loaded: Promise<HarfBuzz> | undefined;
 
+/** The first cause of an error, through any that wrap it. */
+function rootOf(error: unknown): unknown {
+  let at = error;
+  for (let i = 0; i < 8 && at instanceof Error && at.cause !== undefined; i++)
+    at = at.cause;
+  return at;
+}
+
+/** Whether an import failed because the package is not there, rather than
+ *  because it failed as it started. */
+function notFound(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return (
+    code === 'ERR_MODULE_NOT_FOUND' ||
+    code === 'MODULE_NOT_FOUND' ||
+    /cannot find (package|module)|failed to resolve module/i.test(
+      error instanceof Error ? error.message : String(error)
+    )
+  );
+}
+
 /** The `harfbuzzjs` module, loaded once. Throws `MissingHarfBuzz` when it
- *  is not installed. */
+ *  is not installed, and an error with the cause when it is installed but
+ *  cannot start. */
 export function loadHarfBuzz(): Promise<HarfBuzz> {
   // named as it is, so a page's bundler finds it and its wasm file
   loaded ??= import('harfbuzzjs').then(
     m => m as unknown as HarfBuzz,
-    () => {
+    error => {
       loaded = undefined;
-      throw new MissingHarfBuzz(MISSING_HARFBUZZ);
+      const root = rootOf(error);
+      if (notFound(root)) throw new MissingHarfBuzz(MISSING_HARFBUZZ);
+      throw new Error(
+        `renderPdf could not start harfbuzzjs, which sets its text: ${(root instanceof Error ? root.message : String(root)).replace(/\.+$/, '')}. A server bundle that moves its wasm file stops it: in Next.js, list '@drawsmith/export' in serverExternalPackages`,
+        { cause: error }
+      );
     }
   );
   return loaded;

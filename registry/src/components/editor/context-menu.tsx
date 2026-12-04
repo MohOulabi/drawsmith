@@ -236,11 +236,14 @@ function OrderRows(): React.JSX.Element {
 
 /** For a selection that holds groups or frames: selecting what they
  *  hold, turning each kind into the other, and ungrouping. A frame offers
- *  "Turn into group without frame", a group "Turn into frame". */
+ *  "Turn into group without frame", a group "Turn into frame". Ungroup
+ *  is left to the caller when `ungroup` is false. */
 function GroupRows({
   selection,
+  ungroup = true,
 }: {
   selection: readonly string[];
+  ungroup?: boolean;
 }): React.JSX.Element | null {
   const words = useEditorLabels();
   const { doc } = useDoc();
@@ -274,8 +277,27 @@ function GroupRows({
         <CommandRow command='setCollapsed' />
       ) : null}
       <FitToContentsRow selection={selection} />
-      {registered.has('ungroup') ? <CommandRow command='ungroup' /> : null}
+      {ungroup && registered.has('ungroup') ? (
+        <CommandRow command='ungroup' />
+      ) : null}
     </>
+  );
+}
+
+/** Whether every selected element is a frame round lifelines (Mermaid's
+ *  `box`), whose Delete takes its lifelines and their messages, so the
+ *  menu shows Ungroup, which keeps them, beside it. */
+function framesLifelines(
+  doc: DiagramDoc,
+  selection: readonly string[]
+): boolean {
+  return (
+    selection.length > 0 &&
+    selection.every(
+      id =>
+        (doc.groups ?? []).some(g => g.id === id && g.frame !== false) &&
+        doc.nodes.some(n => n.group === id && n.shape === 'lifeline')
+    )
   );
 }
 
@@ -457,6 +479,29 @@ function EndsRow(): React.JSX.Element | null {
   );
 }
 
+/** "Merge lines" for a selection that holds two lines or more, and
+ *  "Separate lines" only where it would do something. */
+function MergeRows({
+  selection,
+}: {
+  selection: readonly string[];
+}): React.JSX.Element | null {
+  const { doc } = useDoc();
+  const registered = new Set(useCommands().map(c => c.name));
+  const separate = useCommand('separateEnds');
+  const lines = selection.filter(id => doc.edges.some(e => e.id === id));
+  return (
+    <>
+      {lines.length > 1 && registered.has('mergeEnds') ? (
+        <CommandRow command='mergeEnds' />
+      ) : null}
+      {registered.has('separateEnds') && separate.enabled ? (
+        <CommandRow command='separateEnds' />
+      ) : null}
+    </>
+  );
+}
+
 /** What is asked about: nothing (empty canvas), one edge, or elements. */
 function useSubject(
   request: ContextMenuRequest | null
@@ -568,6 +613,7 @@ function Rows({ request }: { request: ContextMenuRequest }): React.JSX.Element {
         <BendsRow id={only} />
         <LabelPlaceRow id={only} />
         <EndsRow />
+        <MergeRows selection={request.selection} />
         <OrderRows />
         <ContextMenuSeparator />
         <ActionRow action='copyStyle' />
@@ -581,6 +627,7 @@ function Rows({ request }: { request: ContextMenuRequest }): React.JSX.Element {
     );
   }
   const lane = laneOrder(doc, request.selection[0] ?? '');
+  const lifelineFrames = framesLifelines(doc, request.selection);
   return (
     <>
       <TreeRows />
@@ -589,6 +636,7 @@ function Rows({ request }: { request: ContextMenuRequest }): React.JSX.Element {
       {row('duplicate')}
       <ContextMenuSeparator />
       {row('connectSelected')}
+      <MergeRows selection={request.selection} />
       <NodeRows selection={request.selection} />
       <ColourRows />
       <OrderRows />
@@ -599,9 +647,10 @@ function Rows({ request }: { request: ContextMenuRequest }): React.JSX.Element {
       {lane.length > 0 && request.selection.length === 1
         ? null
         : row('frameSelection')}
-      <GroupRows selection={request.selection} />
+      <GroupRows selection={request.selection} ungroup={!lifelineFrames} />
       {row('setLocked')}
       <ContextMenuSeparator />
+      {lifelineFrames ? row('ungroup') : null}
       {row('deleteElements')}
       <ContextMenuSeparator />
       <FitSelectionRow />

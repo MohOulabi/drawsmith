@@ -5,9 +5,12 @@
 // end it starts from (`reconnect`); with one lifeline selected, Left and
 // Right move it a place along the lifelines as they are drawn
 // (`moveLifeline`). This is the way the arrows give a member of a stack
-// another turn.
+// another turn. The chord that grows a node (`resizeBy`) makes a selected
+// lifeline's tail longer with Down and shorter with Up, stopping at the
+// last thing on it, and its header wider with Right and narrower with
+// Left (`resize`).
 
-import type { DiagramDoc, Id, Point } from '@drawsmith/core';
+import type { DiagramDoc, DiagramNode, Id, Point } from '@drawsmith/core';
 import {
   lookup,
   type MoveLifelineArgs,
@@ -15,9 +18,13 @@ import {
   moveLifeline,
   moveMessage,
   type ReconnectArgs,
+  type ResizeArgs,
   reconnect,
   sequenceOf,
+  sequenceSnap,
 } from '@drawsmith/core/edit';
+import { drawnOn, tailOf } from './gestures/tail';
+import type { Picture } from './picture';
 
 /** What an arrow key does to the selection in a sequence diagram, or null
  *  when the selection is not one message or one lifeline, or the key
@@ -69,4 +76,38 @@ export function sequenceStep(
     };
   }
   return null;
+}
+
+/** What the grow chord does to the one selected lifeline of a sequence
+ *  diagram, `by` in canvas units: down makes its tail longer and up
+ *  shorter, never past the last thing on it; right makes its header wider
+ *  and left narrower, never narrower than `least` gives for a width. Null
+ *  when the selection is not one lifeline, or nothing changes. */
+export function sequenceResize(
+  picture: Picture | null,
+  doc: DiagramDoc,
+  selection: readonly Id[],
+  by: Point,
+  least: (node: DiagramNode, w: number) => { w: number; h: number }
+): ResizeArgs | null {
+  const t = tailOf(picture, doc, selection);
+  if (!t || !picture) return null;
+  // The document's own numbers first: a run of presses is faster than
+  // the drawing.
+  const node = lookup(doc, t.id)?.el as DiagramNode;
+  if (by.y !== 0) {
+    const was = node.stem ?? t.length;
+    const { length } = sequenceSnap(
+      doc,
+      { kind: 'tail', id: t.id, length: was + by.y },
+      drawnOn(picture, doc, t.id)
+    );
+    return length === was ? null : { id: t.id, stem: length };
+  }
+  const w0 = node.w ?? t.head.w;
+  const h0 = node.h ?? t.head.h;
+  const low = least(node, w0 + by.x);
+  const w = Math.max(Math.ceil(low.w), w0 + by.x);
+  if (by.x === 0 || w === w0) return null;
+  return { id: t.id, box: { ...t.head, w, h: Math.max(h0, Math.ceil(low.h)) } };
 }

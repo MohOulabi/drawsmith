@@ -1,0 +1,15 @@
+---
+title: Theme variables
+description: Every CSS variable theme.css sets, with its value in light and dark and what it colours. Made from the default theme when this site is built.
+packages: ['@drawsmith/core']
+---
+
+A drawing names its colours only as these variables, so CSS restyles every diagram on a page ([Colours, dark mode and your brand](/docs/guides/theme)). Load them with `import '@drawsmith/core/theme.css'`.
+
+| Where | Mode |
+| --- | --- |
+| `:root`, `.light`, `[data-theme="light"]` | Light |
+| `.dark`, `[data-theme="dark"]` | Dark |
+| `data-drawsmith-mode` set to `light` or `dark` on an element round a diagram | That mode, whatever the page's |
+
+<VariableReference />

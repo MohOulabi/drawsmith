@@ -15,6 +15,7 @@ import {
   setGrid,
   setGridSize,
 } from '@drawsmith/core/edit';
+import { type CommandCall, useCommands } from '@drawsmith/react/edit';
 import * as React from 'react';
 import {
   type ColorPickerProps,
@@ -36,8 +37,11 @@ const GRIDS: readonly GridStyle[] = ['none', 'dots', 'lines'];
 
 /** The flow direction of the region `id` (a group with a layout of its
  *  own), or of the diagram where it is null: only those its layout draws
- *  (`directionsOf`), with the one it is drawn in chosen. `setDirection`
- *  sets it for the region selected, else for the diagram. */
+ *  (`directionsOf`), with the one it is drawn in chosen. A region is laid
+ *  out by its rule, so `setDirection` turns it. The diagram's own nodes
+ *  keep their places, so there the choice lays the diagram out again that
+ *  way (`autoLayout`, one undo step) where that is offered: a direction
+ *  that only set a field would change nothing a person can see. */
 export function DirectionField({ id }: { id: Id | null }): React.JSX.Element {
   const words = useEditorLabels();
   const run = useRun();
@@ -45,6 +49,13 @@ export function DirectionField({ id }: { id: Id | null }): React.JSX.Element {
   // of two lists, the direction a string.
   const offered = useRead(s => directionsOf(s.doc, id, s).offered);
   const direction = useRead(s => directionsOf(s.doc, id, s).current);
+  const layouts = useCommands(
+    React.useMemo(
+      (): CommandCall[] =>
+        offered.map(d => ({ name: 'autoLayout', args: { direction: d } })),
+      [offered]
+    )
+  );
   const directionId = React.useId();
   return (
     <div className='grid gap-1' data-field='direction'>
@@ -56,7 +67,10 @@ export function DirectionField({ id }: { id: Id | null }): React.JSX.Element {
         aria-labelledby={directionId}
         value={direction}
         onValueChange={next => {
-          if (next) run(setDirection, { direction: next as DirectionName });
+          if (!next) return;
+          const layout = layouts[offered.indexOf(next as DirectionName)];
+          if (id === null && layout?.enabled) layout.run();
+          else run(setDirection, { direction: next as DirectionName });
         }}
         className='w-full'
       >

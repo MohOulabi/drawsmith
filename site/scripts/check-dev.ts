@@ -7,7 +7,7 @@
 // minutes.
 //
 //   bun run check:dev                 (from site/)
-//   bun scripts/check-dev.ts --only /examples,/docs/start/react
+//   bun scripts/check-dev.ts --only /examples,/docs/guides/react-app
 
 import { readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';

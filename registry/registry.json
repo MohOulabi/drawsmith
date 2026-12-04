@@ -5,7 +5,7 @@
   "items": [
     {
       "name": "lineweight",
-      "type": "registry:style",
+      "type": "registry:item",
       "title": "Lineweight",
       "description": "The tokens of Lineweight, for Galley and Lampblack, wired into Tailwind, the shadcn variables and the engine’s colours. Import the stylesheet after Tailwind.",
       "dependencies": [
@@ -16,12 +16,12 @@
         {
           "path": "src/styles/lineweight.css",
           "type": "registry:file",
-          "target": "styles/lineweight.css"
+          "target": "components/lineweight/lineweight.css"
         }
       ]
     },
     {
-      "name": "utils",
+      "name": "lw-utils",
       "type": "registry:lib",
       "title": "cn",
       "description": "Class names joined and merged, with Lineweight’s scales named.",
@@ -29,7 +29,8 @@
       "files": [
         {
           "path": "src/lib/utils.ts",
-          "type": "registry:lib"
+          "type": "registry:file",
+          "target": "components/lineweight/lib/utils.ts"
         }
       ],
       "registryDependencies": ["@lineweight/lineweight"]
@@ -43,7 +44,8 @@
       "files": [
         {
           "path": "src/lib/lineweight-theme.ts",
-          "type": "registry:lib"
+          "type": "registry:file",
+          "target": "components/lineweight/lib/lineweight-theme.ts"
         }
       ]
     },
@@ -52,342 +54,427 @@
       "type": "registry:component",
       "title": "Icons",
       "description": "The icon set, one module per icon, on a 20 unit grid at the line weight.",
-      "registryDependencies": ["@lineweight/utils"],
+      "registryDependencies": ["@lineweight/lw-utils"],
       "files": [
         {
           "path": "src/components/icons/align-bottom.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/align-bottom.tsx"
         },
         {
           "path": "src/components/icons/align-center.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/align-center.tsx"
         },
         {
           "path": "src/components/icons/align-left.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/align-left.tsx"
         },
         {
           "path": "src/components/icons/align-middle.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/align-middle.tsx"
         },
         {
           "path": "src/components/icons/align-right.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/align-right.tsx"
         },
         {
           "path": "src/components/icons/align-top.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/align-top.tsx"
         },
         {
           "path": "src/components/icons/arrowhead.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/arrowhead.tsx"
         },
         {
           "path": "src/components/icons/branch.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/branch.tsx"
         },
         {
           "path": "src/components/icons/bring-forward.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/bring-forward.tsx"
         },
         {
           "path": "src/components/icons/bring-front.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/bring-front.tsx"
         },
         {
           "path": "src/components/icons/check.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/check.tsx"
         },
         {
           "path": "src/components/icons/chevron-down.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/chevron-down.tsx"
         },
         {
           "path": "src/components/icons/chevron-up.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/chevron-up.tsx"
         },
         {
           "path": "src/components/icons/chevron.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/chevron.tsx"
         },
         {
           "path": "src/components/icons/close.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/close.tsx"
         },
         {
           "path": "src/components/icons/code.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/code.tsx"
         },
         {
           "path": "src/components/icons/connect-many.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/connect-many.tsx"
         },
         {
           "path": "src/components/icons/connector.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/connector.tsx"
         },
         {
           "path": "src/components/icons/copy.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/copy.tsx"
         },
         {
           "path": "src/components/icons/corner.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/corner.tsx"
         },
         {
           "path": "src/components/icons/dash.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/dash.tsx"
         },
         {
           "path": "src/components/icons/delete.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/delete.tsx"
         },
         {
           "path": "src/components/icons/distribute-across.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/distribute-across.tsx"
         },
         {
           "path": "src/components/icons/distribute-down.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/distribute-down.tsx"
         },
         {
           "path": "src/components/icons/dropper.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/dropper.tsx"
         },
         {
           "path": "src/components/icons/export.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/export.tsx"
         },
         {
           "path": "src/components/icons/external.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/external.tsx"
         },
         {
           "path": "src/components/icons/eye-off.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/eye-off.tsx"
         },
         {
           "path": "src/components/icons/eye.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/eye.tsx"
         },
         {
           "path": "src/components/icons/fit.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/fit.tsx"
         },
         {
           "path": "src/components/icons/font.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/font.tsx"
         },
         {
           "path": "src/components/icons/frame.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/frame.tsx"
         },
         {
           "path": "src/components/icons/grid.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/grid.tsx"
         },
         {
           "path": "src/components/icons/history.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/history.tsx"
         },
         {
           "path": "src/components/icons/icon.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/icon.tsx"
         },
         {
           "path": "src/components/icons/import.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/import.tsx"
         },
         {
           "path": "src/components/icons/index.ts",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/index.ts"
         },
         {
           "path": "src/components/icons/layers.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/layers.tsx"
         },
         {
           "path": "src/components/icons/link.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/link.tsx"
         },
         {
           "path": "src/components/icons/lock.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/lock.tsx"
+        },
+        {
+          "path": "src/components/icons/merge.tsx",
+          "type": "registry:file",
+          "target": "components/lineweight/icons/merge.tsx"
         },
         {
           "path": "src/components/icons/minimap.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/minimap.tsx"
         },
         {
           "path": "src/components/icons/minus.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/minus.tsx"
         },
         {
           "path": "src/components/icons/moon.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/moon.tsx"
         },
         {
           "path": "src/components/icons/more.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/more.tsx"
         },
         {
           "path": "src/components/icons/note.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/note.tsx"
         },
         {
           "path": "src/components/icons/pan.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/pan.tsx"
         },
         {
           "path": "src/components/icons/panel.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/panel.tsx"
         },
         {
           "path": "src/components/icons/pigment.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/pigment.tsx"
         },
         {
           "path": "src/components/icons/play.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/play.tsx"
         },
         {
           "path": "src/components/icons/plus.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/plus.tsx"
         },
         {
           "path": "src/components/icons/query.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/query.tsx"
         },
         {
           "path": "src/components/icons/redo.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/redo.tsx"
         },
         {
           "path": "src/components/icons/reverse.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/reverse.tsx"
         },
         {
           "path": "src/components/icons/scripts.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/scripts.tsx"
         },
         {
           "path": "src/components/icons/search.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/search.tsx"
         },
         {
           "path": "src/components/icons/select.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/select.tsx"
         },
         {
           "path": "src/components/icons/send-back.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/send-back.tsx"
         },
         {
           "path": "src/components/icons/send-backward.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/send-backward.tsx"
+        },
+        {
+          "path": "src/components/icons/separate.tsx",
+          "type": "registry:file",
+          "target": "components/lineweight/icons/separate.tsx"
         },
         {
           "path": "src/components/icons/stop.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/stop.tsx"
         },
         {
           "path": "src/components/icons/straighten.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/straighten.tsx"
         },
         {
           "path": "src/components/icons/sun.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/sun.tsx"
         },
         {
           "path": "src/components/icons/template.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/template.tsx"
         },
         {
           "path": "src/components/icons/text-center.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/text-center.tsx"
         },
         {
           "path": "src/components/icons/text-left.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/text-left.tsx"
         },
         {
           "path": "src/components/icons/text-right.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/text-right.tsx"
         },
         {
           "path": "src/components/icons/text.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/text.tsx"
         },
         {
           "path": "src/components/icons/tidy.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/tidy.tsx"
         },
         {
           "path": "src/components/icons/turn-left.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/turn-left.tsx"
         },
         {
           "path": "src/components/icons/turn-right.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/turn-right.tsx"
         },
         {
           "path": "src/components/icons/undo.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/undo.tsx"
         },
         {
           "path": "src/components/icons/unlock.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/unlock.tsx"
         },
         {
           "path": "src/components/icons/weight.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/icons/weight.tsx"
         }
       ]
     },
     {
-      "name": "alert",
+      "name": "lw-alert",
       "type": "registry:ui",
       "title": "Alert",
       "description": "A note to the reader, or something to fix, framed in ink.",
       "dependencies": ["class-variance-authority"],
-      "registryDependencies": ["@lineweight/utils"],
+      "registryDependencies": ["@lineweight/lw-utils"],
       "files": [
         {
           "path": "src/components/ui/alert.tsx",
-          "type": "registry:ui"
+          "type": "registry:file",
+          "target": "components/lineweight/ui/alert.tsx"
         }
       ]
     },
     {
-      "name": "breadcrumb",
+      "name": "lw-breadcrumb",
       "type": "registry:ui",
       "title": "Breadcrumb",
       "description": "A trail of links parted by slashes.",
       "dependencies": ["radix-ui"],
-      "registryDependencies": ["@lineweight/icons", "@lineweight/utils"],
+      "registryDependencies": ["@lineweight/icons", "@lineweight/lw-utils"],
       "files": [
         {
           "path": "src/components/ui/breadcrumb.tsx",
-          "type": "registry:ui"
+          "type": "registry:file",
+          "target": "components/lineweight/ui/breadcrumb.tsx"
         }
       ]
     },
     {
-      "name": "button",
+      "name": "lw-button",
       "type": "registry:ui",
       "title": "Button",
       "description": "Ink at rest, the hand on hover: primary, plain and ghost.",
       "dependencies": ["class-variance-authority", "radix-ui"],
-      "registryDependencies": ["@lineweight/utils"],
+      "registryDependencies": ["@lineweight/lw-utils"],
       "files": [
         {
           "path": "src/components/ui/button.tsx",
-          "type": "registry:ui"
+          "type": "registry:file",
+          "target": "components/lineweight/ui/button.tsx"
         }
       ]
     },
     {
-      "name": "collapsible",
+      "name": "lw-collapsible",
       "type": "registry:ui",
       "title": "Collapsible",
       "description": "A part that opens and closes.",
@@ -395,69 +482,73 @@
       "files": [
         {
           "path": "src/components/ui/collapsible.tsx",
-          "type": "registry:ui"
+          "type": "registry:file",
+          "target": "components/lineweight/ui/collapsible.tsx"
         }
       ],
       "registryDependencies": []
     },
     {
-      "name": "command",
+      "name": "lw-command",
       "type": "registry:ui",
       "title": "Command",
       "description": "A searchable command list and the command palette, matches underlined in the hand.",
       "dependencies": ["cmdk"],
       "registryDependencies": [
-        "@lineweight/dialog",
         "@lineweight/icons",
-        "@lineweight/utils"
+        "@lineweight/lw-dialog",
+        "@lineweight/lw-utils"
       ],
       "files": [
         {
           "path": "src/components/ui/command.tsx",
-          "type": "registry:ui"
+          "type": "registry:file",
+          "target": "components/lineweight/ui/command.tsx"
         }
       ]
     },
     {
-      "name": "context-menu",
+      "name": "lw-context-menu",
       "type": "registry:ui",
       "title": "Context menu",
       "description": "A menu at the pointer, or by Shift+F10 and the context menu key.",
       "dependencies": ["radix-ui"],
       "registryDependencies": [
         "@lineweight/icons",
-        "@lineweight/menu-styles",
-        "@lineweight/portal-container",
-        "@lineweight/utils"
+        "@lineweight/lw-menu-styles",
+        "@lineweight/lw-portal-container",
+        "@lineweight/lw-utils"
       ],
       "files": [
         {
           "path": "src/components/ui/context-menu.tsx",
-          "type": "registry:ui"
+          "type": "registry:file",
+          "target": "components/lineweight/ui/context-menu.tsx"
         }
       ]
     },
     {
-      "name": "dialog",
+      "name": "lw-dialog",
       "type": "registry:ui",
       "title": "Dialog",
       "description": "A window framed in ink over a sunk scrim.",
       "dependencies": ["radix-ui"],
       "registryDependencies": [
-        "@lineweight/button",
         "@lineweight/icons",
-        "@lineweight/portal-container",
-        "@lineweight/utils"
+        "@lineweight/lw-button",
+        "@lineweight/lw-portal-container",
+        "@lineweight/lw-utils"
       ],
       "files": [
         {
           "path": "src/components/ui/dialog.tsx",
-          "type": "registry:ui"
+          "type": "registry:file",
+          "target": "components/lineweight/ui/dialog.tsx"
         }
       ]
     },
     {
-      "name": "direction",
+      "name": "lw-direction",
       "type": "registry:ui",
       "title": "Direction",
       "description": "Tells the primitives which way the page reads.",
@@ -465,270 +556,289 @@
       "files": [
         {
           "path": "src/components/ui/direction.tsx",
-          "type": "registry:ui"
+          "type": "registry:file",
+          "target": "components/lineweight/ui/direction.tsx"
         }
       ],
       "registryDependencies": []
     },
     {
-      "name": "dropdown-menu",
+      "name": "lw-dropdown-menu",
       "type": "registry:ui",
       "title": "Dropdown menu",
       "description": "A menu from a button, with checks, choices and submenus.",
       "dependencies": ["radix-ui"],
       "registryDependencies": [
         "@lineweight/icons",
-        "@lineweight/menu-styles",
-        "@lineweight/portal-container",
-        "@lineweight/utils"
+        "@lineweight/lw-menu-styles",
+        "@lineweight/lw-portal-container",
+        "@lineweight/lw-utils"
       ],
       "files": [
         {
           "path": "src/components/ui/dropdown-menu.tsx",
-          "type": "registry:ui"
+          "type": "registry:file",
+          "target": "components/lineweight/ui/dropdown-menu.tsx"
         }
       ]
     },
     {
-      "name": "input",
+      "name": "lw-input",
       "type": "registry:ui",
       "title": "Input",
       "description": "A field: hairline frame, hand-weight focus, ink when it needs fixing.",
-      "registryDependencies": ["@lineweight/utils"],
+      "registryDependencies": ["@lineweight/lw-utils"],
       "files": [
         {
           "path": "src/components/ui/input.tsx",
-          "type": "registry:ui"
+          "type": "registry:file",
+          "target": "components/lineweight/ui/input.tsx"
         }
       ]
     },
     {
-      "name": "kbd",
+      "name": "lw-kbd",
       "type": "registry:ui",
       "title": "Kbd",
       "description": "A key in Cascadia Mono.",
-      "registryDependencies": ["@lineweight/utils"],
+      "registryDependencies": ["@lineweight/lw-utils"],
       "files": [
         {
           "path": "src/components/ui/kbd.tsx",
-          "type": "registry:ui"
+          "type": "registry:file",
+          "target": "components/lineweight/ui/kbd.tsx"
         }
       ]
     },
     {
-      "name": "label",
+      "name": "lw-label",
       "type": "registry:ui",
       "title": "Label",
       "description": "A field’s name, small and soft.",
       "dependencies": ["radix-ui"],
-      "registryDependencies": ["@lineweight/utils"],
+      "registryDependencies": ["@lineweight/lw-utils"],
       "files": [
         {
           "path": "src/components/ui/label.tsx",
-          "type": "registry:ui"
+          "type": "registry:file",
+          "target": "components/lineweight/ui/label.tsx"
         }
       ]
     },
     {
-      "name": "menu-styles",
+      "name": "lw-menu-styles",
       "type": "registry:ui",
       "title": "Menu styles",
       "description": "The classes the menus share.",
       "files": [
         {
           "path": "src/components/ui/menu-styles.ts",
-          "type": "registry:ui"
+          "type": "registry:file",
+          "target": "components/lineweight/ui/menu-styles.ts"
         }
       ],
       "registryDependencies": []
     },
     {
-      "name": "popover",
+      "name": "lw-popover",
       "type": "registry:ui",
       "title": "Popover",
       "description": "A floating panel on the float ground in a hairline frame.",
       "dependencies": ["radix-ui"],
       "registryDependencies": [
-        "@lineweight/portal-container",
-        "@lineweight/utils"
+        "@lineweight/lw-portal-container",
+        "@lineweight/lw-utils"
       ],
       "files": [
         {
           "path": "src/components/ui/popover.tsx",
-          "type": "registry:ui"
+          "type": "registry:file",
+          "target": "components/lineweight/ui/popover.tsx"
         }
       ]
     },
     {
-      "name": "portal-container",
+      "name": "lw-portal-container",
       "type": "registry:ui",
       "title": "Portal container",
       "description": "Where floating parts are put in the document, so they keep an editor root’s theme and direction.",
       "files": [
         {
           "path": "src/components/ui/portal-container.tsx",
-          "type": "registry:ui"
+          "type": "registry:file",
+          "target": "components/lineweight/ui/portal-container.tsx"
         }
       ]
     },
     {
-      "name": "radio-group",
+      "name": "lw-radio-group",
       "type": "registry:ui",
       "title": "Radio group",
       "description": "Round choices with an ink dot.",
       "dependencies": ["radix-ui"],
-      "registryDependencies": ["@lineweight/utils"],
+      "registryDependencies": ["@lineweight/lw-utils"],
       "files": [
         {
           "path": "src/components/ui/radio-group.tsx",
-          "type": "registry:ui"
+          "type": "registry:file",
+          "target": "components/lineweight/ui/radio-group.tsx"
         }
       ]
     },
     {
-      "name": "scroll-area",
+      "name": "lw-scroll-area",
       "type": "registry:ui",
       "title": "Scroll area",
       "description": "A region that scrolls on its own with a thin square thumb.",
       "dependencies": ["radix-ui"],
-      "registryDependencies": ["@lineweight/utils"],
+      "registryDependencies": ["@lineweight/lw-utils"],
       "files": [
         {
           "path": "src/components/ui/scroll-area.tsx",
-          "type": "registry:ui"
+          "type": "registry:file",
+          "target": "components/lineweight/ui/scroll-area.tsx"
         }
       ]
     },
     {
-      "name": "select",
+      "name": "lw-select",
       "type": "registry:ui",
       "title": "Select",
       "description": "One value from a list that opens as a menu panel.",
       "dependencies": ["radix-ui"],
       "registryDependencies": [
         "@lineweight/icons",
-        "@lineweight/menu-styles",
-        "@lineweight/portal-container",
-        "@lineweight/utils"
+        "@lineweight/lw-menu-styles",
+        "@lineweight/lw-portal-container",
+        "@lineweight/lw-utils"
       ],
       "files": [
         {
           "path": "src/components/ui/select.tsx",
-          "type": "registry:ui"
+          "type": "registry:file",
+          "target": "components/lineweight/ui/select.tsx"
         }
       ]
     },
     {
-      "name": "separator",
+      "name": "lw-separator",
       "type": "registry:ui",
       "title": "Separator",
       "description": "A hairline.",
       "dependencies": ["radix-ui"],
-      "registryDependencies": ["@lineweight/utils"],
+      "registryDependencies": ["@lineweight/lw-utils"],
       "files": [
         {
           "path": "src/components/ui/separator.tsx",
-          "type": "registry:ui"
+          "type": "registry:file",
+          "target": "components/lineweight/ui/separator.tsx"
         }
       ]
     },
     {
-      "name": "slider",
+      "name": "lw-slider",
       "type": "registry:ui",
       "title": "Slider",
       "description": "A pill track with a square thumb.",
       "dependencies": ["radix-ui"],
-      "registryDependencies": ["@lineweight/utils"],
+      "registryDependencies": ["@lineweight/lw-utils"],
       "files": [
         {
           "path": "src/components/ui/slider.tsx",
-          "type": "registry:ui"
+          "type": "registry:file",
+          "target": "components/lineweight/ui/slider.tsx"
         }
       ]
     },
     {
-      "name": "table",
+      "name": "lw-table",
       "type": "registry:ui",
       "title": "Table",
       "description": "A schedule: hairline rows under a head ruled in ink.",
-      "registryDependencies": ["@lineweight/utils"],
+      "registryDependencies": ["@lineweight/lw-utils"],
       "files": [
         {
           "path": "src/components/ui/table.tsx",
-          "type": "registry:ui"
+          "type": "registry:file",
+          "target": "components/lineweight/ui/table.tsx"
         }
       ]
     },
     {
-      "name": "tabs",
+      "name": "lw-tabs",
       "type": "registry:ui",
       "title": "Tabs",
       "description": "Joined segments, the chosen one in ink.",
       "dependencies": ["radix-ui"],
-      "registryDependencies": ["@lineweight/utils"],
+      "registryDependencies": ["@lineweight/lw-utils"],
       "files": [
         {
           "path": "src/components/ui/tabs.tsx",
-          "type": "registry:ui"
+          "type": "registry:file",
+          "target": "components/lineweight/ui/tabs.tsx"
         }
       ]
     },
     {
-      "name": "toggle-group",
+      "name": "lw-toggle-group",
       "type": "registry:ui",
       "title": "Toggle group",
       "description": "Joined segments in one hairline frame, the one that is on set in ink.",
       "dependencies": ["radix-ui"],
-      "registryDependencies": ["@lineweight/utils"],
+      "registryDependencies": ["@lineweight/lw-utils"],
       "files": [
         {
           "path": "src/components/ui/toggle-group.tsx",
-          "type": "registry:ui"
+          "type": "registry:file",
+          "target": "components/lineweight/ui/toggle-group.tsx"
         }
       ]
     },
     {
-      "name": "toggle",
+      "name": "lw-toggle",
       "type": "registry:ui",
       "title": "Toggle",
       "description": "A control that is on or off, framed in ink while on.",
       "dependencies": ["class-variance-authority", "radix-ui"],
-      "registryDependencies": ["@lineweight/utils"],
+      "registryDependencies": ["@lineweight/lw-utils"],
       "files": [
         {
           "path": "src/components/ui/toggle.tsx",
-          "type": "registry:ui"
+          "type": "registry:file",
+          "target": "components/lineweight/ui/toggle.tsx"
         }
       ]
     },
     {
-      "name": "toolbar",
+      "name": "lw-toolbar",
       "type": "registry:ui",
       "title": "Toolbar",
       "description": "A toolbar on Radix’s toolbar primitive: one tab stop, arrow keys between its tools.",
       "dependencies": ["radix-ui"],
-      "registryDependencies": ["@lineweight/button", "@lineweight/utils"],
+      "registryDependencies": ["@lineweight/lw-button", "@lineweight/lw-utils"],
       "files": [
         {
           "path": "src/components/ui/toolbar.tsx",
-          "type": "registry:ui"
+          "type": "registry:file",
+          "target": "components/lineweight/ui/toolbar.tsx"
         }
       ]
     },
     {
-      "name": "tooltip",
+      "name": "lw-tooltip",
       "type": "registry:ui",
       "title": "Tooltip",
       "description": "Ink framed on the ground, with a leader line to what it names.",
       "dependencies": ["radix-ui"],
       "registryDependencies": [
-        "@lineweight/portal-container",
-        "@lineweight/utils"
+        "@lineweight/lw-portal-container",
+        "@lineweight/lw-utils"
       ],
       "files": [
         {
           "path": "src/components/ui/tooltip.tsx",
-          "type": "registry:ui"
+          "type": "registry:file",
+          "target": "components/lineweight/ui/tooltip.tsx"
         }
       ]
     },
@@ -738,11 +848,12 @@
       "title": "Swatch picker",
       "description": "The pigments as a row of swatches, a radio group read out by name, with their order, names and swatch classes, which the inspector’s colour fields and the context menu use.",
       "dependencies": ["@drawsmith/core", "radix-ui"],
-      "registryDependencies": ["@lineweight/utils"],
+      "registryDependencies": ["@lineweight/lw-utils"],
       "files": [
         {
           "path": "src/components/swatch-picker.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/swatch-picker.tsx"
         }
       ]
     },
@@ -755,7 +866,8 @@
       "files": [
         {
           "path": "src/lib/colour.ts",
-          "type": "registry:lib"
+          "type": "registry:file",
+          "target": "components/lineweight/lib/colour.ts"
         }
       ]
     },
@@ -768,15 +880,16 @@
       "files": [
         {
           "path": "src/components/colour-picker.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/colour-picker.tsx"
         }
       ],
       "registryDependencies": [
-        "@lineweight/button",
         "@lineweight/colour",
         "@lineweight/icons",
-        "@lineweight/input",
-        "@lineweight/utils"
+        "@lineweight/lw-button",
+        "@lineweight/lw-input",
+        "@lineweight/lw-utils"
       ]
     },
     {
@@ -787,7 +900,8 @@
       "files": [
         {
           "path": "src/lib/arabic-count.ts",
-          "type": "registry:lib"
+          "type": "registry:file",
+          "target": "components/lineweight/lib/arabic-count.ts"
         }
       ]
     },
@@ -800,11 +914,13 @@
       "files": [
         {
           "path": "src/components/editor/labels.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/labels.tsx"
         },
         {
           "path": "src/components/editor/labels-ar.ts",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/labels-ar.ts"
         }
       ],
       "registryDependencies": [
@@ -817,12 +933,13 @@
       "name": "editor-engine-labels-ar",
       "type": "registry:component",
       "title": "Engine words in Arabic",
-      "description": "The engine's own dictionary in Arabic, every key written, with Arabic's six plural forms: the canvas's name and announcements and the names of commands, tools and shapes, for the editor's labels.",
+      "description": "The engine's own dictionary in Arabic, every key written, with Arabic's six plural forms: the canvas's name and announcements and the names of commands, tools and shapes, for the editor's labels. The whole editor does not bring it: add it for an editor in Arabic.",
       "dependencies": ["@drawsmith/react"],
       "files": [
         {
           "path": "src/components/editor/engine-labels-ar.ts",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/engine-labels-ar.ts"
         }
       ],
       "registryDependencies": ["@lineweight/arabic-count"]
@@ -836,44 +953,52 @@
       "registryDependencies": [
         "@lineweight/editor-labels",
         "@lineweight/icons",
-        "@lineweight/kbd",
-        "@lineweight/select",
-        "@lineweight/toolbar",
-        "@lineweight/tooltip",
-        "@lineweight/utils"
+        "@lineweight/lw-kbd",
+        "@lineweight/lw-select",
+        "@lineweight/lw-toolbar",
+        "@lineweight/lw-tooltip",
+        "@lineweight/lw-utils"
       ],
       "files": [
         {
           "path": "src/components/editor/arrange.ts",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/arrange.ts"
         },
         {
           "path": "src/components/editor/focus-back.ts",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/focus-back.ts"
         },
         {
           "path": "src/components/editor/find.ts",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/find.ts"
         },
         {
           "path": "src/components/editor/bar-button.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/bar-button.tsx"
         },
         {
           "path": "src/components/editor/shape-preview.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/shape-preview.tsx"
         },
         {
           "path": "src/components/editor/fields.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/fields.tsx"
         },
         {
           "path": "src/components/editor/head-glyph.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/head-glyph.tsx"
         },
         {
           "path": "src/components/editor/floating.ts",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/floating.ts"
         }
       ]
     },
@@ -886,16 +1011,17 @@
       "files": [
         {
           "path": "src/components/editor/document-bar.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/document-bar.tsx"
         }
       ],
       "registryDependencies": [
         "@lineweight/editor-labels",
         "@lineweight/editor-parts",
         "@lineweight/icons",
-        "@lineweight/kbd",
-        "@lineweight/toolbar",
-        "@lineweight/utils"
+        "@lineweight/lw-kbd",
+        "@lineweight/lw-toolbar",
+        "@lineweight/lw-utils"
       ]
     },
     {
@@ -907,7 +1033,8 @@
       "files": [
         {
           "path": "src/components/editor/tool-rail.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/tool-rail.tsx"
         }
       ],
       "registryDependencies": [
@@ -915,11 +1042,11 @@
         "@lineweight/editor-parts",
         "@lineweight/icon-picker",
         "@lineweight/icons",
-        "@lineweight/popover",
-        "@lineweight/portal-container",
-        "@lineweight/template-dialog",
-        "@lineweight/toolbar",
-        "@lineweight/utils"
+        "@lineweight/lw-popover",
+        "@lineweight/lw-portal-container",
+        "@lineweight/lw-toolbar",
+        "@lineweight/lw-utils",
+        "@lineweight/template-dialog"
       ]
     },
     {
@@ -931,16 +1058,17 @@
       "files": [
         {
           "path": "src/components/editor/zoom-control.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/zoom-control.tsx"
         }
       ],
       "registryDependencies": [
-        "@lineweight/dropdown-menu",
         "@lineweight/editor-labels",
         "@lineweight/editor-parts",
         "@lineweight/icons",
-        "@lineweight/toolbar",
-        "@lineweight/utils"
+        "@lineweight/lw-dropdown-menu",
+        "@lineweight/lw-toolbar",
+        "@lineweight/lw-utils"
       ]
     },
     {
@@ -952,15 +1080,16 @@
       "files": [
         {
           "path": "src/components/editor/context-menu.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/context-menu.tsx"
         }
       ],
       "registryDependencies": [
-        "@lineweight/context-menu",
         "@lineweight/editor-labels",
         "@lineweight/editor-parts",
-        "@lineweight/swatch-picker",
-        "@lineweight/utils"
+        "@lineweight/lw-context-menu",
+        "@lineweight/lw-utils",
+        "@lineweight/swatch-picker"
       ]
     },
     {
@@ -972,15 +1101,16 @@
       "files": [
         {
           "path": "src/components/editor/node-picker.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/node-picker.tsx"
         }
       ],
       "registryDependencies": [
         "@lineweight/editor-labels",
         "@lineweight/editor-parts",
-        "@lineweight/popover",
-        "@lineweight/tool-rail",
-        "@lineweight/utils"
+        "@lineweight/lw-popover",
+        "@lineweight/lw-utils",
+        "@lineweight/tool-rail"
       ]
     },
     {
@@ -992,23 +1122,24 @@
       "files": [
         {
           "path": "src/components/editor/selection-bar.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/selection-bar.tsx"
         }
       ],
       "registryDependencies": [
-        "@lineweight/dropdown-menu",
         "@lineweight/editor-labels",
         "@lineweight/editor-parts",
         "@lineweight/icons",
         "@lineweight/inspector",
-        "@lineweight/popover",
-        "@lineweight/portal-container",
-        "@lineweight/toolbar",
-        "@lineweight/utils"
+        "@lineweight/lw-dropdown-menu",
+        "@lineweight/lw-popover",
+        "@lineweight/lw-portal-container",
+        "@lineweight/lw-toolbar",
+        "@lineweight/lw-utils"
       ]
     },
     {
-      "name": "hover-card",
+      "name": "editor-hover-card",
       "type": "registry:component",
       "title": "Hover card",
       "description": "A small card beside the element under the pointer, or the one the keyboard reached, after a moment: its name, kind and link, or what the host renders, following the view through useAnchor.",
@@ -1016,14 +1147,15 @@
       "files": [
         {
           "path": "src/components/editor/hover-card.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/hover-card.tsx"
         }
       ],
       "registryDependencies": [
         "@lineweight/editor-labels",
         "@lineweight/editor-parts",
-        "@lineweight/portal-container",
-        "@lineweight/utils"
+        "@lineweight/lw-portal-container",
+        "@lineweight/lw-utils"
       ]
     },
     {
@@ -1035,14 +1167,15 @@
       "files": [
         {
           "path": "src/components/editor/command-palette.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/command-palette.tsx"
         }
       ],
       "registryDependencies": [
-        "@lineweight/command",
         "@lineweight/editor-labels",
         "@lineweight/editor-parts",
-        "@lineweight/kbd"
+        "@lineweight/lw-command",
+        "@lineweight/lw-kbd"
       ]
     },
     {
@@ -1059,15 +1192,16 @@
       "files": [
         {
           "path": "src/components/editor/icon-picker.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/icon-picker.tsx"
         }
       ],
       "registryDependencies": [
-        "@lineweight/button",
         "@lineweight/editor-labels",
         "@lineweight/editor-parts",
         "@lineweight/icons",
-        "@lineweight/utils"
+        "@lineweight/lw-button",
+        "@lineweight/lw-utils"
       ]
     },
     {
@@ -1079,49 +1213,56 @@
       "files": [
         {
           "path": "src/components/editor/inspector.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/inspector.tsx"
         },
         {
           "path": "src/components/editor/inspector-parts.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/inspector-parts.tsx"
         },
         {
           "path": "src/components/editor/inspector-node.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/inspector-node.tsx"
         },
         {
           "path": "src/components/editor/inspector-style.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/inspector-style.tsx"
         },
         {
           "path": "src/components/editor/inspector-group.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/inspector-group.tsx"
         },
         {
           "path": "src/components/editor/inspector-diagram.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/inspector-diagram.tsx"
         },
         {
           "path": "src/components/editor/colour-field.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/colour-field.tsx"
         }
       ],
       "registryDependencies": [
-        "@lineweight/button",
         "@lineweight/colour",
         "@lineweight/colour-picker",
-        "@lineweight/dropdown-menu",
         "@lineweight/editor-labels",
         "@lineweight/editor-parts",
         "@lineweight/icon-picker",
         "@lineweight/icons",
-        "@lineweight/popover",
-        "@lineweight/slider",
-        "@lineweight/swatch-picker",
-        "@lineweight/toggle",
-        "@lineweight/toggle-group",
-        "@lineweight/toolbar",
-        "@lineweight/utils"
+        "@lineweight/lw-button",
+        "@lineweight/lw-dropdown-menu",
+        "@lineweight/lw-popover",
+        "@lineweight/lw-slider",
+        "@lineweight/lw-toggle",
+        "@lineweight/lw-toggle-group",
+        "@lineweight/lw-toolbar",
+        "@lineweight/lw-utils",
+        "@lineweight/swatch-picker"
       ]
     },
     {
@@ -1133,11 +1274,13 @@
       "files": [
         {
           "path": "src/components/editor/element-list.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/element-list.tsx"
         },
         {
           "path": "src/components/editor/element-find.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/element-find.tsx"
         }
       ],
       "registryDependencies": [
@@ -1145,7 +1288,7 @@
         "@lineweight/editor-parts",
         "@lineweight/icon-picker",
         "@lineweight/icons",
-        "@lineweight/utils"
+        "@lineweight/lw-utils"
       ]
     },
     {
@@ -1157,13 +1300,14 @@
       "files": [
         {
           "path": "src/components/editor/history-list.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/history-list.tsx"
         }
       ],
       "registryDependencies": [
         "@lineweight/editor-labels",
         "@lineweight/editor-parts",
-        "@lineweight/utils"
+        "@lineweight/lw-utils"
       ]
     },
     {
@@ -1175,13 +1319,14 @@
       "files": [
         {
           "path": "src/components/editor/minimap.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/minimap.tsx"
         }
       ],
       "registryDependencies": [
         "@lineweight/editor-labels",
         "@lineweight/icons",
-        "@lineweight/utils"
+        "@lineweight/lw-utils"
       ]
     },
     {
@@ -1193,20 +1338,21 @@
       "files": [
         {
           "path": "src/components/editor/export-dialog.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/export-dialog.tsx"
         }
       ],
       "registryDependencies": [
-        "@lineweight/button",
-        "@lineweight/dialog",
         "@lineweight/editor-labels",
         "@lineweight/editor-parts",
         "@lineweight/icons",
-        "@lineweight/input",
-        "@lineweight/label",
-        "@lineweight/radio-group",
-        "@lineweight/select",
-        "@lineweight/utils"
+        "@lineweight/lw-button",
+        "@lineweight/lw-dialog",
+        "@lineweight/lw-input",
+        "@lineweight/lw-label",
+        "@lineweight/lw-radio-group",
+        "@lineweight/lw-select",
+        "@lineweight/lw-utils"
       ]
     },
     {
@@ -1218,17 +1364,18 @@
       "files": [
         {
           "path": "src/components/editor/import-dialog.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/import-dialog.tsx"
         }
       ],
       "registryDependencies": [
-        "@lineweight/button",
-        "@lineweight/dialog",
         "@lineweight/editor-labels",
         "@lineweight/editor-parts",
         "@lineweight/icons",
-        "@lineweight/label",
-        "@lineweight/utils"
+        "@lineweight/lw-button",
+        "@lineweight/lw-dialog",
+        "@lineweight/lw-label",
+        "@lineweight/lw-utils"
       ]
     },
     {
@@ -1240,16 +1387,17 @@
       "files": [
         {
           "path": "src/components/editor/template-dialog.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/template-dialog.tsx"
         }
       ],
       "registryDependencies": [
-        "@lineweight/button",
-        "@lineweight/dialog",
         "@lineweight/editor-labels",
         "@lineweight/editor-parts",
         "@lineweight/icons",
-        "@lineweight/utils"
+        "@lineweight/lw-button",
+        "@lineweight/lw-dialog",
+        "@lineweight/lw-utils"
       ]
     },
     {
@@ -1261,7 +1409,8 @@
       "files": [
         {
           "path": "src/components/editor/default-templates.ts",
-          "type": "registry:lib"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/default-templates.ts"
         }
       ],
       "registryDependencies": ["@lineweight/template-dialog"]
@@ -1275,7 +1424,8 @@
       "files": [
         {
           "path": "src/components/editor/drawio-bindings.ts",
-          "type": "registry:lib"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/drawio-bindings.ts"
         }
       ]
     },
@@ -1288,28 +1438,29 @@
       "files": [
         {
           "path": "src/components/editor/editor-shell.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/editor-shell.tsx"
         }
       ],
       "registryDependencies": [
         "@lineweight/command-palette",
-        "@lineweight/direction",
         "@lineweight/editor-context-menu",
+        "@lineweight/editor-hover-card",
         "@lineweight/editor-labels",
         "@lineweight/editor-parts",
         "@lineweight/editor-toolbar",
         "@lineweight/export-dialog",
-        "@lineweight/hover-card",
         "@lineweight/icons",
         "@lineweight/import-dialog",
         "@lineweight/lineweight-theme",
+        "@lineweight/lw-direction",
+        "@lineweight/lw-portal-container",
+        "@lineweight/lw-tooltip",
+        "@lineweight/lw-utils",
         "@lineweight/node-picker",
-        "@lineweight/portal-container",
         "@lineweight/selection-bar",
         "@lineweight/template-dialog",
         "@lineweight/tool-rail",
-        "@lineweight/tooltip",
-        "@lineweight/utils",
         "@lineweight/zoom-control"
       ]
     },
@@ -1322,7 +1473,8 @@
       "files": [
         {
           "path": "src/components/editor/editor.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/editor/editor.tsx"
         }
       ],
       "registryDependencies": [
@@ -1345,11 +1497,12 @@
         "@drawsmith/react",
         "@drawsmith/workflow"
       ],
-      "registryDependencies": ["@lineweight/icons", "@lineweight/utils"],
+      "registryDependencies": ["@lineweight/icons", "@lineweight/lw-utils"],
       "files": [
         {
           "path": "src/components/workflow/step-card.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/workflow/step-card.tsx"
         }
       ]
     },
@@ -1364,15 +1517,16 @@
         "@drawsmith/workflow"
       ],
       "registryDependencies": [
-        "@lineweight/collapsible",
         "@lineweight/editor-parts",
         "@lineweight/icons",
-        "@lineweight/inspector"
+        "@lineweight/inspector",
+        "@lineweight/lw-collapsible"
       ],
       "files": [
         {
           "path": "src/components/workflow/step-inspector.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/workflow/step-inspector.tsx"
         }
       ]
     },
@@ -1387,16 +1541,17 @@
         "@drawsmith/workflow"
       ],
       "registryDependencies": [
-        "@lineweight/dropdown-menu",
         "@lineweight/editor-parts",
         "@lineweight/icons",
-        "@lineweight/portal-container",
-        "@lineweight/toolbar"
+        "@lineweight/lw-dropdown-menu",
+        "@lineweight/lw-portal-container",
+        "@lineweight/lw-toolbar"
       ],
       "files": [
         {
           "path": "src/components/workflow/next-step.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/workflow/next-step.tsx"
         }
       ]
     },
@@ -1410,15 +1565,17 @@
         "@drawsmith/react",
         "@drawsmith/workflow"
       ],
-      "registryDependencies": ["@lineweight/button", "@lineweight/icons"],
+      "registryDependencies": ["@lineweight/icons", "@lineweight/lw-button"],
       "files": [
         {
           "path": "src/components/workflow/run-panel.tsx",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/workflow/run-panel.tsx"
         },
         {
           "path": "src/components/workflow/run-log.ts",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/workflow/run-log.ts"
         }
       ]
     },
@@ -1432,7 +1589,8 @@
       "files": [
         {
           "path": "src/components/workflow/workflow-labels-ar.ts",
-          "type": "registry:component"
+          "type": "registry:file",
+          "target": "components/lineweight/workflow/workflow-labels-ar.ts"
         }
       ]
     }

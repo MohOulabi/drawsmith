@@ -18,6 +18,15 @@ import {
 
 const NUMBER = new Intl.NumberFormat('ar');
 
+/** Lines, after «مع». */
+const LINES_AFTER: ArabicForms = {
+  one: 'خط واحد',
+  two: 'خطين',
+  few: '# خطوط',
+  many: '# خطًا',
+  other: '# خط',
+};
+
 /** Nodes counted after a noun, in the genitive. */
 const AR_NODES_OF: ArabicForms = { ...AR_NODES, two: 'عقدتين' };
 
@@ -431,6 +440,10 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   axisY: 'Y',
   axisW: 'W',
   axisH: 'H',
+  headerSize: 'حجم الرأس',
+  resetHeaderSize: 'إعادة حجم الرأس التلقائي',
+  tail: 'الذيل',
+  resetTail: 'إعادة طول الذيل التلقائي',
   outline: 'الحدّ الخارجي',
   fill: 'التعبئة',
   textColour: 'لون النص',
@@ -496,6 +509,10 @@ export const EDITOR_LABELS_AR: EditorLabels = {
           many: '# انحناءة',
           other: '# انحناءة',
         })} بوضع يدوي`,
+  endMerged: n => `مدموج مع ${arabicCount(n, LINES_AFTER)}`,
+  endOnPoint: (n, reason) =>
+    `على نقطة واحدة مع ${arabicCount(n, LINES_AFTER)}. غير مدموج${reason ? `: ${reason}` : ''}.`,
+  separateEnd: 'فصل',
   giveEndsBack: 'إعادة الطرفين تلقائيين',
   heads: {
     none: 'بلا',

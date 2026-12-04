@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "kind": "flowchart",
+  "direction": "LR",
+  "nodes": [
+    {
+      "id": "sara",
+      "label": "Sara Malik",
+      "shape": "circle",
+      "meta": { "role": "On call" }
+    },
+    {
+      "id": "checkout",
+      "label": "Checkout",
+      "meta": { "service": { "owner": "Payments", "healthy": true } }
+    },
+    {
+      "id": "stock",
+      "label": "Stock",
+      "meta": { "service": { "owner": "Warehouse", "healthy": false } }
+    },
+    { "id": "ok", "label": "In stock?", "shape": "diamond" },
+    { "id": "db", "label": "Orders DB", "shape": "cylinder" }
+  ],
+  "edges": [
+    { "id": "watches", "from": "sara", "to": "checkout", "dash": true },
+    { "id": "asks", "from": "checkout", "to": "stock" },
+    { "id": "answers", "from": "stock", "to": "ok" },
+    { "id": "writes", "from": "ok", "to": "db", "label": "yes" }
+  ]
+}

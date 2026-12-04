@@ -2,7 +2,9 @@
    session, so a drag reroutes only the edges it touches. Framework-free,
    and its own entry so a read-only page never loads it. */
 
+export type { MergeRefusal } from '../model/ends';
 export type { RouterOptions } from '../router';
+export { busesOf, type EdgeBuses } from './bus';
 export type { CreateEditRouterOptions, DrawnRoutes } from './edit-router';
 export {
   type BoxChange,
@@ -16,7 +18,7 @@ export {
   fixedEnd,
   fixedEndNear,
 } from './end-point';
-export { endRuns } from './ends';
+export { endRuns, unlikeEnds } from './ends';
 export { frameInsets, frameMinWidth } from './frames';
 export type { RoutingBoxes, RoutingOptions, RoutingSizes } from './input';
 export {

@@ -85,7 +85,7 @@ function Menu() {
 export function ContextMenuExample() {
   return (
     <EditorRoot defaultDoc={doc}>
-      <Canvas style={{ height: 320 }} />
+      <Canvas style={{ height: 320 }} pressToPan />
       <Menu />
     </EditorRoot>
   );

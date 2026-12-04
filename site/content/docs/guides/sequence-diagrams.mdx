@@ -1,0 +1,138 @@
+---
+title: Sequence diagrams
+description: Draw who sends what to whom, in time order, from a few lines of text, and let people add and move messages in an editor.
+---
+
+By the end of this page your app shows a checkout as a sequence diagram: three lifelines, five messages, a choice between two answers and a note.
+
+A sequence diagram shows who sends what to whom, in time order. Use it for a request that passes through several services, a sign in, or any exchange where the order of the messages is the point.
+
+## Is this the one you want?
+
+- **Use this** when time runs down the page and each message is one row.
+- **Draw a flowchart instead** when you show steps and choices, not who talks to whom. [Show a diagram](/docs/learn/show-a-diagram) draws one.
+
+## What you need
+
+The app from [Show a diagram](/docs/learn/show-a-diagram): `@drawsmith/react` and `@drawsmith/core` installed, and the two stylesheets in your root layout.
+
+## Install
+
+Nothing new.
+
+## The example
+
+<Example name='type-sequence' />
+
+Replace your `app/page.tsx` with the one above, or put the same lines in any page of yours.
+
+## Steps
+
+**1. Write the exchange as text.** The diagram is the text in <Lines example='type-sequence' file='app/page.tsx' mark='text' />. The first line, `sequenceDiagram`, says what kind of diagram follows.
+
+Each `participant` line adds a lifeline, a header with a dashed stem under it. `participant Api as Orders API` gives it the short name `Api` for the text and the words `Orders API` for the picture. Lifelines stand from left to right in the order you write them.
+
+Each message is one line, such as `Web->>+Api: POST /orders`. `->>` is a call with a solid line, and `-->>` is an answer with a dashed one. The `+` opens an activation bar on the lifeline it reaches, which shows that it is busy. A `-` on a later message closes it, as `Api-->>-Web` does, and `deactivate Pay` closes one on its own line.
+
+`alt` starts a box round the messages that happen in one case, with the case in its words. `else` starts the other case, and `end` closes the box. `Note over Web,Api:` puts a note across both lifelines, at that place in time.
+
+**2. Hand the text to `Diagram`.** In <Lines example='type-sequence' file='app/page.tsx' mark='diagram' />, `Diagram` lays out every row for you. Bars, boxes and notes are worked out from the messages they span, so you never place them. No line is ever drawn through a word. A label sits on the widest stretch of its line that no bar crosses, and the lifelines are spaced so that stretch is wide enough.
+
+## Make it editable
+
+Below, the same checkout opens in an editor with a toolbar of its own: choose two lifelines, add a message between them, and undo or redo it.
+
+<Example name='type-sequence-edit' />
+
+Two new files: an edit page at `app/edit/page.tsx`, and the editor it shows.
+
+**1. Read the text on your server.** An editor changes a document, the JSON a diagram is made of, never Mermaid text. So the edit page reads the same text with `fromMermaid` from `@drawsmith/core/mermaid`, in <Lines example='type-sequence-edit' file='app/edit/page.tsx' mark='read' />, and passes the document on when its `status` is `'ok'`. The document is plain JSON, so it travels from your server to the editor as a prop.
+
+**2. Give the document to an editor.** `EditorRoot` holds the document and the undo history, and `Canvas` draws it and takes every gesture, in <Lines example='type-sequence-edit' file='app/edit/checkout-editor.tsx' mark='editor' />. `defaultDoc` is what it opens with. Give the canvas a height, or it is 480 pixels tall. `pressToPan` leaves the mouse wheel to your page until someone presses the canvas, and an editor that fills the page leaves it out. The toolbar sits inside `EditorRoot`, since the hooks it calls read the editor from above them.
+
+**3. Add a message between two lifelines.** A participant in the text is a lifeline in the document. The toolbar lists them for two menus, in <Lines example='type-sequence-edit' file='app/edit/checkout-editor.tsx' mark='lifelines' />. `addMessage` adds a message from the first to the second, in <Lines example='type-sequence-edit' file='app/edit/checkout-editor.tsx' mark='add' />. With no place in time given it goes after the last message, and the layout places it. `useRunCommand` runs a command by name with arguments chosen at the moment of the click. The count beside the buttons says how many messages there are.
+
+This is [Build your own editor](/docs/guides/own-editor) cut down to one diagram. [Add the ready-made editor to your app](/docs/guides/ready-made-editor) gives a whole editor in one go. In the ready-made editor people can also paste the text into **Import**.
+
+<span id='editing-by-hand' />
+
+In an editor a sequence diagram is edited by its order, since its layout places everything:
+
+- **Draw a message.** Drag from a lifeline's dashed stem to another lifeline. The message goes in at the place in time where you let go. Drag off a lifeline and back onto it for a message to itself. With two lifelines selected, Alt+C adds a message from the first to the second after the last one.
+- **Move a message's end.** Select a message and drag the handle at either end onto another lifeline. By key, Left and Right move the end with the arrowhead, and Shift with them moves the other end.
+- **Move a message in time.** Drag its line up or down, or press Up or Down.
+- **Move a lifeline.** Drag its header sideways, or press Left or Right.
+
+Each is one undo step, and the editor says what it did. A bar, a note or a box keeps the messages it covered, so a message dragged out of a box leaves it, and one dragged in joins it. The inspector gives a message its label and its kind: Call, Async or Reply. Lifelines have no position or size there, since the layout places them. Nothing changes on a locked lifeline or message.
+
+A program does the same with `addMessage`, `moveMessage` and `moveLifeline` from `@drawsmith/core/edit`, and `sequenceOf(doc, id)` gives the diagram an element belongs to, with its lifelines and messages in order.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open the page.
+2. You see Web app, Orders API and Payments across the top, with dashed stems under them.
+3. POST /orders runs from Web app to Orders API, and a bar starts on Orders API.
+4. A box marked alt holds Approved and Declined, and the note runs across Web app and Orders API above the last message.
+5. Open `/edit`. Choose **Payments** and **Web app**, then press **Add a message**. A New message from Payments to Web app appears at the bottom, and the count goes up by one. **Undo** takes it away, and **Redo** puts it back.
+
+## If it does not work
+
+Each cause below comes with a warning that names its line. To read them, call `fromMermaid(text)` on your server and look at its `warnings`, or pass `onStateChange` to `Diagram` from a client file.
+
+- **A box runs on to the end of the diagram.** An `alt`, `loop` or other box has no `end`. Add it after the last message of the box. The warning is `unclosed-block`.
+- **A bar you closed is still open, or none appears.** A `-` or `deactivate` names a lifeline that has no bar open. Check that the `+` is on a message that reaches that lifeline. The warning is `unmatched-activation`.
+- **A lifeline appears that you did not declare.** A message names a participant no `participant` line gave, often a typing slip such as `APi` for `Api`. It is made where it is first named. The warning is `undeclared-participant`.
+
+## What is not read
+
+- **Message numbers.** `autonumber` is left out.
+- **The title.** `title` is not drawn.
+- **Participant types.** Mermaid 11's types, such as `database` or `queue`, are drawn as a plain participant box. `actor` is kept, drawn with a figure above its name.
+- **Menus of links.** A participant keeps one link. `links` keeps the first and leaves out the menu.
+- **`properties`, `details` and accessibility text** have no place in the document.
+- **Text after the colour of a `rect`** is not drawn.
+
+## Writing it back
+
+`toMermaid(doc)` from `@drawsmith/core/mermaid/write` turns a sequence document back into text, lifelines first, then the messages in time order with their bars, boxes and notes. It gives back `text` and `warnings`. A sequence document is known by its kind, so you need not name the type.
+
+## Reference used
+
+- [`Diagram`](/docs/reference/react/diagram#Diagram), with `source`, `title` and `colors`
+- [`fromMermaid`](/docs/reference/core/reading#fromMermaid) and [`toMermaid`](/docs/reference/core/writing#toMermaid)
+- [The commands](/docs/reference/command-list), `addMessage`, `moveMessage` and `moveLifeline` among them
+- [Warnings](/docs/reference/warnings), every code
+
+## Next
+
+- **Start from a template:** the ready-made editor has a sequence diagram among its templates. [Add the ready-made editor to your app](/docs/guides/ready-made-editor).
+- **Beside other shapes:** [Several diagrams on one canvas](/docs/guides/several-diagrams) puts a sequence diagram next to free shapes.
+
+<details>
+<summary>The whole syntax</summary>
+
+| Text | What it draws |
+| --- | --- |
+| `sequenceDiagram` | The first line. A sequence diagram follows |
+| `participant A` | A lifeline named A. `participant A as Words` shows the words |
+| `actor A` | A lifeline with a figure above its name |
+| `A->>B: text` | A call, a solid line with an arrowhead |
+| `A-->>B: text` | An answer, a dashed line with an arrowhead |
+| `A->B`, `A-->B` | A line with no head, solid or dashed |
+| `A-xB`, `A--xB` | A line ending in a cross |
+| `A-)B`, `A--)B` | An async message, with an open head |
+| `A<<->>B`, `A<<-->>B` | A line with a head at both ends |
+| `+` or `-` after the arrow | Opens or closes a bar on the lifeline the message reaches |
+| `activate A`, `deactivate A` | Opens or closes a bar on A |
+| `alt` and `else`, `opt`, `loop`, `par` and `and`, `critical` and `option`, `break` | A box round the messages up to `end`, with its words |
+| `rect <colour>` | A coloured band behind the messages up to `end` |
+| `Note over A,B: text` | A note across A and B |
+| `Note left of A: text`, `Note right of A: text` | A note beside A |
+| `box <colour> Words` | A group of lifelines up to `end` |
+| `create participant A` | A lifeline that starts at the next message |
+| `destroy A` | A lifeline that ends at the next message |
+| `link A: Words @ url` | A link on the lifeline's header |
+
+In the document a sequence diagram is `kind: 'sequence'`. A lifeline is a node with `shape: 'lifeline'`, and lifelines stand in the order of `nodes`, or right to left with `direction: 'RL'`. A message is an edge with `variant: 'message'` and a `messageType` of `sync`, `async` or `return`. Messages are drawn in the order of `edges`, and a message's place among them is its index. A bar is a `rect` node with `lifeline` and a `messageRange` of the first and last message it spans. A box is a node with `shape: 'fragment'`, its operator as `label`, its first case as `guard`, and each later case in `branches`. A note is a node with `shape: 'note'`, a `messageRange`, and `lifeline` and `noteSide` when it sits by one lifeline. Read from text, the parts get the ids `message:<n>`, `fragment:<n>`, `activation:<n>`, `note:<n>` and `box:<n>`, and lifelines keep their names. A sequence diagram needs no places. When every lifeline has `x` and `y` and every message has `y`, those are kept, and otherwise the whole diagram is laid out from its order.
+
+</details>

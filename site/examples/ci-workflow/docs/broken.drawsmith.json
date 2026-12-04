@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "nodes": [
+    { "id": "cart", "label": "Cart" },
+    { "id": "pay", "label": "Pay", "shape": "hexagonal" }
+  ],
+  "edges": [{ "id": "go", "from": "cart", "to": "payment" }]
+}

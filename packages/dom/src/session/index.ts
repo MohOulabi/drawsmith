@@ -42,6 +42,7 @@ export {
   type EndHandle,
   type EndSlide,
   type GestureOverlay,
+  type MergeRing,
   type Outline,
   type Overlay,
   type PointerHint,

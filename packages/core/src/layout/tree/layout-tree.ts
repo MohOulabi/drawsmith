@@ -58,6 +58,7 @@ import {
   type Prepared,
   turned as withAngle,
 } from '../graph';
+import { withinLoadLimit } from '../load-limit';
 import { type LayoutNote, layoutNote } from '../notes';
 import { fitFrames } from '../positioned';
 import type { Forest } from '../radial/tree';
@@ -181,7 +182,10 @@ export async function layoutTree(
       const b = boxes.get(g.id);
       if (b) ends.push({ id: g.id, ...b });
     }
-    const { routeDoc } = await import('../../routing');
+    const { routeDoc } = await withinLoadLimit(
+      import('../../routing'),
+      'the edge router'
+    );
     const routed = routeDoc(
       { ...doc, edges: extras.map(({ waypoints: _w, ...e }) => e) },
       { nodes, groups: ends },

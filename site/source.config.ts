@@ -3,6 +3,8 @@ import { pageSchema } from 'fumadocs-core/source/schema';
 import { defineConfig, defineDocs } from 'fumadocs-mdx/config';
 import { z } from 'zod';
 import { CODE_HIGHLIGHT } from './lib/code-highlight';
+import { remarkMarkdownCode, remarkMarkdownLinks } from './lib/markdown/remark';
+import { rehypeCodeNames } from './lib/rehype-code-names';
 import { remarkCodeLinks } from './lib/remark-code-links';
 import { remarkNamedColumns, remarkPageTitle } from './lib/remark-page-title';
 import { remarkSiteUrl } from './lib/remark-site-url';
@@ -17,10 +19,29 @@ export const docs = defineDocs({
          names what the page uses, `runs` where its code runs. */
       packages: z.array(z.string()).optional(),
       runs: z.string().optional(),
-      /* A page that has moved: its old address, kept so links to it
-         still work, sends the reader on to this one. */
-      moved: z.string().optional(),
     }),
+    /* The date of each page's last commit, for its Markdown version's
+       `updated`, so that file changes only when the page does. */
+    lastModified: true,
+    postprocess: {
+      /* Each page's Markdown, made from its own source, with the site's
+         components given a Markdown form of their own
+         (`lib/markdown/components.tsx`). An anchor with nothing in it
+         (`<span id>`) and an MDX comment are left out of it. */
+      includeProcessedMarkdown: {
+        output: 'function',
+        headingIds: false,
+        filterElement: node =>
+          node.type !== 'mdxFlowExpression' &&
+          node.type !== 'mdxTextExpression' &&
+          !(
+            (node.type === 'mdxJsxFlowElement' ||
+              node.type === 'mdxJsxTextElement') &&
+            node.name === 'span' &&
+            node.children.length === 0
+          ),
+      },
+    },
   },
 });
 
@@ -34,6 +55,8 @@ export default defineConfig({
     /* The site's address goes into code first, before the install lines
        are split by package manager. */
     remarkPlugins: plugins => [
+      /* The page's Markdown version takes its fences as written. */
+      remarkMarkdownCode,
       remarkSiteUrl,
       ...plugins,
       remarkPageTitle,
@@ -41,8 +64,13 @@ export default defineConfig({
       /* A code name with a reference entry links to it, on every page. */
       remarkCodeLinks,
       [remarkDrawsmith, { colors: 'page', failure: 'throw' }],
+      /* Last, so the links it writes are the ones the page has. */
+      remarkMarkdownLinks,
     ],
     rehypeCodeOptions: CODE_HIGHLIGHT,
+    /* After the code is coloured, the names of the API in it link to
+       their reference entries, as names in the prose do. */
+    rehypePlugins: plugins => [...plugins, rehypeCodeNames],
     /* Every install line is shown for npm, pnpm and bun. */
     remarkNpmOptions: {
       persist: { id: 'package-manager' },

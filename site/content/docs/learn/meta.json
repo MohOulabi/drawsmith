@@ -1,0 +1,25 @@
+{
+  "title": "Learn",
+  "pages": [
+    "../index",
+    "ai",
+    "---The path---",
+    "show-a-diagram",
+    "use-a-document",
+    "ready-made-editor",
+    "edit",
+    "save-to-your-server",
+    "export",
+    "vite",
+    "---Concepts---",
+    "how-it-works",
+    "document",
+    "editing-model",
+    "formats",
+    "stability",
+    "---Help---",
+    "troubleshooting",
+    "glossary",
+    "../roadmap"
+  ]
+}

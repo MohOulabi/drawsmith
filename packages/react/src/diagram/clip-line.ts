@@ -221,12 +221,12 @@ export function clipEdgeElements(
     const runs = el.fill === 'none' ? clipLineData(el.d, box) : undefined;
     if (runs) {
       for (const r of runs) {
-        const piece: ScenePath & { strokeDashoffset?: number } = {
-          ...el,
-          d: r.d,
-        };
+        const piece: ScenePath = { ...el, d: r.d };
+        // A piece cut from further along keeps the dashes where the whole
+        // line has them.
         if (el.strokeDasharray && r.start > 0)
-          piece.strokeDashoffset = Math.round(-r.start * 100) / 100;
+          piece.strokeDashoffset =
+            Math.round(((el.strokeDashoffset ?? 0) - r.start) * 100) / 100;
         out.push(piece);
       }
       continue;

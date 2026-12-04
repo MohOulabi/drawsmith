@@ -42,18 +42,19 @@ function clauseNaming(about: string, value: string): string {
   return hit ?? '';
 }
 
-/** The default a comment states: "Default 1000", "Default: true",
- *  "`fresh` (default)". */
-export function defaultIn(about: string, union?: UnionMember[]): string {
-  const said = /\bDefault(?:s to|:| is)?\s+(`[^`]+`|[\w.'"-]+)/.exec(about);
-  if (said?.[1]) return said[1].replace(/[.,]$/, '').replace(/^`|`$/g, '');
-  const marked = /`([^`]+)`\s*\((?:the )?default\)/.exec(about);
-  if (marked?.[1]) return marked[1];
-  if (union)
-    for (const m of union)
-      if (/\(default\)|by default|the default/.test(m.about))
-        return m.value.replace(/^['"]|['"]$/g, '');
-  return '';
+/** The default a declaration's `@default` tag states, which the
+ *  compiler reads: the only default taken from a comment. Defaults the
+ *  code itself gives (a parameter's default, a destructuring default, a
+ *  fallback after `??`) are read from the source by `defaults.ts`. */
+export function defaultTag(decl: ts.Declaration | undefined): string {
+  if (!decl) return '';
+  const tag = ts
+    .getJSDocTags(decl)
+    .find(
+      t => t.tagName.text === 'default' || t.tagName.text === 'defaultValue'
+    );
+  const text = tag ? (ts.getTextOfJSDocComment(tag.comment) ?? '') : '';
+  return text.trim().replace(/^`|`$/g, '');
 }
 
 /** Whether a type is declared by one of the packages, so it is part of
@@ -62,7 +63,7 @@ export function defaultIn(about: string, union?: UnionMember[]): string {
 function isOurs(type: ts.Type): boolean {
   const decl = (type.aliasSymbol ?? type.getSymbol())?.declarations?.[0];
   const file = decl?.getSourceFile().fileName ?? '';
-  return /\/packages\/[a-z-]+\/dist\//.test(file);
+  return /\/packages\/[a-z-]+\/dist\/|\/registry\/src\//.test(file);
 }
 
 /** An object field's type is opened only when it is this small, so a
@@ -137,10 +138,14 @@ function unionOf(
   if (parts.every(p => isOurs(p) && (p.aliasSymbol ?? p.getSymbol())))
     return parts.map(p => {
       const symbol = p.aliasSymbol ?? p.getSymbol();
-      return {
+      const out: UnionMember = {
         value: written(p, checker, at),
         about: symbol ? firstSentence(docOf(symbol, checker)) : '',
       };
+      // An object member says what it carries: its fields, one level.
+      if (isObject(p) && !p.getCallSignatures().length)
+        out.fields = fieldsOfType(p, checker, at, 0, out.value);
+      return out;
     });
   return undefined;
 }
@@ -222,8 +227,8 @@ function member(
   if (from) out.from = from;
   const union = unionOf(type, checker, at, about);
   if (union) out.union = union;
-  const fallback = defaultIn(about, union);
-  if (fallback) out.default = fallback;
+  const tagged = defaultTag(decl);
+  if (tagged) out.default = tagged;
   if (depth <= 0) return out;
   const t = solid(type, checker);
   const signatures = t.getCallSignatures();
@@ -257,10 +262,19 @@ function fieldsOfType(
   owner: string
 ): Member[] {
   if (type.getCallSignatures().length) return [];
-  return checker
-    .getPropertiesOfType(type)
-    .filter(p => !p.getName().startsWith('__'))
-    .map(p =>
+  const own: Member[] = [];
+  // Fields a type takes from React or the DOM (a part's props that extend
+  // a button's) are documented there: they are named by the types that
+  // hold them, in one member marked `foreign`, rather than one by one.
+  const foreign = new Set<string>();
+  for (const p of checker.getPropertiesOfType(type)) {
+    if (p.getName().startsWith('__')) continue;
+    const decl = p.declarations?.[0];
+    if (decl?.getSourceFile().fileName.includes('/node_modules/')) {
+      foreign.add(declaredIn(p, owner) ?? 'the DOM');
+      continue;
+    }
+    own.push(
       member(
         p.getName(),
         checker.getTypeOfSymbolAtLocation(p, at),
@@ -270,9 +284,19 @@ function fieldsOfType(
         at,
         depth,
         declaredIn(p, owner),
-        p.declarations?.[0]
+        decl
       )
     );
+  }
+  if (foreign.size)
+    own.push({
+      name: '',
+      type: [...foreign].sort().join(', '),
+      optional: true,
+      about: '',
+      foreign: true,
+    });
+  return own;
 }
 
 /** The symbol a name stands for in an entry: an export, or a declaration
@@ -295,6 +319,15 @@ function find(
       if (symbol) return { symbol, exported: false };
     }
   return undefined;
+}
+
+/** Entries the reference reads beyond `ENTRIES`, by the name a host
+ *  imports, with their declaration or source files. */
+const MORE_ENTRIES = new Map<string, string>();
+
+/** Names one more entry `describe` may read. */
+export function addEntry(entry: string, path: string): void {
+  if (!ENTRIES[entry]) MORE_ENTRIES.set(entry, path);
 }
 
 /** The entry that exports `name`, searched in the order of `ENTRIES`. */
@@ -320,7 +353,7 @@ export function describe(name: string, entry?: string): TypeDoc {
   const [head = '', field] = name.split('.');
   const from = entry ?? entryOf(head);
   if (!from) throw new Error(`no published entry exports ${head}`);
-  const path = ENTRIES[from];
+  const path = ENTRIES[from] ?? MORE_ENTRIES.get(from);
   if (!path) throw new Error(`no entry is named ${from}`);
   const found = find(path, head);
   if (!found) throw new Error(`${from} has no ${head}`);
@@ -395,13 +428,15 @@ function describeType(
   if (signature) {
     doc.params = paramsOf(signature, checker, at, 2);
     const returned = signature.getReturnType();
+    // A promise is opened as what it resolves to.
+    const settled = checker.getAwaitedType(returned) ?? returned;
     const returnText = tidy(written(returned, checker, at), false);
     const returnDoc = ts
       .getJSDocTags(signature.getDeclaration())
       .find(t => t.tagName.text === 'returns');
     doc.returns = member(
       'returns',
-      returned,
+      settled,
       false,
       returnDoc ? (ts.getTextOfJSDocComment(returnDoc.comment) ?? '') : '',
       checker,
@@ -438,8 +473,38 @@ function describeType(
     doc.kind = 'type';
     doc.union = union;
     // Fields every member has, such as the state's `pending`.
+    // Each is typed as every member types it, joined: a result's `status`
+    // is each member's own value.
     if (type.isUnion() && !union.every(m => /^["'\d]/.test(m.value)))
-      doc.fields = fieldsOfType(type, checker, at, 1, name);
+      doc.fields = fieldsOfType(type, checker, at, 1, name).map(field => {
+        const types = [
+          ...new Set(
+            type.types.flatMap(member => {
+              const p = checker.getPropertyOfType(member, field.name);
+              return p
+                ? [
+                    tidy(
+                      written(
+                        checker.getTypeOfSymbolAtLocation(p, at),
+                        checker,
+                        at
+                      ),
+                      field.optional
+                    ),
+                  ]
+                : [];
+            })
+          ),
+        ];
+        return types.length > 1
+          ? {
+              ...field,
+              type: types.join(' | '),
+              union: undefined,
+              open: undefined,
+            }
+          : field;
+      });
     doc.signature = `type ${name} = ${union.map(m => m.value).join(' | ')}`;
     return doc;
   }

@@ -1,0 +1,130 @@
+---
+title: Mind maps
+description: Draw a tree of topics round its central one from a few lines of text, with each branch in its own colour, and let people grow it in an editor.
+---
+
+By the end of this page your app shows a launch plan as a mind map: one central topic, three branches, each in its own colour.
+
+A mind map is a tree of topics drawn round its central one. Use it to lay out ideas, plans or the parts of a subject, where each topic belongs under exactly one other.
+
+## Is this the one you want?
+
+- **Use this** when the topics spread out from one centre, as ideas do on a whiteboard.
+- **Draw an org chart or a tree instead** when the same tree should run down the page in tidy rows. [Org charts and trees](/docs/guides/trees) shows how.
+
+## What you need
+
+The app from [Show a diagram](/docs/learn/show-a-diagram): `@drawsmith/react` and `@drawsmith/core` installed, and the two stylesheets in your root layout.
+
+## Install
+
+Nothing new.
+
+## The example
+
+<Example name='type-mind-map' />
+
+Replace your `app/page.tsx` with the one above, or put the same lines in any page of yours.
+
+## Steps
+
+**1. Write the map as text.** The map is the text in <Lines example='type-mind-map' file='app/page.tsx' mark='text' />. The first line, `mindmap`, says what kind of diagram follows. After it, indentation is everything. A topic belongs to the nearest topic above it that is indented less. So `Docs` and `Pricing page` sit under `Product`, and `Product`, `Marketing` and `Support` sit under the centre.
+
+`root((Launch))` is the central topic. `root` is its id, and the double round brackets draw it as a circle. A topic in bare text, such as `Product`, takes the mind map's own look. `[Status page]` in square brackets keeps a box. Each branch from the centre takes the next colour of the palette, and every topic under it shares that colour.
+
+**2. Hand the text to `Diagram`.** In <Lines example='type-mind-map' file='app/page.tsx' mark='diagram' />, `Diagram` reads the text and lays the topics out round the centre for you. You never give a topic a place. The branches are thick near the centre and thin towards the leaves. A first level topic is a filled pill, and a leaf is its words on a line with no box.
+
+## Make it editable
+
+Below, the same map opens in an editor with a toolbar of its own: add a subtopic to the selected topic, fold a branch away, and undo.
+
+<Example name='type-mind-map-edit' />
+
+Two new files: an edit page at `app/edit/page.tsx`, and the editor it shows.
+
+**1. Read the text on your server.** An editor changes a document, the JSON a diagram is made of, never Mermaid text. So the edit page reads the same text with `fromMermaid` from `@drawsmith/core/mermaid`, in <Lines example='type-mind-map-edit' file='app/edit/page.tsx' mark='read' />, and passes the document on when its `status` is `'ok'`. The document is plain JSON, so it travels from your server to the editor as a prop.
+
+**2. Give the document to an editor.** `EditorRoot` holds the document and the undo history, and `Canvas` draws it and takes every gesture, in <Lines example='type-mind-map-edit' file='app/edit/launch-plan-editor.tsx' mark='editor' />. `defaultDoc` is what it opens with. Give the canvas a height, or it is 480 pixels tall. `pressToPan` leaves the mouse wheel to your page until someone presses the canvas, and an editor that fills the page leaves it out. The toolbar sits inside `EditorRoot`, since the hooks it calls read the editor from above them.
+
+**3. Add a subtopic and fold a branch.** `useCommand` gives one of the library's commands by name, with whether it can run now, in <Lines example='type-mind-map-edit' file='app/edit/launch-plan-editor.tsx' mark='commands' />. `addChild` adds a topic under the selected one and selects it, joined and coloured like its siblings. `setCollapsed` folds the selected branch away, or opens it again. Each button is turned off while its command cannot run, in <Lines example='type-mind-map-edit' file='app/edit/launch-plan-editor.tsx' mark='buttons' />, so with nothing selected only Undo works. The line beside them counts the topics, so each press shows what it did.
+
+This is [Build your own editor](/docs/guides/own-editor) cut down to one diagram. [Add the ready-made editor to your app](/docs/guides/ready-made-editor) gives a whole editor in one go. In the ready-made editor people can also paste the text into **Import**.
+
+<span id='editing-the-tree' />
+
+A mind map has the most editing of any type, because it is edited as a tree. In both editors:
+
+- **Tab** adds a subtopic and opens its text. **Enter** adds a topic beside the selected one.
+- **Shift+Tab** moves a topic up a level. **Alt+Up** and **Alt+Down** move it among its siblings.
+- **Space** folds a branch away, and the folded topic shows how many it hides.
+- **Dragging** a topic onto another moves it there with its whole branch.
+- **Deleting** a topic hangs its subtopics under its parent, so the tree stays whole.
+
+Each change is one undo step. The same edits are commands in `@drawsmith/core/edit`, for a program with no editor: `addChild`, `addSibling`, `indent`, `outdent`, `moveSibling`, `moveUnder`, `setCollapsed` and `deleteElements`. None of them can give a topic a second parent. [Org charts and trees](/docs/guides/trees#in-a-mind-map) gives the keys and the drag.
+
+The layout places every topic, so a topic cannot be dragged to a place of its own, and the inspector shows no position or size for it. In the editor the map sits on a free canvas, so loose shapes, text and lines can go beside it.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open the page.
+2. You see Launch in a circle in the middle, with Product, Marketing and Support round it, each branch in its own colour.
+3. Under Support, Help centre is words on a line and Status page is a box.
+4. Open `/edit`. Click **Product**, then **Add a subtopic**. A New topic joins Docs and Pricing page, and the count goes from 10 to 11 topics. Click **Marketing**, then **Fold or unfold**, and its two subtopics are hidden. **Undo** opens it again, and a second **Undo** takes the new topic away.
+
+## If it does not work
+
+Each cause below comes with a warning that names its line. To read them, call `fromMermaid(text)` on your server and look at its `warnings`, or pass `onStateChange` to `Diagram` from a client file.
+
+- **A topic you meant as a branch stands apart as a second map.** It is indented as far as the central topic, or less. A mind map has one centre. Indent the topic under it. The warning is `second-root`.
+- **A topic hangs under the wrong parent.** Its indentation is one step off. Count the spaces against the topic you want above it. Tabs and spaces both work, as long as each line uses the same.
+
+## What is not read
+
+- **Classes.** `:::class` on a topic names a CSS rule on the page Mermaid draws in, which the document cannot see. It is left out with an `unsupported-feature` note.
+- **Some icons.** `::icon(server)` or `::icon(logos:aws-lambda)` is kept as the topic's icon, drawn when your page gives an icon set. A Font Awesome class such as `fa fa-book` is drawn with the built-in icon of the same or a matching name, and left out with a warning when there is none.
+- **A bang's own shape.** `))bang((` is drawn as a speech bubble, the nearest shape there is.
+- **Accessibility text.** `accTitle` and `accDescr` have no place in the document, and a warning says so.
+- **Folding and one sided maps.** Mermaid text has no way to say them. A document can hold both, and writing such a document back as text warns once and writes the whole tree.
+
+## Writing it back
+
+`toMermaid(doc)` from `@drawsmith/core/mermaid/write` turns a mind map document back into text, with the topics in the order of their lines. It gives back `text` and `warnings`. A document of any other kind is written as a mind map when you pass `{ type: 'mindmap' }`.
+
+## Options
+
+- **One side.** `oneSided: true` on the document grows every branch to the right of the centre, or to the left with `direction: 'RL'`.
+- **Down the page.** `layout: 'tree'` draws the map downwards. Topics keep their branch colours, but the thinning branches, pills and leaves on a line are the round layout's only.
+- **A plainer look.** The look comes from the theme's `mindmap` section. `createTheme({ mindmap: { taper: false, underline: false, pills: false } })` from `@drawsmith/core/svg` turns off the thinning branches, the leaves on a line and the pills.
+
+## Reference used
+
+- [`Diagram`](/docs/reference/react/diagram#Diagram), with `source`, `title` and `colors`
+- [`fromMermaid`](/docs/reference/core/reading#fromMermaid) and [`toMermaid`](/docs/reference/core/writing#toMermaid)
+- [The tree commands](/docs/reference/command-list), with their arguments
+- [Warnings](/docs/reference/warnings), every code
+
+## Next
+
+- **Grow the map by hand:** [Org charts and trees](/docs/guides/trees#in-a-mind-map) gives the keys.
+- **Other layouts:** [Choose how a diagram is laid out](/docs/guides/layout) shows the round layout beside the others.
+
+<details>
+<summary>The whole syntax</summary>
+
+| Text | What it draws |
+| --- | --- |
+| `mindmap` | The first line. A mind map follows |
+| Indentation | A topic's parent is the nearest topic above it indented less |
+| `Topic` | A topic in the mind map's own look |
+| `id[Topic]` | A box |
+| `id(Topic)` | A rounded box |
+| `id((Topic))` | A circle |
+| `id{{Topic}}` | A hexagon |
+| `id)Topic(` | A cloud |
+| `id))Topic((` | A bang, drawn as a speech bubble |
+| `::icon(name)` on the line under a topic | The topic's icon, drawn when your page gives an icon set |
+| An id before the brackets | Kept as the topic's id. A topic with none, or with an id used before, is `node:<n>` |
+
+In the document a mind map is `kind: 'mindmap'`. Each topic is a node. Each line runs from a parent to a child with `toHead: 'none'`, and is named `link:<n>` when read from text. The order of a topic's lines in `edges` is the order of its children. A node with `collapsed: true` hides its branch. A document with `layout: 'radial'` is drawn the same way whatever its kind. A branch takes its first level topic's colour, or the next of the palette. A topic or a line that names its own colour keeps it.
+
+</details>

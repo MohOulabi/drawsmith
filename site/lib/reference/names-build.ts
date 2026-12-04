@@ -1,9 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { BUILTIN_COMMANDS } from '@drawsmith/core/edit';
-import { exportsOf, readFunctions, readInterface } from './api';
+import { readFunctions, readInterface } from './api';
 import type { FieldEntry, NameEntry } from './data';
 import { refId } from './ids';
+import { memberId, type ReferenceModel } from './model';
 import { GUIDE_ENTRIES, namesIn, sectionOf } from './names';
 import { FORMAT_SECTIONS, type JsonSchema, VALUE_TYPES } from './sections';
 import { ENTRIES } from './type-doc';
@@ -40,13 +41,6 @@ function attribute(tag: string, name: string): string | undefined {
   return new RegExp(`\\b${name}=['"]([^'"]+)['"]`).exec(tag)?.[1];
 }
 
-/** The public names of an entry, in the order they are written. */
-export function publicNames(entry: string): string[] {
-  const path = ENTRIES[entry];
-  if (!path) throw new Error(`no entry is named ${entry}`);
-  return [...exportsOf(path).keys()];
-}
-
 /** The fields of a public name that is an object type, for the anchors
  *  its reference entry gives each one. */
 export function fieldNames(entry: string, name: string): string[] {
@@ -61,7 +55,7 @@ export function fieldNames(entry: string, name: string): string[] {
 
 /** The index of names, made from every reference page: each name with its
  *  entry, and the fields of each section, for a field named alone. */
-export function computeNameIndex(): {
+export function computeNameIndex(model?: ReferenceModel): {
   names: Record<string, NameEntry>;
   fields: FieldEntry[];
 } {
@@ -72,6 +66,28 @@ export function computeNameIndex(): {
     if (field) found.push({ section: sectionOf(page), name, entry });
     else if (!out.has(name)) out.set(name, entry);
   };
+  // The reference area first: every name's entry there is its home, and
+  // each field, prop and parameter has an anchor of its own.
+  for (const pkg of model?.packages ?? [])
+    for (const page of pkg.pages)
+      for (const group of page.groups)
+        for (const item of group.items) {
+          if (item.passedOn) continue;
+          add(item.name, page.address, item.name);
+          const doc = item.doc;
+          if (!doc) continue;
+          const props =
+            item.kind === 'component' ? (doc.params[0]?.open ?? []) : [];
+          for (const f of [...doc.fields, ...props]) {
+            if (f.foreign) continue;
+            add(
+              `${item.name}.${f.name}`,
+              page.address,
+              memberId(item.name, f.name)
+            );
+            add(f.name, page.address, memberId(item.name, f.name), true);
+          }
+        }
   for (const { file, page } of pages()) {
     const text = readFileSync(file, 'utf8');
     for (const m of text.matchAll(/<ApiEntries\b[\s\S]*?\/>/g)) {

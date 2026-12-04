@@ -16,33 +16,49 @@ export interface PlanGroup {
 }
 
 /** A page that is planned, shown in the sidebar where it will go and
- *  marked as coming soon. `group` is the id of the roadmap item it belongs
- *  to: the old Coming soon page holds an anchor of that id which leads to
- *  the item on the board. */
+ *  marked as coming soon. `roadmap` is the id of the roadmap item it
+ *  belongs to, which the board holds as an anchor. */
 export interface PlannedPage {
-  /** Where it will join the sidebar: an area's title (`Use cases`,
-   *  `Packages`) or a package's (`@drawsmith/export`). */
-  section: string;
-  name: string;
+  /** The area of the sidebar it will join. */
+  area: 'learn' | 'guides' | 'reference';
+  /** The title of the group it will join there. */
   group: string;
+  name: string;
+  roadmap: string;
 }
 
 /** The planned pages, in the order the sidebar shows them. When one is
  *  written, take its line out. */
 export const PLANNED_PAGES: PlannedPage[] = [
-  { section: 'Packages', name: 'Use it in Vue', group: 'vue' },
-  { section: 'Packages', name: 'Use it in Svelte', group: 'svelte' },
-  { section: 'Packages', name: 'A web component', group: 'web-component' },
-  { section: '@drawsmith/export', name: 'Export to PDF', group: 'pdf' },
   {
-    section: '@drawsmith/core',
-    name: 'Rich text, layers and pages',
-    group: 'rich-text',
+    area: 'learn',
+    group: 'Concepts',
+    name: 'Skills for coding assistants',
+    roadmap: 'assistant-skills',
   },
   {
-    section: 'Use cases',
-    name: 'Skills for coding assistants',
-    group: 'assistant-skills',
+    area: 'guides',
+    group: 'Show diagrams',
+    name: 'Use it in Vue',
+    roadmap: 'vue',
+  },
+  {
+    area: 'guides',
+    group: 'Show diagrams',
+    name: 'Use it in Svelte',
+    roadmap: 'svelte',
+  },
+  {
+    area: 'guides',
+    group: 'Show diagrams',
+    name: 'A web component',
+    roadmap: 'web-component',
+  },
+  {
+    area: 'guides',
+    group: 'Build an editor',
+    name: 'Rich text, layers and pages',
+    roadmap: 'rich-text',
   },
 ];
 

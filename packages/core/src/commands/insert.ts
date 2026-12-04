@@ -139,7 +139,9 @@ function pastedIndices(
  * A region that needs a new id gets the next `region:<n>`, as `asRegion`
  * names one. Message indices (`createAt`, `destroyAt`, `messageRange`, a branch's
  * `at`) count the pasted messages, which go after the document's own, so
- * two sequence diagrams pasted into one never point at each other's.
+ * two sequence diagrams pasted into one never point at each other's; when
+ * no message is pasted they are kept as they are, so a bar, a fragment or
+ * a note copied alone covers the messages it covered.
  */
 export const paste: Command<PasteArgs> = (ctx, args) => {
   const { nodes, edges, groups } = args.elements;
@@ -191,8 +193,13 @@ export const paste: Command<PasteArgs> = (ctx, args) => {
   };
   // The glyphs the pasted nodes draw come with them.
   const icons = pastedIcons(ctx.doc, args.elements.icons ?? []);
+  // Indices count the pasted messages, which go after the document's
+  // own. Parts copied with no message (a bar, a fragment, a note or a
+  // lifeline alone) keep naming the messages they named.
+  const withMessages = edges.some(e => e.variant === 'message');
   let messages = 0;
-  for (const e of ctx.doc.edges) if (e.variant === 'message') messages++;
+  if (withMessages)
+    for (const e of ctx.doc.edges) if (e.variant === 'message') messages++;
   const ops: Op[] = [...icons.ops];
   const later: Op[] = [];
   const added = new Set<Id>();
@@ -246,7 +253,7 @@ export const paste: Command<PasteArgs> = (ctx, args) => {
     // Message indices count the pasted messages: they are set once those
     // are added after the document's own, which adding them would
     // otherwise shift.
-    const indices = pastedIndices(node, messages);
+    const indices = withMessages ? pastedIndices(node, messages) : undefined;
     if (indices) later.push({ op: 'update', id: node.id, set: indices });
     added.add(n.id);
     ops.push({ op: 'add', node });

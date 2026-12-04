@@ -23,6 +23,8 @@
     "registry-icon-picker.test.tsx",
     "registry-templates.test.ts",
     "site-layout-example.test.ts",
-    "site-layout-recipes.test.ts"
+    "site-layout-recipes.test.ts",
+    "site-reference.test.ts",
+    "site-reference-lists.test.ts"
   ]
 }

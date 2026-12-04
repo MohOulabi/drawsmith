@@ -49,7 +49,7 @@ export function ContentInner() {
   const [fill, setFill] = useState<'inner' | 'box'>('inner');
   return (
     <div>
-      <div className='example-controls'>
+      <div className='mb-2 flex flex-wrap gap-2'>
         <button type='button' onClick={() => setFill('inner')}>
           Inside the shape
         </button>

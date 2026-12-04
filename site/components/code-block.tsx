@@ -12,6 +12,14 @@ import {
 } from 'react';
 import { CheckIcon } from '@/components/icons/check';
 import { CopyIcon } from '@/components/icons/copy';
+import type { FileTagName as FileTag } from '~/lib/example-files';
+import {
+  CodeNotes,
+  type NoteItem,
+  pointAt,
+  SHOW_LINES,
+  type ShowLines,
+} from './code-notes';
 
 /** The names of languages, for the label of a block that has no file
  *  name. */
@@ -55,32 +63,122 @@ function CopyButton({ target }: { target: () => string }) {
   );
 }
 
+/** The words of each tag, in a file's head and on its tab. */
+export const TAG_WORDS: Record<FileTag | 'stand-in', string> = {
+  new: 'new',
+  changed: 'changed',
+  add: 'add these lines',
+  'stand-in': 'stand-in',
+};
+
+/** A name of the API linked from the code, for the list under it. */
+export interface CodeNameLink {
+  name: string;
+  href: string;
+}
+
 /**
  * A code block: Shiki's `<pre>`, under a head with the file name or the
- * language, and a copy button. The text copied is the code as shown,
- * without the notes that highlight lines.
+ * language, and a copy button. Copy copies `copy` when given (a shown
+ * file, as the reader writes it), else the code as shown. Under the code,
+ * a file's notes are listed, and the names it links are listed for the
+ * keyboard: inside the code each link is out of the tab order.
  */
 export function CodeBlock({
   title,
   language,
+  copy,
+  notes,
+  names,
+  tag,
+  standIn,
   children,
   ...props
-}: ComponentProps<'pre'> & { title?: string; language?: string }) {
+}: ComponentProps<'pre'> & {
+  title?: string;
+  language?: string;
+  copy?: string;
+  notes?: readonly NoteItem[];
+  names?: readonly CodeNameLink[];
+  tag?: FileTag | undefined;
+  standIn?: string | undefined;
+}) {
   const ref = useRef<HTMLPreElement>(null);
   const inTabs = useContext(InTabs);
+  usePrintOpensFolds(ref);
   const label =
     title ?? (language ? (LANGUAGE_NAMES[language] ?? language) : 'code');
+  const shownTag = standIn ? 'stand-in' : tag;
   return (
-    <figure className='code-block' data-language={language}>
+    <figure className='code-block' data-language={language} data-file={title}>
       <figcaption className='code-head'>
         <span>{inTabs && !title ? '' : label}</span>
-        <CopyButton target={() => ref.current?.textContent ?? ''} />
+        {shownTag ? (
+          <span className='code-tag' data-tag={shownTag}>
+            {TAG_WORDS[shownTag]}
+          </span>
+        ) : null}
+        <CopyButton target={() => copy ?? ref.current?.textContent ?? ''} />
       </figcaption>
+      {standIn ? (
+        <p className='code-standin'>
+          A stand-in so the example runs. Replace it with {standIn}.
+        </p>
+      ) : null}
       <pre ref={ref} {...props}>
         {children}
       </pre>
+      {notes?.length || names?.length ? (
+        <div className='code-foot'>
+          {notes?.length ? <CodeNotes notes={notes} /> : null}
+          {names?.length ? (
+            <details className='code-names'>
+              <summary>
+                {names.length === 1
+                  ? 'One name in this code'
+                  : `${names.length} names in this code`}
+              </summary>
+              <ul>
+                {names.map(n => (
+                  <li key={`${n.name} ${n.href}`}>
+                    <a href={n.href}>
+                      <code>{n.name}</code>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
+        </div>
+      ) : null}
     </figure>
   );
+}
+
+/** Opens a block's folded imports while the page is printed, and closes
+ *  again those that were closed. */
+function usePrintOpensFolds(ref: { current: HTMLPreElement | null }) {
+  useEffect(() => {
+    let opened: HTMLDetailsElement[] = [];
+    const before = () => {
+      opened = [
+        ...(ref.current?.querySelectorAll<HTMLDetailsElement>(
+          'details.code-fold:not([open])'
+        ) ?? []),
+      ];
+      for (const fold of opened) fold.open = true;
+    };
+    const after = () => {
+      for (const fold of opened) fold.open = false;
+      opened = [];
+    };
+    window.addEventListener('beforeprint', before);
+    window.addEventListener('afterprint', after);
+    return () => {
+      window.removeEventListener('beforeprint', before);
+      window.removeEventListener('afterprint', after);
+    };
+  }, [ref]);
 }
 
 /** Tabs over code blocks (the package managers of an install line, or
@@ -96,9 +194,35 @@ export function CodeBlockTabs({
   children: ReactNode;
 }) {
   const [value, setValue] = usePersisted(groupId, defaultValue);
+  const root = useRef<HTMLDivElement>(null);
+  const choose = useRef(setValue);
+  choose.current = setValue;
+  useEffect(() => {
+    // A page's pointer at lines of this code (`Lines`) opens their file's
+    // tab, then shows the lines inside the code box.
+    const el = root.current;
+    if (!el) return;
+    const show = (event: Event) => {
+      const { file, lines } = (event as CustomEvent<ShowLines>).detail;
+      choose.current(file);
+      // The tab is drawn by the next frame; its lines are shown in the one
+      // after, once its box has a size.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const panel = [...el.querySelectorAll('[data-tab]')].find(
+            p => p.getAttribute('data-tab') === file
+          );
+          pointAt(panel?.querySelector('figure') ?? null, lines);
+        })
+      );
+    };
+    el.addEventListener(SHOW_LINES, show);
+    return () => el.removeEventListener(SHOW_LINES, show);
+  }, []);
   return (
     <InTabs.Provider value={true}>
       <TabsPrimitive.Root
+        ref={root}
         className='code-tabs'
         value={value}
         onValueChange={setValue}
@@ -124,22 +248,30 @@ export function CodeBlockTabsList({
   );
 }
 
-/** One tab. */
+/** One tab, with the file's tag after its name when it has one. */
 export function CodeBlockTabsTrigger({
   value,
+  tag,
   children,
 }: {
   value: string;
+  tag?: FileTag | 'stand-in' | undefined;
   children: ReactNode;
 }) {
   return (
     <TabsPrimitive.Trigger className='code-tab' value={value}>
       {children}
+      {tag ? (
+        <span className='code-tag' data-tag={tag}>
+          {TAG_WORDS[tag]}
+        </span>
+      ) : null}
     </TabsPrimitive.Trigger>
   );
 }
 
-/** What one tab shows. */
+/** What one tab shows. Every tab's code is in the page, the others
+ *  hidden, so a page read with no script or printed shows each file. */
 export function CodeBlockTab({
   value,
   children,
@@ -148,7 +280,12 @@ export function CodeBlockTab({
   children: ReactNode;
 }) {
   return (
-    <TabsPrimitive.Content value={value} tabIndex={-1}>
+    <TabsPrimitive.Content
+      value={value}
+      tabIndex={-1}
+      forceMount
+      data-tab={value}
+    >
       {children}
     </TabsPrimitive.Content>
   );

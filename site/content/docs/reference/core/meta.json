@@ -1,0 +1,21 @@
+{
+  "title": "@drawsmith/core",
+  "pages": [
+    "index",
+    "drawing",
+    "documents",
+    "reading",
+    "writing",
+    "layout",
+    "routing",
+    "themes",
+    "store",
+    "commands",
+    "arranging",
+    "command-reads",
+    "shapes",
+    "scene",
+    "text",
+    "types"
+  ]
+}

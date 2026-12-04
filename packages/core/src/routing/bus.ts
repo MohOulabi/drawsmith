@@ -9,6 +9,7 @@ import type { DiagramDoc, Id, Point } from '../model/types';
 import type { ShapeRegistry } from '../shapes/registry';
 import { busKey } from './ends';
 import { foldsOf } from './folds';
+import { gather } from './merged';
 
 /** The buses the two ends of one line ride, by name. */
 export interface EdgeBuses {
@@ -29,31 +30,7 @@ export function busesOf(
   shapes: ShapeRegistry,
   folds: ReadonlyMap<Id, Id> = foldsOf(doc)
 ): Map<Id, EdgeBuses> {
-  const groups = new Map<string, { edge: Id; end: 'from' | 'to'; far: Id }[]>();
-  for (const e of doc.edges)
-    for (const end of ['from', 'to'] as const) {
-      const id = end === 'from' ? e.from : e.to;
-      if (folds.has(id)) continue;
-      const key = busKey(e, end, doc, shapes);
-      if (key === undefined) continue;
-      const one = { edge: e.id, end, far: end === 'from' ? e.to : e.from };
-      const list = groups.get(key);
-      if (list) list.push(one);
-      else groups.set(key, [one]);
-    }
-  const out = new Map<Id, EdgeBuses>();
-  for (const [key, list] of groups) {
-    const fars = new Map<Id, number>();
-    for (const x of list) fars.set(x.far, (fars.get(x.far) ?? 0) + 1);
-    const riders = list.filter(x => fars.get(x.far) === 1);
-    if (riders.length < 2) continue;
-    for (const x of riders) {
-      const buses = out.get(x.edge) ?? {};
-      buses[x.end] = key;
-      out.set(x.edge, buses);
-    }
-  }
-  return out;
+  return gather(doc, folds, (e, end) => busKey(e, end, doc, shapes));
 }
 
 /** The part of a line that runs on a bus: from its end on the bus, the

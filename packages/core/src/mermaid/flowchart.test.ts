@@ -572,6 +572,13 @@ describe('click', () => {
     );
     expect(node(r.doc, 'A')?.link).toBe('https://example.com');
     expect(r.warnings.map(w => w.code)).toEqual(['unsupported-feature']);
+    expect(r.warnings[0]?.message).toBe(
+      'The click\'s tooltip and "_blank" target are not kept.'
+    );
+    expect(
+      read(flow('A\n  click A "https://example.com" "Open docs"')).warnings[0]
+        ?.message
+    ).toBe("The click's tooltip is not kept.");
   });
 
   it('refuses a javascript: link', () => {

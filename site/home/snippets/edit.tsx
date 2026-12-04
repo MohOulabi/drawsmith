@@ -1,5 +1,5 @@
 import type { DiagramDoc } from '@drawsmith/core';
-import { Editor } from '@/components/editor/editor';
+import { Editor } from '@/components/lineweight/editor/editor';
 
 export function RefundEditor({
   doc,
@@ -8,5 +8,9 @@ export function RefundEditor({
   doc: DiagramDoc;
   save: (doc: DiagramDoc) => void;
 }) {
-  return <Editor defaultDoc={doc} onChange={next => save(next)} />;
+  return (
+    <div style={{ height: 560 }}>
+      <Editor defaultDoc={doc} onChange={next => save(next)} />
+    </div>
+  );
 }

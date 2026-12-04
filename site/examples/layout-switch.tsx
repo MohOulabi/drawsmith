@@ -33,7 +33,11 @@ export function LayoutSwitch() {
   );
   return (
     <div>
-      <div className='example-controls' role='toolbar' aria-label='Layout'>
+      <div
+        className='mb-2 flex flex-wrap gap-2'
+        role='toolbar'
+        aria-label='Layout'
+      >
         {LAYOUTS.map(l => (
           <button
             key={l}

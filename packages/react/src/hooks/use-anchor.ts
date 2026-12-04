@@ -17,7 +17,7 @@ import {
 import { useLayoutEffect, useMemo, useState } from 'react';
 import { DURATION, EASE } from '../canvas/glide';
 import { type AnchorSide, type ClientRect, placeBeside } from './anchor-place';
-import { useEditorSession } from './use-editor';
+import { useSessionOf } from './use-editor';
 
 export type { AnchorSide } from './anchor-place';
 
@@ -130,7 +130,7 @@ function reducedMotion(el: Element): boolean {
  * hooks see.
  */
 export function useAnchor(options: AnchorOptions): AnchorValue {
-  const session = useEditorSession();
+  const session = useSessionOf('useAnchor');
   const [element, setElement] = useState<HTMLElement | null>(null);
   const [side, setSide] = useState<AnchorSide | null>(null);
   const { by } = options;

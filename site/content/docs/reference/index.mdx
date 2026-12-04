@@ -1,0 +1,26 @@
+---
+title: Reference
+description: Every package you install, what it is for, its install line and its entry points, each linking to its own reference, made from the code.
+---
+
+Each package below links to its hub, which lists its entry points with what each holds, its reference pages and the guides that use it.
+
+A package is split into entry points, so a page bundles only what it imports. Each entry is measured on every change, and a hub shows the most it may weigh, gzipped, on top of the entries it loads. Entries under `internal/` are loaded by other entries and are not for you to import. The ready-made editor is not a package: it is copied into your project.
+
+<ReferenceHome />
+
+## Lists
+
+These pages hold one list each. Most are read from the packages when this site is built.
+
+- [The document format](/docs/reference/document-format): every field of a document, a node, a line and a group.
+- [Commands](/docs/reference/command-list): every built-in command, its arguments and the switch that governs it.
+- [Shapes](/docs/reference/shape-list): every built-in shape, its size and its ports.
+- [Theme variables](/docs/reference/theme-variables): every CSS variable `theme.css` sets.
+- [Warnings](/docs/reference/warnings): every stable warning code, by what gives it.
+- [Keys](/docs/reference/keys): the editor's default key bindings, and draw.io's.
+- [Extensions and snapping](/docs/reference/extensions): what the built-in extensions do, and the snapping switches.
+- [Templates](/docs/reference/editor-templates): the ready-made editor's starting points.
+- [Commands and flags](/docs/reference/cli/commands): every command and flag, exit codes, messages and the JSON report.
+- [Mermaid support](/docs/reference/format-mermaid), [PlantUML support](/docs/reference/format-plantuml), [draw.io reading](/docs/reference/format-drawio-read) and [draw.io writing](/docs/reference/format-drawio-write): what each format keeps and loses.
+- [Draw the diagram with your own component](/docs/reference/custom-viewer): the parts `Diagram` is made of.

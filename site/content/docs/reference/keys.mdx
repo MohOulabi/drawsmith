@@ -1,0 +1,30 @@
+---
+title: Keys
+description: The editor's default key bindings by job, for Apple platforms and the rest, and draw.io's chords the ready-made editor offers. Made from the keymaps when this site is built.
+packages: ['@drawsmith/react/edit']
+---
+
+The default bindings are `DEFAULT_BINDINGS` from `@drawsmith/react/edit`, and `bindings` on `EditorRoot` changes them ([Keyboard shortcuts](/docs/guides/shortcuts)). `Mod` is Command on Apple platforms and Control elsewhere, and keys follow the layout people type with. A key typed into a text field is never a shortcut, except Escape.
+
+## draw.io's keys
+
+`DRAWIO_BINDINGS` comes with the ready-made editor in `@/components/lineweight/editor/drawio-bindings`, off until you add it after the defaults: `bindings={defaults => [...defaults, ...DRAWIO_BINDINGS]}`. A later binding wins, so where one of these takes a chord the defaults use, this one is in force.
+
+| Keys | What it does |
+| --- | --- |
+| Shift+Mod+U | `ungroup` |
+| Shift+Mod+F | `bringToFront` |
+| Shift+Mod+B | `sendToBack` |
+| Mod+Enter | `duplicate` |
+| Shift+Mod+H | Fit the view |
+| Shift+Mod+End | Select the first element inside the selected group |
+| Shift+Mod+Home | Select the group that holds the selection |
+| Mod+Home | `setCollapsed`, folded |
+| Mod+End | `setCollapsed`, unfolded |
+| Shift+Mod+I | Keep only the nodes of the selection, or select every node |
+| Shift+Mod+E | Keep only the lines of the selection and those between its nodes, or select every line |
+| Shift+Mod+G | `toggleGrid` |
+
+Lock stays Shift+Mod+L, since draw.io's Ctrl+L is the browser's address bar, which a page cannot keep. Off Apple platforms, Chrome and Edge open their developer tools on Shift+Mod+I before a page sees it, and some browsers show the bookmarks bar on Shift+Mod+B.
+
+<KeyTable />

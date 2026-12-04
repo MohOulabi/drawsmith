@@ -228,6 +228,64 @@ describe('check', () => {
   });
 });
 
+describe('render to PNG and PDF', () => {
+  it('prints what the writer said: a font it cannot read and characters no font has', {
+    timeout: 120_000,
+  }, () => {
+    const dir = folder('render-warnings');
+    writeFileSync(join(dir, 'cjk.mmd'), 'flowchart LR\n  a[漢字] --> b[ok]\n');
+    // A TrueType tag with nothing after it: past the command's own check,
+    // unreadable to the renderer.
+    writeFileSync(join(dir, 'broken.ttf'), new Uint8Array([0, 1, 0, 0, 7, 7]));
+    for (const runtime of RUNTIMES) {
+      for (const to of ['png', 'pdf']) {
+        const ran = drawsmith(runtime, ['render', 'cjk.mmd', '--to', to], {
+          cwd: dir,
+        });
+        expect(ran.code, `${runtime} ${to}`).toBe(0);
+        expect(ran.stderr, `${runtime} ${to}`).toMatch(
+          /^cjk\.mmd: warning: No font given has .*漢.* \[glyph-missing\]\n$/
+        );
+        const json = JSON.parse(
+          drawsmith(runtime, ['render', 'cjk.mmd', '--to', to, '--json'], {
+            cwd: dir,
+          }).stdout
+        ) as Report;
+        expect(
+          json.files[0]?.problems.map(p => [p.severity, p.code]),
+          `${runtime} ${to}`
+        ).toEqual([['warning', 'glyph-missing']]);
+      }
+      const font = drawsmith(
+        runtime,
+        ['render', 'cjk.mmd', '--to', 'png', '--fallback-font', 'broken.ttf'],
+        { cwd: dir }
+      );
+      expect(font.code, runtime).toBe(0);
+      expect(font.stderr, runtime).toMatch(
+        /: warning: .* \[font-unreadable\]\n/
+      );
+    }
+    // Two colour modes draw the same characters: the warning is said once.
+    const twice = drawsmith(
+      'node',
+      ['render', 'cjk.mmd', '--to', 'png', '--colors', 'light,dark', '--json'],
+      { cwd: dir }
+    );
+    expect((JSON.parse(twice.stdout) as Report).files[0]?.problems.length).toBe(
+      1
+    );
+    const annotated = drawsmith(
+      'node',
+      ['render', 'cjk.mmd', '--to', 'png', '-q'],
+      { cwd: dir, env: { GITHUB_ACTIONS: 'true' } }
+    );
+    expect(annotated.stdout).toMatch(
+      /^::warning file=cjk\.mmd,title=drawsmith glyph-missing::No font given has /
+    );
+  });
+});
+
 describe('globs', () => {
   it('finds nested files with ** when the pattern is quoted', () => {
     const dir = folder('glob');

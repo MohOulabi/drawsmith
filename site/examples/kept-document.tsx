@@ -17,7 +17,7 @@ export function KeptDocument({ save }: { save: (doc: DiagramDoc) => void }) {
         save(next);
       }}
     >
-      <Canvas style={{ height: 320 }} />
+      <Canvas style={{ height: 320 }} pressToPan />
     </EditorRoot>
   );
 }

@@ -12,11 +12,13 @@ import type {
   Routing,
 } from '@drawsmith/core';
 import {
+  isSide,
   lookup,
   patch,
   type StylePatch,
   styleReach,
 } from '@drawsmith/core/edit';
+import { unlikeEnds } from '@drawsmith/core/routing/edit';
 import { lockedBy } from '@drawsmith/core/svg';
 import {
   MIXED,
@@ -25,6 +27,7 @@ import {
   useCommand,
   useEdgeEnds,
   useFontFamilies,
+  useLabels,
   useStyle,
   useStyleDefaults,
   useUndoStep,
@@ -540,6 +543,7 @@ export function MessageSection({ id }: { id: Id }): React.JSX.Element | null {
   );
 }
 
+/** The inspector's section for a line's routing and dash, and for the width of a line or an outline. */
 export function LineSection(): React.JSX.Element | null {
   const words = useEditorLabels();
   const { values } = useStyle();
@@ -640,6 +644,92 @@ export function LineSection(): React.JSX.Element | null {
 
 const END_SIDES = ['top', 'right', 'bottom', 'left'] as const;
 
+/** How many other visible lines have an end written on the same point as
+ *  the `end` of line `id` (a stated place or a named port), and the first
+ *  way the first of them differs, as `count` and the reason's code joined
+ *  by a line break, so the store's reads compare. */
+function onPoint(
+  doc: Parameters<typeof unlikeEnds>[0],
+  id: Id,
+  end: 'from' | 'to'
+): string {
+  const found = lookup(doc, id);
+  if (found?.kind !== 'edge') return '0\n';
+  const mine = { edge: found.el, end };
+  const node = found.el[end];
+  const port = end === 'from' ? found.el.fromPort : found.el.toPort;
+  const at = end === 'from' ? found.el.fromAt : found.el.toAt;
+  if (port === undefined || (isSide(port) && at === undefined)) return '0\n';
+  let count = 0;
+  let reason = '';
+  for (const e of doc.edges)
+    for (const other of ['from', 'to'] as const)
+      if (
+        e.id !== id &&
+        !e.hidden &&
+        e[other] === node &&
+        (other === 'from' ? e.fromPort : e.toPort) === port &&
+        (other === 'from' ? e.fromAt : e.toAt) === at
+      ) {
+        if (count++ === 0)
+          reason = unlikeEnds(doc, mine, { edge: e, end: other }) ?? '';
+      }
+  return `${count}\n${reason}`;
+}
+
+/** One quiet line under an end that shares its point with other lines:
+ *  how many it merges with, with a Separate button when that would do
+ *  something, or how many it only shares the point with and why it does
+ *  not merge with them. Nothing for an end alone. */
+function EndState({
+  id,
+  end,
+  mergedWith,
+}: {
+  id: Id;
+  end: 'from' | 'to';
+  mergedWith: number;
+}): React.JSX.Element | null {
+  const words = useEditorLabels();
+  const engine = useLabels();
+  const point = useRead(s => onPoint(s.doc, id, end));
+  const separate = useCommand('separateEnds', { ids: [id], end });
+  const [count, code] = point.split('\n') as [string, string];
+  if (mergedWith === 0 && count === '0') return null;
+  return (
+    <div
+      data-field={end === 'from' ? 'fromMerge' : 'toMerge'}
+      data-merged={mergedWith > 0 || undefined}
+      className='flex items-center justify-between gap-2'
+    >
+      <span className='text-meta leading-snug text-ink-soft'>
+        {mergedWith > 0
+          ? words.endMerged(mergedWith)
+          : words.endOnPoint(
+              Number(count),
+              code
+                ? engine.mergeReasons[code as keyof typeof engine.mergeReasons]
+                : undefined
+            )}
+      </span>
+      {mergedWith > 0 && separate.enabled ? (
+        <Toolbar
+          aria-label={words.separateEnd}
+          className='h-auto min-h-0 border-0 bg-transparent p-0'
+        >
+          <BarButton
+            data-command='separateEnds'
+            label={words.separateEnd}
+            onClick={() => separate.run()}
+          >
+            {words.separateEnd}
+          </BarButton>
+        </Toolbar>
+      ) : null}
+    </div>
+  );
+}
+
 /** The ends of the one selected line: for each end its side (automatic,
  *  one of the four, or a port the node's shape names) and, on a side, its
  *  place along it as a percentage, empty for the middle; then the bends
@@ -651,6 +741,8 @@ export function EndsSection(): React.JSX.Element | null {
   const clear = useCommand('clearWaypoints');
   const step = useUndoStep();
   if (!ends.id || !ends.from || !ends.to) return null;
+  // A message's ends have no side to set and it has no bends.
+  if (!ends.from.sided && !ends.to.sided && ends.bends === 0) return null;
   return (
     <InspectorSection title={words.lineEnds} data-section='ends'>
       <Allowed on={ends.enabled}>
@@ -700,6 +792,11 @@ export function EndsSection(): React.JSX.Element | null {
                     }
                   />
                 ) : null}
+                <EndState
+                  id={ends.id as Id}
+                  end={end}
+                  mergedWith={value.mergedWith}
+                />
               </div>
             );
           })}

@@ -134,7 +134,7 @@ export interface RoutedEdge {
   failed?: true;
 }
 
-/** Tuning. Every field has a default. */
+/** How the router spaces and weighs its routes, where every field has a default. */
 export interface RouterOptions {
   /** Clearance kept around obstacles. Default 12. */
   margin?: number;

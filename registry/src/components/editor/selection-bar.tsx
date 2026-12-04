@@ -35,9 +35,11 @@ import { ConnectorIcon } from '@/components/icons/connector';
 import { CopyIcon } from '@/components/icons/copy';
 import { DeleteIcon } from '@/components/icons/delete';
 import { FrameIcon } from '@/components/icons/frame';
+import { MergeIcon } from '@/components/icons/merge';
 import { MoreIcon } from '@/components/icons/more';
 import { PigmentIcon } from '@/components/icons/pigment';
 import { ReverseIcon } from '@/components/icons/reverse';
+import { SeparateIcon } from '@/components/icons/separate';
 import { StraightenIcon } from '@/components/icons/straighten';
 import {
   DropdownMenu,
@@ -249,7 +251,15 @@ function Actions({
   });
   const reverse = useCommand('reverseEdge');
   const clearBends = useCommand('clearWaypoints');
+  const separate = useCommand('separateEnds');
+  const merge = useCommand('mergeEnds');
   const group = useCommand('group');
+  // Two lines or more and nothing else: they may be merged.
+  const lines = useRead(
+    s =>
+      s.selection.length > 1 &&
+      s.selection.every(id => lookup(s.doc, id)?.kind === 'edge')
+  );
   return (
     <>
       <ColourButton colorPicker={colorPicker} />
@@ -272,9 +282,18 @@ function Actions({
             command='clearWaypoints'
             icon={<StraightenIcon />}
           />
+          {separate.enabled ? (
+            <CommandButton
+              value={separate}
+              command='separateEnds'
+              icon={<SeparateIcon />}
+            />
+          ) : null}
         </>
       ) : null}
-      {subject === 'many' ? (
+      {subject === 'many' && lines ? (
+        <CommandButton value={merge} command='mergeEnds' icon={<MergeIcon />} />
+      ) : subject === 'many' ? (
         <>
           <AlignButton />
           <CommandButton value={group} command='group' icon={<FrameIcon />} />

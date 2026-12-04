@@ -1,4 +1,4 @@
-/* The layout the docs give a reader to copy (`site/examples/grid-layout.ts`),
+/* The layout the docs give a reader to copy (`site/examples/custom-layout/lib/grid-layout.ts`),
    run through `layoutDoc` as a host's own: its places, the lines it draws
    itself, the lines it leaves to the router, and a diagram that grows from
    the drawing before. The example is imported as the page shows it. */
@@ -8,7 +8,7 @@ import { layoutDoc } from '../packages/core/src/layout/index';
 import { testSizes } from '../packages/core/src/layout/test-sizes';
 import { editingOf } from '../packages/core/src/model/editing';
 import type { DiagramDoc } from '../packages/core/src/model/types';
-import { gridLayout } from '../site/examples/grid-layout';
+import { gridLayout } from '../site/examples/custom-layout/lib/grid-layout';
 
 const GRID = [gridLayout({ columns: 3, cell: { w: 200, h: 100 } })];
 const OPTIONS = { layouts: GRID, defaultLayout: 'custom:grid' } as const;

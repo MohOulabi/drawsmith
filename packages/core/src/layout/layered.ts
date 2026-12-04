@@ -23,6 +23,7 @@ import { finish } from './finish';
 import { freshFrames } from './fresh-frames';
 import { type Prepared, prepare } from './graph';
 import type { LayoutDocOptions, LayoutDocResult } from './layout-doc';
+import { withinLoadLimit } from './load-limit';
 import { aborted, failed, type LayoutNote } from './notes';
 
 /** The most edges (hidden ones included) `routes: 'auto'` tries the router
@@ -123,7 +124,10 @@ export async function layoutLayered(
     mode === 'router' ||
     (mode === 'auto' && p.edges.length <= AUTO_ROUTE_LIMIT)
   ) {
-    const routing = await import('../routing');
+    const routing = await withinLoadLimit(
+      import('../routing'),
+      'the edge router'
+    );
     if (o.signal?.aborted) return aborted(notes);
     const route = (borderCost: number) =>
       finish({
@@ -170,6 +174,18 @@ export async function layoutLayered(
     }
   } else {
     placeLabelsOn(doc, read, p);
+    // A dashed line merged only at its `to` end counts its dashes from
+    // there, as the router's paths say (`EdgePath.dashFrom`).
+    const byId = new Map(p.edges.map(e => [e.id, e]));
+    for (const path of read.edges) {
+      const b = buses.get(path.id);
+      if (
+        byId.get(path.id)?.dash === true &&
+        b?.to !== undefined &&
+        b.from === undefined
+      )
+        path.dashFrom = 'to';
+    }
     routes = 'elk';
   }
   const geometry = routes === 'router' ? (byRouter as Geometry) : finish(read);

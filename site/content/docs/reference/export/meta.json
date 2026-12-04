@@ -1,0 +1,4 @@
+{
+  "title": "@drawsmith/export",
+  "pages": ["index", "flatten", "node", "wasm", "browser", "pdf"]
+}

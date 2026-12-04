@@ -82,6 +82,7 @@ import {
 import { frameUnder } from './drop';
 import {
   guideList,
+  movingBoxes,
   movingUnits,
   shownGuides,
   snapOptions,
@@ -236,12 +237,10 @@ export const createMove: GestureFactory = ctx => {
     const doc = ctx.store.getState().doc;
     const ids = movingUnits(doc, ctx.store.getState().selection);
     // What moves snaps by the boxes it is drawn in: a turned node's
-    // bounds.
-    const boxes: Rect[] = [];
-    for (const id of ids) {
-      const b = picture?.bounds(id);
-      if (b) boxes.push(b);
-    }
+    // bounds, a group that is not drawn by what it holds.
+    const boxes = picture
+      ? movingBoxes(picture, doc, ids, ctx.store.getState())
+      : [];
     const vis = visibility(doc, ctx.store.getState());
     const snap =
       picture && boxes.length > 0

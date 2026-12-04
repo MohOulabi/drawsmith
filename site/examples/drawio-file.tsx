@@ -15,7 +15,7 @@ export async function DrawioFile() {
   if (read.status !== 'ok') return <p>The file could not be read.</p>;
   return (
     <EditorRoot defaultDoc={read.doc}>
-      <Canvas style={{ height: 440 }} />
+      <Canvas style={{ height: 440 }} pressToPan />
     </EditorRoot>
   );
 }

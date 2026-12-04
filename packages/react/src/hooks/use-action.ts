@@ -19,7 +19,7 @@ import {
 } from '@drawsmith/dom/edit';
 import { useEffect, useMemo, useRef } from 'react';
 import { type Shortcut, useRootContext, useStoreSelector } from './context';
-import { useEditorSession, useEditorValue } from './use-editor';
+import { useEditorValue, useSessionOf } from './use-editor';
 
 /** An action `useAction` offers. */
 type AnyActionName = SessionActionName | SessionKeyActionName;
@@ -116,7 +116,7 @@ export function useAction(
   name: SessionActionName | SessionKeyActionName
 ): ActionValue {
   const { store, keys, labels } = useRootContext('useAction');
-  const editor = useEditorSession();
+  const editor = useSessionOf('useAction');
   const copied = useEditorValue<boolean | null>(
     editor,
     e => e.hasCopiedStyle(),
@@ -179,7 +179,7 @@ export function useAction(
  * is left to the browser. The handler may change from render to render.
  */
 export function useKeyAction(name: string, handler: () => unknown): void {
-  const editor = useEditorSession();
+  const editor = useSessionOf('useKeyAction');
   const latest = useRef(handler);
   latest.current = handler;
   useEffect(

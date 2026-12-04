@@ -33,7 +33,7 @@ export function LargeDiagram() {
   return (
     <div ref={box}>
       {/* Three zooms, one for each level, for a reader with no wheel. */}
-      <div className='example-controls'>
+      <div className='mb-2 flex flex-wrap gap-2'>
         <button type='button' onClick={() => view.current?.zoomTo(1)}>
           Near, 100%
         </button>

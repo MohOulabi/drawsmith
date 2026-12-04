@@ -203,7 +203,10 @@ describe('commands asked per element', () => {
     const box = { x: 0, y: 0, w: 100, h: 50 };
     expect(resize(ctx(), { id: 'a', box }).ops).toHaveLength(1);
     expect(resize(ctx(), { id: 't1', box }).ops).toEqual([]);
-    expect(resize(ctx(), { id: 'q', box }).ops).toEqual([]);
+    // A lifeline's header takes a size and never a place.
+    expect(resize(ctx(), { id: 'q', box }).ops).toEqual([
+      { op: 'update', id: 'q', set: { w: 100, h: 50 } },
+    ]);
     const boxes = {
       a: { x: 0, y: 0, w: 80, h: 40 },
       b: { x: 0, y: 120, w: 80, h: 40 },

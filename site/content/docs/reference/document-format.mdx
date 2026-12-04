@@ -1,0 +1,60 @@
+---
+title: The document format
+description: Every field of the document, of a node, a line and a group, and of their styles, with its type and its default. Made from the published JSON Schema when this site is built.
+packages: ['@drawsmith/core']
+---
+
+A Drawsmith document is plain JSON, and its types are `DiagramDoc`, `DiagramNode`, `DiagramEdge` and `DiagramGroup` from `@drawsmith/core`. The smallest valid document is `{ "version": 1, "nodes": [], "edges": [] }`.
+
+The same rules are published as JSON Schema in `@drawsmith/core/schema.json`. `validateDoc` from `@drawsmith/core/validate` checks a document against it strictly, and `coerceDoc` repairs any JSON into a valid document and says what it changed ([Warnings](/docs/reference/warnings) lists both sets of codes). [What can you rely on before 1.0?](/docs/learn/stability) says which lists may grow.
+
+## A group's own layout
+
+A group with `layout` places its members by a rule of its own, and is then a region. Its members are its nodes and the plain groups in it, at any depth, down to the next group with a layout.
+
+| `name` | The rule | Fields it reads |
+| --- | --- | --- |
+| `stack` | Its members one after another, in a column or a row, in the order of the document's lists: nodes in `nodes` order, then groups in `groups` order. | `axis`, `gap` |
+| `radial` | A mind map round its first topic. | `direction`, `oneSided` |
+| `sequence` | A sequence diagram: lifelines in a row and messages below them. | `direction` |
+| `custom:<name>` | A layout of yours, given to the renderer as `layouts`. | `direction` |
+| `layered`, `tree` | Read and kept. The members are placed as the document's own rule places them. | |
+
+| Rule | What it means |
+| --- | --- |
+| A member's `x` and `y` | Ignored. The editor writes none. |
+| The group's `x` and `y` | Where the region stands. For a stack, its top left corner. For a mind map, the middle of its first topic. For a sequence diagram or a layout of yours, where the rule starts drawing. |
+| The group's `w` and `h` | For a stack, ignored: its size follows what it holds, and an empty stack is drawn as an empty frame. For a region, the size it was last drawn at, written by the editor, never a limit. |
+| A line between two members | Drawn by the region's rule. A line with one end outside is routed round the boxes and ends on the member it names. |
+| A stack in another layout | Each outermost stack is seated first, then is one box of its size to the layout round it, so a board keeps its look inside a tree. |
+| A document of stacks | A document whose every visible node has a place or stands in a stack is drawn from positions, with no layout engine. |
+| In a stack | A hidden node takes no room, a [backdrop](/docs/learn/glossary#backdrop) is never a member, and a plain group moves as one block with all it holds. |
+| `stack: { "axis": "down" }` | The older form, read as `layout: { "name": "stack", "axis": "down" }` with a `converted` note. |
+| A rule a reader does not know | The whole `layout` is kept under `meta`, and the group is read as a plain group. |
+
+## Limits
+
+`validateDoc` refuses a value past these limits, and `coerceDoc` cuts it short or leaves it out, with a note. They are `LIMITS` in `@drawsmith/core`.
+
+| Key | Limit | What it bounds |
+| --- | --- | --- |
+| `idLength` | 256 | The longest id, in UTF-16 code units |
+| `textLength` | 10,000 | The longest label, row, guard or name |
+| `coordinate` | 10,000,000 | The largest position from the origin, either way |
+| `size` | 1,000,000 | The largest width, height or lifeline stem |
+| `fontSize` | 1,000 | The largest font size |
+| `strokeWidth` | 100 | The largest stroke width |
+| `inset` | 10,000 | The largest radius, padding, icon size or icon gap |
+| `messageIndex` | 1,000,000 | The largest message index, in `createAt`, `messageRange` and a branch's `at` |
+| `linkLength` | 2,048 | The longest link |
+| `portNameLength` | 64 | The longest port name |
+| `shadowNameLength` | 32 | The longest name of a shadow |
+| `notationLength` | 64 | The longest word of a `notation` |
+| `metaDepth` | 32 | The deepest nesting inside a `meta` value |
+| `docIcons` | 256 | The most icons one document carries |
+| `iconPaths` | 64 | The most paths in one icon |
+| `iconPathLength` | 32,768 | The longest path data of one path, in characters |
+
+How far apart things are placed does not change how long a drawing takes. A PNG of a very large diagram at full size is refused with a note that names the size, so draw it at a smaller `scale`.
+
+<FormatReference />

@@ -55,6 +55,15 @@ export interface ViewportOptions {
   /** Return false to leave a press alone, for example one on a node the
    *  editor drags. A second finger still joins a pinch. */
   canDrag?: (event: PointerEvent) => boolean;
+  /** For an element set in a page that scrolls: the wheel and a swipe over
+   *  it scroll the page until it is pressed (a click, or a tap of a
+   *  finger). From then on it pans as `mode` says, until Escape or a
+   *  press outside it gives the page its scroll back. A zoom gesture
+   *  (Ctrl or Cmd with the wheel, a pinch) always zooms. While it is on,
+   *  the element carries `data-drawsmith-press-to-pan`, and
+   *  `data-drawsmith-engaged` while it pans, for a page to show a hint.
+   *  Default false. */
+  pressToPan?: boolean;
 }
 
 export interface ZoomOptions {
@@ -173,6 +182,12 @@ export function createViewport(
   let pinch: { distance: number; mid: Point } | null = null;
 
   const savedTouchAction = element.style.touchAction;
+  // With `pressToPan`, whether the element has been pressed and pans, and
+  // the finger whose touch may be a tap that engages it.
+  const pressToPan = options.pressToPan === true;
+  let engaged = !pressToPan;
+  let tap: { id: number; x: number; y: number } | null = null;
+  if (pressToPan) element.setAttribute('data-drawsmith-press-to-pan', '');
   const addedTabIndex =
     options.keyboard !== false && !element.hasAttribute('tabindex');
   if (addedTabIndex) element.setAttribute('tabindex', '0');
@@ -220,9 +235,24 @@ export function createViewport(
     if (!frameId) frameId = win.requestAnimationFrame(flush);
   }
 
+  /** The touch-action for now: a swipe is the page's until the element
+   *  is engaged. */
+  function touchAction(): string {
+    return engaged ? touchActionFor(view, frame()) : 'pan-x pan-y';
+  }
+
+  /** Engages the element (it pans) or gives the page its scroll back. */
+  function engage(next: boolean): void {
+    if (!pressToPan || engaged === next) return;
+    engaged = next;
+    if (next) element.setAttribute('data-drawsmith-engaged', '');
+    else element.removeAttribute('data-drawsmith-engaged');
+    element.style.touchAction = touchAction();
+  }
+
   function flush(): void {
     frameId = 0;
-    element.style.touchAction = touchActionFor(view, frame());
+    element.style.touchAction = touchAction();
     for (const fn of listeners) fn(view);
   }
 
@@ -391,6 +421,8 @@ export function createViewport(
       zoomAt(view.zoom * wheelZoomFactor(d.y), local(e.clientX, e.clientY));
       return;
     }
+    // Not pressed yet: the page scrolls.
+    if (!engaged) return;
     if (mode === 'full-page') {
       e.preventDefault();
       pan(-d.x, -d.y);
@@ -402,11 +434,16 @@ export function createViewport(
     // axis, otherwise the page. A page scroll that carries the diagram under
     // the pointer stays the page's, and a diagram scrolled to its edge
     // does not hand the rest of a fling to the page.
+    // A fitted view shows the whole diagram, or is on its way to it as a
+    // diagram that grows is followed: there is nothing to scroll to, even
+    // while the glide leaves part of it out for a moment.
     if (!wheelOwner) {
       const along = Math.abs(d.x) > Math.abs(d.y);
       const pageBusy = now - pageWheelLast < WHEEL_GESTURE_GAP;
       wheelOwner =
-        !pageBusy && canPan(view, frame(), along ? -d.x : 0, along ? 0 : -d.y)
+        !pageBusy &&
+        !fitted &&
+        canPan(view, frame(), along ? -d.x : 0, along ? 0 : -d.y)
           ? 'diagram'
           : 'page';
     }
@@ -449,6 +486,16 @@ export function createViewport(
   // Pointers: drag to pan, two fingers to pinch.
 
   function onPointerDown(e: PointerEvent): void {
+    if (!engaged) {
+      // A finger may be starting a swipe of the page: only a tap engages,
+      // and until then the viewport leaves the touch alone.
+      if (e.pointerType === 'touch') {
+        if (pointers.size === 0)
+          tap = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        return;
+      }
+      engage(true);
+    }
     if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
     if (pointers.size === 0 && options.canDrag && !options.canDrag(e)) return;
     // The middle button would start the browser's autoscroll.
@@ -519,7 +566,26 @@ export function createViewport(
     pan(ox ? p.x - last.x : 0, oy ? p.y - last.y : 0);
   }
 
+  /** A finger lifted where it went down, with no swipe taken by the page,
+   *  engages the element. */
+  function onTapEnd(e: PointerEvent): void {
+    if (!tap || tap.id !== e.pointerId) return;
+    const near =
+      Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < threshold * 2;
+    tap = null;
+    if (e.type === 'pointerup' && near) engage(true);
+  }
+
+  /** A press anywhere outside the element gives the page its scroll
+   *  back. */
+  function onPressAnywhere(e: PointerEvent): void {
+    if (!engaged || !pressToPan) return;
+    if (e.target instanceof Node && element.contains(e.target)) return;
+    engage(false);
+  }
+
   function onPointerEnd(e: PointerEvent): void {
+    onTapEnd(e);
     if (!pointers.delete(e.pointerId)) return;
     const wasPan = press?.moved ?? false;
     if (pinch && pointers.size < 2) {
@@ -553,6 +619,11 @@ export function createViewport(
   }
 
   // Keyboard.
+
+  /** Escape gives the page its scroll back, whatever else it does. */
+  function onEscape(e: KeyboardEvent): void {
+    if (e.key === 'Escape') engage(false);
+  }
 
   function onKeyDown(e: KeyboardEvent): void {
     if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
@@ -640,6 +711,10 @@ export function createViewport(
   listen(win, 'pointercancel', onPointerEnd, true);
   listen(win, 'selectstart', onSelectStart, false);
   if (options.keyboard !== false) listen(element, 'keydown', onKeyDown, false);
+  if (pressToPan) {
+    listen(win, 'pointerdown', onPressAnywhere, true);
+    listen(element, 'keydown', onEscape, true);
+  }
 
   const observer =
     typeof win.ResizeObserver === 'function'
@@ -650,7 +725,7 @@ export function createViewport(
   if (fitted) fitNow(false);
   else commit(view);
   // The touch-action must be right before the first touch, not a frame late.
-  element.style.touchAction = touchActionFor(view, frame());
+  element.style.touchAction = touchAction();
 
   return {
     get: () => view,
@@ -711,6 +786,8 @@ export function createViewport(
       listeners.clear();
       pointers.clear();
       element.style.touchAction = savedTouchAction;
+      element.removeAttribute('data-drawsmith-press-to-pan');
+      element.removeAttribute('data-drawsmith-engaged');
       if (addedTabIndex) element.removeAttribute('tabindex');
     },
     adoptPointer(id, clientX, clientY) {

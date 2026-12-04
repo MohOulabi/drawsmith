@@ -4,6 +4,7 @@
 // 1.1 (fonts/).
 import type { FaceData } from '../types';
 
+/** The metric tables of the bundled face at weight 600, with Inter behind it for what Fustat lacks. */
 export const FUSTAT_600: FaceData = {
   family: 'Fustat',
   weight: 600,

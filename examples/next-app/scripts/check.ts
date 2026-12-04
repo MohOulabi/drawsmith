@@ -480,6 +480,15 @@ try {
 
   // The browser-drawn page.
   console.log('\n/client (drawn in the browser)');
+  // Its server markup waits for the script; for a page whose script never
+  // runs, it carries words that a stylesheet shows after a while.
+  const clientHtml = await (await fetch(`${ORIGIN}/client`)).text();
+  check(
+    'the markup still loading says, after a while, when the script never ran',
+    clientHtml.includes('data-drawsmith-stalled') &&
+      clientHtml.includes('drawsmith-stalled 0s 20s forwards'),
+    clientHtml.includes('data-drawsmith-stalled') ? '' : 'no such words'
+  );
   errors.length = 0;
   workers.length = 0;
   await open('/client');
@@ -487,6 +496,12 @@ try {
     'the diagram is drawn',
     await until(
       "document.querySelector('.drawsmith-view')?.dataset.drawsmithStatus === 'ok'"
+    )
+  );
+  check(
+    'and the script took the words out',
+    await evaluate<boolean>(
+      "document.querySelector('[data-drawsmith-stalled]') === null"
     )
   );
   await need(live());

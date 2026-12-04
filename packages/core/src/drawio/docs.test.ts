@@ -5,13 +5,13 @@ import { DRAWIO_WARNING_CODES, fromDrawio } from '.';
 import { headsTable, routingsTable, shapesTable } from './docs-tables';
 import { fixture } from './test-helpers';
 
-/** The guide, the docs site's page site/content/docs/packages/core/drawio.mdx. */
+/** The docs site's reference page site/content/docs/reference/format-drawio-read.mdx. */
 const PAGE = readText(
-  here('../../../../site/content/docs/packages/core/drawio.mdx')
+  here('../../../../site/content/docs/reference/format-drawio-read.mdx')
 );
 
 /** The lines of this file between `// docs:<name>` and `// docs:end`,
- *  their common indent taken off, as the guide quotes them. */
+ *  their common indent taken off, as the page quotes them. */
 function quoted(name: string): string {
   const source = readText(here('../drawio/docs.test.ts'));
   const start = source.indexOf(`// docs:${name}\n`);
@@ -26,8 +26,8 @@ function quoted(name: string): string {
   return lines.map(l => l.slice(indent)).join('\n');
 }
 
-describe('the guide to draw.io files', () => {
-  it('reads a file from code as the guide shows', async () => {
+describe('the page on reading draw.io files', () => {
+  it('reads a file from code as the page shows', async () => {
     const text = fixture('pages-layers.drawio');
     const said: string[] = [];
     const saved: DiagramDoc[] = [];

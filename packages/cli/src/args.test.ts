@@ -165,6 +165,18 @@ describe('parseCommandLine', () => {
     ).toMatchObject({ command: 'layout', write: true, fresh: true });
   });
 
+  it('says render writes SVG, PNG and PDF', () => {
+    expect(TOOL_HELP).toContain(
+      'render    Draw Mermaid files and Drawsmith documents as SVG, PNG or PDF.'
+    );
+    expect(RENDER_HELP.split('\n')[0]).toBe(
+      'drawsmith render: draw diagrams as SVG, PNG or PDF files.'
+    );
+    expect(RENDER_HELP.replace(/\s+/g, ' ')).toContain(
+      'flow.mmd gives flow.svg, or flow.png with --to png and flow.pdf with --to pdf'
+    );
+  });
+
   it('answers help and version before anything else', () => {
     expect(parseCommandLine([])).toEqual({
       command: 'help',

@@ -2,12 +2,13 @@
 // of the guides a snap returns are worth drawing, and the list of them a
 // gesture shows.
 
-import type { DiagramDoc, Id } from '@drawsmith/core';
+import type { DiagramDoc, Id, Rect } from '@drawsmith/core';
 import { ancestors, editorGrid, lookup } from '@drawsmith/core/edit';
 import {
   backdropIds,
   lockedBy,
   rotatedBounds,
+  seatsMembers,
   stackOf,
   visibility,
 } from '@drawsmith/core/svg';
@@ -64,8 +65,10 @@ export function hostSnapping(
 /**
  * The boxes that stay still while `moving` (nodes and groups) change:
  * every drawn node and frame except those that move, what they hold, and
- * the frames round them, which are fitted again as they go and would
- * otherwise pull the moving set after themselves. Backdrops are left out:
+ * the frames round them that are fitted round their members, which are
+ * fitted again as they go and would otherwise pull the moving set after
+ * themselves. A frame round them with bounds of its own holds still, so a
+ * member lines up with its edges and its middle. Backdrops are left out:
  * a moving backdrop snaps to other boxes, but nothing snaps to one. A
  * turned node stands by its bounds, the box it is drawn in.
  * `host` is what the host says about layout, as `visibility` takes it.
@@ -79,18 +82,15 @@ export function stillBoxes(
   const set = new Set(moving);
   const out: SnapBox[] = [];
   const backdrops = backdropIds(doc);
-  const vis = visibility(doc, host);
-  // A hidden node, a group that is not drawn and what a collapsed frame
-  // holds each have a box and are not in the picture.
-  const drawn = (id: Id): boolean =>
-    vis.nodes.has(id) || vis.frames.has(id) || vis.collapsed.has(id);
+  const drawn = drawnIn(visibility(doc, host));
   const skip = (id: Id): boolean =>
     !drawn(id) ||
     set.has(id) ||
     backdrops.has(id) ||
     ancestors(doc, id).some(a => set.has(a));
   const around = new Set<Id>();
-  for (const id of moving) for (const a of ancestors(doc, id)) around.add(a);
+  for (const id of moving)
+    for (const a of ancestors(doc, id)) if (!sized(doc, a)) around.add(a);
   // A turned node snaps by the box it is drawn in.
   for (const n of picture.geometry.nodes)
     if (!skip(n.id)) {
@@ -101,6 +101,59 @@ export function stillBoxes(
     if (!skip(b.id) && !around.has(b.id))
       out.push({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h });
   return out;
+}
+
+/**
+ * The boxes the units `moving` snap by: each one's bounds as drawn, a
+ * turned node's the box it is drawn in. A group that is not drawn is
+ * seen only through what it holds, so it snaps by its drawn members and
+ * never by the box round them with a frame's room, which no one sees. A
+ * region keeps the box its rule drew. `host` is as `visibility` takes it.
+ */
+export function movingBoxes(
+  picture: Picture,
+  doc: DiagramDoc,
+  moving: readonly Id[],
+  host?: Parameters<typeof visibility>[1]
+): Rect[] {
+  const drawn = drawnIn(visibility(doc, host));
+  return moving.flatMap(id => {
+    const found = lookup(doc, id);
+    const held =
+      found?.kind === 'group' &&
+      !drawn(id) &&
+      !seatsMembers(found.el.layout?.name)
+        ? [...doc.nodes, ...(doc.groups ?? [])]
+            .filter(m => drawn(m.id) && ancestors(doc, m.id).includes(id))
+            .map(m => picture.bounds(m.id))
+        : [];
+    return (held.length > 0 ? held : [picture.bounds(id)]).filter(
+      (b): b is Rect => b !== undefined
+    );
+  });
+}
+
+/** Whether an element is drawn, by `visibility`: a hidden node, a group
+ *  that is not drawn and what a collapsed frame holds each have a box and
+ *  are not in the picture. */
+function drawnIn(vis: ReturnType<typeof visibility>): (id: Id) => boolean {
+  return id => vis.nodes.has(id) || vis.frames.has(id) || vis.collapsed.has(id);
+}
+
+/** Whether group `id` is drawn at bounds of its own, which a member
+ *  moving or growing inside it leaves where they are: all four stored,
+ *  and no rule (a stack or a region) placing it. */
+function sized(doc: DiagramDoc, id: Id): boolean {
+  const found = lookup(doc, id);
+  if (found?.kind !== 'group') return false;
+  const g = found.el;
+  return (
+    g.x !== undefined &&
+    g.y !== undefined &&
+    g.w !== undefined &&
+    g.h !== undefined &&
+    g.layout === undefined
+  );
 }
 
 /** The nodes and groups among `ids` a move carries: not edges, not

@@ -69,6 +69,8 @@ export const ABILITY_COMMANDS: {
     'reconnect',
     'connectSelected',
     'reverseEdge',
+    'mergeEnds',
+    'separateEnds',
     'addConnectedNode',
     'moveUnder',
     'indent',
@@ -102,7 +104,7 @@ export const BEND_COMMANDS: ReadonlySet<string> = new Set([
  *  of them gives no ops while its switch is off. */
 export const PATCH_FIELDS: { readonly [K in Ability]: readonly string[] } = {
   move: ['x', 'y', 'waypoints', 'labelAt', 'labelOffset'],
-  resize: ['w', 'h'],
+  resize: ['w', 'h', 'stem'],
   rotate: ['angle'],
   connect: ['from', 'to', 'fromPort', 'toPort', 'fromAt', 'toAt'],
   editText: ['label', 'compartments'],

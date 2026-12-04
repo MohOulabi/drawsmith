@@ -7,6 +7,8 @@
      in:  { id: number, graph: ElkGraph }
      out: { id, graph: ElkGraph } or { id, error: string }
 
+   and says `{ ready: true }` once, when it has started.
+
    It imports nothing from the rest of the package, so a bundler builds it
    as one small file around elkjs. */
 
@@ -19,11 +21,13 @@ export interface ElkWorkerRequest {
   graph: unknown;
 }
 
-/** The worker's answer: the laid-out graph, or why there is none.
+/** The worker's answer: the laid-out graph, or why there is none; or,
+ *  once, that it has started.
  *  @internal */
 export type ElkWorkerReply =
   | { id: number; graph: unknown }
-  | { id: number; error: string };
+  | { id: number; error: string }
+  | { ready: true };
 
 interface Scope {
   onmessage: ((event: { data: unknown }) => void) | null;
@@ -48,3 +52,9 @@ scope.onmessage = event => {
       })
   );
 };
+
+/* Said once, as soon as the worker has started, so layout can tell a
+   worker that is working from one that never started. Loaded anywhere
+   that is not a worker, it says nothing. */
+if (typeof scope.postMessage === 'function')
+  scope.postMessage({ ready: true } satisfies ElkWorkerReply);

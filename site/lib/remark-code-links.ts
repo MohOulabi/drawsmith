@@ -17,7 +17,7 @@ interface Node {
 }
 
 /** The address a page's file is served at. */
-function pageOf(path: string | undefined): string | undefined {
+export function pageOf(path: string | undefined): string | undefined {
   if (!path) return undefined;
   const at = path.indexOf('content/docs/');
   if (at < 0) return undefined;

@@ -116,6 +116,58 @@ export async function run(page: EditPage): Promise<void> {
   );
   await settle();
   await shot('14-pasted');
+
+  // A canvas whose host gives it no height: hidden first, as in a closed
+  // tab, it waits with no size and nothing said; shown, it is drawn at its
+  // own height from the first paint; and a height given later wins.
+  console.log('\na canvas with no height');
+  const bare = await evaluate<{
+    hidden: number;
+    painted: number;
+    nodes: number;
+    later: number;
+  }>(`(async () => {
+    const c = document.querySelectorAll('.drawsmith-canvas')[1];
+    const frame = () => new Promise(r => requestAnimationFrame(r));
+    const box = document.createElement('div');
+    box.style.cssText = 'display:none;align-self:start;min-width:0';
+    c.parentElement.insertBefore(box, c);
+    c.classList.remove('edit-canvas');
+    box.appendChild(c);
+    await frame();
+    await frame();
+    const hidden = c.getBoundingClientRect().height;
+    // Read after the canvas has answered its new size, before the paint.
+    const painted = await new Promise(r => {
+      const watch = new ResizeObserver(() => {
+        watch.disconnect();
+        r(c.getBoundingClientRect().height);
+      });
+      box.style.display = '';
+      watch.observe(box);
+    });
+    await frame();
+    await frame();
+    const b = c.getBoundingClientRect();
+    const nodes = [...c.querySelectorAll('[data-drawsmith-kind="node"]')].filter(n => {
+      const r = n.getBoundingClientRect();
+      return r.width > 0 && r.top < b.bottom && r.bottom > b.top;
+    }).length;
+    c.style.height = '300px';
+    await frame();
+    const later = c.getBoundingClientRect().height;
+    return { hidden, painted, nodes, later };
+  })()`);
+  check(
+    'a canvas with no height waits unseen while hidden, then is 480 pixels tall from its first paint',
+    bare.hidden === 0 && bare.painted === 480 && bare.nodes > 5,
+    `hidden ${bare.hidden}, shown ${bare.painted}, ${bare.nodes} nodes in view`
+  );
+  check(
+    'and a height its host gives later wins',
+    bare.later === 300,
+    String(bare.later)
+  );
 }
 
 if (import.meta.main) await runAlone(run);

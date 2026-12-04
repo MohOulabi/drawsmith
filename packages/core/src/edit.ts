@@ -1,5 +1,9 @@
 /* The `@drawsmith/core/edit` entry point: everything that changes a document.
    A page that only reads and draws a diagram never loads it. */
+
+/** The free spot nearest a wanted box, by the layout keeper's search,
+ *  for a node added with no place. @internal */
+export { freeSpot } from './arrange';
 export * from './commands';
 /** Sums over boxes and points the editor shares with the engine.
  *  @internal */

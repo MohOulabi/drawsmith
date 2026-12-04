@@ -1,0 +1,21 @@
+/* [!mark light:6] [!note Set on the editor's own root, so nothing else on your page changes.] */
+.brand-editor {
+  --lw-hand: #2456d6;
+  --lw-hand-ink: #1d47b3;
+  --lw-hand-wash: #e3eafc;
+  --lw-radius-soft: 6px;
+}
+
+/* [!mark dark:7] [!note The dark mode needs its own values: lighter, so they read on a dark ground.] */
+:is(.dark, [data-theme='dark']) .brand-editor,
+.brand-editor:is(.dark, [data-theme='dark']) {
+  --lw-hand: #7ea2ff;
+  --lw-hand-ink: #9db8ff;
+  --lw-hand-wash: #1c2847;
+  --lw-on-hand: #0d1222;
+}
+
+/* [!mark slot:3] [!note A part by its data-slot, without changing its file.] */
+.brand-editor [data-slot='document-name'] {
+  font-weight: 700;
+}

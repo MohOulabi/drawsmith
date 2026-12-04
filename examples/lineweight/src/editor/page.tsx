@@ -520,7 +520,9 @@ const HOOKS = {
  *  bar, `?cards` with the hover card, and `?icons=sets` or `?icons=none`
  *  with a host's own icon sets or none, `?sample=empty` with nothing
  *  drawn, and `?templates=host` or `?templates=none` with a host's own
- *  templates or none. */
+ *  templates or none, `?nolists` and `?nopanels` without the lists
+ *  column or the inspector, and `?plain` with a bar of only the name and
+ *  state the host gives. */
 export function EditorPage(): React.JSX.Element {
   const lang = React.useMemo(langOf, []);
   const w = WORDS[lang];
@@ -587,6 +589,17 @@ export function EditorPage(): React.JSX.Element {
   const floating = React.useMemo(() => {
     const q = new URLSearchParams(location.search);
     return { selectionBar: q.has('bar'), hoverCard: q.has('cards') };
+  }, []);
+  // `?nolists` and `?nopanels` leave out the lists column and the
+  // inspector, and `?plain` the host's header, logo, text view and main
+  // action, as a host that gives only a name and a state has the bar.
+  const { columns, plain } = React.useMemo(() => {
+    const q = new URLSearchParams(location.search);
+    const columns: Pick<EditorProps, 'lists' | 'panels'> = {
+      ...(q.has('nolists') ? { lists: false } : {}),
+      ...(q.has('nopanels') ? { panels: false } : {}),
+    };
+    return { columns, plain: q.has('plain') };
   }, []);
   // `?drawio` adds draw.io's keys, which the registry leaves off.
   const drawio = React.useMemo(
@@ -703,19 +716,24 @@ export function EditorPage(): React.JSX.Element {
         {...icons}
         {...templates}
         {...floating}
-        header={<HostHeader w={w} />}
-        logo={<Logo size={20} />}
+        {...columns}
+        {...(plain
+          ? {}
+          : {
+              header: <HostHeader w={w} />,
+              logo: <Logo size={20} />,
+              textView: <TextView w={w} />,
+              primaryAction: (
+                <Button size='sm'>
+                  <CheckIcon />
+                  {w.accept}
+                </Button>
+              ),
+            })}
         fileName='checkout-flow.mmd'
         fileState={<DocState w={w} />}
         exportFileName='checkout-flow'
         exporters={exporters}
-        textView={<TextView w={w} />}
-        primaryAction={
-          <Button size='sm'>
-            <CheckIcon />
-            {w.accept}
-          </Button>
-        }
       >
         <ForChecks />
       </Editor>

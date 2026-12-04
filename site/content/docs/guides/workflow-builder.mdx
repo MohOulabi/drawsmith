@@ -1,0 +1,89 @@
+---
+title: Build a workflow builder
+description: Put the ready-made editor in your Next.js app with step kinds of your own and a rule for which lines may join them, and draw an order workflow in it.
+---
+
+By the end of this page your app has a workflow builder at `/workflow`: an order workflow of three steps that people can change, where only the lines your steps allow can be drawn.
+
+## What a workflow builder is here
+
+A workflow is a drawing that a program runs. Each box is a **step**, something your app does, and each line says which step comes next. A workflow builder is the editor people draw it in.
+
+Here it is four things:
+
+- **The ready-made editor**, which you copy into your app with a shadcn command.
+- **Step kinds.** A step kind is a sort of step, such as a trigger or an action, written as data: the points a line may arrive at (its **ins**), the points a line may leave by (its **outs**), and how it is drawn. `@drawsmith/workflow` turns them into shapes the editor draws.
+- **A connection rule.** The kinds give the editor a rule that refuses a line they do not allow, with the reason under it.
+- **A runner**, which walks the drawing and calls a function of yours for each step. It comes on the next page, [Run a workflow](/docs/guides/workflow-run).
+
+The six Workflows pages build one app. Each starts from the files of the page before and shows every file whole.
+
+## Is this the one you want?
+
+- **Use this** when people draw a flow that your program then runs: an order, an approval, a data pipeline, a chatbot's dialogue.
+- **Use the editor on its own** when nothing runs the drawing. [Add the ready-made editor to your app](/docs/guides/ready-made-editor) is all you need.
+
+## What you need
+
+- The ready-made editor in your Next.js app, with its stylesheet loaded. [Add the ready-made editor to your app](/docs/guides/ready-made-editor) sets it up. This page uses no file from that page but its install.
+
+## Install
+
+```npm
+npm install @drawsmith/workflow
+```
+
+## The example
+
+**This example has no Run button, and that is meant.** This page builds the editor and its steps. Run arrives on the next page, [Run a workflow](/docs/guides/workflow-run).
+
+<Example name='workflow-builder' />
+
+Four new files. `workflow/kinds.ts` says what kinds of step there are. `workflow/order-flow.json` is the order workflow. `app/workflow/workflow-editor.tsx` puts the editor on the page with the kinds, and `app/workflow/page.tsx` is the page at `/workflow`.
+
+## Steps
+
+**1. Describe your kinds of step.** Each kind lists its ins and its outs by name, in <Lines example='workflow-builder' file='workflow/kinds.ts' mark='kinds' />. A trigger has no ins, so it starts the flow. An end has no outs, so it finishes it. An action has one of each. `maxEdges: 1` lets one line leave by that out. `shape` gives each kind its size, and `standIn` is the built-in shape it is written as in a format that has no shapes of your own, such as Mermaid.
+
+**2. Turn them into what the editor needs.** `defineStepKinds` takes the kinds and gives back everything else, in <Lines example='workflow-builder' file='workflow/kinds.ts' mark='define' />. `labels` names each kind in your words. Make the kinds once, outside any component, since the editor checks each list it is given once.
+
+**3. Draw the order as steps.** In `workflow/order-flow.json` each step is a node whose `shape` is `custom:` and its kind's name, so `custom:trigger` is a trigger. Each line names the out it leaves by in `fromPort` and the in it arrives at in `toPort`. The steps have no places. The editor lays them out when it opens.
+
+**4. Give the editor the kinds.** In <Lines example='workflow-builder' file='app/workflow/workflow-editor.tsx' mark='editor' />, `kinds.pack` holds what the kinds made for an editor, kept together. Its `shapes` are one shape per kind, so the editor can draw them. `canConnect` is the kinds' rule, which the editor asks about every line while it is drawn. `templates={null}`, `lists={false}`, `panels={false}` and `minimap={false}` leave out the parts a workflow does not use yet. The box around the editor has a height, since the editor fills it, and `pressToPan` leaves the mouse wheel to your page until someone presses the canvas. For an editor that fills the screen, use `100dvh` and leave `pressToPan` out.
+
+**5. Offer the kinds in the rail.** People add a step from the rail on the left. In <Lines example='workflow-builder' file='app/workflow/workflow-editor.tsx' mark='rail' />, each `RailItem` adds a new step of its kind, made by `kinds.newStep`. `RailItem` and the icons come with the editor you copied.
+
+**6. Open the page.** `app/workflow/page.tsx` reads the JSON and hands it to the editor. `coerceDoc` turns the JSON into a typed diagram and repairs anything wrong in it.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open `/workflow` at the address it prints.
+2. You see three steps in a row: Order placed, Take payment and Order shipped, joined by two lines.
+3. Hover Order shipped, and drag from the point on its right to Take payment. The line is drawn refused, with "Order shipped is a final step, so no line leaves it." under it. Let go, and no line is made.
+4. Hover Order placed, and drag from the point on its right to Order shipped. The words under the line say "next on Order placed takes no more lines.", since next takes one line and has one.
+5. Choose Action in the rail, then click an empty part of the canvas. A new step appears.
+
+## If it does not work
+
+- **The steps are plain grey boxes and lines can join anything.** The editor did not get the kinds. Pass `shapes={kinds.pack.shapes}` and `canConnect={kinds.canConnect}`.
+
+## Options
+
+- **Flow from top to bottom.** Pass `direction: 'TB'` to `defineStepKinds` with the labels, and set `"direction": "TB"` in the JSON. Ins then sit on the top and outs at the bottom. Make one set of kinds for each direction you draw.
+- **Two sets of kinds on one page.** Give each a `namespace`, so their shapes are `custom:<namespace>/<kind>` and never share a name.
+
+## What this does not do
+
+- It does not run the workflow. [Run a workflow](/docs/guides/workflow-run) adds that.
+- It does not save. Every reload starts from the JSON again until [Save a workflow to your server](/docs/guides/workflow-save).
+
+## Reference used
+
+- [`defineStepKinds`](/docs/reference/workflow/steps#defineStepKinds) and [what it gives back](/docs/reference/workflow/steps#StepKinds)
+- [The editor's props](/docs/reference/editor/editor#Editor), among them `shapes`, `canConnect`, `railItems` and `templates`
+- [`coerceDoc`](/docs/reference/core/documents#coerceDoc)
+
+## Next
+
+- **Run it:** [Run a workflow](/docs/guides/workflow-run) adds a Run button that walks the drawing step by step.
+- **See where it ends up:** the [workflow builder in the examples](/examples/workflow-builder) is the app of all six pages.

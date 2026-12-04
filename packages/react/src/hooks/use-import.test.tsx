@@ -81,11 +81,16 @@ describe('useImportDoc', () => {
       );
     });
     const now = store.getState().doc;
-    expect(now.kind).toBe('sequence');
+    // A sequence diagram arrives as one region on a free canvas, as the
+    // editor edits it: the region is placed, its lifelines are not.
+    expect(now.kind).toBe('free');
     expect(now.direction).toBeUndefined();
     expect(now.notation).toEqual({ name: 'mermaid', type: 'sequence' });
+    const region = now.groups?.find(g => g.layout?.name === 'sequence');
+    expect(region?.x).toBeTypeOf('number');
     expect(now.nodes.map(n => n.id).sort()).toEqual(['Alice', 'Bob']);
-    expect(now.nodes.every(n => n.x !== undefined)).toBe(true);
+    expect(now.nodes.every(n => n.x === undefined)).toBe(true);
+    expect(now.nodes.every(n => n.group === region?.id)).toBe(true);
     expect(now.edges).toHaveLength(1);
     act(() => {
       store.undo();
@@ -119,7 +124,11 @@ describe('useImportDoc', () => {
       await result.current.replace(map);
     });
     expect(store.getState().doc.notation).toEqual(map.notation);
-    expect(store.getState().doc.oneSided).toBe(true);
+    // A mind map arrives as one region, which carries its one side.
+    expect(
+      store.getState().doc.groups?.find(g => g.layout?.name === 'radial')
+        ?.layout?.oneSided
+    ).toBe(true);
     // A document added beside leaves the diagram's own as it is.
     await act(async () => {
       await result.current.beside(mermaid('flowchart TD\n  a --> c'));

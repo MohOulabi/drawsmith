@@ -48,8 +48,10 @@ export interface StylePatch {
   /** Label font weight. */
   fontWeight?: FontWeight | null;
   /** Node shape. Lifelines keep theirs, and no node becomes one, because a
-   *  lifeline carries messages. A new shape clears an explicit height, so
-   *  the node fits its new shape. */
+   *  lifeline carries messages; the parts of a sequence diagram (a
+   *  fragment, and a bar or a note that names a lifeline or spans
+   *  messages) keep theirs too, because their shape says what they are. A
+   *  new shape clears an explicit height, so the node fits its new shape. */
   shape?: ShapeName;
   /** Node icon. */
   icon?: string | null;
@@ -165,6 +167,17 @@ export function elementStyle(doc: DiagramDoc, id: Id): StylePatch | null {
   return out as StylePatch;
 }
 
+/** Whether a node keeps its shape whatever a style asks: a lifeline, a
+ *  fragment, and a bar or a note tied to a lifeline or to messages. */
+function keepsShape(el: Fields): boolean {
+  return (
+    el.shape === 'lifeline' ||
+    el.shape === 'fragment' ||
+    el.lifeline !== undefined ||
+    el.messageRange !== undefined
+  );
+}
+
 /**
  * Styles elements, or the selection, as `styleReach` reaches them: a frame
  * alone, a group that is not drawn through everything in it, as selecting
@@ -204,7 +217,7 @@ export const styleSelection: Command<StyleArgs> = (ctx, args) => {
         shape !== undefined &&
         shape !== el.shape &&
         shape !== 'lifeline' &&
-        el.shape !== 'lifeline'
+        !keepsShape(el)
       ) {
         set.shape = shape;
         if (el.h !== undefined) unset.push('h');

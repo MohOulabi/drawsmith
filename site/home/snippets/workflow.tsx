@@ -13,7 +13,7 @@ export function Workflow({ workflow, steps, marks, card }: WorkflowParts) {
           : { allowed: false, reason: 'A line ends at an input.' }
       }
     >
-      <Canvas renderNode={card} />
+      <Canvas renderNode={card} style={{ height: 420 }} />
     </EditorRoot>
   );
 }

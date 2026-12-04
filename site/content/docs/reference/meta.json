@@ -1,0 +1,29 @@
+{
+  "title": "Reference",
+  "pages": [
+    "index",
+    "core",
+    "document-format",
+    "command-list",
+    "shape-list",
+    "theme-variables",
+    "warnings",
+    "format-mermaid",
+    "format-plantuml",
+    "format-drawio-read",
+    "format-drawio-write",
+    "react",
+    "custom-viewer",
+    "react-edit",
+    "keys",
+    "extensions",
+    "editor",
+    "editor-templates",
+    "dom",
+    "workflow",
+    "export",
+    "markdown",
+    "cli",
+    "icons"
+  ]
+}

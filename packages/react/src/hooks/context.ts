@@ -93,7 +93,7 @@ export function useRootContext(hook: string): RootContextValue {
   const value = useContext(RootContext);
   if (!value)
     throw new Error(
-      `${hook} must be used inside <EditorRoot>: wrap the component that calls it in an EditorRoot.`
+      `${hook} was called outside an EditorRoot: call it in a component inside EditorRoot. The component that renders EditorRoot is outside it, so move the call into a child.`
     );
   return value;
 }

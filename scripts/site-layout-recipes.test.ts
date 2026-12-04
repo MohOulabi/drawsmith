@@ -14,11 +14,11 @@ import type {
   DefaultLayout,
   LayoutEngine,
 } from '../packages/core/src/parts/layouts';
-import { dagreLayout } from '../site/examples/dagre-layout';
-import { elkLayout } from '../site/examples/elk-layout';
-import { forceLayout } from '../site/examples/force-layout';
-import { holdStill } from '../site/examples/hold-still';
-import { tidyTreeLayout } from '../site/examples/tidy-tree-layout';
+import { forceLayout } from '../site/examples/layout-d3-force/lib/force-layout';
+import { tidyTreeLayout } from '../site/examples/layout-d3-hierarchy/lib/tidy-tree-layout';
+import { dagreLayout } from '../site/examples/layout-dagre/lib/dagre-layout';
+import { holdStill } from '../site/examples/layout-dagre/lib/hold-still';
+import { elkLayout } from '../site/examples/layout-elk/lib/elk-layout';
 
 type Link = readonly [from: string, to: string, label?: string];
 

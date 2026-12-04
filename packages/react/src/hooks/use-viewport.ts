@@ -7,7 +7,7 @@ import type { Id, Point, Rect } from '@drawsmith/core';
 import type { Viewport } from '@drawsmith/dom';
 import type { EditorSession } from '@drawsmith/dom/edit';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
-import { useEditorSession } from './use-editor';
+import { useSessionOf } from './use-editor';
 
 /** How much one step of `zoomIn` or `zoomOut` zooms. */
 export const ZOOM_STEP = 1.25;
@@ -84,7 +84,7 @@ function limits(editor: EditorSession | null): { min: number; max: number } {
  * changes, never while the canvas is panned.
  */
 export function useViewport(): ViewportValue {
-  const editor = useEditorSession();
+  const editor = useSessionOf('useViewport');
   const subscribe = useCallback(
     (listener: () => void) => {
       if (!editor) return () => {};

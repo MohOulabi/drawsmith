@@ -1,6 +1,9 @@
 'use client';
 
-import { useFlexsearchStatic } from 'fumadocs-core/search/client/flexsearch-static';
+import {
+  flexsearchStaticClient,
+  useFlexsearchStatic,
+} from 'fumadocs-core/search/client/flexsearch-static';
 import { useRouter } from 'next/navigation';
 import {
   CommandDialog,
@@ -11,6 +14,16 @@ import {
   CommandList,
 } from '@/components/ui/command';
 import { Kbd } from '@/components/ui/kbd';
+
+/** Where the index is: one file written when the site is built. */
+const INDEX = '/api/search.json';
+
+/** Fetches the index and builds it in the page, ahead of the first
+ *  search. The search keeps what is built, so the first words typed find
+ *  it ready. */
+export async function warmSearchIndex(): Promise<void> {
+  await flexsearchStaticClient({ from: INDEX }).search('');
+}
 
 /** A result as the index gives it. */
 interface Hit {
@@ -125,7 +138,7 @@ function Passage({ text, pattern }: { text: string; pattern: RegExp | null }) {
 
 /**
  * The search, in the brand's command palette: the index is one file built
- * with the site (`/api/search`), searched in the page, so it works on a
+ * with the site (`/api/search.json`), searched in the page, so it works on a
  * static host with no server. Results are grouped by page: where the page
  * sits and its title once, then the headings and passages of it that
  * matched, with code shown as code and what was typed marked.
@@ -138,10 +151,11 @@ export function SearchDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const router = useRouter();
-  const { search, onSearchChange, data, isLoading } = useFlexsearchStatic({
-    from: '/api/search',
-    delayMs: 80,
-  });
+  const { search, onSearchChange, data, isLoading, error } =
+    useFlexsearchStatic({
+      from: INDEX,
+      delayMs: 80,
+    });
   const hits: Hit[] = [];
   for (const item of data?.items ?? []) {
     const rows = 'rows' in item ? item.rows : [item];
@@ -184,7 +198,11 @@ export function SearchDialog({
         end={<Kbd>Esc</Kbd>}
       />
       <CommandList className='max-h-[min(64vh,640px)]'>
-        {search.length > 0 && !isLoading && hits.length === 0 ? (
+        {search.length > 0 && !isLoading && error ? (
+          <CommandEmpty>
+            The search could not load. Reload the page to try again.
+          </CommandEmpty>
+        ) : search.length > 0 && !isLoading && hits.length === 0 ? (
           <CommandEmpty>Nothing in the docs matches that.</CommandEmpty>
         ) : null}
         {pages.map(page => (

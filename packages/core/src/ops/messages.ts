@@ -15,7 +15,9 @@
  * - **Move i to j:** every index follows its message. A range keeps the
  *   messages it covered, so it ends at the new positions of its first and
  *   last remaining message; a range that covered only the moved message
- *   follows it.
+ *   follows it. A section that started at the moved message starts at the
+ *   message after it, as a range's start does, so its line stays where it
+ *   was and the moved message changes section.
  *
  * Indices past the last message move the same way. An index already at the
  * format's limit stays there.
@@ -40,6 +42,14 @@ export function shiftPoint(s: Shift, p: number): number {
   if (i < j && p > i && p <= j) return p - 1;
   if (j < i && p >= j && p < i) return p + 1;
   return p;
+}
+
+/** Where a fragment section that starts at message `at` starts after the
+ *  change: on its message, or for the moved message on the one after it. */
+export function shiftAt(s: Shift, at: number): number {
+  return s.t === 'move' && at === s.i
+    ? shiftPoint(s, at + 1)
+    : shiftPoint(s, at);
 }
 
 /** Where the range `[f, t]` ends up. */

@@ -24,7 +24,7 @@ export function MarksContent() {
   const steps = ['fetch', 'sum', 'send'];
   return (
     <div>
-      <div className='example-controls'>
+      <div className='mb-2 flex flex-wrap gap-2'>
         <button
           type='button'
           onClick={() => {

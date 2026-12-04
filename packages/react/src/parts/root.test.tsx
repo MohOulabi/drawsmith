@@ -9,20 +9,8 @@ import {
 import { act, cleanup, render, renderHook } from '@testing-library/react';
 import { type ReactNode, StrictMode, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  useCommand,
-  useCommands,
-  useDiagramStore,
-  useDoc,
-  useEdge,
-  useElementList,
-  useGroup,
-  useHistory,
-  useIcons,
-  useNode,
-  useSelection,
-  useStyle,
-} from '../hooks';
+import * as edit from '../edit';
+import { useDiagramStore, useDoc, useSelection } from '../hooks';
 import { doc, row } from '../hooks/test-root';
 import { EditorRoot } from './root';
 
@@ -291,27 +279,49 @@ describe('EditorRoot', () => {
     expect(container.textContent).toBe('Node 0');
   });
 
-  it('makes every hook used outside an EditorRoot throw one clear error', () => {
-    const hooks: [string, () => unknown][] = [
-      ['useDiagramStore', useDiagramStore],
-      ['useDoc', useDoc],
-      ['useSelection', useSelection],
-      ['useNode', () => useNode('a')],
-      ['useEdge', () => useEdge('a')],
-      ['useGroup', () => useGroup('a')],
-      ['useHistory', useHistory],
-      ['useCommand', () => useCommand('group')],
-      ['useCommands', useCommands],
-      ['useElementList', useElementList],
-      ['useStyle', useStyle],
-      ['useIcons', useIcons],
-    ];
+  it('names the hook a host called outside an EditorRoot, and the fix', () => {
+    /* Every hook the editing entry exports, each called as a host would
+       call it in the component that renders EditorRoot. The arguments
+       are whatever the hook needs to reach its first line. */
+    const args: Record<string, unknown[]> = {
+      useAnchor: [{}],
+      useBox: ['a'],
+      useBoxes: [['a']],
+      useCommand: ['group'],
+      useEdge: ['a'],
+      useGroup: ['a'],
+      useKeyAction: ['a', () => {}],
+      useMark: ['a'],
+      useNode: ['a'],
+      useAction: ['undo'],
+    };
+    /* Hooks that work with no EditorRoot round them, each with why. */
+    const free: Record<string, string> = {
+      useLabels: 'the English defaults, for a control drawn anywhere',
+      useThemeScope: 'a theme scope is only the theme, read by a canvas',
+    };
+    const hooks = Object.entries(edit).filter(
+      ([name, value]) => /^use[A-Z]/.test(name) && typeof value === 'function'
+    ) as [string, (...a: unknown[]) => unknown][];
+    expect(hooks.length).toBeGreaterThan(40);
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
-    for (const [name, hook] of hooks)
-      expect(() => renderHook(hook)).toThrow(
-        `${name} must be used inside <EditorRoot>`
-      );
+    const wrong: string[] = [];
+    for (const [name, hook] of hooks) {
+      if (name in free) continue;
+      let message = '';
+      try {
+        renderHook(() => hook(...(args[name] ?? [])));
+      } catch (error) {
+        message = error instanceof Error ? error.message : String(error);
+      }
+      if (
+        message !==
+        `${name} was called outside an EditorRoot: call it in a component inside EditorRoot. The component that renders EditorRoot is outside it, so move the call into a child.`
+      )
+        wrong.push(`${name}: ${message || 'no error'}`);
+    }
     quiet.mockRestore();
+    expect(wrong).toEqual([]);
   });
 
   it('reads an invalid document as a valid one', () => {

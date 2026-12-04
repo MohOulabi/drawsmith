@@ -1,0 +1,80 @@
+---
+title: Large diagrams
+description: Show a diagram of thousands of nodes that still moves and zooms smoothly, what the view does at each zoom, and the one thing that makes it open at once.
+---
+
+By the end of this page your app shows a map of 2,000 services that opens at once and stays smooth as people move and zoom, and a line above it says what the view draws at each zoom.
+
+## Is this the one you want?
+
+- **Use this** when a diagram has hundreds or thousands of nodes.
+- **A diagram of a few dozen nodes** needs nothing on this page. [Show a diagram in React](/docs/guides/diagram) is all of it.
+
+## What you need
+
+The app from [Show a diagram](/docs/learn/show-a-diagram). `lib/service-map.ts` stands in for your data: it makes up 2,000 services in 20 areas, each with its place already saved.
+
+## Install
+
+Nothing new.
+
+## The example
+
+<Example name='large-service-map' />
+
+Three files. `app/service-map.tsx` is new, `app/page.tsx` replaces your home page, and `lib/service-map.ts` stands in for your data.
+
+## Steps
+
+**1. Use the same component.** A large diagram is drawn by the same `Diagram` as a small one, in <Lines example='large-service-map' file='app/service-map.tsx' mark='diagram' />. It keeps itself smooth on its own: it lays out in a Web Worker, a script that runs beside the page, keeps in the page only what is near the view, and draws less of what is too small to see. You write nothing for any of it. Give it a height, so people move round the map inside a box of a size you choose.
+
+**2. Save the places, so it opens as people left it.** A document whose every node has its place is drawn from those places, with no layout at all, in <Lines example='large-service-map' file='lib/service-map.ts' mark='placed' />. The map then opens with every area where people put it. A map with many crossing lines can take a second or more to lay out in the browser, and saved places skip that wait. Save them once, from an editor or from a first layout.
+
+**3. Read it on your server.** The page reads the map on every visit and hands it to the client file, in <Lines example='large-service-map' file='app/page.tsx' mark='load' />, as any page that reads your data does.
+
+**4. Watch what the view draws, if you want to.** `onViewportChange` is called at most once a frame while the view moves, in <Lines example='large-service-map' file='app/service-map.tsx' mark='watch' />. Here it reads the zoom, and two things from the drawn `<svg>`: the level of drawing in `data-drawsmith-far`, and how many nodes are in the page. You need none of this for the map to work. It shows what happens at each zoom, which the buttons in <Lines example='large-service-map' file='app/service-map.tsx' mark='buttons' /> take you to.
+
+## What happens at each zoom
+
+- **Near, at 100% or more.** Every node is drawn with its words, but only those within half a view of what you see are in the page. Move, and the ones ahead are put in before you reach them. This starts above about 1,500 drawn parts, which is a diagram of about 400 to 500 nodes. Below that the whole diagram is drawn.
+- **Further out, when words would be under about 2.5 pixels tall.** The words and icons go, since nobody could read them. `data-drawsmith-far` is `1`.
+- **Far away, when nodes would be under about 5 pixels across.** Nodes, lines and label backings are merged into a few paths. Nodes keep their outline and lines lose their arrowheads. `data-drawsmith-far` is `2`.
+
+Each level is taken a little past its point and given up a little before it on the way back, so a zoom resting near a point does not flicker. At every level the node the keyboard is on stays a real element, so Tab and the arrow keys keep working.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open its home page.
+2. The map of 20 areas appears, each area where `lib/service-map.ts` placed it.
+3. Press **Near**. The line says zoom 100% and every node with its text, with about a hundred of the 2,000 nodes in the page.
+4. Press **Further out**. The words go and the line says text hidden.
+5. Press **The whole map**. The line says a few merged paths. Zoom back in with Ctrl and the wheel, and everything returns.
+
+## If it does not work
+
+- **The areas are not where you saved them.** The nodes have no `x` and `y`, so the library lays the whole map out afresh. A node that has them keeps them. Save every node's place, as `lib/service-map.ts` does.
+
+## Options
+
+- **Say the layout step in your own words.** When a first drawing takes more than half a second, the diagram says which step it is on. `renderLoading` is given that step as `progress`, for your own words.
+- **Start loading before it is needed.** `preloadDiagram()` starts fetching the drawing code with nothing drawn. Call it when someone points at a link to the map.
+- **Content of your own in many nodes.** It is rendered only for nodes in sight, and hidden from the first far level on, where each node's plain shape and words are drawn. [Put your own React content in nodes](/docs/guides/custom-nodes) explains content.
+- **Live status from far away.** Marked elements stay drawn over the merged paths. [Show live status on a diagram](/docs/guides/live-status) explains marks.
+- **Laying out on your server.** The command line's `layout` writes every node's place into a document file, and an editor saves them as people arrange nodes.
+
+## What this does not do
+
+- The zoom points are not options. They sit where a browser starts to struggle, and are the same for every diagram.
+- A very large drawing can still miss a frame now and then while zooming, in the browser's own painting. The [roadmap](/docs/roadmap) tracks it.
+- A picture has no view to leave things out of, so the markup from your server, an SVG string, a PNG and an editor's minimap draw the whole diagram.
+- Above 300 lines, layout keeps simpler routes for the lines, and above 2,000 lines, parallel lines are packed closer, so a very large diagram laid out afresh looks a little plainer.
+
+## Reference used
+
+- [`Diagram`](/docs/reference/react/diagram#Diagram), with `onViewportChange` and `style`
+- [`DiagramHandle`](/docs/reference/react/diagram#DiagramHandle), with `zoomTo` and `fit`
+
+## Next
+
+- **Keep the places people choose:** [Build a diagram from your own data](/docs/guides/from-your-data).
+- **Choose how a diagram is laid out:** [Choose how a diagram is laid out](/docs/guides/layout).

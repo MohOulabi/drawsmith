@@ -11,7 +11,7 @@ import { formatPath } from '../schema/issues';
 import type { Kind } from './content';
 import { applySet, readElement, unsetPath, without } from './content';
 import type { Shift } from './messages';
-import { shiftPoint, shiftRange } from './messages';
+import { shiftAt, shiftPoint, shiftRange } from './messages';
 import type { ApplyOpsResult, CreatedId, OpCode, OpIssue } from './result';
 import type { Op } from './types';
 
@@ -298,7 +298,7 @@ function shifted(n: Rec, sh: Shift): Rec | undefined {
   if (Array.isArray(branches)) {
     let moved = false;
     const next = branches.map((b: Rec) => {
-      const at = shiftPoint(sh, b.at as number);
+      const at = shiftAt(sh, b.at as number);
       if (at === b.at) return b;
       moved = true;
       return { ...b, at };

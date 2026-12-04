@@ -1177,7 +1177,7 @@ function ExportBody({
             aria-busy={made.status === 'busy'}
             value={text}
             className={cn(
-              'w-full min-w-0 resize-none rounded-soft border border-rule-strong bg-ground-sunk p-2 font-mono text-[0.75rem] leading-[1.5] text-ink',
+              'w-full min-w-0 resize-none rounded-soft border border-rule-strong bg-ground-sunk p-2 font-code text-[0.75rem] leading-[1.5] text-ink',
               'outline-none focus-visible:border-hand focus-visible:shadow-[0_0_0_1px_var(--lw-hand)]'
             )}
           />

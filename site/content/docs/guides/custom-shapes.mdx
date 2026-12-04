@@ -1,0 +1,88 @@
+---
+title: Shapes of your own
+description: Draw the order flow's decision as a gate of your own, with its outline, a rule inside it, three named points for lines and a stand-in, and add it from the ready-made editor's rail.
+---
+
+By the end of this page the order flow's Pay now? is a gate drawn your way, with its lines leaving from points you named, and people can add more gates from the ready-made editor's rail.
+
+## Is this the one you want?
+
+- **Use this** for a node with an outline the built-in shapes do not have.
+- **Want only an icon in a node?** [Icons on nodes](/docs/guides/icons) is simpler.
+- **Want React content in a node,** such as a card with a button? [Put your own React content in nodes](/docs/guides/custom-nodes).
+
+## What you need
+
+- The app from [Use a document](/docs/learn/use-a-document), with `app/order-flow.tsx` and `app/order-flow.json`.
+- For the editor part, the editor from [Add the ready-made editor to your app](/docs/guides/ready-made-editor), with `app/editor/diagram-editor.tsx`. Leave that file out if you do not use it.
+- Nothing new to install. Shapes are part of `@drawsmith/core`, which you have.
+
+## The example
+
+<Example name='custom-shapes' />
+
+Make `app/shapes.ts`. Change `app/order-flow.json` so Pay now? is a gate and its lines name its points. In `app/order-flow.tsx` and `app/editor/diagram-editor.tsx`, add the marked lines.
+
+## Steps
+
+**1. Name the shape.** A shape is a definition: plain data and a few small functions. Its name is `custom:` and a word of yours, here `custom:gate`. `size` is the size a new gate gets, 150 by 72.
+
+**2. Draw its outline.** `outline` is given the node's width and height and gives back SVG path data, in <Lines example='custom-shapes' file='app/shapes.ts' mark='outline' />. The gate is a box with a point on its left. The outline is what is filled and stroked in the node's colours, what a click hits, and where a line ends, so a line that arrives at the point ends on the point. Close every part of the path with `Z`.
+
+**3. Add parts inside it.** `parts` draws marks above the outline, in <Lines example='custom-shapes' file='app/shapes.ts' mark='parts' />. Here a rule stands close inside the point, at half strength with `opacity: 0.5`. A part is a `line`, a `path` or `text`, and takes its colour from the node, so the gate follows the theme in light and dark. `label` keeps the words to the right of the rule, in <Lines example='custom-shapes' file='app/shapes.ts' mark='label' />.
+
+**4. Name points for lines.** `ports` are points on the outline, from 0 to 1 across and down, each with the way a line leaves, in <Lines example='custom-shapes' file='app/shapes.ts' mark='ports' />. A line names one in the document: `toPort: "in"` ends the line from Cart on the point, and `fromPort: "now"` and `fromPort: "later"` send the two answers out of the right side, one above the other.
+
+**5. Say what stands in for it.** Mermaid and draw.io have a fixed list of shapes. `standIn`, in <Lines example='custom-shapes' file='app/shapes.ts' mark='stand-in' />, is the built-in shape the gate is written as there, a diamond. Left out, it is a rectangle.
+
+**6. Give the shapes to the diagram.** `shapes` on `Diagram`, in <Lines example='custom-shapes' file='app/order-flow.tsx' mark='diagram' />. The built-in shapes are always there, and yours are added for this diagram alone. Nothing is registered for the whole page. The list is made once, at the top of `app/shapes.ts`, so every render gets the same list.
+
+**7. Give the same shapes to the ready-made editor.** `shapes` on `Editor`, in <Lines example='custom-shapes' file='app/editor/diagram-editor.tsx' mark='editor' />. The rail's three dots, More shapes, list the gate under **Your shapes** with a picture the engine draws from your outline. People add it as any shape: press it and press the canvas, or drag it in. The inspector offers a gate only what it draws.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open `/`.
+2. Pay now? is a box with a point on its left and a faint rule inside. The line from Cart ends on the point. The now line leaves the upper right, the later line the lower right.
+3. Open `/editor`. Press the three dots under the shapes on the rail. **Your shapes** lists Gate.
+4. Press Gate, then press an empty part of the canvas. A new gate appears, the inspector says Node · Gate, and the bar says Saved.
+
+The steps at `/editor` are for the editor at full size in your app. In a box narrower than 720 pixels, as the preview on this page is, the bar shows "Saved" under the file's name, and the lists and the inspector open over the canvas from the last button of the rail and of the bar.
+
+## If it does not work
+
+- **The gate is drawn as a plain rectangle.** The diagram was not given your shapes. Pass `shapes={SHAPES}`, as in step 6. The diagram's warnings say so too: `onStateChange` gets a state whose `warnings` hold `shape-not-drawn`, such as `No shape definition was given for "custom:gate" (pay), so its nodes are drawn as rectangles.`
+- **The diagram is not drawn, and its error names your shape.** The definition cannot be used, and the whole list is refused. The error names each problem, such as `the name "gate" is not custom:<name>`. A built-in name, or one name given twice, is refused the same way.
+
+[Troubleshooting](/docs/learn/troubleshooting) gathers what can go wrong on every step.
+
+## Options
+
+- **Corners that follow the theme.** `outline` and `parts` get a fourth argument, the theme's corner sizes. Read `round` from it, with `DEFAULT_CORNERS` from `@drawsmith/core` when it is absent, and set `radius: true` so a node's own `style.radius` rounds your shape too.
+- **No box round the words.** `outlinePaint: 'none'` draws no outline, for a shape whose parts draw the body, or one that is only words.
+- **No icon.** A node's icon is drawn inside your shape with its label, as in [Icons on nodes](/docs/guides/icons). Set `icon: false` for a shape that should draw none. The editor then offers no Icon field for it.
+- **Ports from the node.** `ports` may be a function of the node, for a shape with one point for each of its cases.
+- **A group in the editor's list.** `category` names the heading the shape is listed under in More shapes. Left out, it is Your shapes.
+- **On the rail itself.** Give the editor a rail of your own with the gate among its shapes: `toolRail={<ToolRail shapes={[...RAIL_SHAPES, ['custom:gate', 24]]} />}`, with `ToolRail` and `RAIL_SHAPES` from `@/components/lineweight/editor/tool-rail`. The number is the width of its picture. A rail of your own leaves out the lists toggle and templates the editor's own rail has.
+- **A panel of your own.** `shapeDraws(definition)` says what a shape draws: an outline, a fill, a corner, an icon. A panel asks it before it offers a setting. In your own editor, `useShapes()` gives every shape with that answer and a preview to draw on a button.
+- **Pictures and the command line.** SVG and PNG draw your shape as on screen, wherever the definitions are given. Give the same list to `renderDiagram` on your server, and to the command line in a pack with `--pack <module>`.
+- **Several sets of shapes together.** A pack is an object holding any of `shapes`, `layouts`, `rules`, `commands` and `icons`. `combinePacks` from `@drawsmith/core/svg` joins several into one, and refuses two definitions of one kind with the same name, naming the packs they came from. Start each pack's names with a word of its own, such as `custom:acme/service`, and two packs never meet.
+
+## What this does not do
+
+- A shape cannot change the size layout gives a node. A gate is as large as its label and `size` need. Make every node larger through the theme or `nodeSize`.
+- The document keeps only the shape's name. Anyone who draws it without your definitions sees a rectangle, with the warning `shape-not-drawn`.
+- Written as Mermaid, a gate is a diamond with one warning, and its points are lost. In types with classes it carries the class `drawsmith-custom-gate`, so reading the text back gives the gate again.
+- HTML inside a node is not a shape. That is `renderNode` in React, in [Put your own React content in nodes](/docs/guides/custom-nodes).
+
+## Reference used
+
+- [`ShapeDefinition`](/docs/reference/core/shapes#ShapeDefinition), with [`ShapePart`](/docs/reference/core/shapes#ShapePart) and [`ShapePort`](/docs/reference/core/shapes#ShapePort)
+- [`shapeDraws`](/docs/reference/core/shapes#shapeDraws) and [`combinePacks`](/docs/reference/core/shapes#combinePacks)
+- [The built-in shapes](/docs/reference/shape-list), every one drawn with its name
+- [`shape`, `fromPort` and `toPort`](/docs/reference/document-format#node) in the document
+- [The editor's props](/docs/reference/editor/editor#EditorProps), among them `shapes`
+
+## Next
+
+- [Icons on nodes](/docs/guides/icons), for a picture inside a node.
+- [Lines and arrows](/docs/guides/edges), for how lines leave and arrive.

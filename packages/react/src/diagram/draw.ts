@@ -157,17 +157,52 @@ interface Engine {
   defaultTheme: Theme;
 }
 
+/** How long a drawing waits for a part of its code to arrive (the
+ *  engine, the Mermaid reader, a font set's entry) before it ends as an
+ *  error that says so. A page whose script files are refused or never
+ *  answered would otherwise say it is drawing for ever. */
+const LOAD_LIMIT_MS = 20_000;
+
+/** `load`, or a rejection once `LOAD_LIMIT_MS` pass without it settling. */
+function arrived<T>(load: Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () =>
+        reject(
+          new Error(
+            `its code did not arrive within ${LOAD_LIMIT_MS / 1000} seconds. Reload the page; if it happens again, check that the page can load its own script files.`
+          )
+        ),
+      LOAD_LIMIT_MS
+    );
+    // On a server the timer must not keep the process alive.
+    (timer as unknown as { unref?(): void }).unref?.();
+    load.then(
+      value => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      }
+    );
+  });
+}
+
 let engine: Promise<Engine> | undefined;
 
 function loadEngine(): Promise<Engine> {
   if (!engine) {
-    engine = Promise.all([
-      import('@drawsmith/core'),
-      import('@drawsmith/core/svg'),
-      import('@drawsmith/core/layout'),
-      import('@drawsmith/core/text'),
-      import('@drawsmith/core/text/faces/default'),
-    ]).then(([core, svg, layout, text, faces]) => ({
+    engine = arrived(
+      Promise.all([
+        import('@drawsmith/core'),
+        import('@drawsmith/core/svg'),
+        import('@drawsmith/core/layout'),
+        import('@drawsmith/core/text'),
+        import('@drawsmith/core/text/faces/default'),
+      ])
+    ).then(([core, svg, layout, text, faces]) => ({
       coerceDoc: core.coerceDoc,
       describeDoc: core.describeDoc,
       registriesOf: core.registriesOf,
@@ -193,7 +228,7 @@ let fontSets: Promise<FontSetModule> | undefined;
 /** The font set's entry, loaded the first time a set is drawn with. */
 function loadFontSets(): Promise<FontSetModule> {
   if (!fontSets) {
-    fontSets = import('@drawsmith/core/font-set');
+    fontSets = arrived(import('@drawsmith/core/font-set'));
     fontSets.catch(() => {
       fontSets = undefined;
     });
@@ -247,7 +282,7 @@ function loadMermaidFront(): Promise<
   typeof import('@drawsmith/core/mermaid/load')
 > {
   if (!mermaid) {
-    mermaid = import('@drawsmith/core/mermaid/load');
+    mermaid = arrived(import('@drawsmith/core/mermaid/load'));
     mermaid.catch(() => {
       mermaid = undefined;
     });
@@ -345,7 +380,10 @@ async function draw(
     const source = input.source;
     const streaming = options.streaming === true;
     const [read] = await Promise.all([
-      loadMermaidFront().then(m => m.loadMermaid(source, { streaming })),
+      // The reader for the type is loaded on demand too.
+      loadMermaidFront().then(m =>
+        arrived(m.loadMermaid(source, { streaming }))
+      ),
       loadEngine(),
     ]);
     if (signal?.aborted) return null;

@@ -1,0 +1,48 @@
+---
+title: How does editing work?
+description: EditorRoot holds the document, the selection and the undo history. The canvas and your hooks change it, and you hear about every change.
+---
+
+An editor is an `EditorRoot` with a `Canvas` and your controls inside it. `EditorRoot` holds the document while people work, and tells your code about every change.
+
+<Example name='who-holds-the-document' />
+
+## What `EditorRoot` holds
+
+`EditorRoot` keeps three things in one object, called the **store**: the document, what is selected, and the history undo walks back through. Everything inside it reads that store.
+
+- **`Canvas`** draws the document and lets people select, drag, resize, connect and type on it, with a mouse, a keyboard or a finger.
+- **Hooks** such as `usePlace`, `useSelection` and `useHistory` give your own buttons and panels the same powers. A hook reads the nearest `EditorRoot` above it, so it must be called inside one.
+- Toolbars, panels and menus are yours. Every hook the ready-made editor uses is public, so a toolbar of yours can do what its toolbar does.
+
+## Every change is a step
+
+A drag, a click on your Add button and a paste are each one change to the document. Each is one step in the history, so Undo takes back exactly what the person did. A change made from a hook is a step in the same way as a change on the canvas.
+
+## Who holds the document
+
+Choose one of two ways.
+
+- **The editor holds it.** Give `defaultDoc`, the diagram it opens with. It is read once. After that the editor keeps its own copy, and `onChange` tells you about each change. The path uses this, since saving needs nothing more.
+- **Your page holds it.** Give `doc` and keep what `onChange` gives you, as the example above does. Passing back what `onChange` gave changes nothing and makes no new step. Passing any other document replaces the one shown, empties the history and clears the selection. Use this when something outside the editor also changes the diagram.
+
+## When `onChange` is called
+
+After every edit, undo and redo, and when a new document is loaded. It is also called when the canvas writes the places of nodes that had none, such as a document opened with no places at all. That call has `source: 'layout'`. The document means the same as before, so skip it when you save:
+
+```ts
+onChange={(doc, { source }) => { if (source !== 'layout') save(doc); }}
+```
+
+## Where you meet this
+
+- [Let people edit it](/docs/learn/edit), step 3 of the path, with `defaultDoc`
+- [Save it to your server](/docs/learn/save-to-your-server), which saves in `onChange`
+- [Build your own editor](/docs/guides/own-editor), every hook by job
+- [Change a diagram from code](/docs/guides/change-in-code), the commands behind every step
+- [An editor without React](/docs/guides/no-react), the same editor started with `createEditor` from `@drawsmith/dom/edit`
+- [`EditorRoot`](/docs/reference/react-edit/editor-root#EditorRoot), every prop
+
+## Next
+
+[What can you open and save?](/docs/learn/formats) lists the formats a document comes from and goes to.

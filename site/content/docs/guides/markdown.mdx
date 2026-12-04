@@ -1,0 +1,85 @@
+---
+title: Diagrams in Markdown
+description: Writers keep writing Mermaid fences in Markdown. When your site is built, each one is drawn as a picture in the page, with no script of its own.
+---
+
+By the end of this page a Markdown page of your Next.js app shows a drawn diagram where its writer put a Mermaid fence, and the picture is in the HTML when the app is built.
+
+## Is this the one you want?
+
+- **Use this** for docs, a blog or any pages written in Markdown or MDX, where writers should never touch code.
+- **The diagram changes while the page is open,** or comes from a model or your data. [Show a diagram in React](/docs/guides/diagram) draws it in the browser.
+
+A writer puts two lines of Mermaid in a fence, and the page shows them drawn:
+
+```mermaid title="A fence, drawn"
+flowchart LR
+  write[Write Mermaid] --> build[Build the site] --> read[Read a drawing]
+```
+
+## What you need
+
+- A Next.js app with the App Router, and the two stylesheets in your root layout as on [Show a diagram](/docs/learn/show-a-diagram). The drawn diagrams take their colours and font from them.
+- Next.js's own Markdown support, installed below.
+
+## Install
+
+```npm
+npm install @drawsmith/markdown @drawsmith/core @next/mdx @mdx-js/loader @mdx-js/react @types/mdx
+```
+
+`@drawsmith/markdown` holds the plugin that draws each fence, and `@drawsmith/core` is the package you have. The last four are how Next.js reads Markdown pages.
+
+## The example
+
+<Example name='markdown-in-next' />
+
+Three files. In `next.config.ts` you add only the marked lines. The rest of it is shown as `create-next-app` writes it, and yours stays as it is. The other two files are new. The result above is what `app/guide/page.mdx` holds once your app is built.
+
+## Steps
+
+**1. Let a page be a Markdown file.** `pageExtensions`, in <Lines example='markdown-in-next' file='next.config.ts' mark='pages' />, lets Next.js treat `page.mdx` as a page.
+
+**2. Add the plugin to Next.js's Markdown reader.** `remarkDrawsmith` replaces each Mermaid fence with a drawn picture while your app is built, in <Lines example='markdown-in-next' file='next.config.ts' mark='plugin' />. Next.js builds with Turbopack, which takes a plugin by its package's name, as a string, and loads the package's default export, which is `remarkDrawsmith`. `colors: 'system'` makes each picture light or dark with the computer, as a new Next.js page is. `failure: 'throw'` stops the build when a fence cannot be drawn, so a broken diagram never ships.
+
+**3. Give Next.js the file it asks for.** Next.js will not build a Markdown page without `mdx-components.tsx` at the root of your app. The one here changes nothing.
+
+**4. Write fences.** A writer puts Mermaid in a fence named `mermaid`, as `app/guide/page.mdx` does. `title="Shipping an order"` is the name a screen reader says. A fence named `drawsmith` holds a JSON document and is drawn the same way.
+
+## Check it works
+
+1. Run `npm run build`. The routes list `/guide` with a ○, built ahead of time.
+2. Run `npm start` and open `/guide`. You see the heading, the shipping flow drawn as a picture, and the sentence after it.
+3. View the page's source. The diagram is an `<svg>` inside `<figure class="drawsmith">`.
+4. Switch your computer to dark. The picture turns dark with the page.
+
+## If it does not work
+
+- **The build stops with "Cannot find module '@drawsmith/markdown'".** The package is not installed in your app. Install it as above.
+- **Your page is dark and the diagram is a white box on it.** The plugin has no `colors: 'system'`. Without it the pictures take light or dark only from a `dark` class or a `data-theme` attribute on your page, and a new Next.js page has neither.
+
+## Options
+
+- **With webpack instead of Turbopack.** Run `next build --webpack`, and you can pass the plugin itself: or import `remarkDrawsmith` in `next.config.ts` and write `remarkPlugins: [[remarkDrawsmith, { colors: 'system', failure: 'throw' }]]`.
+- **A fence that cannot be drawn.** `failure: 'note'`, the default, keeps the code with a short note above it. `'code'` keeps it quietly. `'throw'` stops the build.
+- **Fence options.** `title="…"` names the diagram, `direction=LR` replaces its direction, and `nodraw` leaves the fence as code.
+- **Colours from your site's own switch.** Leave `colors` out, and it is `page`: every colour is a variable from `theme.css`, so a site whose dark mode is a `dark` class or a `data-theme` attribute follows its own switch. `light` or `dark` writes one mode into each picture.
+- **The HTML step instead.** `rehypeDrawsmith` replaces the code block in the HTML tree. Put it before a code highlighter, which would take the block apart. Use one of the two plugins, never both.
+- **Keep drawings between builds.** `cacheDir` keeps each drawing as a file. If you also give `shapes`, `layouts`, `icons`, `nodeSize` or `transformScene`, set `cacheKey` and change it when what they draw changes, since the cache cannot see inside your code.
+- **Other tools.** With unified on its own, use the plugin between `remark-parse` and `remark-rehype`, and run the pipeline with `process`, not `processSync`, since drawing is asynchronous. Fumadocs takes it in `mdxOptions.remarkPlugins` of `source.config.ts`. Astro takes it in `markdown.remarkPlugins` of `astro.config.mjs`, with `@astrojs/markdown-remark` installed. Docusaurus takes it in `beforeDefaultRemarkPlugins`, with the two stylesheets in `customCss` and its own Mermaid left off.
+
+The Next.js example on this page was run with Turbopack and with webpack, and unified on its own was run with Node 22. Fumadocs runs the plugin on every build of this site. The lines for Astro and Docusaurus were not run.
+
+## What this does not do
+
+- It draws when your site is built, not in the browser. A picture never changes while the page is open, and it does not zoom or move.
+- It does not draw a Mermaid type the library does not read yet. That fence is kept as code, with a note or not, as `failure` says.
+
+## Reference used
+
+- [The plugins and their options](/docs/reference/markdown/plugins)
+
+## Next
+
+- **Draw it on the server from code instead:** [Draw on the server](/docs/guides/server).
+- **Every Mermaid type that is read:** [Mermaid support](/docs/reference/format-mermaid).

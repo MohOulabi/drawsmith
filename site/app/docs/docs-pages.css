@@ -170,60 +170,6 @@
   background: var(--lw-ground-sunk);
 }
 
-/* The workflow builder: each step's shape draws the kind's icon and name
-   for pictures, and on screen the card draws them, so the shape's own are
-   hidden. A line a run is passing along moves by the workflow package's
-   run.css. */
-.workflow-builder
-  .drawsmith-node
-  [data-drawsmith-shape^='custom:']
-  [data-drawsmith-piece]:not([data-drawsmith-piece~='outline']) {
-  visibility: hidden;
-}
-
-/* The builder takes the width of the page's column and the rail beside
-   it, since an editor with its columns needs room. */
-.example:has(.workflow-builder) {
-  max-width: none;
-}
-
-/* A piece of the workflow builder: the canvas with a panel of the
-   builder's own under it or beside it. */
-.workflow-piece {
-  display: flex;
-  flex-direction: column;
-  gap: var(--lw-space-3);
-}
-.workflow-columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 260px;
-  align-items: start;
-}
-@media (max-width: 640px) {
-  .workflow-columns {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-.graph-facts {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 4px 16px;
-  margin-top: var(--lw-space-4);
-  font-size: var(--lw-type-ui);
-}
-.graph-facts dt {
-  color: var(--lw-ink-soft);
-}
-.graph-facts dd {
-  margin: 0;
-}
-.graph-outputs {
-  margin-top: var(--lw-space-3);
-  padding-inline-start: 1.25em;
-  list-style: disc;
-  font-size: var(--lw-type-ui);
-}
-
 /* What an example shows beside its drawing: a heading, a list, a value
    read out, a check box, a picture it made, a rail item of its own. */
 .example-subhead {
@@ -278,45 +224,41 @@ ol.example-list {
 .rail-stamp:focus-visible {
   background: var(--lw-ground-sunk);
 }
-.example-controls button[aria-pressed='true'] {
+.example-controls button[aria-pressed='true'],
+.example-result button:not([class])[aria-pressed='true'] {
   border-color: var(--lw-ink);
   background: var(--lw-ink);
   color: var(--lw-ground);
 }
 
-/* ------------------------------------------------ the three areas */
+/* ------------------------------------------------ the four areas */
+/* Two even columns: every tab has the same box whichever is chosen and
+   however wide the sidebar is, and choosing one changes only its colours,
+   never its weight, so nothing in the row moves. */
 .side-nav .area-switch {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
-  margin: 0 0 var(--lw-space-4);
+  flex: none;
+  margin: 0 var(--lw-space-4) var(--lw-space-3) 0;
   padding: 0 0 var(--lw-space-3);
   list-style: none;
   border-bottom: var(--lw-stroke-hair) solid var(--lw-rule);
 }
-.side-nav .area-switch a {
+.side-nav .area-switch a,
+.side-nav .area-switch a[aria-current] {
   margin: 0;
   padding: 3px 8px;
   border-radius: var(--lw-radius-soft);
   font-size: var(--lw-type-meta);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .side-nav .area-switch a[aria-current] {
   background: var(--lw-ink);
   color: var(--lw-ground);
-}
-.side-nav .nav-back {
-  font-size: var(--lw-type-meta);
-  color: var(--lw-ink-soft);
-}
-.nav-package {
-  margin: var(--lw-space-2) 0 var(--lw-space-2);
-  padding-inline-start: 8px;
-  font-family: var(--lw-font-code);
-  font-size: var(--lw-type-ui);
-  font-weight: 600;
-}
-.side-nav li[data-depth='1'] {
-  padding-inline-start: 12px;
 }
 
 /* The cards an example draws in a node's box. */
@@ -536,14 +478,16 @@ details.api-fold > summary {
   color: var(--lw-ink-soft);
   font-size: var(--lw-type-ui);
 }
-.example-controls label {
+.example-controls label,
+.example-result label:not([class]):has(> select) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   font-size: var(--lw-type-ui);
   color: var(--lw-ink-soft);
 }
-.example-controls select {
+.example-controls select,
+.example-result select:not([class]) {
   height: 30px;
   padding: 0 8px;
   border: var(--lw-stroke-hair) solid var(--lw-rule-strong);
@@ -557,6 +501,18 @@ details.api-fold > summary {
   font-size: var(--lw-type-ui);
   color: var(--lw-ink-soft);
 }
+/* Text an example prints keeps to the frame: a long line scrolls in its
+   own block rather than widening the page. */
+.example-result pre {
+  max-width: 100%;
+  overflow-x: auto;
+}
+/* An SVG string put in the page as it came is drawn at its own size, and
+   no wider than the frame. */
+.example-result.drawn > svg {
+  max-width: 100%;
+  height: auto;
+}
 /* A type in a member list reads as quiet text, not as a chip. */
 .prose .api-member-head code.api-type,
 .prose .api-union code.api-type,
@@ -565,4 +521,159 @@ details.api-fold > summary {
   border: 0;
   padding: 0;
   font-size: 0.875rem;
+}
+
+/* A canvas in a docs page leaves the wheel to the page until it is
+   pressed. A small note says so while the pointer is over it, and always
+   on a screen with no pointer that hovers. */
+.drawsmith-canvas:has(> svg[data-drawsmith-press-to-pan])::after {
+  content: 'Click to pan and zoom';
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  padding: 1px 10px;
+  border: var(--lw-stroke-hair) solid var(--lw-rule);
+  border-radius: 999px;
+  background: var(--lw-ground-raised);
+  color: var(--lw-ink-soft);
+  font: 500 var(--lw-type-meta) / 1.6 var(--lw-font-text);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--lw-duration-state) var(--lw-ease);
+}
+.drawsmith-canvas:has(
+  > svg[data-drawsmith-press-to-pan]:not([data-drawsmith-engaged])
+):hover::after {
+  opacity: 1;
+}
+@media (hover: none) {
+  .drawsmith-canvas:has(> svg[data-drawsmith-press-to-pan])::after {
+    content: 'Tap to pan and zoom';
+  }
+  .drawsmith-canvas:has(
+    > svg[data-drawsmith-press-to-pan]:not([data-drawsmith-engaged])
+  )::after {
+    opacity: 1;
+  }
+}
+
+/* ------------------------------------------ the reference area */
+.prose ul.api-members {
+  list-style: none;
+  padding-inline-start: 0;
+}
+.prose ul.api-members > li + li {
+  margin-top: 0;
+}
+.reference-packages {
+  max-width: 880px;
+  margin-top: var(--lw-space-4);
+}
+.reference-package {
+  padding: var(--lw-space-3) 0;
+  border-top: var(--lw-stroke-hair) solid var(--lw-rule);
+}
+.reference-line {
+  margin: 4px 0 0;
+}
+.reference-count {
+  margin: 4px 0 0;
+}
+.reference-count,
+.reference-budget,
+.api-required {
+  color: var(--lw-ink-soft);
+  font-size: var(--lw-type-ui);
+}
+.api-group + .api-group {
+  margin-top: var(--lw-space-6);
+}
+.api-list-note {
+  margin-top: var(--lw-space-2);
+  font-size: 0.9375rem;
+  max-width: 72ch;
+}
+.api-throws {
+  margin: var(--lw-space-2) 0 0;
+  font-size: 0.9375rem;
+  max-width: 72ch;
+}
+.api-missing {
+  color: var(--lw-ink-soft);
+}
+.api-union-table td {
+  vertical-align: top;
+}
+.prose .api-union-table code {
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.cli-text {
+  margin-top: var(--lw-space-3);
+  max-width: 100%;
+  overflow-x: auto;
+  font-size: 0.875rem;
+  white-space: pre;
+}
+.api-about .cli-line {
+  display: block;
+}
+/* A page's title with its menu beside it: the page as Markdown, and the
+   page handed to an assistant. The button keeps its place on every
+   width, so nothing moves when the page's script arrives. */
+.page-title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--lw-space-4);
+}
+.page-title h1 {
+  min-width: 0;
+}
+.page-menu {
+  position: relative;
+  flex: none;
+  /* Lines the button up with the first line of the title. */
+  margin-top: 6px;
+}
+.page-menu-said {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(100% + 6px);
+  margin: 0;
+  white-space: nowrap;
+  font-size: var(--lw-type-meta);
+  color: var(--lw-ink-soft);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--lw-duration-state) var(--lw-ease);
+}
+.page-menu-said[data-shown] {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-menu-said {
+    transition: none;
+  }
+}
+.page-menu-items .page-menu-link {
+  color: inherit;
+  text-decoration: none;
+}
+@media (max-width: 560px) {
+  .page-title {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  .page-menu {
+    align-self: flex-start;
+    margin: 0 0 var(--lw-space-4);
+  }
+  .page-menu-said {
+    inset-inline: 0 auto;
+  }
 }

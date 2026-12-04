@@ -2,6 +2,11 @@
    COMPATIBILITY.md), made as the site reads it, so the file stays as the
    repository keeps it. */
 
+import { replaceSource } from 'fumadocs-core/mdx-plugins/stringifier';
+
+/** The file a pass works on, as the framework's stringifier takes it. */
+type VFile = Parameters<typeof replaceSource>[0];
+
 interface Node {
   type: string;
   depth?: number;
@@ -19,18 +24,21 @@ interface Node {
 export function remarkPageTitle() {
   // Depth first, since an included file's content sits inside the element
   // that included it.
-  const drop = (node: Node): boolean => {
-    const children = node.children ?? [];
-    const at = children.findIndex(
-      child => child.type === 'heading' && child.depth === 1
-    );
-    if (at >= 0) {
-      children.splice(at, 1);
-      return true;
-    }
-    return children.some(drop);
-  };
-  return (tree: Node) => {
+  return (tree: Node, file: VFile) => {
+    const drop = (node: Node): boolean => {
+      const children = node.children ?? [];
+      const at = children.findIndex(
+        child => child.type === 'heading' && child.depth === 1
+      );
+      const heading = children[at];
+      if (heading) {
+        children.splice(at, 1);
+        // Out of the page's Markdown too, which is sliced from the source.
+        replaceSource(file, heading as never, '');
+        return true;
+      }
+      return children.some(drop);
+    };
     drop(tree);
   };
 }

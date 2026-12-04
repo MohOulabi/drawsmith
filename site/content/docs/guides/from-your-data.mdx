@@ -1,0 +1,73 @@
+---
+title: Build a diagram from your own data
+description: Turn rows from your own API into a diagram on your server, let the library lay it out, then keep the places people saved.
+---
+
+By the end of this page your app reads services and what each depends on from your own API, turns them into a diagram on your server and draws it twice: once laid out by the library, and once with the places you saved.
+
+## Is this the one you want?
+
+- **Use this** when what you draw lives in your database or comes from your API: services, teams, steps, tables.
+- **You have Mermaid text,** written by a person or a model. [Show a diagram in React](/docs/guides/diagram) draws it as it is.
+
+## What you need
+
+The app from [Show a diagram](/docs/learn/show-a-diagram). `lib/services-api.ts` stands in for your API. It gives back rows the way a database would.
+
+## Install
+
+Nothing new.
+
+## The example
+
+<Example name='from-your-data' />
+
+Three files. `lib/to-diagram.ts` and the page at `app/services/page.tsx` are new. `lib/services-api.ts` stands in for your API.
+
+## Steps
+
+**1. Write one function from your rows to a document.** A document is the JSON a diagram is made of. [What is a document?](/docs/learn/document) walks through one. `servicesToDiagram` makes it from your rows, in <Lines example='from-your-data' file='lib/to-diagram.ts' mark='nodes' />. Each service becomes a node with an `id`, a `label` for its words, and a colour for its team. Keep the ids your rows already have, so a node is the same service from one request to the next.
+
+**2. Make a line for each dependency.** Each entry of `dependsOn` becomes a line from the service to what it needs, in <Lines example='from-your-data' file='lib/to-diagram.ts' mark='edges' />. A line is an edge: it has `from` and `to`, the ids of its two nodes, and an `id` of its own. One made from its two ends, such as `api->orders`, stays the same between requests. `direction: 'LR'`, in <Lines example='from-your-data' file='lib/to-diagram.ts' mark='direction' />, lays the services out from left to right.
+
+**3. Read your API on your server, then draw.** The page reads the rows and turns them into a document on your server, in <Lines example='from-your-data' file='app/services/page.tsx' mark='read' />. `connection()` tells Next.js to read your API again on every visit, and `Suspense` shows "Loading the services…" while it does. The document is plain JSON, so the page hands it to `Diagram` with no `'use client'` file.
+
+**4. Let the library place everything.** The first `Diagram`, in <Lines example='from-your-data' file='app/services/page.tsx' mark='fresh' />, draws a document with no positions at all. The library chooses where each service goes and how each line runs. You write no coordinates.
+
+**5. Keep the places you saved.** Once people have arranged the diagram, you keep each node's `x` and `y` beside your rows. `getPositions` stands for that store, in <Lines example='from-your-data' file='lib/services-api.ts' mark='positions' />. The second `Diagram`, in <Lines example='from-your-data' file='app/services/page.tsx' mark='kept' />, draws the same rows with those places. Every node with a place stays exactly there. Ledger has none, so the library places it beside the service that needs it and moves nothing else.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open `/services`.
+2. Under "Laid out for you", eight services run from Web app on the left to Ledger on the right, coloured by team.
+3. Under "Where you placed them", the same services stand where `getPositions` says. Ledger stands to the right of Payments.
+4. Change a row in `lib/services-api.ts`, such as a new entry in `dependsOn`, and reload. The new line is there.
+
+## If it does not work
+
+- **Some lines are missing.** A line names an id that no row has, such as a typo in `dependsOn`. A line to a node that does not exist is left out when the document is repaired, and the warnings say so with the code `dropped-edge`. Check the ids in your rows.
+- **The build stops with "Next.js encountered uncached or runtime data during prerendering".** The page reads your API outside `Suspense`. Put the read in a component of its own inside `Suspense`, as `ServiceMaps` is here.
+- **After a deploy the page shows old rows.** The page has no `await connection()`, so Next.js read your API once, when the app was built. Add the line before the read.
+
+## Options
+
+- **Lay it all out afresh, ignoring the saved places.** Pass the rows without positions, as the first diagram does.
+- **More than colour.** Each node can take a `shape`, such as `cylinder` for a store, and a `style` with a `fill`, a `dash` and more. Your own data can ride along under `meta`, where the library keeps it and a renderer of yours can read it.
+- **Another layout.** `layout: 'tree'` on the document draws an org chart or any tree. [Choose how a diagram is laid out](/docs/guides/layout) shows each.
+- **Save where the library placed the new ones.** When a document keeps some places and gets the rest from the library, the warnings say so with the code `nodes-placed`. Lay the document out on your server with `renderDiagram` and read each node's place from it, if you want to store those too.
+- **Check the document before you draw it.** `validateDoc` from `@drawsmith/core/validate` lists every problem in a document, for a test of `servicesToDiagram`.
+
+## What this does not do
+
+- It does not save anything. Where you keep the places, and when you write them, is up to your app. [Save it to your server](/docs/learn/save-to-your-server) shows one way.
+- It places only the nodes that have no place. A node's `x` and `y` are kept exactly as you give them.
+
+## Reference used
+
+- [The document format](/docs/reference/document-format), every field a node and a line can have
+- [`Diagram`](/docs/reference/react/diagram#Diagram)
+
+## Next
+
+- **Let people move the services and keep their places:** [Build your own editor](/docs/guides/own-editor).
+- **Show live status on each service:** [Show live status on a diagram](/docs/guides/live-status).

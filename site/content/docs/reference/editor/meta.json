@@ -1,0 +1,16 @@
+{
+  "title": "The ready-made editor",
+  "pages": [
+    "index",
+    "editor",
+    "bars",
+    "inspector",
+    "lists",
+    "dialogs",
+    "shared",
+    "words",
+    "arabic",
+    "parts",
+    "slots"
+  ]
+}

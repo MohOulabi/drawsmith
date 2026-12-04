@@ -1,0 +1,63 @@
+---
+title: Lay out with dagre
+description: A whole example of dagre behind a layout of your own, with dagre's spacing, its lines drawn as it routed them, in the viewer and the editor.
+---
+
+By the end of this page your app has a page at `/services` where dagre lays out a diagram of services, in a viewer and in an editor with Auto layout.
+
+## Is this the one you want?
+
+- **Use this** when your diagrams are laid out by [dagre](https://github.com/dagrejs/dagre) today and should look the same, or when you want dagre's settings for ranks and spacing.
+- **Only want layers?** The built-in `layered` layout draws them already, with nothing to install. See [Choose how a diagram is laid out](/docs/guides/layout).
+- **New to layouts of your own?** [Use your own layout engine](/docs/guides/custom-layout) explains every part used here.
+
+## What you need
+
+- The app from [Show a diagram](/docs/learn/show-a-diagram), with `@drawsmith/react` installed and its two stylesheets loaded.
+
+## Install
+
+```npm
+npm install @dagrejs/dagre
+```
+
+dagre is MIT licensed, ships its own types, and adds about 17 kB gzipped to a page that lays out with it.
+
+## The example
+
+<Example name='layout-dagre' />
+
+Make the four files. `lib/hold-still.ts` is a small helper. The d3-hierarchy and ELK pages use the same file.
+
+## Steps
+
+**1. Wrap dagre in a layout.** `dagreLayout` takes dagre's options and returns a layout named `custom:dagre`, in <Lines example='layout-dagre' file='lib/dagre-layout.ts' mark='name' />. It builds dagre's graph from the sizes of the nodes and of the line labels, so dagre leaves room for both, and runs it in <Lines example='layout-dagre' file='lib/dagre-layout.ts' mark='call' />. The diagram's direction becomes dagre's `rankdir`.
+
+**2. Give back places and lines.** dagre gives the middle of each node, and a diagram holds the top left corner, so the adapter moves each one, in <Lines example='layout-dagre' file='lib/dagre-layout.ts' mark='corner' />. Each line goes back as a route of the layout's own, through dagre's points, with the room dagre kept for its label, in <Lines example='layout-dagre' file='lib/dagre-layout.ts' mark='lines' />.
+
+**3. Keep the drawing still.** dagre starts from its own corner each time. `holdStill`, in <Lines example='layout-dagre' file='lib/hold-still.ts' mark='hold' />, works out how far to slide the result so the nodes drawn before stay, on average, where they were. The adapter asks it in <Lines example='layout-dagre' file='lib/dagre-layout.ts' mark='still' /> and adds the slide to every place and point it gives back.
+
+**4. Give it to the viewer and the editor.** The lists are made once, outside the component, in <Lines example='layout-dagre' file='app/services/services.tsx' mark='list' />. The viewer takes `layouts` and `defaultLayout`, in <Lines example='layout-dagre' file='app/services/services.tsx' mark='viewer' />, and so does `EditorRoot`, in <Lines example='layout-dagre' file='app/services/services.tsx' mark='editor' />.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open `/services`. Five services are laid out top to bottom in layers.
+2. Press Add a service. dagre lays everything out again, and the drawing stays where it was.
+3. Press Wide spacing. The layers move apart.
+4. Press Editor, drag a service away, then press Auto layout. dagre puts it back.
+
+## What this does not do
+
+- dagre ends each line on the box of a node. On a circle or a diamond the line stops short of the outline. Leave such a line out of `edges` and the router draws it to the outline.
+- [Frames](/docs/learn/glossary#group) are not given to dagre. Each is fitted round its members where they fell.
+- A node a person placed is laid out again. The adapter ignores `x` and `y`, so in a viewer a diagram with places on only some nodes is laid out whole.
+- A saved diagram keeps the places, not dagre's routes. Opened again, its lines are drawn by the router until Auto layout runs.
+
+## Reference used
+
+- [`LayoutEngine`](/docs/reference/core/layout#LayoutEngine), from `@drawsmith/core`
+- [`autoLayout`](/docs/reference/command-list#command-autolayout)
+
+## Next
+
+- [Lay out with your own ELK](/docs/guides/layout-elk), the same adapter for ELK with an algorithm of your choice.

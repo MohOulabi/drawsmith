@@ -105,7 +105,9 @@ export function withFontSet<T extends PngOptions>(options: T): T {
 
 /** A PNG as bytes, with its size in pixels. */
 export interface PngImage {
-  png: Uint8Array;
+  /** On its own `ArrayBuffer`, so a `Response` or a `Blob` takes it as
+   *  it is. */
+  png: Uint8Array<ArrayBuffer>;
   width: number;
   height: number;
 }

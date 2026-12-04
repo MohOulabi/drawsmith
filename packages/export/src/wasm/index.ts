@@ -6,9 +6,15 @@
  * module or where to load it from.
  */
 
-import { fontSetFileList } from '../fonts/files';
 import { withFamiliesOf } from '../fonts/names';
 import { isWoff, isWoff2 } from '../fonts/woff';
+import type { Sfnt } from '../pdf/font/sfnt';
+import {
+  missingGlyphs,
+  namedFonts,
+  type PngWarning,
+  readGivenFont,
+} from '../png/fonts';
 import {
   type PngImage,
   type PngOptions,
@@ -17,6 +23,7 @@ import {
   withFontSet,
 } from '../png/prepare';
 
+export type { PngWarning } from '../png/fonts';
 export {
   DEFAULT_MAX_PIXELS,
   MAX_SIDE,
@@ -42,7 +49,8 @@ export interface WasmPngOptions extends PngOptions {
    * they are registered: the bundled ones first (`@drawsmith/export`'s
    * `dist/fonts`: the four `Fustat-*.ttf`, the four `InterArabicFallback-*.ttf`
    * and the `NotoEmoji-*.ttf`), then any of the host's own. Text is drawn
-   * only with these.
+   * only with these. Bytes that are not such a font are left out with a
+   * `font-unreadable` warning.
    */
   fonts: readonly Uint8Array[];
   /** resvg's wasm module, for the first drawing only (later ones reuse
@@ -168,35 +176,51 @@ function draw(
   }
 }
 
+/** Nothing a fonts list needs to unpack: WOFF is refused before. */
+function noInflate(): Uint8Array {
+  throw new Error('renderPng: WOFF fonts cannot be read here');
+}
+
 /**
  * Draws an SVG as a PNG, as `@drawsmith/export/node` does, with resvg's
- * wasm build and the fonts given. Throws when the SVG cannot be read,
- * when no fonts are given, and a `RangeError` for a bad scale or a
- * picture over `maxPixels`.
+ * wasm build and the fonts given. `warnings` says what could not be drawn
+ * as asked: bytes in `fonts` or the font set that are not a font, left
+ * out (`font-unreadable`), and characters no font given has
+ * (`glyph-missing`).
+ *
+ * Throws when the SVG cannot be read, when no fonts are given, and a
+ * `RangeError` for a bad scale or a picture over `maxPixels`.
  */
 export async function renderPng(
   svg: string,
   options: WasmPngOptions
-): Promise<PngImage> {
+): Promise<PngImage & { warnings: PngWarning[] }> {
   if (!options?.fonts?.length)
     throw new Error(
       'renderPng: pass the font files as `fonts`; without them no text is drawn'
     );
-  const fonts = [...options.fonts];
-  for (const file of fontSetFileList(options.fontSet)) {
-    if (typeof file === 'string')
+  const warnings: PngWarning[] = [];
+  const fonts: Uint8Array[] = [];
+  const faces: Sfnt[] = [];
+  for (const given of namedFonts(options.fonts, 'fonts', options.fontSet)) {
+    if (typeof given.font === 'string')
       throw new Error(
-        `renderPng: a font set's file is a path (${file}), which cannot be read here; give its bytes`
+        `renderPng: a font set's file is a path (${given.font}), which cannot be read here; give its bytes`
       );
-    fonts.push(file);
+    const bytes = fontBytes(given.font);
+    const read = readGivenFont(bytes, given, noInflate);
+    if ('code' in read) warnings.push(read);
+    else {
+      fonts.push(bytes);
+      faces.push(...read.faces);
+    }
   }
-  const prepared = preparePng(
-    svg,
-    withFamiliesOf(
-      withFontSet(options),
-      fonts.filter(f => !isWoff(f) && !isWoff2(f))
-    )
-  );
+  const prepared = preparePng(svg, withFamiliesOf(withFontSet(options), fonts));
+  const missing = missingGlyphs(prepared.svg, faces, 'fonts');
+  if (missing) warnings.push(missing);
   await initPng(options.wasm);
-  return draw(await (started as Promise<ResvgWasm>), prepared, fonts);
+  return {
+    ...draw(await (started as Promise<ResvgWasm>), prepared, fonts),
+    warnings,
+  };
 }

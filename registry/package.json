@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "type-check": "tsc --noEmit",
-    "build:registry": "bunx shadcn@4.23.0 build --output dist/r"
+    "build:registry": "bun ../scripts/build-registry.ts"
   },
   "dependencies": {
     "@drawsmith/core": "workspace:*",

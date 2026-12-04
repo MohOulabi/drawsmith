@@ -2,6 +2,7 @@
    font set imports, and says what it covered. A command of its own shape,
    with no diagrams to report on, so it reads its own arguments. */
 
+import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -143,7 +144,7 @@ export async function font(
   };
   const instances: string[] = [];
   if (built.instances) {
-    const base = out.replace(/\.(ts|js|json)$/, '');
+    const base = out.replace(/\.(ts|m?js|json)$/, '');
     for (const [i, bytes] of built.instances.entries()) {
       const path =
         built.instances.length === 1 ? `${base}.ttf` : `${base}-${i + 1}.ttf`;
@@ -193,6 +194,13 @@ export async function font(
     );
     if (instances.length)
       lines.push(`  static instance for PNG export: ${instances.join(', ')}`);
+    // a JavaScript module was written as .js before, which Node reads as
+    // CommonJS in a project without "type": "module"
+    const earlier = out.replace(/\.mjs$/, '.js');
+    if (v.out === undefined && earlier !== out && existsSync(earlier))
+      lines.push(
+        `  ${shown(earlier)}, written before, is left as it was: import ${shown(out)} in its place`
+      );
     else if (built.reports.some(r => r.info.axes.length))
       lines.push(
         '  a PNG renderer draws a variable font at its default instance only: add --instance for a static file of this weight'

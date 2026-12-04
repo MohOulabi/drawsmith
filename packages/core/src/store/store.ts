@@ -35,8 +35,12 @@ import type { Open, Packed } from './history';
 import { absorb, pack, unpack } from './history';
 
 /** Where a batch of ops came from. `cancel` is a gesture or transaction
- *  being taken back. */
-export type OpSource = 'user' | 'host' | 'undo' | 'redo' | 'cancel';
+ *  being taken back. `layout` is an editor writing the places it drew
+ *  what the document left without one (every node of a document opened
+ *  with none, or a node an edit added without one): the document means
+ *  the same as before, so a host that saves on a change skips it, and the
+ *  next change carries the places. */
+export type OpSource = 'user' | 'host' | 'layout' | 'undo' | 'redo' | 'cancel';
 
 /** What the store holds. A new object whenever anything in it changes, so a
  *  view can compare by identity; elements no change touched stay the same
@@ -98,8 +102,9 @@ export interface StepName {
   readonly names?: readonly string[];
   /** The one plain argument that says what was set: the first given of
    *  `label`, `text`, `direction`, `layout`, `grid`, `size`, `color`,
-   *  `edge` (an alignment), `axis`, `dir`, `hidden`, `locked`, `backdrop`
-   *  and `collapsed`. For `setHidden`, `setLocked`, `setBackdrop` and
+   *  `edge` (an alignment), `axis`, `dir`, `hidden`, `locked`, `backdrop`,
+   *  `collapsed` and `stem` (a lifeline's tail resized, null when given
+   *  back). For `setHidden`, `setLocked`, `setBackdrop` and
    *  `setCollapsed` called without their flag, what the first element was
    *  left with. For `bringForward`, `sendBackward`, `bringToFront` and
    *  `sendToBack` that took nodes across the lines, `true` when they went
@@ -173,7 +178,8 @@ export interface ChangeEvent {
   readonly previous: DiagramDoc;
   /** The new version. */
   readonly version: number;
-  /** What changed it: a batch from one of the sources, or a load. */
+  /** What changed it: a batch from one of the sources, or a load. A host
+   *  that saves on a change skips `layout`, an editor's own placing. */
   readonly source: OpSource | 'load';
 }
 
@@ -190,8 +196,9 @@ export interface SelectionEvent {
 /** How a batch is applied. */
 export interface ApplyOptions {
   /** Who made the change. Absent: `host` for `apply`, `user` for `run` and
-   *  for a gesture's frames. */
-  source?: 'user' | 'host';
+   *  for a gesture's frames. `layout` is for an editor writing the places
+   *  it drew what the document left unplaced. */
+  source?: 'user' | 'host' | 'layout';
   /** Apply only if the document is still at this version; otherwise the
    *  batch is dropped with reason `stale`. For work computed against an
    *  earlier document, such as layout in a worker. */
@@ -316,7 +323,7 @@ export interface StoreOptions extends EditPolicy, HostLayouts {
   clock?: () => number;
 }
 
-/** The store. See `createDiagramStore`. */
+/** The document an editor changes, with its selection, its history and what a person may do, made by `createDiagramStore`. */
 export interface DiagramStore {
   /** The current state. */
   getState(): StoreState;
@@ -422,7 +429,7 @@ type Rec = Record<string, unknown>;
 
 /** Arguments that can say what a step set, in order of preference. */
 const VALUE_KEYS: readonly string[] =
-  'label text direction layout grid size color edge axis dir hidden locked backdrop collapsed frame'.split(
+  'label text direction layout grid size color edge axis dir hidden locked backdrop collapsed frame stem'.split(
     ' '
   );
 
@@ -719,7 +726,7 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
   function commit(
     next: Partial<StoreState>,
     notice: Notice = {},
-    source?: OpSource | 'load'
+    source?: ChangeEvent['source']
   ): void {
     const prev = state;
     const doc = next.doc ?? prev.doc;

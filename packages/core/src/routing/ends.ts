@@ -15,7 +15,7 @@ import type {
   Side,
 } from '../model';
 import { isSide } from '../model/constants';
-import { regionsOf } from '../model/region';
+import { END_FIELDS, type EndName, type MergeRefusal } from '../model/ends';
 import { ROUTER_DEFAULTS } from '../router/types';
 import {
   DEFAULT_STROKE,
@@ -23,9 +23,10 @@ import {
   headScale,
   headsOf,
 } from '../shapes/heads';
-import { isBar, resolvePort, shapePorts } from '../shapes/ports';
+import { resolvePort, shapePorts } from '../shapes/ports';
 import type { ShapeRegistry } from '../shapes/registry';
 import type { EndPoint } from './end-point';
+import { endKind, pointBusKey } from './merged';
 import { routingOf } from './routing-of';
 
 /** Air between the head and the corner before it. */
@@ -126,28 +127,26 @@ export function anchorOf(
   return side && { x: a.x, y: a.y, side };
 }
 
-/** The heads whose ends at one point of a node ride a bus as tree heads:
- *  a class diagram's generalisation and realisation, aggregation and
- *  composition. */
-export const BUS_HEADS: readonly ArrowHead[] = [
-  'triangle',
-  'diamond',
-  'diamondFilled',
-];
+export { BUS_HEADS } from './merged';
 
 /**
  * The name of the bus an end of `edge` may ride, from the document alone,
- * or undefined when it rides none: ends with the same name are drawn as
- * one line from their shared point until each turns off to its own end.
- * An end may ride one when it is at a point its document names (the
- * middle of a side with no place, a named port of its shape, or a place
- * on a side) and it is the tail of an arrow (no head, with one at the
- * other end), a tree head (`BUS_HEADS`), or a parent's `from` end in an
- * org chart whose lines draw no head. Ends of one name also agree in
- * dash, stroke width and how the line is drawn; colour is not read. An
- * end with an end label there, a line bent by hand, a hidden line, a
+ * or undefined when it rides none: ends with the same name are merged,
+ * drawn as one line from their shared point until each turns off to its
+ * own end. Like ends written on one point of one node are merged: the
+ * same side with the same place, or the same named port of its shape,
+ * whatever they draw there (the head's name, `tail` for an arrow's tail,
+ * `plain` for a line with no heads). At the middle of a side with no
+ * place only three kinds merge: the tail of an arrow (no head, with one
+ * at the other end), a tree head (`BUS_HEADS`), and a parent's `from` end
+ * in an org chart whose lines draw no head; other arrowheads there are
+ * spread along the side. Ends of one name also agree in dash, stroke
+ * width and how the line is drawn; colour is not read. A line bent by
+ * hand rides one too, sharing the straight stretch into the point and
+ * keeping its bends. An end with an end label there, a hidden line, a
  * message, a self-loop, an end on a group and an end on a bar never ride
- * one. Whether a name has two ends that may ride it, and the rule for two
+ * one.
+ * Whether a name has two ends that may ride it, and the rule for two
  * lines to the same far node, are `busesOf`'s.
  */
 export function busKey(
@@ -156,39 +155,42 @@ export function busKey(
   doc: DiagramDoc,
   shapes: ShapeRegistry
 ): string | undefined {
-  if (edge.hidden || edge.variant === 'message' || edge.from === edge.to)
-    return undefined;
-  if (edge.waypoints && edge.waypoints.length > 0) return undefined;
-  if ((end === 'from' ? edge.fromLabel : edge.toLabel) !== undefined)
-    return undefined;
-  const id = end === 'from' ? edge.from : edge.to;
-  const node = doc.nodes.find(n => n.id === id);
-  // The ends on a fork or join bar are spread along it (`barEnds`), never
-  // gathered at one point.
-  if (!node || node.hidden || isBar(node)) return undefined;
-  const port = end === 'from' ? edge.fromPort : edge.toPort;
-  if (port === undefined) return undefined;
-  const at = end === 'from' ? edge.fromAt : edge.toAt;
-  let point: string;
-  if (isSide(port)) point = at === undefined ? port : `${port}@${at}`;
-  else if (portSide(shapes, node, port) !== undefined) point = `:${port}`;
-  else return undefined;
-  const heads = headsOf(edge);
-  const own = heads[end];
-  const other = heads[end === 'from' ? 'to' : 'from'];
-  let kind: string;
-  if (own === 'none' && other !== 'none') kind = 'tail';
-  else if (BUS_HEADS.includes(own)) kind = own;
-  else if (
-    doc.kind === 'org' &&
-    !regionsOf(doc).at.has(edge.id) &&
-    end === 'from' &&
-    own === 'none' &&
-    other === 'none'
+  return pointBusKey(
+    edge,
+    end,
+    doc,
+    (node, port) => portSide(shapes, node, port) !== undefined
+  );
+}
+
+/**
+ * The first reason two line ends written on one point would not merge
+ * there, or null when they would: an end label at either end
+ * (`end-label`), a different mark at that end (`mark`: an arrow's tail, a
+ * line with no heads and each arrowhead are each their own), dash
+ * (`dash`), stroke width (`width`) or way of drawing the line
+ * (`routing`). Colour and opacity may differ. Where the ends are, and
+ * whether the lines may take part at all, are not read: `busesOf` says
+ * which ends do merge.
+ */
+export function unlikeEnds(
+  doc: DiagramDoc,
+  a: { edge: DiagramEdge; end: EndName },
+  b: { edge: DiagramEdge; end: EndName }
+): MergeRefusal | null {
+  if (
+    a.edge[END_FIELDS[a.end].label] !== undefined ||
+    b.edge[END_FIELDS[b.end].label] !== undefined
   )
-    kind = 'parent';
-  else return undefined;
-  const stroke = edge.style?.strokeWidth ?? DEFAULT_STROKE;
-  const dash = edge.dash === true ? 'dash' : 'line';
-  return `${id}\n${point}\n${kind}\n${dash}\n${stroke}\n${routingOf(doc, edge)}`;
+    return 'end-label';
+  if (endKind(a.edge, a.end, doc) !== endKind(b.edge, b.end, doc))
+    return 'mark';
+  if ((a.edge.dash === true) !== (b.edge.dash === true)) return 'dash';
+  if (
+    (a.edge.style?.strokeWidth ?? DEFAULT_STROKE) !==
+    (b.edge.style?.strokeWidth ?? DEFAULT_STROKE)
+  )
+    return 'width';
+  if (routingOf(doc, a.edge) !== routingOf(doc, b.edge)) return 'routing';
+  return null;
 }

@@ -1,0 +1,65 @@
+---
+title: Translate the editor
+description: Give the editor its words in your language, from the names of its tools and commands to what it tells a screen reader, with plurals your language's way.
+---
+
+By the end of this page your editor speaks Spanish: its tools, its commands, what it says when the selection changes, and the names of the steps undo walks back through.
+
+## Is this the one you want?
+
+- **Use this** for an editor you built from `EditorRoot` and `Canvas`. Every word the editor itself says goes through one dictionary.
+- **The ready-made editor in another language?** It has words of its own for its panels and dialogs, in English and Arabic, beside these. [Arabic and right to left](/docs/guides/rtl) covers them.
+
+## What you need
+
+- An editor built from `EditorRoot` and `Canvas`, as in [Build your own editor](/docs/guides/own-editor).
+- Nothing new to install.
+
+## The example
+
+<Example name='translate' />
+
+`app/edit/spanish.ts` is new. `app/edit/toolbar.tsx` and `app/edit/order-editor.tsx` change.
+
+## Steps
+
+**1. Write the words you need.** The editor's dictionary is called `Labels`. You give any part of it, and every word you leave out stays English, in <Lines example='translate' file='app/edit/spanish.ts' mark='words' />. `tools` names the tools, `commands` names the commands, and `steps` names the undo steps each command makes.
+
+**2. Count your language's way.** A word with a number in it, such as what the editor says when the selection changes, is a function that gets the counts. `Intl.PluralRules` picks the form for your language, so the same file works for a language with more than two plural forms.
+
+**3. Give the dictionary to the editor.** `labels` on `EditorRoot` takes it, in <Lines example='translate' file='app/edit/order-editor.tsx' mark='editor' />. Keep the value outside your components, so it is merged with the English once.
+
+**4. Use the same words in your controls.** Your buttons read the words from the dictionary in force. `useTool` gives each tool's `label`, in <Lines example='translate' file='app/edit/toolbar.tsx' mark='tools' />, and `useCommand` each command's, in <Lines example='translate' file='app/edit/toolbar.tsx' mark='commands' />. `useLabels` gives the whole dictionary, and `stepLabel` names an undo step with it, in <Lines example='translate' file='app/edit/toolbar.tsx' mark='last' />.
+
+## Check it works
+
+1. Open `/edit`. The tool buttons read Seleccionar, Mover la vista, Texto, Conectar and Conectar varios, and the commands Duplicar and Eliminar.
+2. Drag a stage. The bar says "Último paso: Movido: " with the stage's name.
+3. With a screen reader on, select two stages. It says "Seleccionado: 2 etapas".
+
+## If it does not work
+
+- **Some words stay English.** They are words you did not give, or words of your own page. Only what the editor says is in the dictionary. Look up the key on [Labels](/docs/reference/dom/labels#Labels).
+- **The type check says a key is missing.** You typed the whole dictionary as `Labels`. Type a part of it as `LabelsInput`.
+
+## Options
+
+- **A full dictionary.** Typed as `Labels`, every key is needed, so a language file that misses one does not compile. `DEFAULT_LABELS` is the English one to start from.
+- **A command's words anywhere.** `commandLabel(name)` gives a command's label from the dictionary in force, for a menu of your own.
+- **Right to left.** Words alone do not turn the editor round. [Arabic and right to left](/docs/guides/rtl) does.
+- **With no framework.** `mergeLabels(words)` puts your words over the English, `createEditor` takes the result as `labels`, and `session.setLabels` changes the words of a running session ([An editor without React](/docs/guides/no-react)).
+
+## What this does not do
+
+- Words from the engine itself are not in the dictionary: notes about layout and the warnings of an import stay English.
+- It does not pick a language for you. Choose the dictionary from your app's own language setting.
+
+## Reference used
+
+- [Labels](/docs/reference/dom/labels#Labels), every key of the dictionary
+- [`useLabels`](/docs/reference/react-edit/hooks#useLabels), [`useTool`](/docs/reference/react-edit/hooks#useTool) and [`useCommand`](/docs/reference/react-edit/hooks#useCommand)
+
+## Next
+
+- **Keys of your own:** [Keyboard shortcuts](/docs/guides/shortcuts).
+- **A menu on a right click:** [Add a right-click menu](/docs/guides/context-menu).

@@ -29,8 +29,8 @@ export const LANGUAGE_ALIASES: Record<string, string> = {
   console: 'sh',
 };
 
-/* Each block says its language, so its head can name it. */
-const MARK_LANGUAGE: ShikiTransformer = {
+/** Each block says its language, so its head can name it. */
+export const MARK_LANGUAGE: ShikiTransformer = {
   name: 'drawsmith-site:language',
   pre(node) {
     node.properties['data-language'] = this.options.lang;

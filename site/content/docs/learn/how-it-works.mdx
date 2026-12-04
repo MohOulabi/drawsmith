@@ -1,0 +1,68 @@
+---
+title: How does a diagram get drawn?
+description: Text or JSON becomes a document, the document is laid out, and the layout is drawn as plain SVG. Which package does each part.
+---
+
+Drawsmith reads what you give it into a **document**, the JSON a diagram is made of. It then works out where every box and line goes, and draws the result as plain SVG.
+
+<Example name='drawing-steps' />
+
+## Four steps, each plain data
+
+```mermaid title="From text to a picture"
+flowchart LR
+  text[Mermaid text] -->|read| doc[Document]
+  json[JSON] -->|repair| doc
+  doc -->|measure| sizes[Sizes]
+  sizes -->|lay out| geometry[Places]
+  geometry -->|build| scene[Scene]
+  scene -->|write| svg[SVG]
+```
+
+1. **Read.** Mermaid text is read into a document. JSON from anywhere is repaired into one by `coerceDoc`. PlantUML text and draw.io files are read into one too.
+2. **Measure and lay out.** Each label is measured in the diagram's font, and each box is sized to fit it. Layout then places the boxes and routes the lines between them. A box that already has a place keeps it.
+3. **Build the scene.** The **scene** is the list of things to draw, in order, after layout: shapes, lines, labels, each tagged with the element it draws.
+4. **Write.** The scene becomes SVG, either as a string or as React elements on your page.
+
+Each step is a plain function of the one before. What passes between them is plain JSON, so the same input gives the same SVG in Node, Bun, workers and browsers.
+
+## Where each step runs
+
+- **In a browser,** layout runs in a Web Worker, a script beside your page, so a large diagram never freezes it.
+- **On a server or in a script,** layout runs in the same thread, and `renderDiagram` does all four steps in one call.
+- **Colours** are CSS variables from `theme.css`, so one drawing follows your page between light and dark.
+
+## The packages
+
+Take only the packages you use. Each is split into entries, so a page bundles only what it imports.
+
+| Package | What it is for |
+| --- | --- |
+| `@drawsmith/core` | The engine: reading, layout, the SVG string and the two stylesheets. No React and no DOM. Install it with any of the others. |
+| `@drawsmith/react` | `Diagram` to show a diagram, `@drawsmith/react/edit` to edit one, `@drawsmith/react/server` to draw on a server. |
+| `@drawsmith/export` | PNG and PDF pictures, in a page or on a server. |
+| `@drawsmith/markdown` | Draws Mermaid fences in Markdown when a site is built. |
+| `@drawsmith/cli` | The `drawsmith` command, for build steps and CI. |
+| `@drawsmith/icons` | Icons as plain data, and sets from Iconify. |
+| `@drawsmith/workflow` | Step kinds, connection rules and a runner, for a workflow people draw and your code runs. |
+| `@drawsmith/dom` | Editing with no framework. A React app gets it through `@drawsmith/react` and never imports it. |
+
+The ready-made editor is not a package. You copy its files into your project with the shadcn command. [The reference](/docs/reference) lists every package with its entries and their sizes.
+
+## Three ways to use it
+
+Each way is built from the one below it, so you can start at the top and step down when you want more say.
+
+1. **The ready-made editor.** A whole editor you copy and own. [Add the ready-made editor to your app](/docs/guides/ready-made-editor).
+2. **The components.** `Diagram` shows a diagram. `EditorRoot` and `Canvas` make an editing surface, and you build the controls from hooks. [The path](/docs/learn/show-a-diagram) starts here.
+3. **The functions alone.** `renderDiagram` gives an SVG string with no browser. `useDiagramScene` gives the scene for a component of your own to draw.
+
+## Where you meet this
+
+- [Use a document](/docs/learn/use-a-document), where the path draws from JSON
+- [Draw on the server](/docs/guides/server), where `renderDiagram` runs all four steps
+- [Draw the diagram with your own component](/docs/reference/custom-viewer), which starts from the scene
+
+## Next
+
+[What is a document?](/docs/learn/document) explains the JSON every step reads.

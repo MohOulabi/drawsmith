@@ -26,7 +26,7 @@ export function KanbanBoard() {
   return (
     <div>
       <EditorRoot doc={doc} onChange={(next: DiagramDoc) => setDoc(next)}>
-        <Canvas style={{ height: 320 }} />
+        <Canvas style={{ height: 320 }} pressToPan />
       </EditorRoot>
       <p className='example-note'>Written back as Mermaid:</p>
       <pre className='example-note'>{toMermaid(doc).text}</pre>

@@ -49,6 +49,7 @@ describe('useEdgeEnds', () => {
       at: 0.3,
       setting: 'fixed',
       ports: [],
+      mergedWith: 0,
     });
     expect(result.current.to).toEqual(
       expect.objectContaining({ port: null, at: null, setting: 'automatic' })
@@ -116,5 +117,24 @@ describe('the ends of a mind map line', () => {
     expect(result.current.id).toBe('rc');
     expect(result.current.from).toBeNull();
     expect(result.current.to).toBeNull();
+  });
+});
+
+describe('the ends of a message', () => {
+  it('have no side, since a message always ends on its lifelines', () => {
+    const { store, wrapper } = withStore(
+      doc({
+        kind: 'sequence',
+        nodes: [
+          { id: 'a', shape: 'lifeline' },
+          { id: 'b', shape: 'lifeline' },
+        ],
+        edges: [{ id: 'm', from: 'a', to: 'b', variant: 'message' }],
+      })
+    );
+    const { result } = renderHook(() => useEdgeEnds(), { wrapper });
+    act(() => store.select(['m']));
+    expect(result.current.from?.sided).toBe(false);
+    expect(result.current.to?.sided).toBe(false);
   });
 });

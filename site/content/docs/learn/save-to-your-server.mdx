@@ -1,0 +1,73 @@
+---
+title: Save it to your server
+description: Keep every change made in your editor on your own server, and show the saved diagram on every visit.
+---
+
+By the end of this page, a change made in your editor is still there after a reload, and your home page shows the saved diagram too.
+
+## What you need
+
+This page starts from two things you may already have.
+
+- **The order flow kept as JSON.** It is `app/order-flow.json`, and `app/order-flow.tsx` draws it with `Diagram`. [Use a document](/docs/learn/use-a-document) makes both files.
+- **An editor at `/edit`.** It is `app/edit/order-editor.tsx`: an `EditorRoot` with a `Canvas` and three buttons, Add, Undo and Redo. [Let people edit it](/docs/learn/edit) builds it.
+
+If you have neither yet, take both from the example below. It shows every file whole.
+
+## Install
+
+Nothing new. `@drawsmith/react` and `@drawsmith/core` from the first page are all this uses.
+
+## The example
+
+<Example name='save-to-your-server' />
+
+The tabs say what each file is to you. A new file you make. A changed file you have, with new lines in it. `lib/diagram-store.ts` stands in for your database.
+
+## Steps
+
+**1. Decide where the diagram lives.** Your server keeps one copy of the diagram, and every page reads that copy. Here it is a JSON file, `.data/order-flow.json`, read by <Lines example='save-to-your-server' file='lib/diagram-store.ts' mark='read' /> and written by <Lines example='save-to-your-server' file='lib/diagram-store.ts' mark='write' />. A diagram is plain JSON, so your database can keep it as it is. Until anything is saved, `readDiagram` gives back the order flow you started with.
+
+**2. Give the browser a door to it.** The editor runs in the browser, and the browser cannot write to your server's files. So it sends the diagram to a route, in <Lines example='save-to-your-server' file='app/api/diagram/route.ts' mark='route' />. Anything can arrive at a route, so `coerceDoc` repairs what came into a valid diagram before it is stored. A body that is not JSON at all gets a 400.
+
+**3. Save when the diagram changes.** `EditorRoot` calls `onChange` after every change, undo and redo, in <Lines example='save-to-your-server' file='app/edit/order-editor.tsx' mark='editor' />. People often make several changes in a row, so `save` waits half a second after the last one and sends the diagram once, in <Lines example='save-to-your-server' file='app/edit/order-editor.tsx' mark='save' />. The word beside Redo tells people whether their work is safe. `pressToPan` on the canvas leaves the mouse wheel to your page until someone presses the canvas, so the page still scrolls past it.
+
+`onChange` also tells you when the editor places the stages of a diagram that has none placed yet, as the order flow has none the first time. That is not an edit, so the handler skips it with `if (source !== 'layout')`. Opening `/edit` then writes nothing, the first time too. A whole new diagram loaded into the editor, such as a template in the ready-made editor, is a change and is saved.
+
+**4. Read the saved diagram on every visit.** The edit page reads the diagram on your server and hands it to the editor, in <Lines example='save-to-your-server' file='app/edit/page.tsx' mark='load' />. `connection()` tells Next.js to read it again on every visit. Without it, Next.js reads the file once, when you build the app, and every visit shows the diagram from that moment. A new Next.js app goes further and refuses to build a page that reads a file outside `Suspense`. `Suspense`, in <Lines example='save-to-your-server' file='app/edit/page.tsx' mark='wait' />, shows "Loading the diagram…" for the moment the read takes.
+
+**5. Show the saved diagram on your home page.** The home page reads the same copy, in <Lines example='save-to-your-server' file='app/page.tsx' mark='load' />, and hands it to `OrderFlow`. `OrderFlow` now takes the diagram as a prop instead of importing the JSON itself, in <Lines example='save-to-your-server' file='app/order-flow.tsx' mark='prop' />. So what people edit is what everyone sees.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open `/edit` at the address it prints.
+2. Press Add. A new stage appears, and the word beside Redo goes from "Saving" to "Saved".
+3. Reload the page. The new stage is still there.
+4. Open your home page. It shows the new stage too.
+5. Open `.data/order-flow.json` in your app's folder. It holds the diagram you saved.
+
+## If it does not work
+
+- **The build stops with "Next.js encountered uncached or runtime data during prerendering".** A page reads the diagram outside `Suspense`. Put the read in a component of its own inside `Suspense`, as both pages here do.
+- **After a reload your change is not there.** The page that reads the diagram has no `await connection()`, so Next.js built it once with the diagram as it was then. Add the line before the read.
+- **The page could not load, or the build stopped, with "usePlace was called outside an EditorRoot".** Under `npm run dev` the page says "This page couldn't load", and Next.js shows the message over it and in your terminal. `npm run build` stops with the same message. `useHistory` or `usePlace` is called in the component that renders `EditorRoot`. A hook finds the editor above it, so move the call into a child, as `Toolbar` is here.
+- **The editor is not the height you wanted.** A canvas given no height is 480 pixels tall. Give it one, as `style={{ height: 480 }}` does here.
+- **The word beside Redo says "Not saved".** The route could not write the diagram. Look at your server's log.
+- **The diagram says "The diagram could not be drawn: its code did not arrive within 20 seconds."** The browser asked for the script files that draw the diagram and never got them. Reload the page. If it happens again, look in your browser's network tab for script files that never finish loading.
+- **The diagram never appears and nothing on the page responds.** You opened your dev server under another name for your computer, such as its number in place of its name, and Next.js does not start the page there. Open the address that `npm run dev` prints, or add the name to `allowedDevOrigins` in `next.config.ts` and start the dev server again.
+
+## A host with no disk
+
+Many hosts, such as serverless platforms, give your app no disk to keep files on. There the write in `lib/diagram-store.ts` fails, the route answers with an error, and the editor says "Not saved". On such a host, replace the store with your database before you deploy. Keep `readDiagram` and `writeDiagram` and what they take, and nothing else changes.
+
+## You now have
+
+- `lib/diagram-store.ts`, the one place the diagram is kept, ready to swap for your database.
+- `app/api/diagram/route.ts`, which repairs and stores what the editor sends.
+- An editor at `/edit` that saves half a second after each change and opens the saved diagram.
+- A home page that shows the saved diagram on every visit.
+
+## Next
+
+- **Want the whole editor instead of three buttons?** [Add the ready-made editor to your app](/docs/guides/ready-made-editor). It saves through a route like this one.
+- **Want to know what is in the JSON you saved?** [What is a document?](/docs/learn/document) walks through it.

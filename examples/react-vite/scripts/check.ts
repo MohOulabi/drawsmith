@@ -15,7 +15,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { axeViolations } from '@drawsmith/checks/axe';
+import { axeViolations, describeViolation } from '@drawsmith/checks/axe';
 import {
   CTRL,
   type Driver,
@@ -415,7 +415,7 @@ try {
   >('window.__firstPaint');
   const viewCount = Math.max(0, ...painted.map(f => f.views.length));
   const firstPaint: string[] = [];
-  let paintedOk = viewCount === 4;
+  let paintedOk = viewCount === 5;
   for (let v = 0; v < viewCount; v++) {
     const seen = painted
       .map(f => ({ t: f.t, view: f.views[v] }))
@@ -1762,7 +1762,7 @@ try {
   await need(
     `[...document.querySelectorAll('${ART}')].every(d => d.dataset.drawsmithStatus === 'ok')`
   );
-  check('three diagrams sit in the article', count === 3, String(count));
+  check('four diagrams sit in the article', count === 4, String(count));
   await evaluate(
     `document.querySelectorAll('${ART}')[1].scrollIntoView({ block: 'center' })`
   );
@@ -1828,10 +1828,67 @@ try {
     hidden.after > 0 && hidden.after < hidden.before && hidden.height > 0,
     `zoom ${hidden.before.toFixed(3)} -> ${hidden.after.toFixed(3)}, height ${Math.round(hidden.height)}`
   );
+  // A diagram whose box shrinks to what it holds still has the width of
+  // its drawing, as an image would, and gives way to a narrower box.
+  const shrunk = await evaluate<Record<string, number[]>>(`(async () => {
+    const d = document.querySelectorAll('${ART}')[0];
+    const home = d.parentElement;
+    const next = d.nextSibling;
+    const frames = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const out = {};
+    const boxes = {
+      'inline-flex': 'display:inline-flex',
+      'fit-content': 'width:fit-content',
+      'flex item': 'display:flex',
+      narrow: 'display:inline-flex;max-width:200px',
+    };
+    for (const [name, css] of Object.entries(boxes)) {
+      const box = document.createElement('div');
+      box.style.cssText = css;
+      home.insertBefore(box, next);
+      box.appendChild(d);
+      await frames();
+      await frames();
+      const r = d.getBoundingClientRect();
+      const g = d.querySelector('.drawsmith-diagram > g').getBoundingClientRect();
+      out[name] = [Math.round(r.width), Math.round(r.height), Math.round(g.width)];
+      home.insertBefore(d, box);
+      box.remove();
+    }
+    return out;
+  })()`);
+  check(
+    'a diagram in a box that shrinks to its content is drawn at its width',
+    Object.entries(shrunk).every(
+      ([name, [w, h, g]]) =>
+        h > 20 && g > w * 0.9 && (name === 'narrow' ? w === 200 : w > 400)
+    ),
+    Object.entries(shrunk)
+      .map(([name, [w, h]]) => `${name} ${w} by ${h}`)
+      .join(', ')
+  );
   await evaluate(
     `document.querySelectorAll('${ART}')[2].scrollIntoView({ block: 'center' })`
   );
   await shot('10-article-nested');
+
+  // Nodes that are buttons: each one's name holds the text it shows, as
+  // it reads, for a label run over two lines and one with an icon before
+  // it.
+  const STEPS = `document.querySelector('.article .steps')`;
+  await evaluate(`${STEPS}.scrollIntoView({ block: 'center' })`);
+  const stepNames = await evaluate<string[]>(
+    `[...${STEPS}.querySelectorAll('[role="button"]')].map(b => b.getAttribute('aria-label'))`
+  );
+  const stepLines = await evaluate<number>(
+    `${STEPS}.querySelector('[data-drawsmith-id="forgot"]').querySelectorAll('text').length`
+  );
+  const stepAxe = await axeViolations({ evaluate }, STEPS);
+  check(
+    'a node that is a button is named by its text as it reads, over two lines or after an icon',
+    stepLines >= 2 && stepNames.length === 2 && stepAxe.length === 0,
+    `${stepLines} lines; ${stepNames.join(' / ')}; ${stepAxe.map(describeViolation).join('; ')}`
+  );
 
   // Accessibility: the keyboard walk over the architecture sample, and axe
   // over the whole page (the playground and the article) in both themes.

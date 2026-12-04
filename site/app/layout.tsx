@@ -5,10 +5,22 @@ import '@drawsmith/core/theme.css';
 import '@drawsmith/core/fonts.css';
 import './global.css';
 import type { Metadata, Viewport } from 'next';
+import localFont from 'next/font/local';
 import type { ReactNode } from 'react';
 import { Document } from '~/components/document';
 import { Providers } from '~/components/providers';
 import { SITE } from '~/lib/site';
+
+/* The text face for Latin letters, the same file the stylesheet above
+   loads, given to Next so the page asks for it with its first bytes and
+   draws in a fallback sized to match until it arrives: a heading or a lead
+   that wrapped in the fallback would otherwise move everything under it. */
+const textFace = localFont({
+  src: '../node_modules/@fontsource-variable/fustat/files/fustat-latin-wght-normal.woff2',
+  weight: '200 800',
+  variable: '--font-text-latin',
+  display: 'swap',
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),
@@ -41,7 +53,7 @@ export const viewport: Viewport = {
    sides from logical properties. */
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <Document>
+    <Document className={textFace.variable}>
       <Providers>{children}</Providers>
     </Document>
   );

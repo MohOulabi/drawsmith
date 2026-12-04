@@ -17,7 +17,7 @@ const EXTENSIONS: readonly EditorExtension[] = [connectedCopy];
 export function ConnectedCopy() {
   return (
     <EditorRoot defaultDoc={doc} extensions={EXTENSIONS}>
-      <Canvas style={{ height: 320 }} />
+      <Canvas style={{ height: 320 }} pressToPan />
     </EditorRoot>
   );
 }

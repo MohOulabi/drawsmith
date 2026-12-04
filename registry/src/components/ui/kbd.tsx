@@ -16,7 +16,7 @@ function Kbd({
       dir='ltr'
       className={cn(
         'inline-flex h-[18px] w-fit min-w-[18px] items-center justify-center gap-0.5 rounded-soft border border-rule px-[5px]',
-        'font-mono text-key leading-none font-normal text-ink-soft [unicode-bidi:isolate] select-none',
+        'font-code text-key leading-none font-normal text-ink-soft [unicode-bidi:isolate] select-none',
         className
       )}
       {...props}

@@ -1,6 +1,11 @@
 // @vitest-environment happy-dom
 import type { DiagramDoc } from '@drawsmith/core';
-import { createDiagramStore, setGrid, setGridSize } from '@drawsmith/core/edit';
+import {
+  createDiagramStore,
+  relabel,
+  setGrid,
+  setGridSize,
+} from '@drawsmith/core/edit';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { createRef, StrictMode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -30,6 +35,62 @@ function Undo() {
 }
 
 describe('Canvas', () => {
+  it('says that the places it writes when it opens a document are its own', async () => {
+    const changes: string[] = [];
+    const ops: string[] = [];
+    let saved: DiagramDoc | undefined;
+    let saves = 0;
+    const open: DiagramDoc = {
+      version: 1,
+      nodes: [
+        { id: 'a', label: 'Start' },
+        { id: 'b', label: 'End' },
+      ],
+      edges: [{ id: 'ab', from: 'a', to: 'b' }],
+    };
+    const ref = createRef<CanvasHandle>();
+    const { container } = render(
+      <EditorRoot
+        defaultDoc={open}
+        onChange={(doc, { source }) => {
+          changes.push(source);
+          // The documented way to save: everything but the canvas's own
+          // placing.
+          if (source === 'layout') return;
+          saves++;
+          saved = doc;
+        }}
+        onOps={event => ops.push(event.source)}
+      >
+        <Canvas ref={ref} />
+      </EditorRoot>
+    );
+    await waitFor(() =>
+      expect(
+        container.querySelectorAll('[data-drawsmith-kind="node"]').length
+      ).toBe(2)
+    );
+    const store = ref.current?.getSession()?.store;
+    await waitFor(() =>
+      expect(store?.getState().doc.nodes.every(n => n.x !== undefined)).toBe(
+        true
+      )
+    );
+    // The first layout is written with its own source, and nothing is
+    // saved.
+    expect(ops).toEqual(['layout']);
+    expect(changes).toEqual(['layout']);
+    expect(saves).toBe(0);
+    expect(store?.getState().canUndo).toBe(false);
+    // A person's change is, and it carries the places.
+    act(() => {
+      store?.run(relabel, { id: 'a', label: 'Begin' });
+    });
+    expect(changes).toEqual(['layout', 'user']);
+    expect(saves).toBe(1);
+    expect(saved?.nodes.every(n => n.x !== undefined)).toBe(true);
+  });
+
   it('draws the store, in StrictMode too, and says what is selected', async () => {
     const store = createDiagramStore({ doc: DOC });
     const ref = createRef<CanvasHandle>();

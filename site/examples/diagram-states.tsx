@@ -32,10 +32,10 @@ const states: Pick<
 };
 
 export function DiagramStates() {
-  const [input, setInput] = useState<keyof typeof INPUTS>('gantt');
+  const [input, setInput] = useState<keyof typeof INPUTS>('flowchart');
   return (
     <div>
-      <div className='example-controls'>
+      <div className='mb-2 flex flex-wrap gap-2'>
         {Object.keys(INPUTS).map(name => (
           <button
             key={name}

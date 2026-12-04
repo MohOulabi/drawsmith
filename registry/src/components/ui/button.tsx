@@ -19,7 +19,7 @@ export interface ButtonVariantProps {
 const buttonVariants: (props?: ButtonVariantProps) => string = cva(
   [
     'inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-soft border',
-    'font-sans text-ui leading-none select-none',
+    'font-text text-ui leading-none select-none',
     'transition-[color,background-color,border-color] duration-(--lw-duration-state) ease-calm',
     'outline-none focus-visible:focus-ring',
     'disabled:cursor-not-allowed aria-disabled:cursor-not-allowed',

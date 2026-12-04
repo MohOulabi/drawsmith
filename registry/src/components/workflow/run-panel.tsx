@@ -295,7 +295,7 @@ export function RunLog({
               data-at={l.at}
               className='flex gap-2 px-1.5 py-0.5 text-meta'
             >
-              <span className='w-12 shrink-0 text-end font-mono text-key leading-[1.45rem] text-ink-soft tabular-nums'>
+              <span className='w-12 shrink-0 text-end font-code text-key leading-[1.45rem] text-ink-soft tabular-nums'>
                 {words.seconds(l.at)}
               </span>
               <span>{words.line(l)}</span>

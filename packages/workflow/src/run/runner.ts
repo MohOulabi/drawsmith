@@ -53,9 +53,11 @@ export type StepHandler<T extends StepKindMap, K extends keyof T & string> = (
   call: StepCall<T, K>
 ) => StepResult | Promise<StepResult>;
 
-/** A handler for each step kind. */
+/** A handler for each step kind. Where the kinds are known to the type
+ *  system, as `defineStepKinds` gives them, one missing or misnamed is a
+ *  type error; `missingHandlers` checks handlers made at run time. */
 export type StepHandlers<T extends StepKindMap> = {
-  readonly [K in keyof T & string]?: StepHandler<T, K>;
+  readonly [K in keyof T & string]: StepHandler<T, K>;
 };
 
 /** Why a step failed. */
@@ -164,6 +166,27 @@ export interface WorkflowRun {
   /** The `ended` event, once every started call has settled. Never
    *  rejects. */
   readonly ended: Promise<RunEnded>;
+}
+
+/**
+ * The step kinds `doc` uses that `handlers` has no handler for, in the
+ * order their first steps come in the document. Empty when a run can
+ * start. A run started without one fails before any call, with
+ * `no-handler`; this says so before, and names every such kind.
+ */
+export function missingHandlers<T extends StepKindMap>(
+  kinds: StepKinds<T>,
+  doc: DiagramDoc,
+  handlers: NoInfer<Partial<StepHandlers<T>>>
+): string[] {
+  const missing: string[] = [];
+  for (const step of readFlow(kinds as StepKinds, doc).steps.values())
+    if (
+      !missing.includes(step.kind) &&
+      typeof handlers[step.kind as keyof T & string] !== 'function'
+    )
+      missing.push(step.kind);
+  return missing;
 }
 
 /** The default most calls one run makes: a guard against a frozen page,

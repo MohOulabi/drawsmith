@@ -1,0 +1,31 @@
+---
+title: Commands
+description: Every built-in command by name, the arguments it takes and the switch that governs it. Made from the published types when this site is built.
+packages: ['@drawsmith/core']
+---
+
+A command is a named change to a document, and one run is one undo step. Each built-in one is a function of `@drawsmith/core/edit`, run as `store.run(duplicate)`, as `useCommand('duplicate').run()` in React, or by a key binding that names it.
+
+| How it is run or stopped | What happens |
+| --- | --- |
+| `abilities` on `EditorRoot`, `Canvas` or the store | A command whose switch is off gives no change. The switches are `ABILITIES`: `move`, `resize`, `rotate`, `connect`, `editText` and `delete`. |
+| `readOnly` | Every command is off, your own included. |
+| A command that acts on the selection | It takes no arguments to do so. |
+| `autoLayout`, `autoLayoutSelection` | They lay out with the layout the document gets, a layout of your own included. |
+| A command of your own | Named `custom:<name>` and given in `commands` as a `CommandEntry`. |
+
+## Commands of your own
+
+| `CommandEntry` field | What it does |
+| --- | --- |
+| `name` | `custom:<name>`. |
+| `run` | The command. Its arguments are passed through unchecked, so read them with care. |
+| `label` | What a palette shows. Absent: a label made from the name. |
+| `takesArgs` | True when it needs arguments to do anything, false when it acts on the selection with none, so a palette knows whether to list it. |
+| `needs` | The switches that must be on for it to run. While one is off it is refused as a built-in command that switch governs is: it gives no change, a control built on `useCommand` turns off, and a key bound to it does nothing. Absent: no switch governs it, and only `readOnly` stops it. |
+
+Give `needs` to each command of yours that moves, resizes, connects, rewrites text or deletes. `canConnect` is never asked about a command of yours, since only the command knows which lines it makes.
+
+## Every command
+
+<CommandReference />

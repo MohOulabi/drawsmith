@@ -2573,6 +2573,16 @@ try {
     );
     await Bun.sleep(400);
     await picture(`editor-light-template-${id}-beside`);
+    // It arrives in view with nothing selected, so a first drag on one of
+    // its parts moves that part and not the whole diagram.
+    const leftSelected = await evaluate<string[]>(
+      `[...${STORE}.getState().selection]`
+    );
+    check(
+      `templates: the ${id} template added beside leaves nothing selected`,
+      leftSelected.length === 0,
+      JSON.stringify(leftSelected)
+    );
     // Edited in place: Tab adds a topic to the map, and a lifeline takes
     // a new name.
     const first = region.members[0] ?? '';
@@ -3011,6 +3021,50 @@ try {
     'templates under More shapes: a host that gives no templates sees no Templates part',
     noTemplates
   );
+
+  // A frame round lifelines (Mermaid's `box`): Delete takes its
+  // lifelines and their messages, as every frame's does, so the menu
+  // shows Ungroup, which keeps them, right beside it.
+  {
+    await evaluate(
+      `${STORE}.load(${js({
+        version: 1,
+        kind: 'sequence',
+        groups: [{ id: 'shop', label: 'Shop' }],
+        nodes: [
+          { id: 'u', label: 'User', shape: 'lifeline' },
+          { id: 'w', label: 'Web', shape: 'lifeline', group: 'shop' },
+          { id: 'a', label: 'API', shape: 'lifeline', group: 'shop' },
+        ],
+        edges: [
+          { id: 'm0', from: 'u', to: 'w', variant: 'message', label: 'open' },
+          { id: 'm1', from: 'w', to: 'a', variant: 'message', label: 'load' },
+        ],
+      })})`
+    );
+    await need(
+      `window.lineweightEditor.session()?.getStatus() === 'ok' && (window.lineweightEditor.session()?.getGeometry()?.nodes.length ?? 0) === 3`,
+      10_000
+    );
+    await evaluate(
+      `${STORE}.select(['shop']); window.lineweightEditor.session().focus()`
+    );
+    await press(KEYS.F10, SHIFT);
+    await need(`!!document.querySelector(${js(MENU)})`, 3000);
+    const boxRows = await evaluate<string[]>(
+      `[...document.querySelectorAll(${js(`${MENU} [role=menuitem]`)})].map(e => e.dataset.command ?? e.dataset.action ?? '')`
+    );
+    await picture('menu-sequence-box');
+    await press(KEYS.Escape);
+    const at = boxRows.indexOf('deleteElements');
+    check(
+      'a frame round lifelines: the menu shows Ungroup right before Delete, once',
+      at > 0 &&
+        boxRows[at - 1] === 'ungroup' &&
+        boxRows.filter(r => r === 'ungroup').length === 1,
+      boxRows.join(' | ')
+    );
+  }
 
   // Motion: what floats fades in, except under reduced motion, where
   // nothing changes over time.

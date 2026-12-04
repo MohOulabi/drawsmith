@@ -39,7 +39,7 @@ const DOC: DiagramDoc = {
 export function MakeRoom() {
   return (
     <EditorRoot defaultDoc={DOC} extensions={EXTENSIONS}>
-      <Canvas style={{ height: 380 }} />
+      <Canvas style={{ height: 380 }} pressToPan />
     </EditorRoot>
   );
 }

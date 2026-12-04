@@ -1,0 +1,27 @@
+---
+title: Warnings
+description: Every stable code a reader, a writer, layout, a repair or a check can give, by who gives it. Made from the code that declares each list when this site is built.
+packages: ['@drawsmith/core']
+---
+
+Nothing in the engine throws on bad input: what it skipped, guessed, repaired or could not draw comes back as a warning with a stable `code` and a `message` in English. Codes stay the same between releases and messages may be reworded. A minor release may add a code, so treat one you do not know as a warning ([What can you rely on before 1.0?](/docs/learn/stability)).
+
+`renderDiagram`, `useDiagramScene` and `Diagram` give one `warnings` list, each warning tagged with `from`: the reader, the document or layout. [Check a diagram for mistakes](/docs/guides/check) reads them.
+
+## Values beside the message
+
+To say a warning in your own words, write a sentence per code and fill it from these values. A code you have no sentence for is shown in its `message`.
+
+| Value | Given by | What it holds |
+| --- | --- | --- |
+| `id` | The draw.io reader and writer and the Mermaid writer, when the warning is about one element | The element, or the draw.io cell |
+| `path` | `coerceDoc` and `validateDoc` | Where in the document, such as `nodes[3].shape` |
+| `line`, `column` | The Mermaid and PlantUML readers | Where in the text |
+| `given` | `DrawioWarning`, and `DrawioWriteWarning` for `stand-in` | What the file wrote, such as the shape or the style keys left out, or your shape that was written as a built-in |
+| `drawnAs` | `DrawioWarning`, and `DrawioWriteWarning` for `stand-in` | What is drawn or written instead |
+| `count` | `too-many-warnings` from every reader, and the draw.io reader's `other-pages`, `layers-flattened` and `labels-joined` | How many |
+| `page` | The draw.io reader's `other-pages`, `page-not-found`, `page-unreadable` and `malformed-xml` | The page, by name |
+
+The ready-made editor's import and export dialogs take such sentences as `importWarningCodes` and `exportWarningCodes` in their words, which `EDITOR_LABELS_AR` fills for every code ([Arabic and right to left](/docs/guides/rtl#options)).
+
+<WarningReference />

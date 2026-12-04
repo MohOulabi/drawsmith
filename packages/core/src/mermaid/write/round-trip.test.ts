@@ -323,3 +323,75 @@ describe('a mind map with a folded branch, written out', () => {
     ]);
   });
 });
+
+describe('the rows of an entity, written out', () => {
+  const entity = (rows: string[]): DiagramDoc => ({
+    version: 1,
+    kind: 'er',
+    nodes: [{ id: 'T', label: 'T', compartments: [rows] }],
+    edges: [],
+  });
+  const said = (w: { warnings: { code: string; id?: string }[] }) =>
+    w.warnings.map(x => [x.code, x.id]);
+  const rowsBack = (text: string): string[] => {
+    const again = fromMermaid(text);
+    expectValidDoc(again);
+    if (again.status !== 'ok') throw new Error(again.status);
+    return again.doc.nodes[0]?.compartments?.[0] ?? [];
+  };
+
+  it('writes every row it can, and says which it could not', () => {
+    const written = toMermaid(entity(['PK  id     int', '    email', 'UK']));
+    expect(written.text).toBe(
+      'erDiagram\n  T {\n    int id PK\n    unknown email\n  }\n'
+    );
+    expect(said(written)).toEqual([
+      ['skipped', 'T'],
+      ['not-reimported', 'T'],
+    ]);
+    expect(written.warnings[0]?.message).toContain('row 3');
+    expect(written.warnings[1]?.message).toContain('"email"');
+    expect(rowsBack(written.text)).toEqual([
+      'PK  id     int',
+      '    email  unknown',
+    ]);
+    expect(toMermaid(entity(['UK'])).text).toBe('erDiagram\n  T\n');
+  });
+
+  it('reads rows written with two spaces and no padding each by its own runs', () => {
+    const written = toMermaid(
+      entity([
+        'PK  id  bigint',
+        'FK  product_id  bigint',
+        '    created_at  timestamptz',
+      ])
+    );
+    expect(written.text).toBe(
+      [
+        'erDiagram',
+        '  T {',
+        '    bigint id PK',
+        '    bigint product_id FK',
+        '    timestamptz created_at',
+        '  }',
+        '',
+      ].join('\n')
+    );
+    expect(written.warnings).toEqual([]);
+    expect(rowsBack(written.text)).toEqual([
+      'PK  id          bigint',
+      'FK  product_id  bigint',
+      '    created_at  timestamptz',
+    ]);
+  });
+
+  it('keeps the columns when a key cell holds something that is not a key', () => {
+    const written = toMermaid(entity(['PK  id    int', 'x   name  text']));
+    expect(written.text).toBe(
+      'erDiagram\n  T {\n    int id PK\n    text name\n  }\n'
+    );
+    expect(said(written)).toEqual([['dropped', 'T']]);
+    expect(written.warnings[0]?.message).toContain('"x"');
+    expect(rowsBack(written.text)).toEqual(['PK  id    int', '    name  text']);
+  });
+});

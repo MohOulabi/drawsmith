@@ -3,7 +3,7 @@
 import { Diagram, type DiagramHandle } from '@drawsmith/react';
 import { useRef } from 'react';
 
-const source = `flowchart TD
+const source = `flowchart LR
   idea[Idea] --> plan[Plan] --> build[Build]
   build --> test{Tests pass?}
   test -->|No| build
@@ -14,7 +14,7 @@ export function DiagramButtons() {
   const view = useRef<DiagramHandle>(null);
   return (
     <div>
-      <div className='example-controls'>
+      <div className='mb-2 flex flex-wrap gap-2'>
         <button type='button' onClick={() => view.current?.zoomIn()}>
           Zoom in
         </button>

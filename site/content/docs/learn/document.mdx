@@ -1,0 +1,56 @@
+---
+title: What is a document?
+description: A Drawsmith diagram is one plain JSON object, called the document. What is in it, where it comes from, and how any JSON becomes a valid one.
+---
+
+Every diagram is a **document**: a JSON object with a list of nodes and a list of edges. Everything else in Drawsmith reads a document or changes one.
+
+<Example name='smallest-document' />
+
+## What is in it
+
+- A **node** is a box with an `id` and a `label`.
+- An **edge** is a line between two nodes. `from` and `to` hold their ids, and it has an `id` of its own.
+- A **group** is a frame round some nodes, listed in `groups`. It is optional.
+- An id names one thing in the whole document, so a node and an edge never share one.
+
+A node has no place here. When a node has none, Drawsmith works out where it goes. When a person drags it, the editor writes `x` and `y`, and from then on it stays there. A document with some places keeps them and fits the rest round them.
+
+## Leaving a field out means its default
+
+Every optional field has a default, and leaving it out means exactly that. Drawsmith never writes a field only to state its default, so a saved document holds only what someone chose. [The document format](/docs/reference/document-format) lists every field with its default.
+
+## Where a document comes from
+
+- You write it, as above, or your code builds it from your own data.
+- Mermaid text is read into one. `<Diagram source>` does this for you.
+- PlantUML text and draw.io files are read into one too. [What can you open and save?](/docs/learn/formats) has every format.
+- An editor gives you one in `onChange` after every change.
+
+## Why not Mermaid text?
+
+Mermaid cannot hold what people do by hand: where they dragged a box, or the colour they picked. A document can. So you can show Mermaid, but you edit and save documents.
+
+## Any JSON can be made into one
+
+`coerceDoc`, from `@drawsmith/core`, takes any JSON and gives back a valid document, with a note for each thing it repaired. It never throws. Use it on JSON from a request, a file or an AI model. It reads `"source"` as `from`, a number written as a string as a number, and an edge written as `"a -> b"`. A field it does not know is kept under the element's `meta`, so nothing is lost. `validateDoc`, from `@drawsmith/core/validate`, checks strictly instead, and says what is wrong without repairing it.
+
+## Fields worth knowing
+
+- **`meta` is yours.** Put any JSON there, on the document or on any element. Every edit carries it along, and nothing reads it to draw.
+- **`link`** on a node makes it a link in every picture that can hold one. A PNG cannot.
+- **`style`** holds how an element looks: a palette `color`, `opacity` from 0 to 1, and `shadow`, the name of a shadow from the theme.
+- **Paint order is list order.** A later node is drawn above an earlier one. A node with `backdrop: true` is drawn beneath the lines.
+- **`icons`** on the document holds icons as path data, so the diagram draws them with no icon set given.
+- **A group with a `layout`** places its members by a rule of its own, such as a stack of cards or a mind map beside a flowchart.
+
+## Where you meet this
+
+- [Use a document](/docs/learn/use-a-document), step 2 of the path
+- [Save it to your server](/docs/learn/save-to-your-server), which stores one
+- [Change a diagram from code](/docs/guides/change-in-code), with commands that change a document as a person would
+- [The document format](/docs/reference/document-format), every field
+
+## Next
+
+[How does editing work?](/docs/learn/editing-model) shows who holds the document while people change it.

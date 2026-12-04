@@ -1,0 +1,63 @@
+---
+title: The editor's templates
+description: The ready-made editor's starting points, from a flowchart to a kanban board, where a person meets them, and what a person can do by hand in each kind of diagram.
+---
+
+A template is a starting point of a few elements with plain words to replace. The ready-made editor's are `DEFAULT_TEMPLATES` in English and `DEFAULT_TEMPLATES_AR` in Arabic, from `@/components/lineweight/editor/default-templates`, and `templates` on `Editor` takes your own list, a default list joined with yours, or `null` for none ([Replace or remove the editor's panels](/docs/guides/editor-panels)).
+
+## The default list
+
+| Template | What it holds |
+| --- | --- |
+| Flowchart | A start, steps, a decision with a way for yes and a way for no, and an end. |
+| Kanban board | A board of columns with a few cards to move along, as a Mermaid kanban board is read. |
+| Mind map | A main idea with topics round it, as a Mermaid mind map is read. |
+| Sequence diagram | A few parts and the messages between them, as a Mermaid sequence diagram is read. |
+| Org chart | A lead, managers and their team members, laid out as a tree. |
+| Swimlane | Lanes, one for each role, with a short process across them. |
+| Entity diagram | Tables with their keys and fields, the first related one to many to the others, as a Mermaid entity diagram is read. |
+| Class diagram | A base class and classes that extend it, as a Mermaid class diagram is read. |
+| Activity diagram | A start, actions that fork and join, and an end, as a Mermaid state diagram is read. |
+| User journey | Stages, each over a touchpoint with its score out of five and who takes part, as a Mermaid user journey is read. |
+| Timeline | Periods in order, each with its events under it, as a Mermaid timeline is read. |
+| Network diagram | A user, a firewall, a router, a server and a database, with the built-in icons. |
+| C4 containers | A person, a web app, an API, a database and an external system, with what each uses, as a Mermaid C4 container diagram is read. |
+
+In Arabic every word is Arabic, and the diagrams that flow across read from the right.
+
+## Where a person meets them
+
+- **New from template** in the document bar opens the template dialog. Each template shows its name, a line on what it is for and a picture drawn from itself. The command palette offers the same dialog.
+- **More shapes**, the last button among the shapes in the tool rail, lists the templates after the shapes. Its search finds them by name, and **All templates…** opens the dialog.
+- An empty canvas shows a card with **New from template**. Only the card takes the pointer, so a double click round it still places a shape.
+- A read-only editor shows no card, and turns the button and the palette row off.
+
+## How one is added
+
+- On an empty canvas, **Use this template** makes it the diagram.
+- On a canvas that holds a diagram, the dialog offers **Replace the diagram** and **Add beside it**, which lays the template out on its own and places it clear of what is there, as an import does.
+- A sequence diagram and a mind map go beside a diagram as a region of their own ([Several diagrams on one canvas](/docs/guides/several-diagrams)).
+- Under **More shapes**, a click or Enter adds it beside the diagram with what it added selected and in view. Dragged onto the canvas, it lands with its top left where it is let go. Replacing the diagram is left to the dialog.
+- In the dialog the arrow keys move between templates and follow a right to left editor. Enter or a double click does the main action, and Escape closes it.
+- Each is one undo step, and afterwards the canvas has focus, so Delete and the arrow keys act on what was added.
+
+## Written as Mermaid
+
+A template read as Mermaid reads it is written back as its own type, and the export names only what of its look Mermaid cannot hold. The C4 template is written back as a C4 container diagram. The org chart is written as a flowchart, since Mermaid has none. The network template draws each device as a box with its icon inside, which `architecture-beta` cannot draw, so it is written as a flowchart that keeps the icons, and the export says so. Make the devices icons and give every line its sides, and it is written as `architecture-beta`.
+
+## What a person can do by hand
+
+Selecting, typing, moving, styling, undo and deleting work in every diagram. Each kind adds what it is made of.
+
+- **Flowchart, activity diagram.** A click on a connection point adds a step beside it, connected, of the same shape. Lines are drawn from the points and their ends moved by their handles.
+- **Kanban board.** A card dragged moves to another place or column, and the arrow keys move a selected card a place. A card added to a column takes its neighbours' width. With a column selected, **Frame selection** (Alt+Mod+G) adds an empty column after it.
+- **Mind map.** Tab adds a subtopic and Enter a topic beside it. A topic dragged onto another moves under it. Deleting a topic hangs its subtopics under its parent.
+- **Sequence diagram.** A drag from a lifeline's stem to another draws a message. A message's line moves it in time and a lifeline's header moves it along, by drag or by the arrow keys. With a message selected, Left and Right move its arrowhead to the next lifeline, and Shift with them moves the end it starts from ([Sequence diagrams](/docs/guides/sequence-diagrams#editing-by-hand)).
+- **Org chart.** **Add child** and **Add sibling** in a box's context menu add a report or a peer. A connection point adds a report on a line like the chart's. Deleting a manager hangs the manager's reports under the manager above.
+- **Swimlane.** A lane's context menu has **Add lane**, **Move lane earlier** and **Move lane later**. The canvas's menu adds a lane after the last, and Alt+Mod+G adds one after the selected lane. A lane dragged by its title moves among the lanes, with its steps. **Duplicate** copies a lane with its steps as the next lane. Deleting a lane takes its steps with it, and the lanes after it close the gap.
+- **Entity diagram, class diagram.** A connection point adds a table or a class beside it, with the same compartments and no rows. Rows and members are the node's `compartments`, which your code or the JSON changes. The canvas does not edit them.
+- **User journey.** **Add sibling** on a stage, or a connection point on the left or right of a stage or its card, adds a stage with its touchpoint card, keeping the card's score and the people taking part. **Move up among siblings** and **Move down among siblings** reorder stages ([User journeys](/docs/guides/journeys#editing)).
+- **Timeline.** A connection point above or below an event adds the next event on the same dashed line. One on the left or right adds a period with its first event ([Timelines](/docs/guides/timelines#editing)).
+- **Network diagram, C4 containers.** A connection point adds the same kind of element beside it: a device with the same icon, or a C4 element of the same type.
+
+In a template that reads from the right, the stages, periods and lanes that follow go on to the left.

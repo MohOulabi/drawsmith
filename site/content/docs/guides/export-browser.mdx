@@ -1,0 +1,89 @@
+---
+title: Export SVG and PNG in the browser
+description: Let people choose the size, the colours and the background of a picture, export only what they selected, and know what a PNG keeps of what they see.
+---
+
+By the end of this page your editor has an export panel: people choose the scale, light or dark colours and the background, tick "Only the selection", and download the picture as PNG or SVG.
+
+## Is this the one you want?
+
+- **Use this** for picture choices in your own editor, made in the browser.
+- **Only need two plain buttons?** [Export a picture](/docs/learn/export) adds SVG and PNG buttons in a few lines. This page starts where it stops.
+- **A picture made by your server, at an address?** [Export PNG on a server or at the edge](/docs/guides/export-server).
+- **A PDF?** [Export a PDF](/docs/guides/export-pdf).
+- **Using the ready-made editor?** Its export dialog has these choices already. [Add export formats to the editor](/docs/guides/editor-export) adds PNG to it.
+
+## What you need
+
+- An app with an editor, as in [Let people edit it](/docs/learn/edit): `EditorRoot` and `Canvas` from `@drawsmith/react/edit`.
+
+## Install
+
+```npm
+npm install @drawsmith/export
+```
+
+You have it already if you followed [Export a picture](/docs/learn/export).
+
+## The example
+
+<Example name='export-choices' />
+
+`app/export/export-panel.tsx` is the panel. It reads the editor, so it goes inside `EditorRoot`, as `picture-editor.tsx` shows. In your own editor, put it where the download buttons from [Export a picture](/docs/learn/export) were.
+
+## Steps
+
+**1. Take the picture, or only the selection.** `getScene()` gives the picture on the canvas now. With "Only the selection" ticked, `selectionScene` cuts it down to the selected elements with a margin round them, in <Lines example='export-choices' file='app/export/export-panel.tsx' mark='picture' />. A selected frame brings what is inside it. A line comes along when both its ends are selected, or when it is selected itself. With nothing drawn in the selection, it gives `null`, and the panel says to select something.
+
+**2. Say what the background is.** `background` takes `true` for the diagram's own ground, `false` for none, so the PNG has a see-through ground, or any CSS colour, in <Lines example='export-choices' file='app/export/export-panel.tsx' mark='grounds' />.
+
+**3. Draw the PNG.** `renderPng` from `@drawsmith/export/browser` draws the SVG into an image in the browser and gives a PNG `Blob`, in <Lines example='export-choices' file='app/export/export-panel.tsx' mark='png' />. `scale` is pixels per unit of the diagram, so 2 is twice the size on screen. `colors` is `light` or `dark`, whatever the page shows. It throws when the picture would pass 40 million pixels or 16,384 on a side, so the click catches that and says so. The PNG is also shown under the buttons, on a checked pattern where its ground is see-through.
+
+**4. Write the SVG with the same choices.** `flattenSvg` from `@drawsmith/export` turns the SVG into a plain one, in <Lines example='export-choices' file='app/export/export-panel.tsx' mark='svg' />. Every theme variable and `color-mix()` is worked out to a colour, the stylesheet and classes are left out, the bundled family is named with a face for every weight, and right to left lines are anchored so any renderer draws them. It takes the same `colors` and `background`, so the SVG looks as the PNG does in any program that opens it. It is a string in and a string out, with the same bytes in Node, Bun and browsers. The flat SVG keeps a node's link and every opacity.
+
+**5. Put the panel inside the editor.** One line inside `EditorRoot`, in <Lines example='export-choices' file='app/export/picture-editor.tsx' mark='panel' />. The canvas here has `pressToPan`, so the docs page keeps scrolling under it. An editor that fills the page drops it.
+
+## Check it works
+
+1. Open the page with the panel. Choose **3x**, **Dark** and **None**, and press **Download PNG**. Your browser downloads `order-flow.png` in dark colours on a see-through ground, three times the size on screen, and the line beside the buttons says "Downloaded order-flow.png" with its size. The same picture is shown under the buttons, the checked pattern showing through its ground.
+2. Click **Card payment**, then hold Shift and click **Order placed**. Tick **Only the selection** and press **Download PNG**. The picture under the buttons holds the two stages and the line between them.
+3. Untick it, choose **White**, and press **Download SVG**. Open `order-flow.svg` in another program. It has a white ground and the colours you chose.
+4. With **Only the selection** ticked and nothing selected, press a Download button. The panel says "Select something first."
+
+## If it does not work
+
+- **The page could not load, or the build stopped, with "useEditorSession was called outside an EditorRoot".** Under `npm run dev` the page says "This page couldn't load", and Next.js shows the message over it and in your terminal. `npm run build` stops with the same message. The panel is beside `EditorRoot`, not inside it. Move it inside, as in step 5.
+- **The panel says "Select something first."** "Only the selection" is ticked and nothing is selected. Click a stage first, or untick it.
+
+## What a PNG keeps
+
+A picture is drawn from the scene, a plain list of what to draw made from the document, the theme and the definitions you give. The document's colours, a theme, shapes of your own and `transformScene` are kept. A rule in your page's stylesheet and React content from `renderNode` are not, and a PNG holds no link. [What an exported picture keeps](/docs/guides/export-fidelity) shows each case. A node whose `custom:` shape was not given to the export is drawn as a plain rectangle, with a `shape-not-drawn` warning.
+
+## Options
+
+- **The fonts inside the picture.** By default the PNG embeds the faces your page declares for the families the SVG names, only those whose characters it draws. `fonts` takes your own list, or `false` to leave them to the reader's machine. A font set is embedded by `fontSet`. [Use your own fonts](/docs/guides/fonts) covers both.
+- **What will be drawn.** `svgForPng(svg, options)` gives the flat SVG `renderPng` draws, to look at before drawing.
+- **A theme of your own.** Give `renderPng` and `flattenSvg` the `theme` the editor draws with, and `variables` for colours your page sets as CSS variables.
+- **A larger limit.** `maxPixels` raises or lowers the 40 million. No side may pass 16,384 pixels whatever it says.
+- **Marks in the picture.** `session.getMarkedScene()` gives the picture with a run's marks drawn in, in place of `getScene()`. [Show live status on a diagram](/docs/guides/live-status) explains marks.
+- **What a strict renderer would draw wrongly.** `checkFlatSvg` lists anything left in a flat SVG that a renderer such as resvg would not draw as a browser does. It is empty for what Drawsmith writes.
+
+## What this does not do
+
+- `renderPng` from `@drawsmith/export/browser` needs a page. In a worker, at the edge or on a server, use the entries in [Export PNG on a server or at the edge](/docs/guides/export-server).
+- It draws no React content and no rule from your page's stylesheet, as [What a PNG keeps](#what-a-png-keeps) says.
+- The SVG names its fonts and does not carry them. A machine without them draws the text in another font. For a picture that looks the same everywhere, give people the PNG or a [PDF](/docs/guides/export-pdf).
+
+## Reference used
+
+- [`renderPng`](/docs/reference/export/browser#renderPng) and [`svgForPng`](/docs/reference/export/browser#svgForPng), from `@drawsmith/export/browser`
+- [`flattenSvg`](/docs/reference/export/flatten#flattenSvg) and [`checkFlatSvg`](/docs/reference/export/flatten#checkFlatSvg), from `@drawsmith/export`
+- [`selectionScene`](/docs/reference/core/drawing#selectionScene), from `@drawsmith/core/svg/selection`
+- [`renderSvg`](/docs/reference/core/drawing#renderSvg), from `@drawsmith/core/svg`
+- [`useEditorSession`](/docs/reference/react-edit/hooks#useEditorSession), [`useSelection`](/docs/reference/react-edit/hooks#useSelection) and [`useDoc`](/docs/reference/react-edit/hooks#useDoc), from `@drawsmith/react/edit`
+
+## Next
+
+- [Export a PDF](/docs/guides/export-pdf), with real text people can search.
+- [Export PNG on a server or at the edge](/docs/guides/export-server), for a picture at an address.
+- [Colours, dark mode and your brand](/docs/guides/theme), so every picture carries your colours.

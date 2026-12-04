@@ -8,7 +8,7 @@ import {
   useCommands,
   useDoc,
 } from '@drawsmith/react/edit';
-import type * as React from 'react';
+import * as React from 'react';
 import { BAR_CALLS, useArrangeRefusal } from '@/components/editor/arrange';
 import { BarButton } from '@/components/editor/bar-button';
 import { useEditorLabels } from '@/components/editor/labels';
@@ -24,6 +24,89 @@ import { UndoIcon } from '@/components/icons/undo';
 import { Kbd } from '@/components/ui/kbd';
 import { Toolbar, ToolbarSeparator } from '@/components/ui/toolbar';
 import { cn } from '@/lib/utils';
+
+/* The bar is folded in the narrow layout (the container query and its
+   twin keyed on the frame's `data-narrow`), and wherever its words do not
+   fit (`data-folded`, set by the bar itself): the buttons show only their
+   icons, and the document's state goes under its name. */
+const FOLDED_WORDS =
+  '@max-[720px]/editor:sr-only group-data-[narrow]/editor:sr-only group-data-[folded]/bar:sr-only';
+const FOLDED_HIDDEN =
+  '@max-[720px]/editor:hidden group-data-[narrow]/editor:hidden group-data-[folded]/bar:hidden';
+const FOLDED_SHRINK =
+  '@max-[720px]/editor:shrink group-data-[narrow]/editor:shrink group-data-[folded]/bar:shrink';
+const FOLDED_STACK =
+  '@max-[720px]/editor:flex-col @max-[720px]/editor:items-start @max-[720px]/editor:gap-0 group-data-[narrow]/editor:flex-col group-data-[narrow]/editor:items-start group-data-[narrow]/editor:gap-0 group-data-[folded]/bar:flex-col group-data-[folded]/bar:items-start group-data-[folded]/bar:gap-0';
+
+/**
+ * Folds the bar while its words do not fit `row`: `data-folded` on the bar
+ * (the row's parent) whenever the row would overflow with them shown. It
+ * is worked out when the bar is first drawn, when the row's size changes,
+ * when what is in the row changes, when the editor's frame takes or leaves
+ * its narrow layout (which shows or hides the words with no change to the
+ * row itself) and when the page's fonts have loaded, by showing the words
+ * and measuring, before the browser paints, so nothing is drawn unfolded
+ * and then folded. It cannot feed itself: the
+ * row's own size never depends on the fold, and the fold is marked on the
+ * bar, outside what is watched.
+ */
+function useFold(row: React.RefObject<HTMLDivElement | null>): void {
+  React.useLayoutEffect(() => {
+    const el = row.current;
+    const bar = el?.parentElement;
+    if (!el || !bar) return;
+    // WebKit keeps a button's width when a fold on an ancestor shows or
+    // hides its words, so what the buttons and the file block hold is laid
+    // out afresh round each change (never the buttons themselves, which
+    // may have focus); the inline styles this writes are not changes to
+    // watch.
+    const relayout = (): void => {
+      const parts = el.querySelectorAll<HTMLElement>(
+        '[data-slot=bar-button] > *, [data-slot=document-file] > *'
+      );
+      for (const part of parts) part.style.display = 'none';
+      void el.offsetWidth;
+      for (const part of parts) part.style.removeProperty('display');
+    };
+    const fit = (): void => {
+      const was = bar.hasAttribute('data-folded');
+      if (was) bar.removeAttribute('data-folded');
+      relayout();
+      const over = el.scrollWidth > el.clientWidth + 1;
+      if (over) {
+        bar.setAttribute('data-folded', '');
+        relayout();
+      }
+      changed?.takeRecords();
+    };
+    let live = true;
+    const fonts = typeof document === 'undefined' ? undefined : document.fonts;
+    fonts?.addEventListener('loadingdone', fit);
+    void fonts?.ready.then(() => {
+      if (live) fit();
+    });
+    const sized =
+      typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null;
+    sized?.observe(el);
+    const changed =
+      typeof MutationObserver === 'function' ? new MutationObserver(fit) : null;
+    changed?.observe(el, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributeFilter: ['class', 'style', 'hidden'],
+    });
+    const frame = bar.closest('[data-slot=editor-frame]');
+    if (frame) changed?.observe(frame, { attributeFilter: ['data-narrow'] });
+    fit();
+    return () => {
+      live = false;
+      sized?.disconnect();
+      changed?.disconnect();
+      fonts?.removeEventListener('loadingdone', fit);
+    };
+  }, [row]);
+}
 
 /** Undo and redo, from the session's own actions: their names, whether
  *  each would do anything, and their keys. */
@@ -176,41 +259,59 @@ export function EditorToolbar({
   const words = useEditorLabels();
   // A read-only editor brings nothing in.
   const { readOnly } = useAbilities();
+  const row = React.useRef<HTMLDivElement>(null);
+  useFold(row);
   return (
     <Toolbar
       data-slot='document-bar'
       aria-label={words.documentBar}
-      className={cn('h-[46px] shrink-0 gap-1 overflow-hidden', className)}
+      className={cn(
+        'group/bar h-[46px] shrink-0 gap-1 overflow-hidden',
+        className
+      )}
       {...props}
     >
       {start}
-      {/* What does not fit a narrow editor scrolls; the toggles at the
-          ends and the host's action stay in sight. */}
-      <div className='flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none]'>
+      {/* Its words fold away first; what still does not fit scrolls, and
+          the toggles at the ends and the host's action stay in sight. */}
+      <div
+        ref={row}
+        className='flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none]'
+      >
         {logo !== undefined ||
         fileName !== undefined ||
         fileState !== undefined ? (
           <div
             data-slot='document-file'
-            className='me-1 flex h-7 min-w-0 shrink items-center gap-2 border-e border-rule pe-3'
+            className={cn(
+              'me-1 flex min-h-7 min-w-0 shrink-0 items-center gap-2 border-e border-rule pe-3',
+              FOLDED_SHRINK
+            )}
           >
             {logo}
-            {fileName !== undefined ? (
-              <span
-                data-slot='document-name'
-                className='truncate font-semibold'
-              >
-                {fileName}
-              </span>
-            ) : null}
-            {fileState !== undefined ? (
-              <span
-                data-slot='document-state'
-                className='truncate text-meta text-ink-soft @max-[720px]/editor:hidden'
-              >
-                {fileState}
-              </span>
-            ) : null}
+            <span
+              className={cn(
+                'flex min-w-0 items-baseline gap-2 leading-tight',
+                FOLDED_STACK
+              )}
+            >
+              {fileName !== undefined ? (
+                <span
+                  data-slot='document-name'
+                  className='max-w-full truncate font-semibold'
+                >
+                  {fileName}
+                </span>
+              ) : null}
+              {fileState !== undefined ? (
+                <span
+                  data-slot='document-state'
+                  className='max-w-full truncate text-meta leading-tight text-ink-soft'
+                >
+                  {fileState}
+                </span>
+              ) : null}
+            </span>
           </div>
         ) : null}
         {/* biome-ignore lint/a11y/useSemanticElements: a fieldset groups form fields; these are buttons in a toolbar */}
@@ -245,9 +346,7 @@ export function EditorToolbar({
               pressed={textView.pressed}
               onClick={() => textView.onPressedChange(!textView.pressed)}
             >
-              <span className='@max-[720px]/editor:sr-only'>
-                {words.textView}
-              </span>
+              <span className={FOLDED_WORDS}>{words.textView}</span>
             </BarButton>
           </>
         ) : null}
@@ -261,13 +360,9 @@ export function EditorToolbar({
             aria-keyshortcuts={commandsShortcut?.aria}
             onClick={onCommands}
           >
-            <span className='@max-[720px]/editor:sr-only'>
-              {words.commands}
-            </span>
+            <span className={FOLDED_WORDS}>{words.commands}</span>
             {commandsShortcut ? (
-              <Kbd className='@max-[720px]/editor:hidden'>
-                {commandsShortcut.label}
-              </Kbd>
+              <Kbd className={FOLDED_HIDDEN}>{commandsShortcut.label}</Kbd>
             ) : null}
           </BarButton>
         ) : null}
@@ -280,9 +375,7 @@ export function EditorToolbar({
             enabled={!readOnly}
             onClick={onTemplates}
           >
-            <span className='@max-[720px]/editor:sr-only'>
-              {words.templates}
-            </span>
+            <span className={FOLDED_WORDS}>{words.templates}</span>
           </BarButton>
         ) : null}
         {importButton ??
@@ -295,9 +388,7 @@ export function EditorToolbar({
               enabled={!readOnly}
               onClick={onImport}
             >
-              <span className='@max-[720px]/editor:sr-only'>
-                {words.import}
-              </span>
+              <span className={FOLDED_WORDS}>{words.import}</span>
             </BarButton>
           ) : null)}
         {exportButton ??
@@ -309,9 +400,7 @@ export function EditorToolbar({
               aria-haspopup='dialog'
               onClick={onExport}
             >
-              <span className='@max-[720px]/editor:sr-only'>
-                {words.export}
-              </span>
+              <span className={FOLDED_WORDS}>{words.export}</span>
             </BarButton>
           ) : null)}
       </div>

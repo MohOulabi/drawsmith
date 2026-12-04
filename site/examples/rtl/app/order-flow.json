@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "kind": "flowchart",
+  "direction": "RL",
+  "nodes": [
+    { "id": "cart", "label": "السلة", "shape": "stadium" },
+    {
+      "id": "pay",
+      "label": "الدفع الآن؟",
+      "shape": "diamond",
+      "style": { "color": "amber" }
+    },
+    { "id": "card", "label": "الدفع بالبطاقة", "style": { "color": "teal" } },
+    {
+      "id": "invoice",
+      "label": "إرسال فاتورة",
+      "style": { "color": "indigo" }
+    },
+    {
+      "id": "done",
+      "label": "تم الطلب",
+      "shape": "stadium",
+      "style": { "color": "emerald" }
+    }
+  ],
+  "edges": [
+    { "id": "to-pay", "from": "cart", "to": "pay" },
+    { "id": "now", "from": "pay", "to": "card", "label": "الآن" },
+    { "id": "later", "from": "pay", "to": "invoice", "label": "لاحقًا" },
+    { "id": "card-done", "from": "card", "to": "done" },
+    { "id": "invoice-done", "from": "invoice", "to": "done", "dash": true }
+  ]
+}

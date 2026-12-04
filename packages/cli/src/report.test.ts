@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   exitCodeOf,
@@ -126,5 +127,43 @@ describe('jsonReport and exitCodeOf', () => {
         { file: 'c', status: 'failed', outputs: [], problems: [] },
       ])
     ).toBe(1);
+  });
+});
+
+describe("the README's --json samples", () => {
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  const samples = [
+    ...(readme.split('### `--json`')[1] ?? '').matchAll(/```json\n([^`]*)```/g),
+  ].map(m => m[1]);
+
+  it('are what the report prints, keys, order and layout', () => {
+    expect(samples).toHaveLength(2);
+    expect(samples[0]).toBe(
+      jsonReport('check', 1, [
+        {
+          file: 'docs/flow.drawsmith.json',
+          status: 'failed',
+          outputs: [],
+          problems: [
+            {
+              severity: 'error',
+              code: 'invalid-shape',
+              message: 'Expected a built-in shape or custom:<name>.',
+              line: 4,
+              column: 18,
+              path: 'nodes[0].shape',
+            },
+          ],
+        },
+      ])
+    );
+    expect(samples[1]).toBe(
+      jsonReport(
+        'check',
+        2,
+        [],
+        'Unknown option --bogus. See drawsmith check --help.'
+      )
+    );
   });
 });

@@ -96,7 +96,9 @@ export interface PdfOptions extends Omit<PngOptions, 'scale' | 'maxPixels'> {
 
 /** A PDF as bytes, with its page's size in points. */
 export interface PdfFile {
-  pdf: Uint8Array;
+  /** On its own `ArrayBuffer`, so a `Response` or a `Blob` takes it as
+   *  it is. */
+  pdf: Uint8Array<ArrayBuffer>;
   width: number;
   height: number;
   warnings: PdfWarning[];
@@ -157,8 +159,9 @@ export async function renderPdf(
 
 /** A diagram drawn as a PDF. */
 export interface DiagramPdfOk extends Omit<RenderOk, 'svg' | 'warnings'> {
-  /** The PDF's bytes. */
-  pdf: Uint8Array;
+  /** The PDF's bytes, on their own `ArrayBuffer`, so a `Response` or a
+   *  `Blob` takes them as they are. */
+  pdf: Uint8Array<ArrayBuffer>;
   /** Its page's size in points; `RenderOk`'s width and height are in SVG
    *  units, as `svgWidth` and `svgHeight` here. */
   width: number;

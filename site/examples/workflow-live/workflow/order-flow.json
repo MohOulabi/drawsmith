@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "kind": "flowchart",
+  "direction": "LR",
+  "nodes": [
+    { "id": "placed", "label": "Order placed", "shape": "custom:trigger" },
+    {
+      "id": "stock",
+      "label": "Stock check",
+      "shape": "custom:condition",
+      "meta": { "settings": { "question": "Is it in stock?", "answer": "yes" } }
+    },
+    { "id": "pay", "label": "Take payment", "shape": "custom:action" },
+    { "id": "shipped", "label": "Order shipped", "shape": "custom:end" },
+    { "id": "cancelled", "label": "Order cancelled", "shape": "custom:end" }
+  ],
+  "edges": [
+    {
+      "id": "placed-stock",
+      "from": "placed",
+      "fromPort": "next",
+      "to": "stock",
+      "toPort": "in"
+    },
+    {
+      "id": "stock-pay",
+      "from": "stock",
+      "fromPort": "yes",
+      "to": "pay",
+      "toPort": "in"
+    },
+    {
+      "id": "stock-cancelled",
+      "from": "stock",
+      "fromPort": "no",
+      "to": "cancelled",
+      "toPort": "in"
+    },
+    {
+      "id": "pay-shipped",
+      "from": "pay",
+      "fromPort": "done",
+      "to": "shipped",
+      "toPort": "in"
+    }
+  ]
+}

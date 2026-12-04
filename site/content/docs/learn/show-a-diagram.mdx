@@ -1,0 +1,62 @@
+---
+title: Show a diagram
+description: Put a flowchart on a page of your Next.js app, from two packages and two files.
+---
+
+In ten minutes your Next.js app will show an order flow that people can zoom into and move around.
+
+## What you need
+
+- A Next.js app with the App Router. A new one from `npx create-next-app@latest` is fine.
+- React 19. A new Next.js app already has it, and the packages need it.
+
+Using Vite instead of Next.js? [Show a diagram in a Vite app](/docs/learn/vite) is this page for Vite.
+
+## Install
+
+```npm
+npm install @drawsmith/react @drawsmith/core
+```
+
+`@drawsmith/react` gives you the `Diagram` component. `@drawsmith/core` holds the two stylesheets your layout loads in step 1. Next.js needs nothing else: no change to `next.config.ts` and no wrapper round the component.
+
+## The example
+
+<Example name='show-a-diagram' />
+
+These are the two files you touch. Replace your `app/page.tsx` with the one above. In `app/layout.tsx`, add only the two marked lines at the top and keep the rest of your layout as it is.
+
+## Steps
+
+**1. Load the diagram's styles once, in your root layout.** Every diagram needs its colours and its font, on every page that shows one. The root layout is the one file every page goes through, so the two lines go there, in <Lines example='show-a-diagram' file='app/layout.tsx' mark='styles' />. `theme.css` holds every colour the diagram is drawn in. `fonts.css` loads the font the diagram was sized for. Each box is made to fit its words in that font, so without it the words sit wrong in their boxes.
+
+**2. Write the diagram as text.** The diagram is the Mermaid text in <Lines example='show-a-diagram' file='app/page.tsx' mark='mermaid' />. Mermaid is a short text format for diagrams, and Drawsmith reads it. The first line says this is a flowchart that runs left to right. Each line after it joins two stages of the order. `cart([Cart])` is a rounded stage named Cart. `pay{Pay now?}` is a decision. `-->|now|` is a line labelled now.
+
+**3. Hand the text to `Diagram`.** `Diagram` turns the text into a drawing that people can zoom and move, in <Lines example='show-a-diagram' file='app/page.tsx' mark='diagram' />. You give it the text as `source`. `title` is what a screen reader says for the picture, since a reader who cannot see it still needs its name. `colors='system'` makes the diagram light or dark with the computer it is shown on, as a new Next.js page is. Leave it out and the diagram takes its colours from the page instead: light, or dark under a parent with the class `dark` or `data-theme='dark'`. `'light'` and `'dark'` fix one or the other.
+
+The page needs no `'use client'` line. Everything you hand to `Diagram` here is plain text, and plain text can travel from your server to the browser.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open its home page.
+2. You see the order flow: five stages, from Cart to Order placed, with a decision in between.
+3. Hold Ctrl and scroll over the diagram. It zooms in.
+4. Drag it. Once you have zoomed in, it moves with your pointer.
+
+## If it does not work
+
+- **A black box where the diagram should be.** `theme.css` is not loaded, so every shape is filled with plain black. Add the first marked line to `app/layout.tsx`.
+- **The words are in a plain system font and press against the edges of their boxes.** `fonts.css` is not loaded. Add the second marked line.
+- **Your page is dark, and the diagram is a white box on it.** The diagram has no `colors='system'`. Without it the diagram stays light while a new Next.js page turns dark with your computer.
+- **The build stops with "Event handlers cannot be passed to Client Component props".** You gave `Diagram` a function, such as `onNodeClick`, in `app/page.tsx`. That page runs on your server, and a function cannot travel to the browser. Move the `Diagram` into a file of its own that starts with `'use client'`, and render that file from the page.
+
+## You now have
+
+- `app/layout.tsx` loading the diagram's colours and font. Every diagram you add to your app from now on uses them.
+- `app/page.tsx` showing the order flow, which people can zoom and move.
+
+## Next
+
+- **Next step:** [Use a document](/docs/learn/use-a-document) draws the same order flow from JSON, with colours, and answers a click.
+- **Only showing diagrams?** [Show a diagram in React](/docs/guides/diagram) shows how to size the diagram, choose its colours and answer clicks.
+- **No browser at all?** [Draw on the server](/docs/guides/server) gives you the same picture as an SVG string, or as markup with no script. [Diagrams in Markdown](/docs/guides/markdown) draws Mermaid fences when your docs are built, and [the command line](/docs/guides/cli) draws files in a build step.

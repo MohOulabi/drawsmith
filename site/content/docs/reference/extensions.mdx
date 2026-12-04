@@ -1,0 +1,86 @@
+---
+title: Extensions and snapping
+description: What the built-in extensions do, the requests an editor raises for whoever listens, and the snapping switches with the classes its guides carry. Checked against the editing session's code.
+packages: ['@drawsmith/react/edit', '@drawsmith/dom']
+---
+
+An extension is code attached to one editing session, given in `extensions` on `EditorRoot`, `Canvas`, the ready-made `Editor` or `createEditor`. Each is an `EditorExtension` and gets an `ExtensionContext`. [Write an editor extension](/docs/guides/extensions) builds one.
+
+## The built-in extensions
+
+Each comes from `@drawsmith/react/edit`. With no framework, `connectedCopy` comes from `@drawsmith/dom/edit` and `makeRoom` from `@drawsmith/dom/make-room`.
+
+| Extension | What it does | Off unless |
+| --- | --- | --- |
+| `connectedCopy` | A click or tap on a node's connection point adds a copy of the node beyond that side, connected, with its text field open. While the pointer is on a point, a ghost shows where the copy goes. It listens with `onPortClick` and `{ ghost: true }`, and runs the command `addConnectedNode` with the node, the side and the port. | Given in `extensions` |
+| `makeRoom` | Moves shapes away from a node, a stack or a region that a person's edit made larger. | Given in `extensions` |
+| The clipboard | Copy, cut and paste on the canvas, attached by the session after yours, with pasted Mermaid, PlantUML, draw.io and JSON. `onClipboard` is told what each did. | On unless `clipboard` is false on `EditorRoot`, `Canvas` or `createEditor`. It is read when the editor starts |
+
+Without the connected copy, a click on a connection point does nothing, and a drag from it still draws a line. `addConnectedNode` asks `canConnect` and says its reason when it refuses, opens the new node's text field and brings it into view.
+
+A clipboard of your own is an extension that calls `attachClipboard` with `ctx.layoutContext()`, `ctx.toCanvas`, `ctx.visibleRect` and an `onResult` of yours, given in `extensions` with `clipboard` set to false, on `EditorRoot`, `Canvas` or `createEditor`.
+
+## Room round a shape that grows
+
+| An edit | Makes room |
+| --- | --- |
+| A longer label typed in the canvas field or set in an inspector | Yes |
+| A row added to a table | Yes |
+| An icon or a text setting that makes a node taller | Yes |
+| A card, topic, participant or message added to a stack or region, or a label in it grown | Yes |
+| Resizing a node by its handles, moving it, laying the diagram out again | No |
+| Moving a region, undo, redo, loading a document, a change your code makes with `source: 'host'` | No |
+
+| What moves | How |
+| --- | --- |
+| Below a node that grew taller | Every shape below its old bottom edge that overlaps it from side to side, then what lies below those, each down by as much as keeps its gap, rounded up to a whole unit. Shapes beside it stay. |
+| Beside a stack or region that grew | The shapes beyond each side that grew, overlapping it across that side, move away by as much as that side grew, and what lies beyond them in turn. A side that did not grow pushes nothing. |
+| The stack or region itself | Stays. A mind map keeps its root, a sequence diagram and a stack keep their top left corner, and a region your layout places keeps the point it draws from. |
+| A frame | Moves with all it holds. A node that grew inside a frame pushes the shapes below it in the frame, and the frame grows round them. A frame with a size of its own grows by the same amount. |
+| Lines | Follow what they connect and keep their bends, as in a drag. |
+| Undo | One undo takes back the edit and the moves together. |
+
+| What never moves | Why |
+| --- | --- |
+| Members of a stack, a mind map or a sequence diagram | Their rule seats them. The region round them grows and makes room instead. |
+| A document a layout places | Its rule keeps its own room. |
+| A locked shape, one in a locked group, and the shapes beyond it | Moving them would take them past it. |
+| Hidden shapes and [backdrops](/docs/learn/glossary#backdrop) | Nothing is kept clear of them. |
+| Anything while `abilities.move` is false | The edit still happens. |
+| Anything when a label gets shorter again | Shapes are only moved away, never back. |
+
+`makeRoomPlan` from `@drawsmith/core/make-room` works out the same moves as a plain function of the document, where everything was drawn and the boxes before and after.
+
+## Requests raised for whoever listens
+
+With nobody listening, each does what it did before.
+
+| What a person does | Request | Listen with | With nobody listening |
+| --- | --- | --- | --- |
+| Drops a line on empty canvas | `NewNodeRequest` | `useNewNodeRequest`, or `onNewNodeRequest` on the session | The line goes |
+| Double clicks empty canvas | `DoubleClickRequest` | `useDoubleClick`, or `onDoubleClick` | Nothing |
+| Right click, the ContextMenu key, Shift+F10 or a long press | `ContextMenuRequest` | `useContextMenu`, or `onContextMenu` | The browser's own menu |
+| Clicks a connection point | `PortClickRequest` | `onPortClick` on the session or the context | Nothing |
+
+The ready-made editor answers a dropped line with its node picker, and places a shape on a double click unless `placeOnDoubleClick` is false.
+
+## Snapping
+
+Snapping is on in every editor. `snapping` on `EditorRoot`, `Canvas`, `Editor` and `createEditor` takes `SnappingOptions`, or `false` to turn it all off, the grid included, as holding Mod does for one drag. A changed value reaches a running editor at the next pointer move.
+
+| Field | What it does | Absent |
+| --- | --- | --- |
+| `distance` | How far a snap reaches, in screen pixels, kept between 1 and 32 | 6 |
+| `align` | A dragged box lines up its edges and its middle with the boxes that stay | On |
+| `spacing` | A dragged box takes the gap its neighbours keep | On |
+| `sameSize` | A resized box takes the width or height of a box in its row or column | On |
+
+To keep only the grid a document shows, set `align`, `spacing` and `sameSize` to false.
+
+| Guide | `data-drawsmith-guide` | Drawn when |
+| --- | --- | --- |
+| A line where boxes line up | `align` | `align` holds |
+| A mark across each equal gap | `gap` | `spacing` holds |
+| A mark along each box of the same size | `size` | `sameSize` holds |
+
+The canvas draws each kind as one path inside a group with the class `drawsmith-guides`, stroked in the `--drawsmith-guide` theme variable. A rule such as `.drawsmith-guides [data-drawsmith-guide='size']` gives one kind its own look.

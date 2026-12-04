@@ -67,6 +67,7 @@ import {
   along,
   cleanPoints,
   edgePathData,
+  edgePathLength,
   endDirections,
   insetEnds,
   midpoint,
@@ -933,20 +934,22 @@ function edgeItems(
   const last = points[points.length - 1] as Point;
   for (const p of points)
     grow(ctx.extent, { x: p.x - 6, y: p.y - 6, w: 12, h: 12 });
+  // A tree's lines to the children of one parent lie on one another where
+  // they are shared, so their corners are square.
+  const corner = layoutOf(ctx.doc) === 'tree' ? 0 : th.cornerRadius;
+  const offset =
+    dash && path.dashFrom === 'to'
+      ? dashFromEnd(th.dash, edgePathLength(line, routing, corner))
+      : undefined;
   const elements: SceneElement[] = [
     {
       type: 'path',
-      // A tree's lines to the children of one parent lie on one another
-      // where they are shared, so their corners are square.
-      d: edgePathData(
-        line,
-        routing,
-        layoutOf(ctx.doc) === 'tree' ? 0 : th.cornerRadius
-      ),
+      d: edgePathData(line, routing, corner),
       fill: 'none',
       stroke: color,
       strokeWidth: sw,
       ...(dash && { strokeDasharray: th.dash }),
+      ...(offset !== undefined && { strokeDashoffset: offset }),
       strokeLinejoin: 'round',
       'data-drawsmith-piece': 'line',
     },
@@ -979,6 +982,25 @@ function edgeItems(
     },
     ...labelItems(ctx, edge, path, text, points, scale),
   ];
+}
+
+/** The dash offset that counts `dash` (a dash array) from the far end of a
+ *  line `length` long, so it starts there with a whole dash: merged lines
+ *  of different lengths then fall in step on the stretch they share.
+ *  Undefined for a pattern that draws no dashes, and 0 is left out. */
+function dashFromEnd(dash: string, length: number): number | undefined {
+  const list = dash
+    .trim()
+    .split(/[\s,]+/)
+    .map(Number);
+  if (list.length === 0 || list.some(n => !Number.isFinite(n) || n < 0))
+    return undefined;
+  const period = list.reduce((a, b) => a + b, 0) * (list.length % 2 ? 2 : 1);
+  if (!(period > 0)) return undefined;
+  const first = list[0] as number;
+  const offset =
+    Math.round(((((first - length) % period) + period) % period) * 100) / 100;
+  return offset === 0 || offset === period ? undefined : offset;
 }
 
 /** An edge's labels on their backings, as one item; none when it has no

@@ -12,7 +12,7 @@ export function MoreKinds() {
   const [kind, setKind] = useState(KINDS[0]);
   return (
     <div>
-      <fieldset className='example-controls'>
+      <fieldset className='mb-2 flex min-w-0 flex-wrap gap-2'>
         <legend className='sr-only'>Kind</legend>
         {KINDS.map(each => (
           <button

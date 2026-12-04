@@ -1,6 +1,6 @@
 import type { DiagramDoc } from '@drawsmith/core';
 import { Diagram } from '@drawsmith/react';
-import { LINEWEIGHT_THEME } from '@/lib/lineweight-theme';
+import { LINEWEIGHT_THEME } from '@/components/lineweight/lib/lineweight-theme';
 
 export function Drawn({ doc }: { doc: DiagramDoc }) {
   // Or leave colors out, and the drawing follows the page's

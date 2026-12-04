@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { highlightCode } from '~/lib/highlight';
+import { excerptOf } from '~/lib/code-notation';
+import { highlightCode, readFile } from '~/lib/highlight';
 import { SITE_URL_TOKEN } from '~/lib/remark-site-url';
 import { SITE } from '~/lib/site';
 
@@ -15,21 +16,21 @@ function marks(line: string, marker: string): boolean {
     : line.includes(marker);
 }
 
-/** The lines of `text` from the first holding `from` to the first after it
- *  holding `to` (a marker starting with `^` names a line that starts with
- *  the rest, such as `^}` for the end of a function), with their common
- *  indent taken off. */
-export function excerpt(text: string, from: string, to: string): string {
+/** The first and last line (from 1) of the lines of `text` from the first
+ *  holding `from` to the first after it holding `to` (a marker starting
+ *  with `^` names a line that starts with the rest, such as `^}` for the
+ *  end of a function). */
+export function excerptLines(
+  text: string,
+  from: string,
+  to: string
+): { first: number; last: number } {
   const lines = text.split('\n');
   const start = lines.findIndex(l => marks(l, from));
   if (start < 0) throw new Error(`no line holds ${JSON.stringify(from)}`);
   const end = lines.findIndex((l, i) => i >= start && marks(l, to));
   if (end < 0) throw new Error(`no line after it holds ${JSON.stringify(to)}`);
-  const part = lines.slice(start, end + 1);
-  const indent = Math.min(
-    ...part.filter(l => l.trim()).map(l => l.length - l.trimStart().length)
-  );
-  return part.map(l => l.slice(indent)).join('\n');
+  return { first: start + 1, last: end + 1 };
 }
 
 /**
@@ -49,22 +50,23 @@ export async function Source({
   to?: string;
   lang?: string;
 }) {
-  const text = readFileSync(join(ROOT, file), 'utf8');
-  // A file may name the site's address by its token, as code on a page
-  // does: it is filled here the same way.
-  const code = (from && to ? excerpt(text, from, to) : text).replaceAll(
-    SITE_URL_TOKEN,
-    SITE.url
-  );
+  const language = lang ?? file.slice(file.lastIndexOf('.') + 1);
+  const text = readFileSync(join(ROOT, file), 'utf8')
+    .replace(/\n$/, '')
+    .replaceAll(SITE_URL_TOKEN, SITE.url);
   // A file of the site's own examples is named as the reader would have
   // it in their app, by its name alone; it is linked on GitHub beside the
   // example that runs it.
   const title = file.startsWith('site/examples/')
     ? file.slice('site/examples/'.length)
     : file;
-  return highlightCode(
-    code,
-    lang ?? file.slice(file.lastIndexOf('.') + 1),
-    title
-  );
+  // The notation is read from the whole file, so an excerpt shows what
+  // its lines carry and none of the comments that say it.
+  const whole = readFile(text, language, file);
+  if (!(from && to)) return highlightCode(text, language, title);
+  const { first, last } = excerptLines(whole.code, from, to);
+  return highlightCode(whole.code, language, title, {
+    read: excerptOf(whole, first, last),
+    noFold: true,
+  });
 }

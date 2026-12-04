@@ -81,11 +81,15 @@ export interface EditorRootProps extends EditorBaseOptions, EditPolicy {
    *  still applies to it; `defaultDoc`, `historyLimit` and `idFactory` do not. */
   store?: DiagramStore;
   /** Called whenever the document changes: by an edit, undo, redo or a
-   *  load. */
+   *  load, or by the canvas writing the places it drew what the document
+   *  left without one (all of a document opened with none, or a node an
+   *  edit added without one), whose `event.source` is `layout`. To save,
+   *  skip `layout`: the document means the same, and the next change
+   *  carries the places, so opening a document never writes it. */
   onChange?: (doc: DiagramDoc, event: ChangeEvent) => void;
-  /** Called with every batch of ops applied. Applying each event's `ops`
-   *  in order to a copy of the document keeps the copy equal to the
-   *  editor's. */
+  /** Called with every batch of ops applied, the canvas's own placing
+   *  included. Applying each event's `ops` in order to
+   *  a copy of the document keeps the copy equal to the editor's. */
   onOps?: (event: OpsEvent) => void;
   /** Called whenever the selection or the entered group changes. */
   onSelectionChange?: (event: SelectionEvent) => void;
@@ -160,6 +164,7 @@ const PART_KEYS = Object.keys({
   commands: true,
   extensions: true,
   snapping: true,
+  clipboard: true,
 } satisfies Record<Exclude<keyof EditorBaseOptions, 'marks'>, true>) as Exclude<
   keyof EditorBaseOptions,
   'marks'

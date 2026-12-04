@@ -65,6 +65,8 @@ import {
   type MovedBox,
   type MoveLifelineArgs,
   type MoveMessageArgs,
+  mergeEnds,
+  mergeRefusal,
   moveBy,
   moveLifeline,
   moveMessage,
@@ -73,11 +75,15 @@ import {
   policyRefusal,
   type ReconnectArgs,
   type ReplaceOp,
+  type ResizeArgs,
   type ResizeByArgs,
   reconnect,
+  resize,
   resizeBy,
   type StylePatch,
   sameDefaultLayout,
+  separateEnds,
+  separateRefusal,
   setGroup,
   stackStep,
   styleSelection,
@@ -216,7 +222,7 @@ import {
   pastThreshold,
   type SelectionChange,
 } from './selection';
-import { sequenceStep } from './sequence-keys';
+import { sequenceResize, sequenceStep } from './sequence-keys';
 import {
   createFingers,
   type PointerKind,
@@ -239,11 +245,6 @@ export interface EditorOptions extends EditorBaseOptions, EditPolicy {
   /** Which key does what. Absent: the default bindings for this platform
    *  (`DEFAULT_BINDINGS`). */
   keymap?: SessionKeymap;
-  /** Copy, cut and paste on the element: an extension the session
-   *  attaches itself, after the host's own. Absent or true: on. False:
-   *  off, for a host with a clipboard of its own, which it passes in
-   *  `extensions`. This is the one way to turn it off. */
-  clipboard?: boolean;
   /** Told what each copy, cut and paste did, to say so to the user. */
   onClipboard?: (result: ClipboardResult) => void;
   /** Where layout runs; see `layoutDoc`. Absent: a worker in a page. */
@@ -258,6 +259,22 @@ export interface EditorOptions extends EditorBaseOptions, EditPolicy {
   routeLimit?: number;
   /** What the editor says. Absent: the English defaults. */
   labels?: Labels;
+  /** For a canvas set in a page that scrolls, such as a column of text:
+   *  the wheel and a swipe over it scroll the page until it is pressed
+   *  (a click, or a tap of a finger). Then the wheel pans it as usual,
+   *  until Escape or a press outside it gives the page its scroll back.
+   *  Ctrl or Cmd with the wheel, and a pinch, always zoom. The element
+   *  carries `data-drawsmith-press-to-pan`, and `data-drawsmith-engaged`
+   *  while it pans, for the page to show a hint. Read when the session
+   *  starts. Default false: the canvas takes every wheel event. */
+  pressToPan?: boolean;
+  /** An end of a line dragged onto the end of another line lands on the
+   *  same point of its node, the side and place that line's end has, so
+   *  the two merge when they look alike. A ring and a short hint show the
+   *  point, and every line the drop moves is previewed. Read when the
+   *  session starts. Default false: an end lands only on a connection
+   *  point, a side of its own node or a node's body. */
+  mergeOnDrop?: boolean;
   /** Whether the text of an element may be edited where it is drawn:
    *  false for an element whose label the canvas's own content layer
    *  replaced, since there is no drawn label to put a field over. It only
@@ -595,6 +612,21 @@ function replacesPlace(op: ReplaceOp, doc: DiagramDoc): boolean {
   for (const k in was) if (!free.includes(k) && !(k in el)) return false;
   return true;
 }
+/** Whether `doc` gives a node a region seats another size or tail than
+ *  `was` does, which only a layout draws. */
+function reseated(was: DiagramDoc, doc: DiagramDoc): boolean {
+  if (was.nodes === doc.nodes) return false;
+  return doc.nodes.some((n, i) => {
+    const o = was.nodes[i];
+    return (
+      o !== n &&
+      o?.id === n.id &&
+      (o.w !== n.w || o.h !== n.h || o.stem !== n.stem) &&
+      isSeated(doc, n.id)
+    );
+  });
+}
+
 /** Whether `op` only moves a region whose rule places its members, by
  *  setting its origin, as moving one and undoing that do. */
 function movesRegion(op: Op, doc: DiagramDoc): boolean {
@@ -981,7 +1013,17 @@ export function createEditor(
         p.connect && parts.connect
           ? joinConnect(parts.connect, p.connect)
           : (p.connect ?? parts.connect);
-      parts = { ...parts, ...p, ...(connect !== undefined ? { connect } : {}) };
+      // So may handles: a lifeline's header and its tail.
+      const handles =
+        p.handles && parts.handles
+          ? [...parts.handles, ...p.handles]
+          : (p.handles ?? parts.handles);
+      parts = {
+        ...parts,
+        ...p,
+        ...(connect !== undefined ? { connect } : {}),
+        ...(handles !== undefined ? { handles } : {}),
+      };
     }
     const { selection, entered } = store.getState();
     if (walkAt !== null && !selection.includes(walkAt)) walkAt = null;
@@ -1063,6 +1105,7 @@ export function createEditor(
 
   const viewport = createViewport(element, {
     mode: 'full-page',
+    pressToPan: options.pressToPan === true,
     padding: FIT_PADDING,
     minZoom: MIN_ZOOM,
     maxZoom: MAX_ZOOM,
@@ -1137,24 +1180,22 @@ export function createEditor(
     allows: ability => policyAllows(store.getState().policy, ability),
     routes: {
       routeAfter(doc, id) {
-        const p = picture;
-        if (!p || !routed) return null;
-        if (routedCount(p.doc, p.geometry) > limit) return null;
-        const r = createEditRouter(
-          routable(doc),
-          p.geometry,
-          p.measured.sizes,
-          {
-            ...drawnWith(),
-            drawn: {
-              doc: routable(p.doc),
-              boxes: p.geometry,
-              paths: p.geometry.edges,
-            },
-          }
-        );
-        const path = r.paths().find(e => e.id === id);
+        const path = pathsAfter(doc)?.find(e => e.id === id);
         return path ? path.points.map(q => ({ x: q.x, y: q.y })) : null;
+      },
+      routesAfter(doc) {
+        const p = picture;
+        const out: { id: Id; points: Point[] }[] = [];
+        for (const e of pathsAfter(doc) ?? []) {
+          const was = p?.edge(e.id)?.points;
+          if (
+            !was ||
+            was.length !== e.points.length ||
+            was.some((q, i) => q.x !== e.points[i]?.x || q.y !== e.points[i]?.y)
+          )
+            out.push({ id: e.id, points: e.points.map(q => ({ ...q })) });
+        }
+        return out;
       },
       drawPaths(paths, labelsAsGiven) {
         if (!picture) return;
@@ -1197,6 +1238,7 @@ export function createEditor(
     },
     connecting: {
       canConnect: () => store.getState().policy.canConnect,
+      mergeOnDrop: options.mergeOnDrop === true,
       refuse,
       portClicked: ask =>
         connected.click({
@@ -1217,6 +1259,22 @@ export function createEditor(
       nameAdded: id => connected.name(id),
     },
   };
+
+  /** Every path the editing router gives were the document `doc`, every
+   *  route of the picture kept where the change leaves it; null where
+   *  nothing is routed while editing. */
+  function pathsAfter(doc: DiagramDoc): readonly EdgePath[] | null {
+    const p = picture;
+    if (!p || !routed || routedCount(p.doc, p.geometry) > limit) return null;
+    return createEditRouter(routable(doc), p.geometry, p.measured.sizes, {
+      ...drawnWith(),
+      drawn: {
+        doc: routable(p.doc),
+        boxes: p.geometry,
+        paths: p.geometry.edges,
+      },
+    }).paths();
+  }
 
   /** Keeps a refused connection for the host and says why. */
   function refuse(r: ConnectionRefusal): void {
@@ -1800,7 +1858,7 @@ export function createEditor(
             out = store.apply(drawn.positions, {
               ifVersion: version,
               merge: true,
-              source: 'host',
+              source: 'layout',
             });
           } finally {
             writing = false;
@@ -2081,6 +2139,9 @@ export function createEditor(
     const p = picture as Picture;
     const was = p.doc;
     const m = p.move(doc, measureNode);
+    // A lifeline's header or tail resized has its place from the layout,
+    // which draws it again.
+    if (reseated(was, doc)) redraw();
     const r = routed ? ensureRouter() : null;
     const bent = rebent(was, doc);
     if (bent.length > 0) {
@@ -2716,6 +2777,22 @@ export function createEditor(
     return { ...a, least };
   }
 
+  /** What the grow chord does to one selected lifeline (`sequenceResize`),
+   *  by a unit or a grid cell. */
+  function lifelineSized(args: unknown): ResizeArgs | null {
+    const a = args as ResizeByArgs;
+    const st = store.getState();
+    const grid = a.grid ? editorGrid(st.doc) : null;
+    const step = grid && grid.style !== 'none' ? grid.size : 1;
+    return sequenceResize(
+      picture,
+      st.doc,
+      st.selection,
+      { x: a.by.x * step, y: a.by.y * step },
+      (node, w) => leastSize(context, node, w)
+    );
+  }
+
   /** Where an arrow key takes the selection when it is made of members
    *  of one stack, which have no place to move: a turn along the stack or
    *  into the stack beside it (`stackStep`). */
@@ -2757,11 +2834,14 @@ export function createEditor(
       }
     }
     const turn = run === moveBy ? stackTurn(args) : null;
+    // A lifeline's tail and header grow by the chord as a node does.
+    const sized = run === resizeBy ? lifelineSized(args) : null;
     if (!nudge) {
       if (!turn) ensureRouter();
       nudge = { gesture: store.gesture(), timer: 0 };
     }
     if (turn) nudge.gesture.run(setGroup, turn);
+    else if (sized) runMine(nudge.gesture, resize, sized);
     else if (run === resizeBy)
       runMine(nudge.gesture, resizeBy, withLeast(args) as ResizeByArgs);
     else runMine(nudge.gesture, moveBy, args as Parameters<typeof moveBy>[1]);
@@ -2917,18 +2997,14 @@ export function createEditor(
         // The policy is asked first, so nothing starts that it refuses (a
         // run of nudges, an auto layout), and a connection it refuses says
         // why.
-        const no = policyRefusal(
-          contextFor(st.doc, {
-            selection: st.selection,
-            entered: st.entered,
-            policy: st.policy,
-            layouts: st.layouts,
-            defaultLayout: st.defaultLayout,
-          }),
-          entry.run,
-          args,
-          entry.needs
-        );
+        const ctx = contextFor(st.doc, {
+          selection: st.selection,
+          entered: st.entered,
+          policy: st.policy,
+          layouts: st.layouts,
+          defaultLayout: st.defaultLayout,
+        });
+        const no = policyRefusal(ctx, entry.run, args, entry.needs);
         if (no) {
           if (no.by === 'canConnect')
             refuse({ from: no.from, to: no.to, reason: no.reason });
@@ -2942,7 +3018,23 @@ export function createEditor(
           command: action.name,
           needs: entry.needs,
         });
-        if (!out.ok || !out.changed) return false;
+        if (!out.ok || !out.changed) {
+          // Merge lines and Separate lines say why nothing happened.
+          const why =
+            entry.run === mergeEnds
+              ? mergeRefusal
+              : entry.run === separateEnds
+                ? separateRefusal
+                : undefined;
+          const r = why?.(ctx, args as never);
+          if (why) {
+            announcement = labels.mergeRefused(
+              r ? labels.mergeReasons[r] : undefined
+            );
+            notify();
+          }
+          return false;
+        }
         said.crossing();
         own?.changed?.();
         return true;

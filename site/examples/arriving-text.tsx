@@ -33,7 +33,7 @@ function Reply() {
       source={reply.slice(0, length)}
       streaming={length < reply.length} // [!code highlight]
       title='A reply as it arrives'
-      style={{ height: 360, marginTop: 12 }}
+      style={{ height: 440, marginTop: 12 }}
     />
   );
 }

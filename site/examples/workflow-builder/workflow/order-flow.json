@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "kind": "flowchart",
+  "direction": "LR",
+  "nodes": [
+    { "id": "placed", "label": "Order placed", "shape": "custom:trigger" },
+    { "id": "pay", "label": "Take payment", "shape": "custom:action" },
+    { "id": "shipped", "label": "Order shipped", "shape": "custom:end" }
+  ],
+  "edges": [
+    {
+      "id": "placed-pay",
+      "from": "placed",
+      "fromPort": "next",
+      "to": "pay",
+      "toPort": "in"
+    },
+    {
+      "id": "pay-shipped",
+      "from": "pay",
+      "fromPort": "done",
+      "to": "shipped",
+      "toPort": "in"
+    }
+  ]
+}

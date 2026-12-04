@@ -6,7 +6,7 @@ Usage:
   drawsmith <command> [options] <files...>
 
 Commands:
-  render    Draw Mermaid files and Drawsmith documents as SVG files.
+  render    Draw Mermaid files and Drawsmith documents as SVG, PNG or PDF.
   convert   Turn Mermaid, draw.io, PlantUML and documents into one another.
   check     Check files for problems without writing anything.
   layout    Work out where every node goes and save it in the document.
@@ -34,16 +34,17 @@ Examples:
 Run drawsmith <command> --help for the options of one command.
 `;
 
-export const RENDER_HELP: string = `drawsmith render: draw diagrams as SVG files.
+export const RENDER_HELP: string = `drawsmith render: draw diagrams as SVG, PNG or PDF files.
 
 Usage:
   drawsmith render [options] <files...>
 
 Reads Mermaid files (.mmd, .mermaid) and Drawsmith documents (.json,
-.drawsmith.json) and writes one SVG for each, named after the input
-(flow.mmd gives flow.svg). The same input and options always give the same
-bytes. With - the diagram is read from standard input and the SVG written
-to standard output.
+.drawsmith.json) and writes one picture for each, named after the input:
+flow.mmd gives flow.svg, or flow.png with --to png and flow.pdf with
+--to pdf. The same input and options always give the same bytes. With -
+the diagram is read from standard input and the picture written to
+standard output.
 
 Icons are drawn from the built-in set of @drawsmith/icons. A node that
 names an icon the set does not have is drawn without one, with a warning.
@@ -224,8 +225,9 @@ weight and style, and exports the face for createFontSet in
 @drawsmith/core/font-set. Needs harfbuzzjs: npm install harfbuzzjs.
 
 Options:
-  -o, --out <file>             Where to write. Absent: <family>-<weight>.<format>.
-      --format <ts|js|json>    How to write it. Absent: ts.
+  -o, --out <file>             Where to write. Absent: <family>-<weight>.<format>,
+                               with .mjs for js.
+      --format <ts|js|json>    How to write it; js is an ES module. Absent: ts.
       --family <name>          The family, in place of the font's own.
       --weight <n>             The weight; for a variable font, the instance built.
       --italic, --upright      The style, in place of the font's own.

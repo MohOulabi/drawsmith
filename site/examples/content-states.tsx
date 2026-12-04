@@ -32,7 +32,7 @@ export function ContentStates() {
   const [colors, setColors] = useState<'light' | 'dark'>();
   return (
     <div>
-      <div className='example-controls'>
+      <div className='mb-2 flex flex-wrap gap-2'>
         <button type='button' onClick={() => setColors('light')}>
           Light
         </button>
@@ -48,6 +48,7 @@ export function ContentStates() {
           renderNode={renderNode}
           colors={colors}
           style={{ height: 320 }}
+          pressToPan
         />
       </EditorRoot>
     </div>

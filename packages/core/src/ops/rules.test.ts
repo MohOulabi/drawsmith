@@ -345,6 +345,31 @@ describe('message indices', () => {
     expect(holders(r.doc).late).toEqual({ createAt: 4, destroyAt: 2 });
   });
 
+  it('a section’s line stays when its first message moves, either way', () => {
+    // m2 starts the else. Moved up before m1 (m0 m2 m1 m3 m4), it leaves
+    // the else, which now starts with m3.
+    const up = ok(d, [{ op: 'reorder', id: 'm2', to: 1 }]);
+    expect(holders(up.doc).alt).toEqual({
+      messageRange: { from: 2, to: 3 },
+      at: [3],
+    });
+    // Moved down past m3, the fragment's last (m0 m1 m3 m2 m4), it leaves
+    // the fragment, and the else keeps m3 under a line that has not moved.
+    const down = ok(d, [{ op: 'reorder', id: 'm2', to: 4 }]);
+    expect(down.doc.edges.map(e => e.id)).toEqual([
+      'm0',
+      'm1',
+      'flow',
+      'm3',
+      'm2',
+      'm4',
+    ]);
+    expect(holders(down.doc).alt).toEqual({
+      messageRange: { from: 1, to: 2 },
+      at: [2],
+    });
+  });
+
   it('a range that covered only the moved message follows it', () => {
     const r = ok(d, [{ op: 'reorder', id: 'm2', to: 5 }]);
     expect(holders(r.doc).note).toEqual({ messageRange: { from: 4, to: 4 } });

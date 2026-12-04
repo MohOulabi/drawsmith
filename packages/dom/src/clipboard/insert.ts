@@ -145,8 +145,9 @@ const DOC_FIELDS = [
  * brings the old diagram back: everything is removed, the document's own
  * fields (kind, notation, direction, layout, oneSided, background, icons,
  * meta) are taken from `doc`,
- * and its elements are added with their ids. A document whose nodes are not
- * all placed is laid out first. While the store's policy is read-only it
+ * and its elements are added with their ids. A mind map or a sequence
+ * diagram is made one region (`asRegion`) first, as `addBeside` makes it,
+ * and a document whose nodes are not all placed is laid out first. While the store's policy is read-only it
  * changes nothing and resolves to an error whose message is `read-only`.
  * `options.step` names the undo step; absent, it is named as the paste
  * that adds the elements.
@@ -158,9 +159,11 @@ export async function replaceDoc(
   options: StepOptions = {}
 ): Promise<InsertResult> {
   if (readOnly(store)) return READ_ONLY;
-  let next = doc;
-  if (doc.nodes.some(n => n.x === undefined || n.y === undefined)) {
-    const laid = await layOut(doc, context);
+  // A mind map or a sequence diagram arrives as one region, as the editor
+  // would make it, so its members are never given places of their own.
+  let next = asEdited(doc, store.getState()).doc;
+  if (next.nodes.some(n => n.x === undefined || n.y === undefined)) {
+    const laid = await layOut(next, context);
     if (typeof laid === 'string') return { status: 'error', message: laid };
     next = laid.doc;
   }

@@ -1,0 +1,126 @@
+---
+title: C4 diagrams
+description: Draw the people, systems, containers and links of a software system from a few lines of text, with boundaries as frames, and edit it as an ordinary diagram.
+---
+
+By the end of this page your app shows a shop's containers as a C4 diagram. A web app, an API and a database sit inside the shop's boundary, with the customer and the card processor outside it.
+
+The C4 model draws a software system at four levels: the people and systems round it, the containers inside it, the components inside a container, and where it all runs. Use it to show how the parts of your system talk to each other and to the world.
+
+## Is this the one you want?
+
+- **Use this** when each box is a person, a system, a container or a component, with its technology.
+- **Draw a requirement diagram instead** when the boxes are needs and the tests that check them. [Requirement diagrams](/docs/guides/requirement-diagrams) shows how.
+
+## What you need
+
+The app from [Show a diagram](/docs/learn/show-a-diagram): `@drawsmith/react` and `@drawsmith/core` installed, and the two stylesheets in your root layout.
+
+## Install
+
+Nothing new.
+
+## The example
+
+<Example name='type-c4' />
+
+Replace your `app/page.tsx` with the one above, or put the same lines in any page of yours.
+
+## Steps
+
+**1. Write the system as text.** The diagram is the text in <Lines example='type-c4' file='app/page.tsx' mark='text' />. The first line, `C4Container`, says this is a container diagram. `C4Context`, `C4Component`, `C4Dynamic` and `C4Deployment` are the other four levels, and all five are read.
+
+Each line is a call. `Person(customer, "Customer", "Orders online")` is a person with the id `customer`, a name and a description. `Container(web, "Web app", "React", "The storefront")` adds the technology between the name and the description. `ContainerDb` draws a database as a cylinder, and `System_Ext` is a system outside yours, drawn in grey.
+
+`System_Boundary(shop, "Shop") {` opens a frame round what follows, and `}` on a line of its own closes it. `Rel(customer, web, "Orders", "HTTPS")` is a line from one element to another, with its words and its technology. `Rel_D` leaves by the bottom and arrives on the top.
+
+**2. Hand the text to `Diagram`.** In <Lines example='type-c4' file='app/page.tsx' mark='diagram' />, `Diagram` lays the elements out in layers for you, with each boundary drawn as a frame round what it holds. You never give an element a place.
+
+## Make it editable
+
+Below, the same diagram opens in an editor with a toolbar of its own: add an element of the same kind beside the selected one, joined to it, and undo or redo. Beyond that, a C4 diagram has the general editing every diagram has: drag, change words, delete.
+
+<Example name='type-c4-edit' />
+
+Two new files: an edit page at `app/edit/page.tsx`, and the editor it shows.
+
+**1. Read the text on your server.** An editor changes a document, the JSON a diagram is made of, never Mermaid text. So the edit page reads the same text with `fromMermaid` from `@drawsmith/core/mermaid`, in <Lines example='type-c4-edit' file='app/edit/page.tsx' mark='read' />, and passes the document on when its `status` is `'ok'`. The document is plain JSON, so it travels from your server to the editor as a prop.
+
+**2. Give the document to an editor.** `EditorRoot` holds the document and the undo history, and `Canvas` draws it and takes every gesture, in <Lines example='type-c4-edit' file='app/edit/shop-editor.tsx' mark='editor' />. `defaultDoc` is what it opens with. Give the canvas a height, or it is 480 pixels tall. `pressToPan` leaves the mouse wheel to your page until someone presses the canvas, and an editor that fills the page leaves it out. The toolbar sits inside `EditorRoot`, since the hooks it calls read the editor from above them.
+
+**3. Add the same kind beside an element.** `addConnectedNode` is the one piece of editing that knows a C4 element's kind, in <Lines example='type-c4-edit' file='app/edit/shop-editor.tsx' mark='commands' />. With no node given, it copies the kind of the selected element, places the copy to its right and joins the two with a line. A container gets a container and a database a database, with no words in it yet. The button is turned off while nothing is selected, in <Lines example='type-c4-edit' file='app/edit/shop-editor.tsx' mark='buttons' />.
+
+This is [Build your own editor](/docs/guides/own-editor) cut down to one diagram. [Add the ready-made editor to your app](/docs/guides/ready-made-editor) gives a whole editor in one go. In the ready-made editor people can also paste the text into **Import**, or start from its C4 containers template.
+
+A C4 diagram is an ordinary diagram to the editor, placed by hand as a flowchart is, and every tool works on it. One thing is its own. A click on a connection point of an element adds the same type of element beside it, connected to it. A container gets a container, a database a database, and a person a person with its icon. The new element takes the look of the first and holds no words. It stays that type when the diagram is written back as text.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open the page.
+2. You see a frame titled Shop, with [SYSTEM] under its name, round Web app, Orders API and the Orders cylinder.
+3. Card processor stands outside the frame, in grey.
+4. Each line has its words and its technology, such as Orders and [HTTPS].
+5. Open `/edit`. Click **Orders API**, then **Add the same kind beside it**. An empty container appears to its right, joined by a line, and the count goes up by one. **Undo** takes it away, and **Redo** puts it back.
+
+## If it does not work
+
+Each cause below comes with a warning that names its line. To read them, call `fromMermaid(text)` on your server and look at its `warnings`, or pass `onStateChange` to `Diagram` from a client file.
+
+Every C4 diagram gives two notes, even a correct one: Mermaid draws names in bold and boundaries with a dashed outline, and here both are plain. They say how the look differs, not that anything is wrong.
+
+- **A frame holds everything after it.** A boundary has no `}`. Close it on a line of its own. The warning is `unclosed-block`.
+- **A line you wrote is missing.** A `Rel` names an id that is not in the diagram, often a typing slip. The line is left out. The warning is `unknown-target`.
+- **The next element's words end up in this one.** A call is missing its `)`. It is read to the end of its line. The warning is `unclosed-bracket`.
+
+## What is not read
+
+- **`$sprite` and `$tags`**, and the tag and shape calls Mermaid itself does not support yet, such as `AddElementTag` and `RoundedBoxShape`.
+- **`UpdateLayoutConfig` and the offsets of `UpdateRelStyle`**, since the layout places everything.
+- **The alignment of `Node_L` and `Node_R`**, which are read as `Node`.
+- **A link on a boundary or a line.** Only an element keeps one.
+- **The title**, which is not drawn.
+- **Bold names and dashed boundaries**, as above.
+
+## Writing it back
+
+`toMermaid(doc)` from `@drawsmith/core/mermaid/write` turns a document read from C4 back into text under the header it had, such as `C4Container`. It gives back `text` and `warnings`. For any other document, name the type with `toMermaid(doc, { type: 'c4' })`, and the header is worked out from what the document holds. Frames that look like deployment nodes give `C4Deployment`. Labels that all start with a number give `C4Dynamic`. Otherwise components, containers or neither give `C4Component`, `C4Container` or `C4Context`.
+
+Each element is written as the call its type names, each frame as the boundary its type names, and each line by its heads and sides. Hex colours are written with `UpdateElementStyle` and `UpdateRelStyle`. A node with no C4 type is written as a `System`, with a warning. A document that does not say it came from C4, with no type named, is written as a flowchart, which keeps the boxes, frames and lines but not the types. So is one edited until a flowchart fits it better. A `written-as` warning says so.
+
+## Reference used
+
+- [`Diagram`](/docs/reference/react/diagram#Diagram), with `source`, `title` and `colors`
+- [`fromMermaid`](/docs/reference/core/reading#fromMermaid) and [`toMermaid`](/docs/reference/core/writing#toMermaid)
+- [Warnings](/docs/reference/warnings), every code
+
+## Next
+
+- **Icons on the people:** [Icons on nodes](/docs/guides/icons). A person is drawn with the `user` icon when your page gives an icon set.
+- **The needs behind the system:** [Requirement diagrams](/docs/guides/requirement-diagrams).
+
+<details>
+<summary>The whole syntax</summary>
+
+| Text | What it draws |
+| --- | --- |
+| `C4Context`, `C4Container`, `C4Component`, `C4Dynamic`, `C4Deployment` | The first line, the level of the diagram |
+| `Person`, `Person_Ext` | A box with the `user` icon, drawn when your page gives an icon set |
+| `System`, `Container`, `Component` | A box |
+| The `Db` forms, such as `SystemDb` | A cylinder |
+| The `Queue` forms, such as `ContainerQueue` | A queue |
+| The `_Ext` forms | Drawn in the palette's `slate` |
+| `Boundary`, `Enterprise_Boundary`, `System_Boundary`, `Container_Boundary` | A frame round what is inside its braces |
+| `Deployment_Node`, `Node`, `Node_L`, `Node_R` | A frame, nested as written |
+| `Rel` | A line with a head at its end |
+| `BiRel` | A line with a head at both ends |
+| `Rel_Back` | A line with a head at its start |
+| `Rel_U`, `Rel_D`, `Rel_L`, `Rel_R` and their long names | A line that leaves by that side and arrives on the facing side |
+| `RelIndex` | A line whose label starts with its index |
+| `UpdateElementStyle` | The fill, text and outline colours of an element or a frame |
+| `UpdateRelStyle` | The text and line colours of every line between the two |
+
+Arguments are read by their place, or by name with `$`, as in `$link="https://example.com"`. A quoted argument may hold commas. Under `C4Dynamic` each line's label starts with its number in the order written.
+
+In the document a C4 diagram has no kind of its own. It is a plain document laid out in layers. An element's type, as Mermaid prints it above the name, is its `stereotype`, so `SystemDb_Ext` gives `external_system_db`. Its label is the name, then the technology in brackets, then the description, each on a line of its own. A frame's title is its label and its type in brackets, such as `[SYSTEM]` or `[Docker]`, with a deployment node's description under them. A line's label is its words, then its technology in brackets, then its description. Mermaid's aliases are the ids. Lines are `link:0`, `link:1` and so on, in the order written, and a line may name an element written after it. The header read is kept as `notation.variant`.
+
+</details>

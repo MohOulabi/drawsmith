@@ -27,7 +27,10 @@ import {
 import { describe, expect, it } from 'vitest';
 import { DRAWIO_BINDINGS } from '@/components/editor/drawio-bindings';
 import {
+  DOCK_CANVAS,
   doubleClickNode,
+  EDITOR_NARROW,
+  isNarrow,
   rememberedShape,
 } from '@/components/editor/editor-shell';
 import {
@@ -52,6 +55,24 @@ import {
 import { EDITOR_LABELS, type EditorLabels } from '@/components/editor/labels';
 import { EDITOR_LABELS_AR } from '@/components/editor/labels-ar';
 import { drawGeometry, fitMapping } from '@/components/editor/minimap';
+
+describe('when the editor docks its side columns', () => {
+  const ALL = 52 + 248 + 288;
+  it('docks them only where the canvas keeps its room', () => {
+    expect(isNarrow(1440, ALL)).toBe(false);
+    expect(isNarrow(ALL + DOCK_CANVAS, ALL)).toBe(false);
+    expect(isNarrow(ALL + DOCK_CANVAS - 1, ALL)).toBe(true);
+    // A docs column: the canvas would keep about 250 pixels.
+    expect(isNarrow(838, ALL)).toBe(true);
+  });
+  it('keeps the narrow layout below its width, with nothing docked', () => {
+    expect(isNarrow(EDITOR_NARROW - 1, 0)).toBe(true);
+    expect(isNarrow(EDITOR_NARROW, 52)).toBe(false);
+  });
+  it('counts a box not laid out yet as wide', () => {
+    expect(isNarrow(0, ALL)).toBe(false);
+  });
+});
 
 describe("the minimap's mapping", () => {
   it('fits the drawing in the picture with room round it, centred', async () => {

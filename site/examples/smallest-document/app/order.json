@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "nodes": [
+    { "id": "cart", "label": "Cart" },
+    { "id": "pay", "label": "Payment", "style": { "color": "teal" } }
+  ],
+  "edges": [{ "id": "to-pay", "from": "cart", "to": "pay" }]
+}

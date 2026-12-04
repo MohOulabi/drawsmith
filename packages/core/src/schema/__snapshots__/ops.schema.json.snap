@@ -123,13 +123,13 @@
           "$ref": "#/$defs/PortName"
         },
         "fromAt": {
-          "description": "Flow edges: where along its side the `from` end sits, from 0 to 1, when `fromPort` names a side of a node. The side is the side of the node's box, in the node's own frame (it would turn and mirror with the node): 0 is the left end of a top or bottom side and the top end of a left or right side, 1 the other end. The end is drawn on the node's outline, at the first point met by a line through that place square to the side, coming from outside; where the outline there faces more than 45 degrees away from the side (near a diamond's corner, or the rounded end of a circle's side), it is drawn at the nearest place along the side where the outline faces it within 45 degrees. The stored value is never changed by that, and the line leaves square to the side. Such an end is fixed: nothing automatic moves it along its side. Ignored with a named port, without a port, on an end at a group, and on messages. Absent: the end is at the middle of its side; how the ends there share it is the drawer's.",
+          "description": "Flow edges: where along its side the `from` end sits, from 0 to 1, when `fromPort` names a side of a node. The side is the side of the node's box, in the node's own frame (it would turn and mirror with the node): 0 is the left end of a top or bottom side and the top end of a left or right side, 1 the other end. The end is drawn on the node's outline, at the first point met by a line through that place square to the side, coming from outside; where the outline there faces more than 45 degrees away from the side (near a diamond's corner, or the rounded end of a circle's side), it is drawn at the nearest place along the side where the outline faces it within 45 degrees. The stored value is never changed by that, and the line leaves square to the side. Such an end is fixed: nothing automatic moves it along its side. Ignored with a named port, without a port, on an end at a group, and on messages. Absent: the end is at the middle of its side; how the ends there share it is the drawer's. Ends of like lines written on the same side and place of one node merge: they run into the node as one line with one mark.",
           "type": "number",
           "minimum": 0,
           "maximum": 1
         },
         "toAt": {
-          "description": "Flow edges: where along its side the `to` end sits, as `fromAt` says for the `from` end, with `toPort`. Absent: the end is at the middle of its side, shared with the other ends there as the drawer decides.",
+          "description": "Flow edges: where along its side the `to` end sits, as `fromAt` says for the `from` end, with `toPort`. Absent: the end is at the middle of its side, shared with the other ends there as the drawer decides. Ends of like lines written on the same side and place of one node merge: they run into the node as one line with one mark.",
           "type": "number",
           "minimum": 0,
           "maximum": 1
@@ -303,13 +303,13 @@
           "$ref": "#/$defs/PortName"
         },
         "fromAt": {
-          "description": "Flow edges: where along its side the `from` end sits, from 0 to 1, when `fromPort` names a side of a node. The side is the side of the node's box, in the node's own frame (it would turn and mirror with the node): 0 is the left end of a top or bottom side and the top end of a left or right side, 1 the other end. The end is drawn on the node's outline, at the first point met by a line through that place square to the side, coming from outside; where the outline there faces more than 45 degrees away from the side (near a diamond's corner, or the rounded end of a circle's side), it is drawn at the nearest place along the side where the outline faces it within 45 degrees. The stored value is never changed by that, and the line leaves square to the side. Such an end is fixed: nothing automatic moves it along its side. Ignored with a named port, without a port, on an end at a group, and on messages. Absent: the end is at the middle of its side; how the ends there share it is the drawer's.",
+          "description": "Flow edges: where along its side the `from` end sits, from 0 to 1, when `fromPort` names a side of a node. The side is the side of the node's box, in the node's own frame (it would turn and mirror with the node): 0 is the left end of a top or bottom side and the top end of a left or right side, 1 the other end. The end is drawn on the node's outline, at the first point met by a line through that place square to the side, coming from outside; where the outline there faces more than 45 degrees away from the side (near a diamond's corner, or the rounded end of a circle's side), it is drawn at the nearest place along the side where the outline faces it within 45 degrees. The stored value is never changed by that, and the line leaves square to the side. Such an end is fixed: nothing automatic moves it along its side. Ignored with a named port, without a port, on an end at a group, and on messages. Absent: the end is at the middle of its side; how the ends there share it is the drawer's. Ends of like lines written on the same side and place of one node merge: they run into the node as one line with one mark.",
           "type": "number",
           "minimum": 0,
           "maximum": 1
         },
         "toAt": {
-          "description": "Flow edges: where along its side the `to` end sits, as `fromAt` says for the `from` end, with `toPort`. Absent: the end is at the middle of its side, shared with the other ends there as the drawer decides.",
+          "description": "Flow edges: where along its side the `to` end sits, as `fromAt` says for the `from` end, with `toPort`. Absent: the end is at the middle of its side, shared with the other ends there as the drawer decides. Ends of like lines written on the same side and place of one node merge: they run into the node as one line with one mark.",
           "type": "number",
           "minimum": 0,
           "maximum": 1
@@ -729,13 +729,13 @@
           "$ref": "#/$defs/PortName"
         },
         "fromAt": {
-          "description": "Flow edges: where along its side the `from` end sits, from 0 to 1, when `fromPort` names a side of a node. The side is the side of the node's box, in the node's own frame (it would turn and mirror with the node): 0 is the left end of a top or bottom side and the top end of a left or right side, 1 the other end. The end is drawn on the node's outline, at the first point met by a line through that place square to the side, coming from outside; where the outline there faces more than 45 degrees away from the side (near a diamond's corner, or the rounded end of a circle's side), it is drawn at the nearest place along the side where the outline faces it within 45 degrees. The stored value is never changed by that, and the line leaves square to the side. Such an end is fixed: nothing automatic moves it along its side. Ignored with a named port, without a port, on an end at a group, and on messages. Absent: the end is at the middle of its side; how the ends there share it is the drawer's.",
+          "description": "Flow edges: where along its side the `from` end sits, from 0 to 1, when `fromPort` names a side of a node. The side is the side of the node's box, in the node's own frame (it would turn and mirror with the node): 0 is the left end of a top or bottom side and the top end of a left or right side, 1 the other end. The end is drawn on the node's outline, at the first point met by a line through that place square to the side, coming from outside; where the outline there faces more than 45 degrees away from the side (near a diamond's corner, or the rounded end of a circle's side), it is drawn at the nearest place along the side where the outline faces it within 45 degrees. The stored value is never changed by that, and the line leaves square to the side. Such an end is fixed: nothing automatic moves it along its side. Ignored with a named port, without a port, on an end at a group, and on messages. Absent: the end is at the middle of its side; how the ends there share it is the drawer's. Ends of like lines written on the same side and place of one node merge: they run into the node as one line with one mark.",
           "type": "number",
           "minimum": 0,
           "maximum": 1
         },
         "toAt": {
-          "description": "Flow edges: where along its side the `to` end sits, as `fromAt` says for the `from` end, with `toPort`. Absent: the end is at the middle of its side, shared with the other ends there as the drawer decides.",
+          "description": "Flow edges: where along its side the `to` end sits, as `fromAt` says for the `from` end, with `toPort`. Absent: the end is at the middle of its side, shared with the other ends there as the drawer decides. Ends of like lines written on the same side and place of one node merge: they run into the node as one line with one mark.",
           "type": "number",
           "minimum": 0,
           "maximum": 1
@@ -1614,7 +1614,7 @@
       ]
     },
     "RemoveOp": {
-      "description": "Removes one element, with what depends on it:\n\n- a node takes with it the edges that start or end at it, and the nodes pinned to it through `lifeline` or `lifelineTo` (with their edges, and so on);\n- a group is dissolved as `ungroup` does: its members and nested groups stay, one level up, and only the edges that end on the group itself go;\n- an edge goes alone; removing a message keeps every message index pointing at the same messages, and an index that named the removed message names the one that takes its place.",
+      "description": "Removes one element and what depends on it. What goes with it:\n\n- a node takes with it the edges that start or end at it, and the nodes pinned to it through `lifeline` or `lifelineTo` (with their edges, and so on);\n- a group is dissolved as `ungroup` does: its members and nested groups stay, one level up, and only the edges that end on the group itself go;\n- an edge goes alone; removing a message keeps every message index pointing at the same messages, and an index that named the removed message names the one that takes its place.",
       "type": "object",
       "properties": {
         "op": {

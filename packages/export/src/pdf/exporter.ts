@@ -148,7 +148,7 @@ export function pdfExporter(options: PdfExporterOptions = {}): PdfExporter {
         }
       );
       return {
-        content: new Blob([file.pdf as Uint8Array<ArrayBuffer>], {
+        content: new Blob([file.pdf], {
           type: 'application/pdf',
         }),
         warnings: file.warnings.map(w => w.message),

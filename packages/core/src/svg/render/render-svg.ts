@@ -55,6 +55,7 @@ const ATTRS: Record<string, [string, string][]> = {
     ['stroke', 'stroke'],
     ['strokeWidth', 'stroke-width'],
     ['strokeDasharray', 'stroke-dasharray'],
+    ['strokeDashoffset', 'stroke-dashoffset'],
     ['strokeLinecap', 'stroke-linecap'],
     ['strokeLinejoin', 'stroke-linejoin'],
     ['opacity', 'opacity'],

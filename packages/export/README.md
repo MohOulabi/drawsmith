@@ -26,9 +26,11 @@ const result = await renderDiagramPng('flowchart LR\n  A --> B', {
 if (result.status === 'ok') await writeFile('diagram.png', result.png);
 ```
 
-`renderDiagramPng(source, options)` takes what `renderDiagram` from `@drawsmith/core/render` takes (Mermaid text, a document or its JSON text, and its options apart from `background`, with `colors` light or dark) and gives the same kinds of result: `ok` with `png` (the bytes), `width` and `height` in pixels, `svgWidth` and `svgHeight` (the size in diagram units), the document, its description and the warnings; or `unsupported`, `empty` or `error`. It never throws: a picture over the size limit comes back as `error` with the reason as its `message`.
+`renderDiagramPng(source, options)` takes what `renderDiagram` from `@drawsmith/core/render` takes (Mermaid text, a document or its JSON text, and its options apart from `background`, with `colors` light or dark) and gives the same kinds of result: `ok` with `png` (the bytes), `width` and `height` in pixels, `svgWidth` and `svgHeight` (the size in diagram units), the document, its description and the warnings (`renderDiagram`'s, then the PNG's); or `unsupported`, `empty` or `error`. It never throws: a picture over the size limit comes back as `error` with the reason as its `message`.
 
-`renderPng(svg, options)` draws an SVG you already have, from `renderSvg` or `renderDiagram` in any `colors` mode, and gives `{ png, width, height }`. It flattens the SVG first. An SVG that is flat already (no stylesheet, classes or variables left) is drawn as it is: `colors`, `theme` and `variables` change nothing, `false` leaves out its background, and a colour is painted beneath it. It throws when the SVG cannot be read, and a `RangeError` for a bad scale or a picture over the limit.
+`renderPng(svg, options)` draws an SVG you already have, from `renderSvg` or `renderDiagram` in any `colors` mode, and gives `{ png, width, height, warnings }`. It flattens the SVG first. An SVG that is flat already (no stylesheet, classes or variables left) is drawn as it is: `colors`, `theme` and `variables` change nothing, `false` leaves out its background, and a colour is painted beneath it. It throws when the SVG cannot be read, and a `RangeError` for a bad scale or a picture over the limit.
+
+Each PNG warning has `from: 'png'`, a stable `code` and a `message`. `font-unreadable` names a font given that was left out: a path that cannot be read, or a file that is not a TrueType, OpenType or WOFF font. The PNG is still drawn, with the other fonts. `glyph-missing` lists the characters no font given has, which are drawn as empty boxes; with `systemFonts` it is not given, since the machine's fonts may have them.
 
 The same SVG and options give the same PNG bytes on one machine, run after run, in Node and in Bun. Another kind of processor may anti-alias an edge a level differently.
 
@@ -41,7 +43,7 @@ Options:
 | `theme`, `variables` | As `flattenSvg` takes them (see below). | the default theme |
 | `background` | `true` as the diagram paints it, `false` for a PNG with an alpha channel, or any CSS colour. | `true` |
 | `maxPixels` | The most pixels the PNG may have. A larger picture is refused before anything is drawn. No side may pass 16,384 pixels, whatever this says. | 40 million (about 6,300 by 6,300) |
-| `fallbackFonts` | More fonts, as file paths or bytes (TrueType, OpenType or WOFF; not WOFF2), registered after the bundled ones. | none |
+| `fallbackFonts` | More fonts, as file paths or bytes (TrueType, OpenType or WOFF; not WOFF2), registered after the bundled ones. A file that cannot be read or is not such a font is left out with the warning `font-unreadable`. | none |
 | `families` | The family names written into the SVG, as `flattenSvg` takes them, for a font of your own. | `Fustat`, then `Inter Arabic` and `Noto Emoji` |
 | `systemFonts` | Also register the fonts installed on the machine, after all the others. Off by default, because the PNG then depends on what the machine has installed. | `false` |
 
@@ -113,7 +115,7 @@ It takes every choice the dialog offers a picture (`options`: the background, th
 ## Emoji, Chinese, Japanese and Korean, and your own font
 
 - **Emoji** on a server and in a worker are drawn as black outlines from the bundled Noto Emoji face. resvg cannot draw colour emoji in any font format. In a page they come from the reader's system, in colour.
-- **Chinese, Japanese and Korean** text has no glyphs in the bundled family, so on a server and in a worker it draws as empty boxes unless you give a font for it. Such a font is too large to bundle. Pass one in `fonts` (Noto Sans CJK, for example) and any character the bundled fonts lack is drawn from it. In a page the reader's system draws it.
+- **Chinese, Japanese and Korean** text has no glyphs in the bundled family, so on a server and in a worker it draws as empty boxes unless you give a font for it. Such a font is too large to bundle. Pass one in `fonts` (Noto Sans CJK, for example) and any character the bundled fonts lack is drawn from it. Without one, the PNG's `warnings` hold `glyph-missing` naming those characters. In a page the reader's system draws it.
 - **Your own font** needs its file passed in `fallbackFonts` (or embedded in a page) and its family name written into the SVG with `families: { sans: 'Your Family' }`. Labels are sized with Fustat's measurements, so text in a font much wider or narrower than Fustat overflows its box or leaves room in it.
 
 ## Licences

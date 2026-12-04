@@ -16,6 +16,12 @@
 // node's handles stand round its own box, turned with it, and a drag
 // resizes it along its own sides, holding the opposite corner or edge
 // where it is drawn, with no snapping.
+//
+// A lifeline of a sequence diagram has its place from the layout, which
+// stands its header on the top row centred on its tail: its header has
+// handles on its sides and bottom only, grows about its middle across
+// and downwards from its top, and a drag writes its width and height,
+// never a place. The tail hangs from the new bottom.
 
 import type { DiagramDoc, HostLayouts, Id, Rect } from '@drawsmith/core';
 import { editingOf, lookup, resize } from '@drawsmith/core/edit';
@@ -36,15 +42,32 @@ import {
 } from './handles';
 import type { GestureContext, GestureFactory } from './types';
 
+/** What the handles go round: with `header`, a lifeline's header, whose
+ *  place is the layout's. */
+interface Sized extends HandleTarget {
+  header?: boolean;
+}
+
+/** The handles a lifeline's header has: none on its top, which stays on
+ *  the top row. */
+const HEADER_HANDLES: ReadonlySet<string> = new Set([
+  'e',
+  'se',
+  's',
+  'sw',
+  'w',
+]);
+
 /** The element whose handles are shown: the one selected element, lines
  *  selected with it aside, when it is a node or a drawn frame, not
- *  locked, whose box is the document's and no rule's. */
+ *  locked, whose box is the document's and no rule's, or a lifeline's
+ *  header. */
 function resizable(
   picture: Picture | null,
   doc: DiagramDoc,
   selection: readonly Id[],
   host: HostLayouts
-): HandleTarget | null {
+): Sized | null {
   if (!picture) return null;
   const one = alone(doc, selection);
   if (one === null) return null;
@@ -52,11 +75,22 @@ function resizable(
   const found = lookup(doc, id);
   if (!found || found.kind === 'edge' || lockedBy(doc, id) !== undefined)
     return null;
+  const editing = editingOf(doc, id, host);
+  if (
+    found.kind === 'node' &&
+    found.el.shape === 'lifeline' &&
+    editing.model === 'sequence'
+  ) {
+    const b = picture.node(id);
+    return b
+      ? { id, box: { x: b.x, y: b.y, w: b.w, h: b.h }, header: true }
+      : null;
+  }
   // A stack sizes itself round its members, and seats them; a region whose
   // rule places its members sizes them too.
   if (
     isSeated(doc, id) ||
-    !editingOf(doc, id, host).byPosition ||
+    !editing.byPosition ||
     (found.kind === 'group' && found.el.layout?.name === 'stack')
   )
     return null;
@@ -80,16 +114,18 @@ function resizable(
 }
 
 export const createResize: GestureFactory = ctx =>
-  handleGesture<HandleTarget, Limits>(ctx, {
+  handleGesture<Sized, Limits>(ctx, {
     target() {
       const st = ctx.store.getState();
       return resizable(ctx.picture(), st.doc, st.selection, st);
     },
-    handles: (t, zoom) =>
-      handlesOf(
+    handles: (t, zoom) => {
+      const all = handlesOf(
         t.angle ? { ...t.box, angle: t.angle } : t.box,
         HANDLE_OFFSET / zoom
-      ),
+      );
+      return t.header ? all.filter(m => HEADER_HANDLES.has(m.handle)) : all;
+    },
     moving: t => [t.id],
     start(t, picture) {
       const found = lookup(ctx.store.getState().doc, t.id);
@@ -99,7 +135,13 @@ export const createResize: GestureFactory = ctx =>
         : frameLimits(picture, t.id);
     },
     fit: (t, lim, asked, handle, mods) =>
-      fitBox(t.box, lim, asked, handle, mods),
+      fitBox(
+        t.box,
+        lim,
+        t.header ? centred(t.box, asked) : asked,
+        handle,
+        mods
+      ),
     apply(edit, t, _lim, box) {
       edit.run(resize, { id: t.id, box, boxes: endBoxes(ctx, t.id) });
     },
@@ -183,6 +225,15 @@ export function fitBox(
     if (sy > 0) h = Math.max(h, Math.ceil(hold.y + hold.h) - y);
   }
   return { x, y, w, h };
+}
+
+/** The edges `asked` of a header that grows about its middle across: the
+ *  side not dragged moves as far the other way. */
+function centred(b: Rect, asked: Edges): Edges {
+  const mid2 = 2 * b.x + b.w;
+  if (asked.r !== b.x + b.w) return { ...asked, l: mid2 - asked.r };
+  if (asked.l !== b.x) return { ...asked, r: mid2 - asked.l };
+  return asked;
 }
 
 /** The drawn boxes of `id` and of the far ends of its bent lines, so

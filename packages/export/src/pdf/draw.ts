@@ -156,6 +156,8 @@ interface Paint {
   strokeOpacity: number;
   strokeWidth: number;
   dash: readonly number[] | null;
+  /** How far into the dash pattern a stroke starts. */
+  dashOffset: number;
   cap: number;
   join: number;
   evenOdd: boolean;
@@ -169,6 +171,7 @@ const START: Paint = {
   strokeOpacity: 1,
   strokeWidth: 1,
   dash: null,
+  dashOffset: 0,
   cap: 0,
   join: 0,
   evenOdd: false,
@@ -238,6 +241,8 @@ function inherit(paint: Paint, props: ReadonlyMap<string, string>): Paint {
           ? [...list, ...list]
           : list;
   }
+  const offset = unit(props.get('stroke-dashoffset'));
+  if (offset !== undefined) out.dashOffset = offset;
   const cap = props.get('stroke-linecap');
   if (cap !== undefined && cap in CAPS) out.cap = CAPS[cap] as number;
   const join = props.get('stroke-linejoin');
@@ -337,7 +342,7 @@ function setPaint(
     out.op(`${num(paint.strokeWidth)} w`);
     if (paint.cap !== 0) out.op(`${paint.cap} J`);
     if (paint.join !== 0) out.op(`${paint.join} j`);
-    if (paint.dash) out.op(`[${nums(paint.dash)}] 0 d`);
+    if (paint.dash) out.op(`[${nums(paint.dash)}] ${dashPhase(paint)} d`);
   }
 }
 
@@ -601,4 +606,13 @@ export function textStyles(root: XmlElement): Map<XmlElement, TextStyle> {
   };
   walk(root, START);
   return out;
+}
+
+/* The phase of a stroke's dashes: its offset into the pattern, taken into
+   one length of the pattern, since a PDF reader may refuse one below 0. */
+function dashPhase(paint: Paint): string {
+  const dash = paint.dash ?? [];
+  const period = dash.reduce((a, b) => a + b, 0);
+  if (!(period > 0) || paint.dashOffset === 0) return '0';
+  return num(((paint.dashOffset % period) + period) % period);
 }

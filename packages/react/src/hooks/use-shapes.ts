@@ -18,7 +18,7 @@ import { DEFAULT_THEME } from '@drawsmith/core/svg';
 import { ariaKeys, formatKeys, toolActionName } from '@drawsmith/dom/edit';
 import { useMemo } from 'react';
 import { type Shortcut, useRootContext } from './context';
-import { useEditorSession, useLabels } from './use-editor';
+import { useLabels, useSessionOf } from './use-editor';
 
 /** One shape as a palette shows it. */
 export interface ShapeOption {
@@ -72,7 +72,7 @@ const LEFT_OUT: readonly string[] = ['lifeline', 'fragment', 'icon', 'text'];
  */
 export function useShapes(names?: readonly string[]): readonly ShapeOption[] {
   const root = useRootContext('useShapes');
-  const editor = useEditorSession();
+  const editor = useSessionOf('useShapes');
   const labels = useLabels();
   const theme = editor?.theme ?? root.theme ?? DEFAULT_THEME;
   const registry = withCorners(

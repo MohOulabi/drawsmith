@@ -6,6 +6,13 @@
     "rootDir": "..",
     "lib": ["ES2023", "DOM", "DOM.Iterable"]
   },
-  "include": [".", "../png", "../flatten", "../fonts", "../exporter.ts"],
+  "include": [
+    ".",
+    "../png",
+    "../flatten",
+    "../fonts",
+    "../exporter.ts",
+    "../pdf/font/sfnt.ts"
+  ],
   "references": [{ "path": "../../../core" }]
 }

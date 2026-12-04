@@ -1,0 +1,78 @@
+---
+title: Show live status on a diagram
+description: Colour the steps of a diagram as your app runs, such as running, passed or failed, without changing the document or laying anything out again.
+---
+
+By the end of this page a deploy diagram in your app shows each step as it runs: blue and dashed while it works, green when it passes, red when it fails.
+
+## Is this the one you want?
+
+- **Use this** for state that changes while the page is open: a pipeline, a deploy, a network with links going down.
+- **The colour is part of the diagram itself,** and should be saved with it. Give the node a `style` in the document, as [Build a diagram from your own data](/docs/guides/from-your-data) does.
+- **You are building a workflow tool.** [Show a run as it happens](/docs/guides/workflow-live) does this for workflow steps.
+
+## What you need
+
+The app from [Show a diagram](/docs/learn/show-a-diagram). `lib/deploy-events.ts` stands in for your server: it sends one event each time a step changes, the way a real run reports itself.
+
+## Install
+
+Nothing new.
+
+## The example
+
+<Example name='live-status' />
+
+Three files. `app/deploy-status.tsx` is new, `app/page.tsx` replaces your home page, and `lib/deploy-events.ts` stands in for your server's events.
+
+## Steps
+
+**1. Give each word a look.** A mark is a status you put on a node or a line while your app runs, such as `running`. It draws nothing until the theme gives its word a look, in <Lines example='live-status' file='app/deploy-status.tsx' mark='looks' />. A look uses the words a node's own style uses: `color`, `fill`, `textColor`, `strokeWidth` and `dash`. `createTheme` makes the theme, which holds every other colour and size as before.
+
+**2. Make a store of marks, once.** `createMarks` makes a store that holds the marks outside React, in <Lines example='live-status' file='app/deploy-status.tsx' mark='store' />. `useState` with a function makes it once for the life of the component. Changing a mark in it renders nothing in React.
+
+**3. Hand the store and the theme to `Diagram`.** <Lines example='live-status' file='app/deploy-status.tsx' mark='diagram' /> gives the diagram both. The diagram finds each mark by the id of its element, so `build`, `test`, `migrate` and `deploy` are the ids in the Mermaid text.
+
+**4. Change the marks as events arrive.** `startDeploy`, in <Lines example='live-status' file='app/deploy-status.tsx' mark='run' />, reads each event, calls `marks.update` with the step and its status, and writes the event in the line under the diagram. `update` changes the marks it names and leaves the rest. `set` replaces them all, as the first line does to start clean. Only the step that changed is drawn again. Nothing is laid out, and no other part of the page renders.
+
+**5. Swap in your server's events.** `deployEvents`, in <Lines example='live-status' file='lib/deploy-events.ts' mark='events' />, gives back events in order. Replace it with what your server sends, such as server sent events or a WebSocket, and keep calling `marks.update` for each.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open its home page.
+2. Press **Start a deploy**. Build turns blue with a dashed outline, then green.
+3. Test does the same. Then Migrate the database turns blue, and then red and filled.
+4. Deploy stays as it was, since nothing marked it. The line under the diagram says `migrate: failed`, the last event.
+5. Press the button again. Every mark clears, and the run starts over.
+
+## If it does not work
+
+- **A step never changes colour.** The word you set has no look in the theme, so it draws nothing. Add the word under `marks` in `createTheme`.
+- **A step never changes colour, and the console says a value was left out.** A mark is one to eight words of letters, digits and hyphens. A sentence with punctuation, such as "failed!", is refused. Use a plain word.
+- **Nothing changes, though the words are right.** The id is not the element's. In Mermaid text, the id is the word before the brackets, such as `migrate` in `migrate[Migrate the database]`.
+
+## Options
+
+- **Plain marks instead of a store.** `marks` also takes a plain object from id to words, such as `{ build: 'passed' }`. A new object is handed to the diagram on each render, which suits marks that change only when the page renders anyway.
+- **Lines and frames.** Any element with an id takes a mark: a line, such as one marked `flowing` while data moves along it, or a group.
+- **A mark read by your own content.** A node drawn with `renderNode` is told its mark as `state.mark`, so a card can show it in words. [Put your own React content in nodes](/docs/guides/custom-nodes) shows such cards.
+- **Motion.** Every marked group carries `data-drawsmith-mark`, and every drawn piece `data-drawsmith-piece`. Your page's CSS can animate them, such as moving the dashes of a line. Give the animation a still form under `prefers-reduced-motion`.
+- **Marks in a picture.** `StaticDiagram`, `ServerDiagram`, `renderDiagram`, PNG export and the command line's `render --marks` take marks too, and draw them in the looks the theme gives. A store is read once, as it stands.
+- **From far away.** In a large diagram seen from far away, marked elements stay drawn over the simplified drawing, so a run stays visible.
+
+## What this does not do
+
+- Marks are never part of the document. Saving the document saves no marks, and loading one shows none. Keep the state where it lives, in your app or your server, and set the marks from it.
+- A word the theme gives no look draws nothing in a picture. In a live page, your own CSS can still style it by `data-drawsmith-mark`.
+- A picture draws the still look, never your CSS animation.
+
+## Reference used
+
+- [`createMarks` and the store](/docs/reference/dom/viewport#createMarks)
+- [`Diagram`](/docs/reference/react/diagram#Diagram), with `marks` and `theme`
+- [Themes](/docs/reference/core/themes), with `createTheme`
+
+## Next
+
+- **Status on cards of your own:** [Put your own React content in nodes](/docs/guides/custom-nodes).
+- **Thousands of nodes with status:** [Large diagrams](/docs/guides/large-diagrams).

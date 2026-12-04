@@ -25,6 +25,7 @@
    starts a fresh one. */
 
 import type { ElkGraph, ElkInstance } from './elk-types';
+import { PART_LOAD_LIMIT_MS, withinLoadLimit } from './load-limit';
 import { type LayoutNote, layoutNote } from './notes';
 
 /** The part of an `AbortSignal` layout uses. */
@@ -76,6 +77,39 @@ function onBrowserPage(): boolean {
     typeof (globalThis as { document?: unknown }).document !== 'undefined' &&
     typeof Worker === 'function'
   );
+}
+
+/** What Vite's dev server needs to start the worker, said where the
+ *  worker could not start because that server moved this module into its
+ *  cache of packages. */
+export const VITE_WORKER_ADVICE =
+  "Vite's dev server moved @drawsmith/core into its cache, where the layout worker's file is not, so the layout ran on the page's main thread. In vite.config.ts add optimizeDeps: { exclude: ['@drawsmith/core'], include: ['@drawsmith/core > elkjs/lib/elk.bundled.js'] }; the docs page \"Show a diagram in a Vite app\" says why. A production build needs nothing.";
+
+/** Whether a module at `url` was moved into Vite's dev server's cache of
+ *  packages, which no production build has. */
+export function inViteDevCache(url: string | undefined): boolean {
+  return typeof url === 'string' && url.includes('/.vite/deps/');
+}
+
+let toldVite = false;
+
+/** Says once on the console, and in the note, what a Vite dev server
+ *  needs when the worker failed there. Elsewhere the note says what it
+ *  always said, and the console is left alone: in a production build the
+ *  main thread may be the host's own choice. */
+export function mainThreadNote(url: string | undefined): LayoutNote {
+  if (!inViteDevCache(url))
+    return layoutNote(
+      'main-thread',
+      'The layout worker could not start here, so the layout ran on the main thread. Pass a worker factory to keep it off the main thread.'
+    );
+  if (!toldVite) {
+    toldVite = true;
+    (
+      globalThis as { console?: { warn?: (text: string) => void } }
+    ).console?.warn?.(`drawsmith: ${VITE_WORKER_ADVICE}`);
+  }
+  return layoutNote('main-thread', VITE_WORKER_ADVICE);
 }
 
 /* Written out in full so bundlers see it and bundle the worker file. */
@@ -175,7 +209,10 @@ function localElk(): Promise<ElkInstance> {
       const scope = globalThis as { onmessage?: unknown };
       const had = 'onmessage' in scope;
       const before = scope.onmessage;
-      const mod = await import('elkjs/lib/elk.bundled.js');
+      const mod = await withinLoadLimit(
+        import('elkjs/lib/elk.bundled.js'),
+        'ELK'
+      );
       const ELK = ((mod as { default?: unknown }).default ??
         mod) as new () => ElkInstance;
       // The constructor is what loads the part that sets the handler.
@@ -205,7 +242,13 @@ interface Pool {
   ): Promise<ElkRunResult | 'worker-failed'>;
 }
 
-/* A kept worker and the layouts waiting on it, answered in order. */
+declare function setTimeout(fn: () => void, ms: number): unknown;
+declare function clearTimeout(id: unknown): void;
+
+/* A kept worker and the layouts waiting on it, answered in order. A
+   worker says it is ready as soon as it has started; one that says
+   nothing within the load limit, as when its file is refused or never
+   arrives, counts as one that could not start. */
 function createPool(factory: LayoutWorkerFactory): Pool {
   let worker: LayoutWorker | undefined;
   /* Set once a worker fails before it ever answered: the factory does not
@@ -218,14 +261,31 @@ function createPool(factory: LayoutWorkerFactory): Pool {
   const spawn = (): LayoutWorker => {
     const w = factory();
     worker = w;
+    let silent: unknown;
+    const fail = () => {
+      if (worker !== w) return;
+      if (!answered) broken = true;
+      worker = undefined;
+      w.terminate();
+      const waiting = [...jobs.values()];
+      jobs.clear();
+      for (const job of waiting) job.done('worker-failed');
+    };
+    if (!answered) {
+      silent = setTimeout(fail, PART_LOAD_LIMIT_MS);
+      (silent as { unref?(): void } | undefined)?.unref?.();
+    }
     w.addEventListener('message', event => {
       if (worker !== w) return;
       answered = true;
+      clearTimeout(silent);
       const data = event.data as {
         id: number;
+        ready?: true;
         graph?: ElkGraph;
         error?: string;
       };
+      if (data.ready) return;
       const job = jobs.get(data.id);
       if (!job) return;
       jobs.delete(data.id);
@@ -239,13 +299,8 @@ function createPool(factory: LayoutWorkerFactory): Pool {
       );
     });
     w.addEventListener('error', () => {
-      if (worker !== w) return;
-      if (!answered) broken = true;
-      worker = undefined;
-      w.terminate();
-      const waiting = [...jobs.values()];
-      jobs.clear();
-      for (const job of waiting) job.done('worker-failed');
+      clearTimeout(silent);
+      fail();
     });
     return w;
   };
@@ -350,9 +405,10 @@ export async function runElk(
     const result = await poolFor(factory).run(graph, o.signal);
     if (result !== 'worker-failed') return result;
     notes.push(
-      layoutNote(
-        'main-thread',
-        'The layout worker could not start here, so the layout ran on the main thread. Pass a worker factory to keep it off the main thread.'
+      mainThreadNote(
+        factory === startDefaultWorker
+          ? (import.meta as unknown as { url?: string }).url
+          : undefined
       )
     );
   }

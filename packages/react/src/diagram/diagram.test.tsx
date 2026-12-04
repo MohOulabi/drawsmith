@@ -159,6 +159,43 @@ describe('Diagram', () => {
     expect(onEdgeClick).toHaveBeenCalledTimes(1);
   });
 
+  it('names a node that is a button with its text as it reads, over two lines', async () => {
+    const { container } = render(
+      <Diagram
+        doc={{
+          version: 1,
+          nodes: [
+            {
+              id: 'a',
+              label: 'Send the customer a link to reset their password',
+            },
+            { id: 'b', label: 'Two words\nover lines' },
+            { id: 'c', label: 'One line' },
+          ],
+          edges: [],
+        }}
+        worker={false}
+        onNodeClick={() => {}}
+      />
+    );
+    await drawn(container);
+    for (const id of ['a', 'b']) {
+      const button = container.querySelector(
+        `[data-drawsmith-id="${id}"][role="button"]`
+      ) as Element;
+      expect(button.querySelectorAll('text').length).toBe(2);
+      // The text nodes joined as they stand, as a checker reads what is
+      // shown, with runs of spaces made one.
+      const shown = (button.textContent ?? '').replace(/\s+/g, ' ').trim();
+      expect(button.getAttribute('aria-label')).toContain(shown);
+    }
+    // A label of one line is written as it was, with nothing round it.
+    const one = container.querySelector(
+      '[data-drawsmith-id="c"][role="button"]'
+    ) as Element;
+    expect(one.textContent).toBe('One line');
+  });
+
   it('does not click a node at the end of a pan', async () => {
     const onNodeClick = vi.fn();
     const { container } = render(

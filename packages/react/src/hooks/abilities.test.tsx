@@ -98,6 +98,23 @@ const CROOKED = doc({
 
 /** A call of each built-in command that changes its document while
  *  everything is allowed: [document, selection, arguments]. */
+/** Two lines into one node: apart, and on one point. */
+const INTO = doc({
+  nodes: [
+    { id: 'a', x: 0, y: 0, w: 100, h: 40 },
+    { id: 'b', x: 0, y: 200, w: 100, h: 40 },
+    { id: 't', x: 300, y: 100, w: 100, h: 40 },
+  ],
+  edges: [
+    { id: 'at', from: 'a', to: 't', toPort: 'left', toAt: 0.3 },
+    { id: 'bt', from: 'b', to: 't' },
+  ],
+});
+const MERGED = doc({
+  ...INTO,
+  edges: INTO.edges.map(e => ({ ...e, toPort: 'left', toAt: 0.3 })),
+});
+
 const SAMPLES: Record<string, [DiagramDoc, Id[], unknown]> = {
   addChild: [MAP, ['p'], {}],
   addSibling: [MAP, ['p'], {}],
@@ -165,6 +182,8 @@ const SAMPLES: Record<string, [DiagramDoc, Id[], unknown]> = {
     { ids: ['a', 'b'], to: { x: 0, y: 0, w: 600, h: 80 } },
   ],
   reverseEdge: [PICTURE, [], { ids: ['e'] }],
+  mergeEnds: [INTO, [], { ids: ['at', 'bt'] }],
+  separateEnds: [MERGED, [], { ids: ['bt'] }],
   rotate: [PICTURE, [], { ids: ['a'], angle: 30 }],
   sendBackward: [PICTURE, [], { ids: ['b'] }],
   sendToBack: [PICTURE, [], { ids: ['b'] }],

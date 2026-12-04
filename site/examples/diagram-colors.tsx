@@ -17,7 +17,7 @@ export function DiagramColors() {
   const [colors, setColors] = useState<Colors>('page');
   return (
     <div>
-      <fieldset className='example-controls'>
+      <fieldset className='mb-2 flex min-w-0 flex-wrap gap-2'>
         <legend className='sr-only'>Colours</legend>
         {CHOICES.map(choice => (
           <button

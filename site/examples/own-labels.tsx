@@ -13,7 +13,7 @@ const LABELS: Partial<Labels> = {
 export function OwnLabels() {
   return (
     <EditorRoot defaultDoc={doc} labels={LABELS}>
-      <Canvas style={{ height: 280 }} />
+      <Canvas style={{ height: 280 }} pressToPan />
     </EditorRoot>
   );
 }

@@ -1,0 +1,100 @@
+---
+title: Several diagrams on one canvas
+description: Add a mind map and a sequence diagram beside a flowchart in one document, each laid out by its own rule as a region, and move, edit and save them together.
+---
+
+By the end of this page your editor has two buttons that add a mind map and a sequence diagram beside the order flow, on the same canvas and in the same document.
+
+## Is this the one you want?
+
+- **Use this** to keep different kinds of diagram side by side, each drawn its own way, in one document.
+- **Want one whole mind map or sequence diagram?** [Mind maps](/docs/guides/mind-maps) and [Sequence diagrams](/docs/guides/sequence-diagrams) show them on their own.
+- **Want boxes grouped in a frame?** A plain group does that. [The document format](/docs/reference/document-format#group) has its fields.
+
+## What you need
+
+- The app from [Let people edit it](/docs/learn/edit), with the editor in `app/edit/order-editor.tsx`.
+- Nothing new to install. `fromMermaid` is in `@drawsmith/core/mermaid`, part of the package you have.
+
+## The example
+
+<Example name='several-diagrams' />
+
+Make `app/edit/region-buttons.tsx`. In `app/edit/order-editor.tsx`, add the two marked lines. `app/order-flow.json` is the file from [Use a document](/docs/learn/use-a-document), unchanged.
+
+## Steps
+
+**1. Write the two diagrams.** A mind map and a sequence diagram are quickest to write as [Mermaid](/docs/learn/glossary#mermaid), in <Lines example='several-diagrams' file='app/edit/region-buttons.tsx' mark='texts' />. They could as well come from a file, a template or a model's reply.
+
+**2. Add one beside the diagram.** `fromMermaid` reads the text into a document. `useImportDoc().beside` lays it out on its own and adds it next to what is on the canvas, clear of everything there, as one undo step, in <Lines example='several-diagrams' file='app/edit/region-buttons.tsx' mark='add' />. A mind map or a sequence diagram added this way arrives as a [region](/docs/learn/glossary#region): an area of the canvas where its own rule places what it holds.
+
+**3. Show it.** A region is added beside the diagram, clear of it, so it may land out of view. `useViewport().fit()` shows everything drawn, in <Lines example='several-diagrams' file='app/edit/region-buttons.tsx' mark='fit' />.
+
+**4. Say what the canvas holds.** `describeDoc` tells a document in words. Its summary counts the regions beside the canvas's own stages, in <Lines example='several-diagrams' file='app/edit/region-buttons.tsx' mark='summary' />, so the line counts each one as it arrives, after the words your button set.
+
+**5. Put the buttons in the editor.** `RegionButtons` uses hooks, so it goes inside `EditorRoot`: one import, in <Lines example='several-diagrams' file='app/edit/order-editor.tsx' mark='import' />, and one line, in <Lines example='several-diagrams' file='app/edit/order-editor.tsx' mark='controls' />.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open `/edit`.
+2. Press **Add a mind map**, then **Show all**. A mind map titled "Launch ideas" stands beside the order flow. The line says "Added a mind map.", and its summary now counts the map.
+3. Press **Add a sequence diagram**, then **Show all**. The Shop and the Bank stand there too, with their three messages.
+4. Point at the mind map. A thin outline shows round it, with a small chip above its corner. Zoomed out below half size, the chip is a grip with no words. Drag the chip. The whole map moves, and the order flow stays where it is.
+5. Click "Press kit" and press Tab. A new topic grows from it, and the map makes room for it on its own.
+6. Press **Undo** until the regions are gone.
+
+## If it does not work
+
+- **The button does nothing.** The text is not a diagram `fromMermaid` reads, so `read.status` is not `ok`. Check the first line names the type, `mindmap` or `sequenceDiagram`.
+- **The page could not load, or the build stopped, with "useImportDoc was called outside an EditorRoot".** Under `npm run dev` the page says "This page couldn't load", and Next.js shows the message over it and in your terminal. `npm run build` stops with the same message. `RegionButtons` is rendered outside `EditorRoot`. Put it inside, as in step 5.
+
+[Troubleshooting](/docs/learn/troubleshooting) gathers what can go wrong on every step.
+
+## What a region is in the document
+
+A region is a group with a `layout`. The mind map you added is saved as a group such as `{ "id": "region:1", "frame": false, "layout": { "name": "radial" }, "x": 340, "y": 280, "w": 898, "h": 140 }`, and each topic is a node whose `group` is `region:1`.
+
+- **`layout` names the rule.** `radial` draws a mind map round its root. `sequence` draws lifelines and messages. A [stack](/docs/learn/glossary#stack), the column of a kanban board, is the same field with the name `stack`.
+- **`frame: false` draws no box round it.** With a frame, the region is drawn inside one, titled with its label.
+- **Its members have no places of their own.** The rule places them, and an `x` or `y` written on a topic is ignored.
+- **`x` and `y` say where it stands.** For a mind map they are the middle of its first topic, so a branch added on either side never moves it.
+- **`w` and `h` are the size it was last drawn at.** The editor writes them, and they never limit what it holds.
+- **Its own lines are drawn by its rule.** A branch between two topics is drawn by the map, curved and thinning.
+- **A line from outside is the canvas's.** A line from a stage of the order flow to a topic is routed round the boxes and ends on that topic. Into a sequence diagram, it comes into a participant's header from above or from the side.
+
+The rest of the canvas is free: a stage outside every region keeps the place it has, and one with no place is put beside its neighbours. [Groups with a layout of their own](/docs/reference/document-format#group-layout) lists every rule and field.
+
+## What people can do on the canvas
+
+- **Select the region.** Point at it, or select something in it, and its chip shows above its top left corner, or its top right on a right to left page. A press on the chip selects the region, a drag moves it and a double click names it. A rectangle drawn wholly round a region selects the region. Escape from a selection inside a region selects the region.
+- **Work inside it.** A click on a topic selects the topic. In a mind map, Tab adds a subtopic and the arrows walk its branches. Alt+Shift+Enter goes from a topic to the map, and from the map to the canvas.
+- **Add to it.** A shape dropped inside a mind map becomes a subtopic of the topic it lands on or nearest. One dropped inside a sequence diagram becomes a participant. Anywhere else it is a free shape.
+- **Hide or delete it.** Hiding a region hides everything in it, as one step. Deleting its last topic or participant deletes the region too.
+
+A screen reader hears the region's name with what is selected in it, such as "Press kit, in Mind map".
+
+## Options
+
+- **From code.** `asRegion` from `@drawsmith/core/edit` turns a document that is a whole mind map or sequence diagram into the same diagram as one region on a free canvas, named `region:1` or the next free number. The editor does this itself when it opens a whole mind map or sequence diagram, so a person can add shapes beside it.
+- **Make room as it grows.** On its own, a map that grows covers what is beside it. Pass [`makeRoom`](/docs/guides/extensions) to the editor's `extensions`, and the shapes on the side it grew move away by as much.
+- **Write it back as Mermaid.** `toMermaid` writes a document that holds one mind map or sequence diagram and nothing else as that diagram. With other things beside it, the region is written as its type only when the document was read from that type, with one `skipped` warning naming what was left out. Otherwise the whole document is written as a flowchart.
+
+## What this does not do
+
+- A topic cannot be dragged out of a map, and a free shape cannot be dragged into one. Add and delete instead.
+- A message in a sequence region is not made by connecting two participants. Add it as in a whole [sequence diagram](/docs/guides/sequence-diagrams).
+- Where a shape lands decides what it becomes. One dropped a little past a map's outermost topic is a free shape, since it lies outside the region's box.
+- Topics and participants are drawn upright. Free shapes beside them turn as anywhere.
+- Lines that cross a region's edge and the canvas's own lines are routed in two passes, so the two kinds are not spaced from each other where many meet.
+
+## Reference used
+
+- [`useImportDoc`](/docs/reference/react-edit/hooks#useImportDoc), [`useViewport`](/docs/reference/react-edit/hooks#useViewport) and [`useDoc`](/docs/reference/react-edit/hooks#useDoc), from `@drawsmith/react/edit`
+- [`fromMermaid`](/docs/reference/core/reading#fromMermaid), from `@drawsmith/core/mermaid`
+- [`describeDoc`](/docs/reference/core/documents#describeDoc), from `@drawsmith/core`, and [`asRegion`](/docs/reference/core/store#asRegion), from `@drawsmith/core/edit`
+- [Groups with a layout of their own](/docs/reference/document-format#group-layout)
+
+## Next
+
+- [Mind maps](/docs/guides/mind-maps) and their look.
+- [Org charts and trees](/docs/guides/trees), another kind of diagram laid out by its own rule.

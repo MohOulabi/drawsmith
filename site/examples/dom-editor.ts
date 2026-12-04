@@ -22,7 +22,9 @@ function add(
 export function startEditor(svg: SVGSVGElement, json: unknown) {
   // Any JSON is repaired into a valid document, which the store needs.
   const store = createDiagramStore({ doc: coerceDoc(json).doc });
-  const session = createEditor(svg, { store });
+  // In a page that scrolls, the wheel stays the page's until the canvas
+  // is pressed.
+  const session = createEditor(svg, { store, pressToPan: true });
   // The keys reach the session while the element has focus.
   svg.setAttribute('tabindex', '0');
 

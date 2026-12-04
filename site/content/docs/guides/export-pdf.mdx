@@ -1,0 +1,116 @@
+---
+title: Export a PDF
+description: A Download PDF button in your page that asks your server for the diagram as a PDF, on the diagram's own page size or on A4, Letter or A3, with real text and working links.
+---
+
+By the end of this page a button in your page downloads the diagram as a PDF on the paper people pick. Your server makes the PDF at `/api/diagram/pdf`.
+
+This page makes the PDF in a route, and the button only downloads it, so nothing of the PDF writer reaches the page and Next.js needs no setting for it. The PDF can also be made in the page or in a Server Component, with a few lines in `next.config.ts`: see [In a page or a Server Component](#in-a-page-or-a-server-component).
+
+## Is this the one you want?
+
+- **Use this** for a PDF: shapes stay sharp at any zoom, and the text is real text in embedded fonts, so people can search it, copy it and have it read aloud.
+- **A picture for a page, a chat or an email?** PNG fits better: [Export SVG and PNG in the browser](/docs/guides/export-browser) or [Export PNG on a server or at the edge](/docs/guides/export-server).
+- **PDFs of a folder of diagrams?** `drawsmith render --to pdf` in [The command line](/docs/guides/cli).
+- **Using the ready-made editor?** See [Add export formats to the editor](/docs/guides/editor-export).
+
+## What you need
+
+- A Next.js app with `@drawsmith/core` and `@drawsmith/react` installed and the two stylesheets in your root layout, as in [Show a diagram](/docs/learn/show-a-diagram).
+
+## Install
+
+```npm
+npm install @drawsmith/export harfbuzzjs
+```
+
+`harfbuzzjs` sets the text: it joins Arabic letters, places marks and spaces each word as a browser does. It is loaded the first time a PDF has text, and never by anything else.
+
+## The example
+
+<Example name='pdf-export' />
+
+Four new files. `app/api/diagram/pdf/route.ts` makes the PDF, `app/pdf/pdf-button.tsx` is the button that asks for it, and both use the diagram in `app/pdf/order-flow.ts`.
+
+## Steps
+
+**1. Pick the paper on the server.** `paper` is `fit`, a page the diagram's own size, or a sheet, in <Lines example='pdf-export' file='app/api/diagram/pdf/route.ts' mark='papers' />. On a sheet the diagram sits in the middle inside the margin, in points, 72 to the inch. It is scaled down when it does not fit and never scaled up. Without an `orientation`, a wide diagram gets a landscape sheet.
+
+**2. Make the PDF in a route.** `renderDiagramPdf` reads the Mermaid text, lays it out and writes the PDF, in <Lines example='pdf-export' file='app/api/diagram/pdf/route.ts' mark='route' />. It never throws: a result that is not `ok` says why. The route sends the page's size in a header of its own, so the button can say it. The PDF writer is plain JavaScript and WebAssembly, so with Next.js's default bundler a route needs no line in `next.config.ts` for it. With `next build --webpack`, list `@drawsmith/export` in `serverExternalPackages`, as below.
+
+**3. Ask for it from the button.** The button fetches the route with the paper people chose and saves what comes back as `order-flow.pdf`, in <Lines example='pdf-export' file='app/pdf/pdf-button.tsx' mark='fetch' />. The line beside it says the PDF's size when it is saved.
+
+## Check it works
+
+1. Run `npm run build`, then `npm start`, and open `/pdf`.
+2. Leave **A4** and press **Download PDF**. Your browser downloads `order-flow.pdf`, and the line beside the button says "Downloaded order-flow.pdf, 842 by 595 points.", an A4 sheet on its side.
+3. Open the file. The flow is in the middle of the sheet. Search for "invoice": the reader finds it.
+4. Open `/api/diagram/pdf?paper=letter`. Your browser shows the same flow on a Letter sheet.
+
+## If it does not work
+
+- **The build stops with "Module not found: Can't resolve 'module'" in `harfbuzzjs/dist/harfbuzz.js`.** A client component imports `@drawsmith/export/pdf`, and the bundler is not told that a page has no `module`. Add the lines in [In a page or a Server Component](#in-a-page-or-a-server-component).
+- **"renderPdf could not start harfbuzzjs", or a PDF with no text and `font-unreadable` warnings that name the bundled fonts.** The server's bundle moved the text shaper's wasm file or the bundled fonts to an address only a page can read. This happens in a Server Component, and in a route built with `--webpack`. List `@drawsmith/export` in `serverExternalPackages`.
+
+## What a PDF holds
+
+- Every shape, line, arrowhead, colour and shadow, as vectors.
+- An element's opacity, drawn as a group, so what overlaps inside it does not show through.
+- Turned nodes, turned with their text.
+- Text in the fonts it was measured in, cut down to the letters it uses, with a map back to the text, so it can be searched and copied.
+- A node's link, as a link you can click.
+- The diagram's title as the document's title, from `title` or the diagram's own, and its language when the text says it: `ar` for Arabic and `he` for Hebrew. Give `lang` to name another.
+- No date, unless you give `date`. The file's id is a hash of its contents, so the same diagram gives the same bytes in Node, Bun and a browser.
+
+## Options
+
+- **A PDF of an SVG you already have.** `renderPdf(svg, options)` writes it and gives `{ pdf, width, height, warnings }`. It throws `MissingHarfBuzz` when `harfbuzzjs` is not installed.
+- **Colours and the ground.** `colors`, `background`, `theme` and `variables` work as they do for PNG.
+- **What could not be set.** `warnings` lists `glyph-missing` for a character no font has, `font-variable` and `font-unreadable`.
+- **Chinese, Japanese and Korean, or a font of your own.** Pass TrueType, OpenType or WOFF files in `fallbackFonts`, as paths or bytes. A character the bundled fonts lack is taken from the first one that has it.
+- **A font set.** Give each face's `file`: its bytes or a path. WOFF2 cannot be read, so give the WOFF or TrueType file beside it.
+- **A variable font** is drawn at its default weight, with a `font-variable` warning. Give one static file per weight.
+- **Arabic and mixed text.** Each line is split where its direction changes, and HarfBuzz joins letters and sets ligatures as a browser does. A line set right to left also carries its text in the order it was written, so a reader copies it in that order. Some readers, pdf.js among them, ignore that and copy a lam alef ligature with its letters swapped.
+- **The bundled fonts' folder.** They are read from beside the built entry. If your build puts them elsewhere, give their folder as `fontFolder`.
+- **In the browser.** `renderDiagramPdf` also runs in the page itself: the bundler copies the bundled fonts into the build, and nothing is sent anywhere. Vite needs no setting. Next.js needs the lines below.
+- **On the command line.** `drawsmith render flow.mmd --to pdf --paper a4` writes one, with `harfbuzzjs` installed beside the command ([The command line](/docs/guides/cli)).
+
+## In a page or a Server Component
+
+`harfbuzzjs`, which sets the text, names Node's `module` for when it runs on a server. In a page there is none, and Next.js's bundlers stop at the name unless they are told to leave it out. On the server, Next.js copies the files the PDF writer reads, its fonts and the shaper's wasm file, to addresses that a Server Component cannot read, unless the package is loaded from `node_modules` as it is installed. Two keys in `next.config.ts` do both. On the server, have Next.js load the package from `node_modules` as it is:
+
+```ts
+serverExternalPackages: ['@drawsmith/export'],
+```
+
+For a page, tell the default bundler to give `module` an empty file in the browser:
+
+```ts
+turbopack: { resolveAlias: { module: { browser: './empty.js' } } },
+```
+
+With `next build --webpack`, do the same in the `webpack` function of `next.config.ts`: for the browser's build, add `module: false` to `config.resolve.fallback`, keeping what it holds.
+
+`empty.js`, beside `next.config.ts`, holds the one line `export {};`. With these, a client component that imports `@drawsmith/export/pdf` builds and makes the PDF in the page, and a Server Component can await `renderDiagramPdf`, also while Next.js builds the page ahead of time. Both give the same bytes as the route.
+
+## What this does not do
+
+- In a Next.js app it does not run in a page or a Server Component without the keys above. In a Vite app it runs in the page as it is.
+- One page. A large diagram is scaled to fit one sheet, never split over several.
+- Colours in RGB only. No CMYK.
+- No tagged PDF for screen readers beyond the text itself, and no PDF/A.
+- OpenType fonts with PostScript outlines (`.otf` with a CFF table) are embedded whole, so the file is larger.
+- A page past 200 inches is written in larger units (`/UserUnit`), which some readers ignore.
+- It does not cache, and it does not check who may see the diagram. Add both to your route.
+
+## Reference used
+
+- [`renderDiagramPdf`](/docs/reference/export/pdf#renderDiagramPdf) and [`renderPdf`](/docs/reference/export/pdf#renderPdf), from `@drawsmith/export/pdf`
+- [`PdfPaper`](/docs/reference/export/pdf#PdfPaper), the paper sizes
+- [`Diagram`](/docs/reference/react/diagram#Diagram), from `@drawsmith/react`
+
+## Next
+
+- [Export SVG and PNG in the browser](/docs/guides/export-browser), with the same choices of colours and ground.
+- [The command line](/docs/guides/cli), for PDFs of a folder of diagrams.
+- [Use your own fonts](/docs/guides/fonts), for a brand font in every export.

@@ -1,0 +1,89 @@
+---
+title: Save and load a diagram
+description: Keep many diagrams on your server by id, show people whether their work is saved, recover from a failed save, and warn before they leave with unsaved work.
+---
+
+By the end of this page your app keeps many diagrams, each at its own address such as `/diagrams/order-flow`. The editor says whether the work is saved, offers to try again when a save fails, and warns people who close the tab before it is saved.
+
+## Is this the one you want?
+
+- **Use this** for an app with more than one diagram, or one that must handle a save going wrong.
+- **Only one diagram to save?** [Save it to your server](/docs/learn/save-to-your-server) is the short version of this page. Start there if you have not saved anything yet.
+
+## What you need
+
+- A Next.js app with the App Router, React 19 and `@drawsmith/react` and `@drawsmith/core`, as in [Show a diagram](/docs/learn/show-a-diagram).
+- Nothing new to install.
+
+## The example
+
+<Example name='save-and-load' />
+
+Four files are new: the list at `app/diagrams/page.tsx`, the editor page and its editor under `app/diagrams/[id]/`, and the route under `app/api/diagrams/[id]/`. `lib/diagram-store.ts` stands in for your database.
+
+## Steps
+
+**1. Keep diagrams by id.** The store keeps each diagram under its id. `listDiagrams`, `readDiagram` and `writeDiagram` are all the pages and the route use, in <Lines example='save-and-load' file='lib/diagram-store.ts' mark='list' /> and <Lines example='save-and-load' file='lib/diagram-store.ts' mark='read' />. An id this store has not seen opens as a new, empty diagram. Here an id becomes a file name, so `isDiagramId` lets only plain ids through.
+
+**2. List them.** The list page reads the ids on your server and links to each, in <Lines example='save-and-load' file='app/diagrams/page.tsx' mark='list' />.
+
+**3. Open one by its address.** The editor page reads the diagram for the id in its address, in <Lines example='save-and-load' file='app/diagrams/[id]/page.tsx' mark='load' />. `connection()` makes Next.js read it again on every visit, and `notFound()` answers an id the store refuses. `key={id}` matters when people go from one diagram to another. A new key gives the new diagram an editor of its own, with its own history, instead of one still holding the last.
+
+**4. Hold the diagram in the page.** This editor passes `doc` and `onChange`, so the page holds the diagram and the editor shows it, in <Lines example='save-and-load' file='app/diagrams/[id]/diagram-editor.tsx' mark='editor' />. It is kept in state, in <Lines example='save-and-load' file='app/diagrams/[id]/diagram-editor.tsx' mark='kept' />, and `changed` puts every change there. Passing back what `onChange` gave changes nothing. Passing any other diagram loads it, which empties the history. That is how Discard changes works, in <Lines example='save-and-load' file='app/diagrams/[id]/diagram-editor.tsx' mark='revert' />.
+
+**5. Save after the last change.** `changed`, in <Lines example='save-and-load' file='app/diagrams/[id]/diagram-editor.tsx' mark='change' />, waits half a second after the last change and then sends the diagram once. It skips two sources that are not edits, `layout` and `load`, which the table under Options explains.
+
+**6. Show whether it is saved.** `send`, in <Lines example='save-and-load' file='app/diagrams/[id]/diagram-editor.tsx' mark='send' />, puts "Saving…", "Saved" or "Not saved" in the bar. A save can come back after a newer change began, so only the save of the latest diagram ends the wait. When a save fails, the bar offers Try again and Discard changes, in <Lines example='save-and-load' file='app/diagrams/[id]/diagram-editor.tsx' mark='bar' />.
+
+**7. Warn before leaving.** While a change is not saved, `warnBeforeLeaving` listens for the tab closing or reloading, and the browser asks people whether to leave. It is added when a change starts waiting and removed when it is saved or discarded. That happens in the event handlers, so the page needs no effect. Adding the same function twice adds it once.
+
+**8. Store what arrives.** The route checks the id and repairs the body with `coerceDoc` before it is stored, in <Lines example='save-and-load' file='app/api/diagrams/[id]/route.ts' mark='route' />.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open `/diagrams` at the address it prints. It lists `order-flow`.
+2. Open it, and drag a stage. The bar says "Saving…", then "Saved".
+3. Reload. The stage is where you left it.
+4. Open `/diagrams/plan`. An empty diagram opens. Draw something in it, then open `/diagrams` again. It lists both.
+5. Stop your server, drag a stage, and wait. The bar says "Not saved". Close the tab and the browser asks whether to leave. Start the server again and press Try again. The bar says "Saved".
+
+## If it does not work
+
+- **The build stops with "Next.js encountered uncached or runtime data during prerendering".** A page reads the store or its `params` outside `Suspense`. Keep the read in a component of its own inside `Suspense`, as both pages here do.
+- **The bar says "Not saved" at once.** The route answered with an error. Look at your server's log. On a host with no disk, replace `lib/diagram-store.ts` with your database.
+
+## Options
+
+**`defaultDoc` or `doc`.** With `defaultDoc` the editor keeps the diagram and tells you each change. That is enough for most pages, and it is what [Save it to your server](/docs/learn/save-to-your-server) uses. With `doc` and `onChange` your page holds it, which you want when your page also changes it: discarding, opening another diagram in the same editor, or applying a change your server sent.
+
+**What `onChange` tells you.** Its second argument has `source`, which says what made the change.
+
+| `source` | What made the change | Save it? |
+| --- | --- | --- |
+| `user` | A person, on the canvas or through your controls | Yes |
+| `undo`, `redo` | Undo or redo | Yes |
+| `cancel` | A drag or typing taken back, with Escape say | Yes, it is the diagram as it now is |
+| `host` | Your own code, with `store.apply` | Yes, unless your server sent it |
+| `layout` | The editor placing stages that had no place | No, it means the same diagram |
+| `load` | A new `doc` given to the editor | No, you have it already |
+
+**Changes one by one.** `onOps` on `EditorRoot` is told each batch of changes with its source, for sending to a server or another tab instead of the whole diagram. [Change a diagram from code](/docs/guides/change-in-code) applies them.
+
+**Add or replace from a file.** `useImportDoc()` puts another diagram beside the one drawn, or in its place, as one undo step, so even a load can be undone.
+
+## What this does not do
+
+- It does not handle two people editing one diagram at once. The last save wins.
+- It does not check who may save. Add your own check to the route before `writeDiagram`.
+- A line left to the editor's routing is routed again when the diagram opens, so it may come back a little different from how it was drawn. Stages, and lines with their bends saved, come back exactly.
+
+## Reference used
+
+- [`EditorRoot`](/docs/reference/react-edit/editor-root#EditorRoot): `doc`, `defaultDoc`, `onChange` and `onOps`
+- [`useImportDoc`](/docs/reference/react-edit/hooks#useImportDoc)
+- [What is a document?](/docs/learn/document), on the JSON that `coerceDoc` repairs and your store keeps
+
+## Next
+
+- **Decide who may change what:** [Limit what people can change](/docs/guides/permissions).
+- **The whole editor, saving the same way:** [Add the ready-made editor to your app](/docs/guides/ready-made-editor).

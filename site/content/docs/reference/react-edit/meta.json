@@ -1,0 +1,4 @@
+{
+  "title": "@drawsmith/react/edit",
+  "pages": ["index", "editor-root", "canvas", "hooks", "more"]
+}

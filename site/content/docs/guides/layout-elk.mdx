@@ -1,0 +1,64 @@
+---
+title: Lay out with your own ELK
+description: A whole example of ELK run by you behind a layout of your own, for the algorithms and options the built-in layered layout does not offer.
+---
+
+By the end of this page your app has a page at `/network` where ELK lays out a network with the algorithm you choose, in a viewer and in an editor with Auto layout.
+
+## Is this the one you want?
+
+- **Use this** for an ELK algorithm other than layers, such as `stress`, `force`, `mrtree` or `radial`, or for [ELK's own options](https://eclipse.dev/elk/reference.html) of spacing, placement and routing.
+- **Only want layers?** The built-in `layered` layout already runs ELK, with options it chooses, and needs nothing installed. See [Choose how a diagram is laid out](/docs/guides/layout).
+- **New to layouts of your own?** [Use your own layout engine](/docs/guides/custom-layout) explains every part used here.
+
+## What you need
+
+- The app from [Show a diagram](/docs/learn/show-a-diagram), with `@drawsmith/react` installed and its two stylesheets loaded.
+
+## Install
+
+```npm
+npm install elkjs
+```
+
+elkjs is licensed under EPL-2.0. It is large, about 480 kB gzipped, so the adapter loads it the first time a layout is asked for. `@drawsmith/core` uses elkjs too, so with the same version your package manager installs it once.
+
+## The example
+
+<Example name='layout-elk' />
+
+Make the four files. `lib/hold-still.ts` is a small helper, the same file as on the dagre page.
+
+## Steps
+
+**1. Load ELK when it is needed.** ELK is loaded on first use and kept, in <Lines example='layout-elk' file='lib/elk-layout.ts' mark='load' />. `run` is asynchronous, so a layout can wait for an import.
+
+**2. Wrap it in a layout.** `elkLayout` takes ELK's options and returns a layout named `custom:elk`, in <Lines example='layout-elk' file='lib/elk-layout.ts' mark='name' />. It builds ELK's graph from the sizes of the nodes and labels, sets `elk.direction` from the diagram's direction, spreads your options over it, and runs it in <Lines example='layout-elk' file='lib/elk-layout.ts' mark='call' />. An algorithm that routes its lines gives each a section, which goes back as a route of the layout's own. The router draws the rest.
+
+**3. Give it to the viewer and the editor.** Each algorithm is a list of its own, made once, in <Lines example='layout-elk' file='app/network/network.tsx' mark='list' />. The viewer takes `layouts` and `defaultLayout`, in <Lines example='layout-elk' file='app/network/network.tsx' mark='viewer' />, and so does `EditorRoot`, in <Lines example='layout-elk' file='app/network/network.tsx' mark='editor' />.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open `/network`. The network is laid out by ELK's `stress` algorithm.
+2. Press radial, then mrtree. The same network is laid out another way each time.
+3. Press Editor, drag a machine, then press Auto layout. ELK lays it out again.
+
+## If it does not work
+
+- **The diagram is drawn in layers and a warning says `custom-layout-failed`.** ELK refused the graph, for example `radial`, which takes trees only. The warning carries ELK's message.
+
+## What this does not do
+
+- `elk.bundled.js` runs ELK in the page's own thread, so a large graph holds the page while it is laid out. elkjs can run in a Web Worker instead, with a `workerFactory`, as its README shows.
+- The graph is flat. [Frames](/docs/learn/glossary#group) are not given to ELK, and each is fitted round its members.
+- ELK ends each line on the box of a node, so on a circle or a diamond it stops short of the outline.
+- A line's label is set half way along its line, not where ELK would put it.
+
+## Reference used
+
+- [`LayoutEngine`](/docs/reference/core/layout#LayoutEngine), from `@drawsmith/core`
+- [Warnings](/docs/reference/warnings), among them `custom-layout-failed`
+
+## Next
+
+- [Lay out with d3-force](/docs/guides/layout-d3-force), a force layout in a few kB, when ELK is more than you need.

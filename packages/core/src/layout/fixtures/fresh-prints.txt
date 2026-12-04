@@ -72,6 +72,8 @@ mermaid/unsupported/venn.mmd unsupported
 json/class/event-sourcing.json c198c46ce724ab8c
 json/er/saas-billing.json 61aa9d220f31ac67
 json/flowchart/architecture.json edcdec5a58a7cfff
+json/flowchart/merged-arrows-fresh.json ed6abf55049776c6
+json/flowchart/merged-arrows.json d6949be81b6487a2
 json/flowchart/saved-employee-onboarding.json a614b2530e132c9a
 json/flowchart/saved-hidden-elements.json 32b84911f707f6b1
 json/mindmap/product-launch.json 31a33e6883d5bb18

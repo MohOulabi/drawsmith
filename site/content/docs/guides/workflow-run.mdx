@@ -1,0 +1,92 @@
+---
+title: Run a workflow
+description: Add a Run button to your workflow builder that walks the drawing step by step, calls a function of yours for each kind of step, and shows each step's state on the drawing.
+---
+
+By the end of this page your workflow builder has a Run button. Pressing it walks the order from [step](/docs/learn/glossary#step) to step, calls a function of yours for each step, and shows on the drawing which step is running and which are done.
+
+## Is this the one you want?
+
+- **Use this** to run a drawn workflow in the page, or in Node or Bun with the same code, and to show each step's state as it goes.
+- **Use your own workflow engine instead** when runs must survive a restart, retry, wait for days or run on a schedule. The runner here does none of that. [Hand it to your own engine](#hand-it-to-your-own-engine) below shows how to give the drawing to one.
+
+## What you need
+
+This page starts from the files of [Build a workflow builder](/docs/guides/workflow-builder): the [step kinds](/docs/learn/glossary#step-kind), the order flow, and the editor at `/workflow`. Take them from the example below if you have none yet.
+
+## Install
+
+Nothing new. The runner is `@drawsmith/workflow/run`, in the package you installed.
+
+## The example
+
+<Example name='workflow-run' />
+
+`app/workflow/run-controls.tsx` is new: the Run button and the line that says what is happening. `workflow/run-look.ts` is new: how each state of a run looks. `app/workflow/workflow-editor.tsx` changes in two places. `workflow/handlers.ts`, the [handlers](/docs/learn/glossary#handler), stands in for your services, and `workflow/to-engine.ts` is for when you run the workflow elsewhere. The other files are as they were.
+
+## Steps
+
+**1. Write one handler for each kind of step.** A **handler** is the function the runner calls when the run reaches a step. It is given the step, its settings and the values that arrived at its ins, and it returns values by out: `{ done: values.in }` leaves by the out named done, carrying that value along its line. The handlers are in <Lines example='workflow-run' file='workflow/handlers.ts' mark='handlers' />. They are typed by your kinds, so a kind left without a handler, or a handler for a kind you do not have, fails the type check, and each handler is told its own kind's settings. Here each one only waits a moment, which stands in for the work. Yours call your services.
+
+**2. Run the drawing.** `runWorkflow` takes the kinds, the drawing and the handlers, in <Lines example='workflow-run' file='app/workflow/run-controls.tsx' mark='start' />. It calls every step with no ins first, then each step a line leads to, and says what happens as **events**: a step started, a step finished and which outs it left by, a step failed, the run ended. It returns at once, with `ended`, a promise of the last event, and `cancel()`, which the Stop button calls.
+
+**3. Show each step's state on the drawing.** A **mark** is a word your app puts on a drawn step or line while it runs, and the theme says how each word looks. `eventMarks` gives the marks for one event: the step `running`, then `done`, and the line it left by `flowing`. `marks.update` puts them on the drawing without drawing anything else again. `useMarks` gives the editor's marks, so the controls must be inside the editor, as in <Lines example='workflow-run' file='app/workflow/workflow-editor.tsx' mark='controls' />. The editor draws what you put inside it under the canvas.
+
+**4. Say how each state looks.** `RUN_MARKS` gives each state a line weight or a dash and no colour. <Lines example='workflow-run' file='workflow/run-look.ts' mark='marks' /> adds a colour to each and builds on the editor's own theme, `LINEWEIGHT_THEME`, so everything else looks as it did. The editor takes it as `theme`.
+
+**5. Say what is happening in words.** A colour is not enough for everyone, so the line beside Run says it too. <Lines example='workflow-run' file='app/workflow/run-controls.tsx' mark='words' /> turns an event into a sentence. Before a run, the line says where the run starts, from the steps whose kind has no ins, in <Lines example='workflow-run' file='app/workflow/run-controls.tsx' mark='ready' />. It has `role='status'`, so a screen reader says each change.
+
+## Hand it to your own engine
+
+If you already run a workflow engine, give it the drawing in the form it reads, and let it run. `toEngine` in <Lines example='workflow-run' file='workflow/to-engine.ts' mark='engine' /> writes each step as its kind, its name, its settings and the step each of its outs leads to. Call it on your server with the saved drawing, and send the result to your engine.
+
+It reads the drawing as a graph with `readGraph` from `@drawsmith/core/graph`, which the runner uses too. For any drawing it gives:
+
+- `starts` and `ends`: the steps no line arrives at, and those no line leaves.
+- `outgoing(id)` and `incoming(id)`: a step's lines, each with the `port` it leaves by or arrives at and the `node` at the other end. `successors(id)` and `predecessors(id)` group the same lines by port.
+- `unreachable`: steps no way from a start reaches.
+- `hasCycles` and `closing`: whether lines go round in a loop, and the lines that close each loop.
+- `order`: every step after every step with a line to it, the closing lines left out.
+- `ignored`: lines left out and why, such as a hidden line or one whose end names nothing.
+
+It reads only how things are joined, never what they mean, and gives the same answers in a page, a worker and a server.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open `/workflow`.
+2. Under the canvas you see a Run button and the words "Ready to run from Order placed."
+3. Press Run. The words say "Running Take payment.", then "Running Order shipped.". A step's outline turns dark blue and thicker while it runs, and green when it is done. The line the order is passing along is dashed.
+4. The words end with "The run is complete."
+5. Press Run again and then Stop. The words say "Stopped.", and the steps keep the marks they had when it stopped.
+
+## If it does not work
+
+- **Pressing Run changes nothing on the drawing.** The editor has no theme with marks in it. Pass `theme={WORKFLOW_THEME}` to the editor.
+- **The page could not load, or the build stopped, with "useDiagramStore was called outside an EditorRoot".** Under `npm run dev` the page says "This page couldn't load", and Next.js shows the message over it and in your terminal. `npm run build` stops with the same message. `RunControls` is outside the editor. Put it between `<Editor>` and `</Editor>`.
+- **The words say "Order shipped failed: No handler runs a step of kind end."** A kind has no handler, and the run stops before it calls anything. Add a handler for every kind in `workflow/kinds.ts`. The type check says so too while the handlers are typed by your kinds.
+
+## Options
+
+- **A value to start with.** `initial` is given to every step with no ins. Here it is the order, `{ order: 'A-1024' }`.
+- **A limit on calls.** `maxStepRuns` stops a run that loops for ever. It is 10,000 unless you give another, and the run then ends with `limit`.
+- **A step that waits for every line in.** Wrap its handler in `whenAll`, and it is called once every in with a line has a value.
+- **Check the handlers before a run.** `missingHandlers(kinds, doc, handlers)` names each kind the drawing uses that has no handler, for handlers made while your app runs. An empty list means the run can start.
+- **Resume a run.** `from` starts a run at given steps with given values, for a step that waited on a person's answer.
+- **The registry's run panel.** `npx shadcn@latest add @lineweight/run-panel` copies a Run button, a list of problems and a run log made for the editor's side columns, in `components/lineweight/workflow/run-panel.tsx`.
+
+## What this does not do
+
+- It saves nothing about a run. A reload forgets it, and a run does not survive a restart.
+- It does not retry a step, time it out or schedule it. A handler that throws fails its step and ends the run.
+- It checks nothing before it starts. A step nothing leads to is never called. [Control which steps can connect](/docs/guides/workflow-connections) adds the checks.
+
+## Reference used
+
+- [`runWorkflow`](/docs/reference/workflow/run#runWorkflow), its [handlers](/docs/reference/workflow/run#StepHandlers) and its [events](/docs/reference/workflow/run#RunEvent)
+- [`eventMarks` and `RUN_MARKS`](/docs/reference/workflow/run#eventMarks)
+- [`useMarks`](/docs/reference/react-edit/hooks#useMarks)
+- [`readGraph`](/docs/reference/core/documents#readGraph)
+
+## Next
+
+- **Steps of your own:** [Define the steps people can add](/docs/guides/workflow-steps) adds a condition, a card on each step, settings, and adding and deleting steps.

@@ -5,16 +5,61 @@
   "buildCommand": "cd .. && bun run build && cd site && bun run build",
   "outputDirectory": "out",
   "ignoreCommand": "[ \"$VERCEL_GIT_COMMIT_REF\" != \"main\" ]",
-  "redirects": [
+  "rewrites": [
     {
-      "source": "/docs/coming-soon",
-      "destination": "/docs/roadmap#planned",
-      "permanent": true
+      "source": "/docs",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": "(.*)text/markdown(.*)"
+        }
+      ],
+      "destination": "/docs.md"
     },
     {
-      "source": "/docs/known-limits",
-      "destination": "/docs/roadmap#known-limits",
-      "permanent": true
+      "source": "/docs/:path([^.]*)",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": "(.*)text/markdown(.*)"
+        }
+      ],
+      "destination": "/docs/:path.md"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/docs",
+      "headers": [
+        {
+          "key": "Vary",
+          "value": "Accept"
+        }
+      ]
+    },
+    {
+      "source": "/docs/:path([^.]*)",
+      "headers": [
+        {
+          "key": "Vary",
+          "value": "Accept"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)\\.md",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/markdown; charset=utf-8"
+        },
+        {
+          "key": "Vary",
+          "value": "Accept"
+        }
+      ]
     }
   ]
 }

@@ -112,6 +112,7 @@ export interface EditRouter {
 
 function same(a: EdgePath | undefined, b: EdgePath): boolean {
   if (!a || a.points.length !== b.points.length) return false;
+  if (a.dashFrom !== b.dashFrom) return false;
   for (let i = 0; i < a.points.length; i++) {
     const p = a.points[i];
     const q = b.points[i];

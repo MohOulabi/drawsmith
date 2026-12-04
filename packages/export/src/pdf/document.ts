@@ -78,7 +78,7 @@ export async function writeDocument(
   layout: PageLayout,
   info: DocumentInfo,
   fonts: FontWriter | undefined
-): Promise<Uint8Array> {
+): Promise<Uint8Array<ArrayBuffer>> {
   const w = new PdfWriter();
   const catalog = w.alloc();
   const pages = w.alloc();

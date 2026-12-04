@@ -64,6 +64,7 @@ function moduleSource(f: DefaultFaceFiles, face: FaceData): string {
 // 1.1 (fonts/).
 import type { FaceData } from '../types';
 
+/** The metric tables of the bundled face at weight ${f.weight}, with Inter behind it for what Fustat lacks. */
 export const FUSTAT_${f.weight}: FaceData = {
   family: '${face.family}',
   weight: ${face.weight},

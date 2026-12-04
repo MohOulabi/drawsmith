@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "kind": "flowchart",
+  "direction": "TB",
+  "nodes": [
+    { "id": "web", "label": "Web app", "x": 0, "y": 0, "w": 140, "h": 56 },
+    { "id": "mobile", "label": "Mobile app", "x": 200, "y": 0, "w": 140, "h": 56 },
+    { "id": "partner", "label": "Partner API", "x": 400, "y": 0, "w": 140, "h": 56 },
+    { "id": "gateway", "label": "Gateway", "x": 200, "y": 180, "w": 140, "h": 56, "style": { "color": "indigo" } },
+    { "id": "audit", "label": "Audit log", "x": 480, "y": 330, "w": 140, "h": 56 },
+    { "id": "orders", "label": "Orders", "x": 120, "y": 330, "w": 140, "h": 56 },
+    { "id": "billing", "label": "Billing", "x": 320, "y": 450, "w": 140, "h": 56 }
+  ],
+  "edges": [
+    { "id": "web-gateway", "from": "web", "to": "gateway", "toPort": "top", "toAt": 0.5 },
+    { "id": "mobile-gateway", "from": "mobile", "to": "gateway", "toPort": "top", "toAt": 0.5 },
+    { "id": "partner-gateway", "from": "partner", "to": "gateway", "toPort": "top", "toAt": 0.5, "style": { "color": "teal" } },
+    { "id": "gateway-audit", "from": "gateway", "to": "audit", "toPort": "left", "toAt": 0.3 },
+    { "id": "orders-audit", "from": "orders", "to": "audit", "toPort": "left", "toAt": 0.3 },
+    { "id": "billing-audit", "from": "billing", "to": "audit", "toPort": "left", "toAt": 0.3 },
+    { "id": "gateway-orders", "from": "gateway", "to": "orders" }
+  ]
+}

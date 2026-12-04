@@ -388,6 +388,13 @@ describe('wheel in embedded mode', () => {
     expect(wheel({ deltaY: 50 }).defaultPrevented).toBe(false);
   });
 
+  it('leaves the wheel to the page while a fitted view follows a diagram that grows', () => {
+    const c = make({ animate: true });
+    c.setBounds({ x: 0, y: 0, w: 1600, h: 1200 }, { animate: true });
+    expect(c.isFitted()).toBe(true);
+    expect(wheel({ deltaY: 40 }).defaultPrevented).toBe(false);
+  });
+
   it('does not grab a page scroll that carries it under the pointer', () => {
     const c = make({ padding: 0 });
     c.zoomTo(2);
@@ -424,6 +431,73 @@ describe('wheel in embedded mode', () => {
     pointer('pointerdown', 100, 100, { pointerType: 'touch' });
     pointer('pointermove', 100, 160, { pointerType: 'touch' });
     expect(c.get()).toEqual(before);
+  });
+});
+
+describe('press to pan', () => {
+  it('leaves the wheel to the page until the element is pressed', () => {
+    const c = make({ mode: 'full-page', pressToPan: true });
+    const before = c.get();
+    expect(el.hasAttribute('data-drawsmith-press-to-pan')).toBe(true);
+    expect(el.hasAttribute('data-drawsmith-engaged')).toBe(false);
+    expect(wheel({ deltaY: 40 }).defaultPrevented).toBe(false);
+    expect(c.get()).toEqual(before);
+    pointer('pointerdown', 100, 100);
+    pointer('pointerup', 100, 100);
+    expect(el.hasAttribute('data-drawsmith-engaged')).toBe(true);
+    expect(wheel({ deltaY: 40 }).defaultPrevented).toBe(true);
+    expect(c.get().y).toBeCloseTo(before.y - 40, 9);
+  });
+
+  it('always zooms on ctrl+wheel', () => {
+    const c = make({ mode: 'full-page', pressToPan: true });
+    expect(wheel({ deltaY: -20, ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(c.get().zoom).toBeGreaterThan(1);
+  });
+
+  it('gives the page its scroll back on Escape and on a press outside', () => {
+    make({ mode: 'full-page', pressToPan: true });
+    pointer('pointerdown', 100, 100);
+    key('Escape');
+    expect(el.hasAttribute('data-drawsmith-engaged')).toBe(false);
+    expect(wheel({ deltaY: 40 }).defaultPrevented).toBe(false);
+    pointer('pointerdown', 100, 100);
+    pointer('pointerup', 100, 100);
+    expect(wheel({ deltaY: 40 }).defaultPrevented).toBe(true);
+    const outside = document.createElement('button');
+    document.body.appendChild(outside);
+    pointer('pointerdown', 500, 500, {}, outside);
+    outside.remove();
+    expect(el.hasAttribute('data-drawsmith-engaged')).toBe(false);
+    expect(wheel({ deltaY: 40 }).defaultPrevented).toBe(false);
+  });
+
+  it('lets a finger swipe the page and engages on a tap', () => {
+    const c = make({ mode: 'full-page', pressToPan: true });
+    const before = c.get();
+    expect(el.style.touchAction).toBe('pan-x pan-y');
+    const touch = { pointerType: 'touch' };
+    pointer('pointerdown', 100, 100, touch);
+    pointer('pointermove', 100, 160, touch);
+    pointer('pointercancel', 100, 160, touch);
+    expect(c.get()).toEqual(before);
+    expect(el.hasAttribute('data-drawsmith-engaged')).toBe(false);
+    pointer('pointerdown', 100, 100, touch);
+    pointer('pointerup', 101, 100, touch);
+    expect(el.hasAttribute('data-drawsmith-engaged')).toBe(true);
+    expect(el.style.touchAction).toBe('none');
+  });
+
+  it('is off by default and leaves nothing behind', () => {
+    const c = make({ mode: 'full-page' });
+    expect(el.hasAttribute('data-drawsmith-press-to-pan')).toBe(false);
+    expect(wheel({ deltaY: 40 }).defaultPrevented).toBe(true);
+    c.destroy();
+    const d = make({ mode: 'full-page', pressToPan: true });
+    pointer('pointerdown', 100, 100);
+    d.destroy();
+    expect(el.hasAttribute('data-drawsmith-press-to-pan')).toBe(false);
+    expect(el.hasAttribute('data-drawsmith-engaged')).toBe(false);
   });
 });
 

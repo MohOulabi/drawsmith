@@ -473,8 +473,8 @@ export function flowchartToDoc(d: FlowchartDiagram, w: Warnings): DiagramDoc {
         );
     }
     const extra = [
-      c.tooltip !== undefined ? 'its tooltip' : '',
-      c.target && c.target !== '_self' ? `its "${c.target}" target` : '',
+      c.tooltip !== undefined ? 'tooltip' : '',
+      c.target && c.target !== '_self' ? `"${c.target}" target` : '',
     ].filter(Boolean);
     if (extra.length)
       note(

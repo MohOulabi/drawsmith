@@ -1,0 +1,79 @@
+---
+title: Draw what an AI model writes
+description: Stream a model's reply from your server and draw the diagram in it as the text arrives, with nothing half written on screen and a list of what could not be kept.
+---
+
+By the end of this page a button in your app asks for a reply, and the diagram inside it grows on screen as the text arrives. When the reply ends, the page lists anything the diagram could not keep.
+
+## Is this the one you want?
+
+- **Use this** when the diagram comes from a model, a few characters at a time.
+- **The whole text is there at once,** from a model or anywhere else. [Show a diagram in React](/docs/guides/diagram) is all you need.
+- **The model should change a diagram people edit.** The model can write changes as a list of operations. [Change a diagram from code](/docs/guides/change-in-code) applies them.
+
+## What you need
+
+The app from [Show a diagram](/docs/learn/show-a-diagram). The example calls no real model and needs no key. `lib/model-reply.ts` stands in for your model: it plays back one reply in small pieces, the way a model's stream arrives.
+
+## Install
+
+Nothing new.
+
+## The example
+
+<Example name='draw-model-output' />
+
+Four files. `app/diagram-reply.tsx` and the route are new, `app/page.tsx` replaces your home page, and `lib/model-reply.ts` stands in for your model. The buttons above the preview are this page's own: one pair picks the `settle` your page passes, and Slow reply makes the stand-in wait longer between pieces.
+
+## Steps
+
+**1. Stream the reply from your server.** Your model's key must stay on your server, so the browser asks a route of yours, and the route streams the text back as it comes, in <Lines example='draw-model-output' file='app/api/reply/route.ts' mark='route' />. It reads the pieces from `streamReply` and sends each one as soon as it has it.
+
+**2. Swap in your real model.** `streamReply`, in <Lines example='draw-model-output' file='lib/model-reply.ts' mark='stream' />, gives back pieces of text in order. Anything that does the same can take its place. With the AI SDK, for example, `streamText` gives a `textStream` that you can loop over in the route exactly as this loops over `streamReply`. Ask the model for Mermaid. A model needs nothing else to write it.
+
+**3. Read the stream when the button is pressed.** `ask`, in <Lines example='draw-model-output' file='app/diagram-reply.tsx' mark='read' />, posts the prompt and reads the answer piece by piece, adding each to `reply`. It runs from the click, so no effect is needed. When the stream ends, `arriving` turns false.
+
+**4. Hand the text to `Diagram` as it grows.** `source` is the reply so far, prose and all, in <Lines example='draw-model-output' file='app/diagram-reply.tsx' mark='diagram' />. `Diagram` finds the Mermaid inside the reply, in a fence or not. `streaming` says the text is still arriving. While it is true, the line still being written is held back, so nothing half written is drawn, and what is on screen holds still as new stages appear beside it. When it turns false, the diagram is laid out once more and glides to its final shape.
+
+**5. Say what could not be kept.** When the reply has settled, `onStateChange` gets the final state with its `warnings`, in <Lines example='draw-model-output' file='app/diagram-reply.tsx' mark='settled' />. Each warning is one sentence about a line that was skipped or changed. Here the model wrote a `click` that calls a function, which a diagram cannot hold. Show the list to people, or send it back to the model and ask again.
+
+**6. Choose what happens when the reply ends.** `DiagramReply` takes `settle` from the page, in <Lines example='draw-model-output' file='app/diagram-reply.tsx' mark='props' />, and hands it to `Diagram`. With `'fresh'`, the default, the diagram is laid out once more when the reply ends, so it takes the tidiest shape. With `'keep'` it stays as it grew, so nothing moves after the last piece. People can still ask for the tidy shape: the Tidy the layout button calls `relayout()` on the handle the `ref` gives, in <Lines example='draw-model-output' file='app/diagram-reply.tsx' mark='tidy' />.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open its home page.
+2. Press **Ask for the refund flow**. The button says "The reply is arriving…".
+3. The refund flow grows one stage at a time, and the line under it counts the characters so far. Stages already drawn stay where they are.
+4. When the reply ends, the flow settles into its final layout, the line says "The reply is complete." and the button comes back.
+5. Under the diagram, one line says the click callback "offerCredit" is not kept.
+6. In `app/page.tsx`, pass `settle='keep'` and ask again. When the reply ends, nothing moves, and a Tidy the layout button appears. Press it, and the flow glides to the layout it had in step 4.
+
+## If it does not work
+
+- **The diagram appears all at once when the whole reply is there, and never grows.** Your route gathers the whole answer before it sends anything. Send each piece as it comes, as `start` does here.
+
+## Options
+
+- **No `streaming` prop at all.** Text that only grows at its end is taken as arriving until it has not changed for `settleAfter` milliseconds, one second by default. Beside a box where people type Mermaid, pass `streaming={false}`, so a character typed at the end is drawn at once.
+- **Let the model write the document instead.** For JSON, give the model the JSON Schema the package publishes, `@drawsmith/core/schema.json`, which describes every field and its default in plain words. Check what comes back with `validateDoc` from `@drawsmith/core/validate`, which lists every issue, or let `coerceDoc` repair it and say what it changed.
+- **Your own words while it loads.** Prose before the diagram, or a fence with only its first line, keeps the diagram in its loading state, never "no diagram". `renderLoading` can say something of your own meanwhile.
+- **A type that is not drawn.** A Mermaid type `Diagram` does not draw yet shows as unsupported as soon as its first line is complete. `renderUnsupported` is given the Mermaid text for another renderer.
+- **Warning codes.** Every warning has a stable `code` beside its sentence, listed in [Warning codes](/docs/reference/warnings).
+
+## What this does not do
+
+- It does not call a model. The text comes from your code, and the route is where you call your model.
+- It does not animate for a reader who prefers reduced motion. Each drawing replaces the last at once.
+- Drawings of more than about 1,500 parts are swapped, not animated, since moving that many at once costs frames.
+- An entity diagram whose entities are named before they are filled in may move a few boxes more than once. Ask the model to write each entity whole, or use `settle='keep'`.
+
+## Reference used
+
+- [`Diagram`](/docs/reference/react/diagram#Diagram), with `source`, `streaming`, `settle` and `onStateChange`
+- [The drawing state](/docs/reference/react/drawing#DiagramSceneState), with `streaming`, `pending` and `warnings`
+- [Warning codes](/docs/reference/warnings)
+
+## Next
+
+- **Show the drawing on your server once the reply is saved:** [Draw on the server](/docs/guides/server).
+- **Clicks, sizes and colours:** [Show a diagram in React](/docs/guides/diagram).

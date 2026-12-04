@@ -3080,6 +3080,12 @@ try {
         kinds.label,
       JSON.stringify(kinds)
     );
+    // A message always ends on its lifelines: no side to set.
+    check(
+      `${tag}: a message's inspector offers no start or end side`,
+      !(await exists(`${INSPECTOR} [data-section=ends]`)) &&
+        !(await exists(`${INSPECTOR} [data-field=fromPort]`))
+    );
     const kindWas = await docValue<string>(
       `doc.edges.find(e => e.id === ${js(message)})?.messageType ?? 'none'`
     );
@@ -3783,6 +3789,114 @@ try {
       `${tag}: the line's menu offers "${words.reset}" only while it is set, and it gives the label back`,
       !offeredUnset && named === words.reset && (await placeOf()) === null,
       `${offeredUnset} ${named}`
+    );
+    check(
+      `${tag}: no console errors`,
+      browser.errors.length === 0,
+      browser.errors.slice(0, 3).join(' | ')
+    );
+  }
+
+  // A lifeline's place and size: its header's size and its tail's length,
+  // each Automatic until set, typed, and given back by Reset; a tail typed
+  // shorter than its last message stops there; axe with the rows shown;
+  // pictures in light and Arabic.
+  for (const state of [
+    { name: 'light', query: '', lang: 'en' },
+    { name: 'ar', query: '?lang=ar', lang: 'ar' },
+  ] as const) {
+    const tag = `lifeline sizes (${state.name})`;
+    console.log(`\n-- ${tag}`);
+    const dictionary = state.lang === 'ar' ? EDITOR_LABELS_AR : EDITOR_LABELS;
+    check(`${tag}: the editor is drawn`, await load(state.query));
+    const SEQ: DiagramDoc = {
+      version: 1,
+      kind: 'sequence',
+      nodes: [
+        { id: 'web', label: 'Web app', shape: 'lifeline' },
+        { id: 'api', label: 'API', shape: 'lifeline' },
+      ],
+      edges: [
+        { id: 'ask', from: 'web', to: 'api', variant: 'message', label: 'ask' },
+        {
+          id: 'tell',
+          from: 'api',
+          to: 'web',
+          variant: 'message',
+          label: 'tell',
+        },
+      ],
+    };
+    await evaluate(`${STORE}.load(${js(SEQ)})`);
+    await need(`(${SESSION}?.getGeometry()?.edges.length ?? 0) === 2`);
+    await select('api');
+    const rowText = (name: string) =>
+      evaluate<string>(
+        `document.querySelector(${js(field(name))})?.textContent ?? ''`
+      );
+    const RESET_TAIL = `${field('tail')} [data-action=reset-tail]`;
+    check(
+      `${tag}: a selected lifeline shows its header size and its tail, both Automatic`,
+      (await exists(field('stem'))) &&
+        (await exists(field('w'))) &&
+        (await rowText('tail')).includes(dictionary.labelPlaceAutomatic) &&
+        (await rowText('header-size')).includes(
+          dictionary.labelPlaceAutomatic
+        ) &&
+        !(await exists(RESET_TAIL)),
+      `${await rowText('tail')} | ${await rowText('header-size')}`
+    );
+    await typeInto(field('stem'), '240');
+    await press(KEYS.Enter);
+    await Bun.sleep(300);
+    check(
+      `${tag}: a length typed is the tail's, and the row says Set with Reset`,
+      (await nodeOf('api', 'stem')) === 240 &&
+        (await rowText('tail')).includes(dictionary.labelPlaceSet) &&
+        (await exists(RESET_TAIL)),
+      String(await nodeOf('api', 'stem'))
+    );
+    await typeInto(field('w'), '180');
+    await press(KEYS.Enter);
+    await Bun.sleep(300);
+    check(
+      `${tag}: a width typed is the header's, with no place written`,
+      (await nodeOf('api', 'w')) === 180 &&
+        (await nodeOf('api', 'x')) === undefined &&
+        (await rowText('header-size')).includes(dictionary.labelPlaceSet)
+    );
+    const violations = (await axeViolations(browser)).map(describeViolation);
+    check(
+      `${tag}: axe finds no violations with the rows shown`,
+      violations.length === 0,
+      violations.join('; ')
+    );
+    await picture(`lifeline-sizes-${state.name}`);
+    await click(await centreOf(RESET_TAIL));
+    await click(
+      await centreOf(`${field('header-size')} [data-action=reset-header-size]`)
+    );
+    await Bun.sleep(300);
+    check(
+      `${tag}: Reset gives the tail and the header back to the layout`,
+      (await nodeOf('api', 'stem')) === undefined &&
+        (await nodeOf('api', 'w')) === undefined
+    );
+    await typeInto(field('stem'), '1');
+    await press(KEYS.Enter);
+    await Bun.sleep(300);
+    const least = await nodeOf('api', 'stem');
+    const lastLine = await evaluate<number>(
+      `${SESSION}.getGeometry().edges.find(e => e.id === 'tell').points[0].y`
+    );
+    const head = await evaluate<{ y: number; h: number }>(
+      `${SESSION}.getGeometry().nodes.find(n => n.id === 'api')`
+    );
+    check(
+      `${tag}: a tail typed too short stops at the last message on it`,
+      typeof least === 'number' &&
+        Math.abs(head.y + head.h + least - lastLine) < 2,
+      `${least} ${lastLine}`
     );
     check(
       `${tag}: no console errors`,

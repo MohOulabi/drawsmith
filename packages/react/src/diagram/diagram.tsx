@@ -903,17 +903,6 @@ export function Diagram(props: DiagramProps): ReactElement {
     body = (
       <>
         {systemCss ? <style>{systemCss.css}</style> : null}
-        {/* Gives the root the diagram's height at the width it has, like a
-            responsive image, capped at the natural height. A host height
-            on the root wins over it. */}
-        <div
-          aria-hidden='true'
-          style={{
-            width: '100%',
-            aspectRatio: `${vb.w} / ${vb.h}`,
-            maxHeight: vb.h,
-          }}
-        />
         {/* The diagram in words, for screen readers; a host shows it with
             the state's `description`. */}
         <div id={descriptionId} style={HIDDEN}>
@@ -982,6 +971,27 @@ export function Diagram(props: DiagramProps): ReactElement {
             ) : null}
           </g>
         </svg>
+        {/* Gives the root the diagram's height at the width it has, like a
+            responsive image, never beyond its natural size. A host height
+            on the root wins over it. It is an empty svg, not a div, because
+            only an image keeps its natural width in a box that shrinks to
+            its content (inline-flex, fit-content, a flex item with no
+            basis) and yet gives way to a narrower one. */}
+        <svg
+          aria-hidden='true'
+          focusable='false'
+          className='drawsmith-sizer'
+          width={vb.w}
+          height={vb.h}
+          viewBox={`0 0 ${vb.w} ${vb.h}`}
+          style={{
+            display: 'block',
+            width: vb.w,
+            maxWidth: '100%',
+            height: 'auto',
+            aspectRatio: `${vb.w} / ${vb.h}`,
+          }}
+        />
         {code && content && custom && mounted ? (
           <code.ContentLayer
             ref={contentRef}
@@ -992,7 +1002,9 @@ export function Diagram(props: DiagramProps): ReactElement {
       </>
     );
   } else {
-    body = <StateView state={state} props={props} slow={slow} />;
+    body = (
+      <StateView state={state} props={props} slow={slow} started={mounted} />
+    );
   }
 
   return (

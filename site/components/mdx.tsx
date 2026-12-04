@@ -17,8 +17,10 @@ import {
   CodeBlockTabs,
   CodeBlockTabsList,
   CodeBlockTabsTrigger,
+  type CodeNameLink,
 } from './code-block';
 import { Example, Files, RenderedInScript } from './example';
+import { Lines } from './lines';
 import {
   CommandReference,
   FormatReference,
@@ -31,6 +33,7 @@ import {
   VariableReference,
   WarningReference,
 } from './reference';
+import { ReferenceHome, ReferenceHub, ReferencePage } from './reference-area';
 import { KeyTable } from './reference-live';
 import { Roadmap } from './roadmap';
 import { Source } from './source';
@@ -152,13 +155,22 @@ function Table(props: ComponentProps<'table'>) {
   );
 }
 
-/** Shiki's block, framed. */
+/** Shiki's block, framed, with the names it links listed under it. */
 function Pre({
   title,
+  'data-names': names,
   ...props
-}: ComponentProps<'pre'> & { 'data-language'?: string }) {
+}: ComponentProps<'pre'> & {
+  'data-language'?: string;
+  'data-names'?: string;
+}) {
   return (
-    <CodeBlock {...props} title={title} language={props['data-language']} />
+    <CodeBlock
+      {...props}
+      title={title}
+      language={props['data-language']}
+      names={names ? (JSON.parse(names) as CodeNameLink[]) : undefined}
+    />
   );
 }
 
@@ -188,6 +200,7 @@ export function mdxComponents(): PageComponents {
     Part,
     TypeText,
     Source,
+    Lines,
     PackageTable,
     Roadmap,
     EntryTable,
@@ -198,6 +211,9 @@ export function mdxComponents(): PageComponents {
     PropsReference,
     ReadmeTable,
     RegistrySlots,
+    ReferenceHome,
+    ReferenceHub,
+    ReferencePage,
     ShapeReference,
     KeyTable,
     VariableReference,

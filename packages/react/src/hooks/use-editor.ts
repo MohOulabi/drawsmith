@@ -48,7 +48,13 @@ const NOTHING = (): (() => void) => () => {};
  * that last had focus (the first to start, until one has).
  */
 export function useEditorSession(): EditorSession | null {
-  const { editors } = useRootContext('useEditorSession');
+  return useSessionOf('useEditorSession');
+}
+
+/** `useEditorSession` for another hook that needs the session, so the
+ *  error outside an `EditorRoot` names the hook the host called. */
+export function useSessionOf(hook: string): EditorSession | null {
+  const { editors } = useRootContext(hook);
   return useSyncExternalStore(editors.subscribe, editors.get, () => null);
 }
 
@@ -104,7 +110,7 @@ const TOOLS: readonly ToolName[] = [
  *  only when the tool changes, or a tool is turned on or off. */
 export function useTool(): ToolValue {
   const { store, keys } = useRootContext('useTool');
-  const editor = useEditorSession();
+  const editor = useSessionOf('useTool');
   const labels = useLabels();
   const tool = useEditorValue(editor, e => e.getTool(), 'select');
   // Where each tool is used decides what it makes: a line from a free
@@ -170,8 +176,9 @@ export interface PlaceValue {
     event: PointerEvent | { nativeEvent: PointerEvent },
     options?: Pick<PlaceOptions, 'field'>
   ): void;
-  /** Adds `spec` in the middle of what is in view without a pointer, or
-   *  centred on `options.at`, selects it and gives the canvas focus, so
+  /** Adds `spec` without a pointer at the free spot nearest the middle of
+   *  what is in view, clear of every node and frame drawn, or centred on
+   *  `options.at`, selects it and gives the canvas focus, so
    *  typing names it; with `options.field` its text field opens at once.
    *  The new node's id, or null. */
   add(spec: NodeSpec, options?: PlaceOptions): Id | null;
@@ -182,7 +189,7 @@ export interface PlaceValue {
 /** Adding nodes from a host's palette: by click, by dragging in, or with
  *  a key or a button. */
 export function usePlace(): PlaceValue {
-  const editor = useEditorSession();
+  const editor = useSessionOf('usePlace');
   const placing = useEditorValue(editor, e => e.place.get(), null);
   return useMemo(
     () => ({
@@ -215,7 +222,7 @@ export interface ContextMenuValue {
  * the browser's own menu stays shut over the canvas.
  */
 export function useContextMenu(): ContextMenuValue {
-  const editor = useEditorSession();
+  const editor = useSessionOf('useContextMenu');
   // Listening is what tells the session a menu will be drawn.
   useEffect(() => editor?.onContextMenu(() => {}), [editor]);
   const request = useEditorValue(editor, e => e.getContextMenu(), null);
@@ -235,7 +242,7 @@ export function useContextMenu(): ContextMenuValue {
 export function useDoubleClick(
   listener: ((request: DoubleClickRequest) => void) | undefined
 ): void {
-  const editor = useEditorSession();
+  const editor = useSessionOf('useDoubleClick');
   useEffect(
     () => (listener ? editor?.onDoubleClick(listener) : undefined),
     [editor, listener]
@@ -261,7 +268,7 @@ export interface NewNodeRequestValue {
  * and the line stays drawn to the drop point until it is answered.
  */
 export function useNewNodeRequest(): NewNodeRequestValue {
-  const editor = useEditorSession();
+  const editor = useSessionOf('useNewNodeRequest');
   useEffect(() => editor?.answerNewNodes(), [editor]);
   const request = useEditorValue(editor, e => e.getNewNodeRequest(), null);
   return useMemo(
@@ -283,7 +290,11 @@ export function useLabels(): Labels {
 /** The kind of pointer last pressed on the canvas (`mouse` until one is),
  *  for controls that grow larger after a touch. */
 export function usePointerType(): PointerKind {
-  return useEditorValue(useEditorSession(), e => e.getPointerType(), 'mouse');
+  return useEditorValue(
+    useSessionOf('usePointerType'),
+    e => e.getPointerType(),
+    'mouse'
+  );
 }
 
 /**
@@ -292,7 +303,7 @@ export function usePointerType(): PointerKind {
  * only when it changes.
  */
 export function useBusy(): boolean {
-  return useEditorValue(useEditorSession(), e => e.isBusy(), false);
+  return useEditorValue(useSessionOf('useBusy'), e => e.isBusy(), false);
 }
 
 /** The last connection the store's `canConnect` refused at a drop or for
@@ -300,7 +311,7 @@ export function useBusy(): boolean {
  *  press; null when there is none. */
 export function useConnectionRefusal(): ConnectionRefusal | null {
   return useEditorValue(
-    useEditorSession(),
+    useSessionOf('useConnectionRefusal'),
     e => e.getConnectionRefusal(),
     null
   );
@@ -316,5 +327,5 @@ export function useMarks(): MarkStore {
 
 /** The mark of element `id`, re-rendering only when it changes. */
 export function useMark(id: Id): string | undefined {
-  return useMarkOf(useMarks(), id);
+  return useMarkOf(useRootContext('useMark').marks, id);
 }

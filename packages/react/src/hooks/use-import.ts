@@ -12,7 +12,7 @@ import {
 } from '@drawsmith/dom/edit';
 import { useMemo } from 'react';
 import { useRootContext } from './context';
-import { useEditorSession } from './use-editor';
+import { useSessionOf } from './use-editor';
 
 /** What `useImportDoc` returns. */
 export interface ImportDocValue {
@@ -28,9 +28,9 @@ export interface ImportDocValue {
     doc: DiagramDoc,
     options?: StepOptions & { readonly at?: Point }
   ): Promise<InsertResult>;
-  /** Puts `doc` in place of the diagram as one undo step, laying it out
-   *  first when its nodes are not all placed. `options.step` names the
-   *  step, as for `beside`. */
+  /** Puts `doc` in place of the diagram as one undo step, a mind map or a
+   *  sequence diagram as one region, laying it out first when its nodes
+   *  are not all placed. `options.step` names the step, as for `beside`. */
   replace(doc: DiagramDoc, options?: StepOptions): Promise<InsertResult>;
 }
 
@@ -38,7 +38,7 @@ export interface ImportDocValue {
  *  it, measured with the shapes and words of the `EditorRoot`. */
 export function useImportDoc(): ImportDocValue {
   const { store, shapes, labels, theme } = useRootContext('useImportDoc');
-  const editor = useEditorSession();
+  const editor = useSessionOf('useImportDoc');
   return useMemo(() => {
     const registry = editor?.shapes ?? shapes;
     const context: InsertContext = {
