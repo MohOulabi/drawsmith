@@ -3,23 +3,23 @@
 // aggregate counts rows into a table, and a sink takes rows or a table.
 // Lines carry a type, `rows` or `table`, and an in takes only what it
 // accepts, so a table can never be drawn into a filter. The flow runs top
-// to bottom and may not loop. Plain code with no page: the same kinds
+// to bottom and may not loop. Plain code with no page: the same types
 // check and run a pipeline in a test, in Node and on a server.
 
 import type { DiagramDoc, DiagramEdge, DiagramNode } from '@drawsmith/core';
 import {
-  defineStepKinds,
+  defineSteps,
   hasStart,
-  type StepKinds,
   type StepRule,
   type StepSettings,
+  type StepTypes,
 } from '@drawsmith/workflow';
 import { type StepHandlers, whenAll } from '@drawsmith/workflow/run';
 
 /** One row of data. */
 export type Row = Readonly<Record<string, string | number>>;
 
-const PIPELINE_KINDS = {
+const PIPELINE_STEP_TYPES = {
   source: {
     outs: [{ name: 'rows', type: 'rows' }],
     settings: { path: '' },
@@ -58,15 +58,15 @@ const PIPELINE_KINDS = {
   },
 } as const;
 
-/** The pipeline's kinds. */
-export type PipelineKinds = StepKinds<typeof PIPELINE_KINDS>;
+/** The pipeline's types. */
+export type PipelineStepTypes = StepTypes<typeof PIPELINE_STEP_TYPES>;
 
-/** The kinds, top to bottom, with no loops, in plain rectangles. */
-export const KINDS: PipelineKinds = defineStepKinds(PIPELINE_KINDS, {
+/** The types, top to bottom, with no loops, in plain rectangles. */
+export const STEP_TYPES: PipelineStepTypes = defineSteps(PIPELINE_STEP_TYPES, {
   direction: 'TB',
   loops: 'none',
   labels: {
-    kinds: {
+    stepTypes: {
       source: 'Source',
       filter: 'Filter',
       split: 'Split',
@@ -83,8 +83,8 @@ export const SOURCE_PATH: StepRule = {
   name: 'custom:pipeline/source-path',
   check(doc) {
     return doc.nodes.flatMap((node, i) =>
-      KINDS.kindOf(node) === 'source' &&
-      String(KINDS.settingsOf(node).path ?? '').trim() === ''
+      STEP_TYPES.typeOf(node) === 'source' &&
+      String(STEP_TYPES.settingsOf(node).path ?? '').trim() === ''
         ? [
             {
               path: `nodes[${i}]`,
@@ -100,8 +100,8 @@ export const SOURCE_PATH: StepRule = {
 
 /** Every rule a pipeline meets before it runs. */
 export const RULES: readonly StepRule[] = [
-  ...KINDS.pack.rules,
-  hasStart(KINDS),
+  ...STEP_TYPES.pack.rules,
+  hasStart(STEP_TYPES),
   SOURCE_PATH,
 ];
 
@@ -118,7 +118,7 @@ export interface Table {
 export function pipelineHandlers(
   data: Readonly<Record<string, readonly Row[]>>,
   out: (name: string, value: readonly Row[] | Table) => void
-): StepHandlers<typeof PIPELINE_KINDS> {
+): StepHandlers<typeof PIPELINE_STEP_TYPES> {
   const rowsOf = (value: unknown): readonly Row[] =>
     Array.isArray(value) ? (value as Row[]) : [];
   const matches = (row: Row, field: unknown, equals: unknown) =>
@@ -187,12 +187,12 @@ export const DATA: Readonly<Record<string, readonly Row[]>> = {
 
 function step(
   id: string,
-  kind: keyof typeof PIPELINE_KINDS,
+  stepType: keyof typeof PIPELINE_STEP_TYPES,
   x: number,
   y: number,
   settings: StepSettings
 ): DiagramNode {
-  return { id, ...KINDS.newStep(kind, { x, y, meta: { settings } }) };
+  return { id, ...STEP_TYPES.newStep(stepType, { x, y, meta: { settings } }) };
 }
 
 function line(

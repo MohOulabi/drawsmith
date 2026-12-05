@@ -2,7 +2,7 @@
   "name": "@drawsmith/dom",
   "version": "0.0.0",
   "private": true,
-  "description": "Drawsmith in a page with no framework: the viewport and the mark store, and the editing session with its keys, clipboard, labels, element tree and snapping.",
+  "description": "Drawsmith in a page with no framework: the viewport and the mark store, the editing session with its keys, clipboard, labels, element tree and snapping, and the overlay drawn over it.",
   "license": "MIT",
   "author": "Mohammed AlOulabi",
   "repository": {
@@ -42,6 +42,16 @@
         "default": "./dist/edit.cjs"
       }
     },
+    "./looks": {
+      "import": {
+        "types": "./dist/looks.d.ts",
+        "default": "./dist/looks.js"
+      },
+      "require": {
+        "types": "./dist/looks.d.cts",
+        "default": "./dist/looks.cjs"
+      }
+    },
     "./make-room": {
       "import": {
         "types": "./dist/make-room.d.ts",
@@ -50,6 +60,26 @@
       "require": {
         "types": "./dist/make-room.d.cts",
         "default": "./dist/make-room.cjs"
+      }
+    },
+    "./overlay": {
+      "import": {
+        "types": "./dist/overlay.d.ts",
+        "default": "./dist/overlay.js"
+      },
+      "require": {
+        "types": "./dist/overlay.d.cts",
+        "default": "./dist/overlay.cjs"
+      }
+    },
+    "./stream": {
+      "import": {
+        "types": "./dist/stream.d.ts",
+        "default": "./dist/stream.js"
+      },
+      "require": {
+        "types": "./dist/stream.d.cts",
+        "default": "./dist/stream.cjs"
       }
     },
     "./package.json": "./package.json"

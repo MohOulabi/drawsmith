@@ -13,6 +13,7 @@ import type {
   EdgeStyle,
   GroupStyle,
   NodeStyle,
+  TextRun,
 } from '../../model/types';
 
 /** The stable codes a writer reports. Messages may change; codes do not. */
@@ -89,6 +90,8 @@ export class Notes {
   /** What the text leaves out: the id of each element skipped and the key
    *  of each kind of field dropped, for comparing one write with another. */
   readonly lost: Set<string> = new Set();
+  /** The written name of each id the text holds under another name. */
+  readonly names: Map<string, string> = new Map();
   private readonly seen = new Set<string>();
 
   /** Adds a warning; the same `key` (default: code, id and message) is
@@ -111,6 +114,13 @@ export class Notes {
       ...(id === undefined ? {} : { id }),
       ...(hostShape === undefined ? {} : { hostShape }),
     });
+  }
+
+  /** An id written under another name, `as`, with the warning that says
+   *  so. */
+  renamed(id: string, as: string, message: string): void {
+    this.names.set(id, as);
+    this.add('renamed-id', message, id);
   }
 
   /** Elements the document names that Mermaid does not (messages,
@@ -206,6 +216,70 @@ export function escapeText(s: string, extra = ''): string {
   return out;
 }
 
+/** Tags a Mermaid label holds for a run's look, in the order opened. */
+const RUN_TAGS: [keyof TextRun, string][] = [
+  ['fontWeight', 'b'],
+  ['italic', 'i'],
+  ['underline', 'u'],
+  ['strikethrough', 's'],
+];
+
+/**
+ * A label's runs as Mermaid label text, escaped, each run's weight,
+ * slant and lines as `<b>`, `<i>`, `<u>` and `<s>`, which every Mermaid
+ * label reads. A weight below 600 is the label's own; a colour, size,
+ * font or link inside a label, and a run that takes away its element's
+ * slant or lines, are reported once as dropped (Mermaid groups the
+ * report by what was lost).
+ */
+export function runsText(
+  runs: readonly TextRun[],
+  notes: Notes,
+  id: string,
+  what = 'label'
+): string {
+  let out = '';
+  let lost = false;
+  for (const r of runs) {
+    const tags = RUN_TAGS.filter(([k]) =>
+      k === 'fontWeight' ? (r.fontWeight ?? 0) >= 600 : r[k] === true
+    ).map(([, t]) => t);
+    if (
+      r.textColor !== undefined ||
+      r.fontScale !== undefined ||
+      r.font !== undefined ||
+      r.link !== undefined ||
+      r.italic === false ||
+      r.underline === false ||
+      r.strikethrough === false ||
+      (r.fontWeight !== undefined && r.fontWeight < 600)
+    )
+      lost = true;
+    out += `${tags.map(t => `<${t}>`).join('')}${escapeText(r.text)}${tags
+      .reverse()
+      .map(t => `</${t}>`)
+      .join('')}`;
+  }
+  if (lost)
+    notes.dropped(
+      `A colour, size, font, link, or a slant or line taken away, inside a ${what}`,
+      id
+    );
+  return out;
+}
+
+/** A label as a person writes it inside brackets or bars, its runs as
+ *  tags when it has any. */
+export function quotedRuns(
+  label: string,
+  runs: readonly TextRun[] | undefined,
+  notes: Notes,
+  id: string,
+  what?: string
+): string {
+  return runs ? `"${runsText(runs, notes, id, what)}"` : quoted(label);
+}
+
 /** A label as a person writes it inside brackets or bars: bare when it is
  *  plain words, quoted and escaped otherwise. */
 export function quoted(s: string): string {
@@ -256,10 +330,10 @@ export class Ids {
       out = this.valid(base) && !this.used.has(base) ? base : `${base}_1`;
       for (let n = 2; this.used.has(out) || !this.valid(out); n++)
         out = `${base}_${n}`;
-      this.notes.add(
-        'renamed-id',
-        `"${id.slice(0, 60)}" is not an id Mermaid can hold here; it is written as "${out}".`,
-        id
+      this.notes.renamed(
+        id,
+        out,
+        `"${id.slice(0, 60)}" is not an id Mermaid can hold here; it is written as "${out}".`
       );
     }
     this.map.set(id, out);
@@ -325,6 +399,15 @@ export function declarations(
   if (style.fontWeight !== undefined)
     out.push(`font-weight:${style.fontWeight}`);
   if (style.font !== undefined) out.push(`font-family:${style.font}`);
+  if (style.italic !== undefined)
+    out.push(`font-style:${style.italic ? 'italic' : 'normal'}`);
+  if (style.underline !== undefined || style.strikethrough !== undefined) {
+    const lines = [
+      ...(style.underline ? ['underline'] : []),
+      ...(style.strikethrough ? ['line-through'] : []),
+    ];
+    out.push(`text-decoration:${lines.join(' ') || 'none'}`);
+  }
   for (const k of [
     'opacity',
     'shadow',
@@ -342,8 +425,11 @@ export function declarations(
 
 /** The fields every element may carry that no Mermaid type holds. */
 const NODE_FIELDS: [keyof DiagramNode, string][] = [
+  ['labelRuns', 'Formatting inside a label'],
   ['x', 'A position'],
   ['y', 'A position'],
+  ['room', 'A position'],
+  ['drop', 'A position'],
   ['w', 'A size'],
   ['h', 'A size'],
   ['angle', 'An angle'],
@@ -353,6 +439,9 @@ const NODE_FIELDS: [keyof DiagramNode, string][] = [
   ['meta', 'Host data (meta)'],
 ];
 const EDGE_FIELDS: [keyof DiagramEdge, string][] = [
+  ['labelRuns', 'Formatting inside a label'],
+  ['fromLabelRuns', 'Formatting inside a label'],
+  ['toLabelRuns', 'Formatting inside a label'],
   ['waypoints', 'A bend point'],
   ['fromPort', 'A port'],
   ['toPort', 'A port'],
@@ -365,8 +454,10 @@ const EDGE_FIELDS: [keyof DiagramEdge, string][] = [
   ['meta', 'Host data (meta)'],
   ['loopSide', 'A loop side'],
   ['y', 'A position'],
+  ['room', 'A position'],
 ];
 const GROUP_FIELDS: [keyof DiagramGroup, string][] = [
+  ['labelRuns', 'Formatting inside a title'],
   ['x', 'A position'],
   ['w', 'A size'],
   [

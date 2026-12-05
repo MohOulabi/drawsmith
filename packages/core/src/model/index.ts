@@ -49,6 +49,7 @@ export type {
   IconPlace,
   Id,
   JsonValue,
+  KindName,
   LayoutName,
   LoopSide,
   MessageRange,
@@ -62,8 +63,10 @@ export type {
   Point,
   PortName,
   Routing,
+  RunStyle,
   ShapeName,
   Side,
   StackAxis,
+  TextRun,
   VAlign,
 } from './types';

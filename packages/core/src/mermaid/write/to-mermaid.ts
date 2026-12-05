@@ -58,6 +58,13 @@ export interface ToMermaidResult {
   /** What the text cannot say as the document says it, in the order found,
    *  each said once. */
   warnings: MermaidWriteWarning[];
+  /** The name the text holds each id under that it could not hold as it
+   *  is, by the id: `node:3` is written as `node_3`. Read back, the text
+   *  gives that name as the element's id. A host that sends the text to be
+   *  answered passes this on with the answer (`extend` on a writing), so
+   *  the answer's `node_3` is known as `node:3`. Absent when every id is
+   *  written as it is. */
+  names?: Record<string, string>;
 }
 
 /** A writer: the document, its warnings, and the class carrying a host's
@@ -254,6 +261,17 @@ interface Written extends ToMermaidResult {
   lost: ReadonlySet<string>;
 }
 
+/** What a write gives the caller, with its names when it renamed any. */
+function result(out: Written): ToMermaidResult {
+  const { lost: _, ...given } = out;
+  return given;
+}
+
+/** The names of one write, absent when it renamed nothing. */
+function namesOf(notes: Notes): Pick<ToMermaidResult, 'names'> {
+  return notes.names.size > 0 ? { names: Object.fromEntries(notes.names) } : {};
+}
+
 /** Writes `doc` as `type`, or as the type chosen for it when none is
  *  given; `asked` says the caller named the type. */
 function write(
@@ -287,7 +305,13 @@ function write(
         `The ${doc.kind} document is written as a ${type} diagram, as asked.`
       );
     const text = WRITERS[type](hosts.doc, notes, hosts.classes);
-    return { type, text, warnings: notes.list, lost: notes.lost };
+    return {
+      type,
+      text,
+      warnings: notes.list,
+      ...namesOf(notes),
+      lost: notes.lost,
+    };
   } catch (error) {
     notes.add(
       'internal-error',
@@ -325,7 +349,8 @@ function write(
  * - Reading the text back with `fromMermaid` gives the same document, ids
  *   included, except where a warning says otherwise. Ids the import makes
  *   up (`link:3`, `note:0`) never appear in the text; ids that are not
- *   valid Mermaid ids are replaced, with a `renamed-id` warning.
+ *   valid Mermaid ids are replaced, with a `renamed-id` warning, and
+ *   `names` gives the name each such id is read back under.
  * - Positions, sizes, palette colours, `meta` and every other field Mermaid
  *   cannot carry are left out, with one `dropped` warning per kind of
  *   field.
@@ -359,7 +384,7 @@ export function toMermaid(
         message: `Only the ${out.type === 'mindmap' ? 'mind map' : 'sequence diagram'} is written: ${scope.outside.length === 1 ? `"${first}", which lies outside it, is not written` : `${scope.outside.length} elements outside it, the first "${first}", are not written`}.`,
         id: first,
       });
-    return { type: out.type, text: out.text, warnings: out.warnings };
+    return result(out);
   }
   let out = write(doc, options, asked, asked !== undefined);
   const read = asked === undefined ? readType(doc) : undefined;
@@ -373,5 +398,5 @@ export function toMermaid(
         message: `The document was read from a ${read} diagram and now holds what one cannot say; it is written as a ${out.type} diagram.`,
       });
   }
-  return { type: out.type, text: out.text, warnings: out.warnings };
+  return result(out);
 }

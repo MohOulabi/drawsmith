@@ -8,6 +8,7 @@
  *   const svg = renderSvg(scene);
  *
  * fmt, round2, drawsIcon, ReadGlyph, TitleCut, TextBlock, TextRole,
+ * BlockRun, RunLook, linkParts, runLink,
  * LABEL_BELOW, innerBox, visibility, elementToSvg, and the turning
  * arithmetic with `angleOf`, `anglesOf` and `mayTurn`, are the drawing's own working
  * parts, which the editing entry and the content layer reach
@@ -45,6 +46,17 @@ export {
   seatsMembers,
 } from '../model/region';
 export { kindWithin } from '../model/region-doc';
+export {
+  type ColumnRole,
+  type Member,
+  type RowRef,
+  type Rows,
+  readMember,
+  readRows,
+  rowName,
+  writeMember,
+  writeRows,
+} from '../model/rows';
 export { isSeated, stackOf } from '../model/stack';
 export {
   type ColorMode,
@@ -92,6 +104,7 @@ export {
   type ReadGlyph,
 } from './icons';
 export { innerBox } from './measure/fit';
+export { type KindLookContext, kindLookOf } from './measure/kind-look';
 export {
   type CompartmentText,
   type EdgeText,
@@ -106,6 +119,7 @@ export {
   type TitleCut,
 } from './measure/measure';
 export type { MeasureNote } from './measure/not-drawn';
+export type { BlockRun, RunLook } from './measure/rich';
 export type { TextBlock, TextFont } from './measure/text-block';
 export { combinePacks, type Pack } from './packs';
 export {
@@ -113,6 +127,8 @@ export {
   itemAttributes,
   itemLink,
   itemRotation,
+  linkParts,
+  runLink,
 } from './render/item';
 export {
   elementToSvg,
@@ -128,6 +144,7 @@ export {
 } from './scene/build';
 export { isShadowCopies, ownElements } from './scene/copies';
 export { markScene, marksOf } from './scene/marks';
+export { type RowBox, rowAtPoint, rowBoxes } from './scene/rows';
 export { castShadows } from './scene/shadow';
 export {
   applySceneTransform,
@@ -146,6 +163,8 @@ export type {
   SceneRotation,
   SceneShadow,
   SceneText,
+  SceneTextDecoration,
+  SceneTextRun,
 } from './scene/types';
 export * from './shapes';
 export { type Visibility, visibility } from './visibility';

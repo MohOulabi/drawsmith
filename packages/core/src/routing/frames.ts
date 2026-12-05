@@ -43,6 +43,13 @@ export function titleCorners(frame: Rect, title: Size): [Rect, Rect] {
  *  own clearance round what it routes past. */
 export const FRAME_CLEARANCE: number = ROUTER_DEFAULTS.margin;
 
+/** What a unit of length run alongside a frame border costs the router on
+ *  top of its length, when it is asked to keep off borders: a tenth, enough
+ *  to choose between routes that are otherwise alike. A fresh layout tries
+ *  it against none, and the editing router uses it wherever frames are
+ *  drawn. */
+export const FRAME_BORDER_COST = 0.1;
+
 /** Whether the segment from a to b runs along a border of f, nearer than
  *  the clearance, for more than a unit. */
 export function besideBorder(a: Point, b: Point, f: Rect): boolean {

@@ -290,6 +290,13 @@ function checkEntry(
             file: shown,
             message: `reaches the package ${name} through "${specifier}" (${rule.reason})`,
           });
+        } else if (rule.mustNotReach.includes(specifier)) {
+          // An entry of a package named whole, as `@drawsmith/dom/overlay`.
+          problems.push({
+            pkg: rule.entry,
+            file: shown,
+            message: `reaches the entry ${specifier} (${rule.reason})`,
+          });
         }
         continue;
       }

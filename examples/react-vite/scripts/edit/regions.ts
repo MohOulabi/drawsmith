@@ -378,6 +378,52 @@ export async function run(page: EditPage): Promise<void> {
     );
   }
 
+  // The first lifeline dragged left and down: the rest of the diagram,
+  // the map and the free nodes stay where they are on the canvas.
+  {
+    await evaluate(`${STORE()}.select([])`);
+    await settle();
+    const g0 = await geometry();
+    const shop = boxOf(g0, 'shop');
+    const still = ['store', 'start', 'check', 'ship', 'wait', 'plan', 'q1'];
+    if (shop) {
+      const from = await toScreen({
+        x: shop.x + shop.w / 2,
+        y: shop.y + shop.h / 2,
+      });
+      await drag(from, { x: from.x - 60, y: from.y + 20 }, 10, {
+        modifiers: page.EXACT,
+      });
+      await need(
+        `${STORE()}.getState().doc.nodes.find(n => n.id === 'shop')?.drop !== undefined`
+      );
+      await settle();
+      await shot('regions-07b-first-lifeline-dragged');
+      const g1 = await geometry();
+      const moved = still.filter(id => {
+        const a = boxOf(g0, id);
+        const b = boxOf(g1, id);
+        return (
+          !a || !b || Math.abs(a.x - b.x) > 0.5 || Math.abs(a.y - b.y) > 0.5
+        );
+      });
+      const now = boxOf(g1, 'shop');
+      check(
+        'the first lifeline of a diagram beside other shapes moves alone, nothing else shifting',
+        moved.length === 0 &&
+          !!now &&
+          Math.abs(now.x - (shop.x - 60)) <= 1 &&
+          Math.abs(now.y - (shop.y + 20)) <= 1,
+        JSON.stringify({ moved, shop, now })
+      );
+      await evaluate(`${STORE()}.undo()`);
+      await need(
+        `${STORE()}.getState().doc.nodes.find(n => n.id === 'shop')?.drop === undefined`
+      );
+      await settle();
+    }
+  }
+
   // The map moved by arrow keys through the store carries its topics and
   // branches; undo and redo.
   {

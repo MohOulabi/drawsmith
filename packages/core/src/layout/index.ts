@@ -28,6 +28,9 @@ export {
   type LayoutDocResult,
   type LayoutMethod,
   layoutDoc,
+  loadSequenceRegion,
   type NotLaidOut,
+  type SequenceRegionLayout,
 } from './layout-doc';
 export { LAYOUT_CODES, type LayoutCode, type LayoutNote } from './notes';
+export type { RegionDrawing } from './regions';

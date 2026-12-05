@@ -1,25 +1,41 @@
-/* The layout a document is drawn with: its own `layout`, or the one the
-   host gives documents that name none, or the one its kind implies.
+/* The layout a document is drawn with: the one its kind has, when the
+   host gave that kind; else its own `layout`, or the one the host gives
+   documents that name none, or the one its built-in kind implies.
    Layout, sizing, the scene, the editor and the command that sets a layout
    all ask it, so they agree. */
 
+import { kindBuiltinLayout, kindOf } from '../kinds/find';
 import type { DefaultLayout, HostLayouts } from '../parts/layouts';
-import type { DiagramDoc, Id, LayoutName } from './types';
+import type { DiagramDoc, DiagramKind, Id, LayoutName } from './types';
+
+/** What `layoutOf` reads of what a host says. */
+type Host = Pick<HostLayouts, 'defaultLayout' | 'kinds'>;
 
 /**
- * The layout `doc` is laid out with: `layout` when it names one; else the
- * host's `defaultLayout` for a document of its kind, when `host` gives
- * one; else `radial` for a mind map, `tree` for an org chart that is a
- * forest, and `layered` for anything else. A sequence diagram is laid out
- * as one whatever this says.
+ * The layout `doc` is laid out with. A document of a host's kind
+ * (`kind: 'custom:<name>'`) that `host.kinds` holds and that has a layout
+ * is laid out by the kind: the built-in layout it names, or its own,
+ * under the kind's name. The kind wins over the document's `layout` and
+ * the host's default. Otherwise: `layout` when the document names one;
+ * else the host's `defaultLayout` for a document of its kind, when `host`
+ * gives one; else `radial` for a mind map, `tree` for an org chart that
+ * is a forest, and `layered` for anything else. A kind the host did not
+ * give, or one with no layout, is read as `free`. A sequence diagram is
+ * laid out as one whatever this says.
  */
-export function layoutOf(
-  doc: DiagramDoc,
-  host?: Pick<HostLayouts, 'defaultLayout'>
-): LayoutName {
+export function layoutOf(doc: DiagramDoc, host?: Host): LayoutName {
+  const kind = kindOf(doc, host?.kinds);
+  if (kind?.layout) return kindBuiltinLayout(kind) ?? (kind.name as LayoutName);
   if (doc.layout) return doc.layout;
   const given = host?.defaultLayout;
-  const named = typeof given === 'string' ? given : given?.[doc.kind ?? 'free'];
+  const named =
+    typeof given === 'string'
+      ? given
+      : given?.[
+          doc.kind?.startsWith('custom:')
+            ? 'free'
+            : ((doc.kind ?? 'free') as DiagramKind)
+        ];
   if (named) return named;
   if (doc.kind === 'mindmap') return 'radial';
   return doc.kind === 'org' && isForest(doc) ? 'tree' : 'layered';
@@ -60,19 +76,17 @@ export function sameDefaultLayout(
 const NAMED = new WeakMap<DiagramDoc, DiagramDoc>();
 
 /**
- * `doc` as the steps that draw it read it under a host's default layout:
- * itself when it names a layout or the host's default changes nothing for
- * it, else a copy that names the layout `layoutOf` gives. The steps that
- * take `defaultLayout` (sizing, layout, routing, the scene, the index) read
- * the document through this once, so nothing inside them asks again and
- * all of them agree with `layoutOf`. The document itself is never changed.
+ * `doc` as the steps that draw it read it under a host's default layout
+ * and kinds: itself when what the host says changes nothing for it, else a
+ * copy that names the layout `layoutOf` gives. The steps that take
+ * `defaultLayout` and `kinds` (sizing, layout, routing, the scene, the
+ * index) read the document through this once, so nothing inside them asks
+ * again and all of them agree with `layoutOf`. The document itself is
+ * never changed.
  * @internal
  */
-export function laidOutAs(
-  doc: DiagramDoc,
-  host?: Pick<HostLayouts, 'defaultLayout'>
-): DiagramDoc {
-  if (doc.layout || !host?.defaultLayout) return doc;
+export function laidOutAs(doc: DiagramDoc, host?: Host): DiagramDoc {
+  if (!host?.defaultLayout && !host?.kinds?.length) return doc;
   const layout = layoutOf(doc, host);
   if (layout === layoutOf(doc)) return doc;
   const made = NAMED.get(doc);

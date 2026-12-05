@@ -48,6 +48,7 @@ import type {
   GroupLayoutName,
   GroupStyle,
   IconPath,
+  KindName,
   LayoutName,
   Meta,
   NodeStyle,
@@ -55,6 +56,7 @@ import type {
   Padding,
   PortName,
   ShapeName,
+  TextRun,
 } from '../model/types';
 import { checkMeta } from './meta';
 import {
@@ -109,6 +111,18 @@ export const ShapeSchema: z.ZodMiniType<ShapeName> = z.union(
       ) as unknown as z.ZodMiniType<`custom:${string}`>,
   ],
   { error: 'invalid-shape' }
+);
+
+export const KindSchema: z.ZodMiniType<KindName> = z.union(
+  [
+    z.enum(DIAGRAM_KINDS),
+    z
+      .string()
+      .check(
+        z.regex(CUSTOM_NAME_RE, { error: 'invalid-kind' })
+      ) as unknown as z.ZodMiniType<`custom:${string}`>,
+  ],
+  { error: 'invalid-kind' }
 );
 
 export const LayoutSchema: z.ZodMiniType<LayoutName> = z.union(
@@ -202,6 +216,9 @@ export const NodeStyleSchema: z.ZodMiniType<NodeStyle> = z.strictObject({
   font: z.optional(FontSchema),
   fontSize: z.optional(z.number().check(z.gt(0), z.lte(LIMITS.fontSize))),
   fontWeight: z.optional(fontWeight),
+  italic: z.optional(z.boolean()),
+  underline: z.optional(z.boolean()),
+  strikethrough: z.optional(z.boolean()),
   iconColor: z.optional(ColorSchema),
   iconSize: z.optional(z.number().check(z.gt(0), z.lte(LIMITS.inset))),
   iconGap: z.optional(inset),
@@ -216,6 +233,9 @@ export const EdgeStyleSchema: z.ZodMiniType<EdgeStyle> = z.strictObject({
   font: z.optional(FontSchema),
   fontSize: z.optional(z.number().check(z.gt(0), z.lte(LIMITS.fontSize))),
   fontWeight: z.optional(fontWeight),
+  italic: z.optional(z.boolean()),
+  underline: z.optional(z.boolean()),
+  strikethrough: z.optional(z.boolean()),
 });
 
 export const GroupStyleSchema: z.ZodMiniType<GroupStyle> = z.strictObject({
@@ -231,7 +251,28 @@ export const GroupStyleSchema: z.ZodMiniType<GroupStyle> = z.strictObject({
   font: z.optional(FontSchema),
   fontSize: z.optional(z.number().check(z.gt(0), z.lte(LIMITS.fontSize))),
   fontWeight: z.optional(fontWeight),
+  italic: z.optional(z.boolean()),
+  underline: z.optional(z.boolean()),
+  strikethrough: z.optional(z.boolean()),
 });
+
+export const TextRunSchema: z.ZodMiniType<TextRun> = z.strictObject({
+  text: z.string().check(z.minLength(1), z.maxLength(LIMITS.textLength)),
+  fontWeight: z.optional(fontWeight),
+  italic: z.optional(z.boolean()),
+  underline: z.optional(z.boolean()),
+  strikethrough: z.optional(z.boolean()),
+  textColor: z.optional(ColorSchema),
+  fontScale: z.optional(
+    z.number().check(z.gte(LIMITS.fontScaleMin), z.lte(LIMITS.fontScaleMax))
+  ),
+  font: z.optional(FontSchema),
+  link: z.optional(link),
+});
+
+const runs = z.optional(
+  z.array(TextRunSchema).check(z.minLength(1), z.maxLength(LIMITS.textRuns))
+);
 
 // -------------------------------------------------------------- elements ---
 
@@ -246,6 +287,7 @@ export const FragmentBranchSchema: z.ZodMiniType<{
 export const NodeSchema: z.ZodMiniType<DiagramNode> = z.strictObject({
   id: IdSchema,
   label: z.optional(text),
+  labelRuns: runs,
   shape: z.optional(ShapeSchema),
   x: z.optional(coordinate),
   y: z.optional(coordinate),
@@ -264,6 +306,8 @@ export const NodeSchema: z.ZodMiniType<DiagramNode> = z.strictObject({
   backdrop: z.optional(z.boolean()),
   collapsed: z.optional(z.boolean()),
   stem: z.optional(size),
+  room: z.optional(coordinate),
+  drop: z.optional(coordinate),
   createAt: z.optional(messageIndex),
   destroyAt: z.optional(messageIndex),
   lifeline: z.optional(IdSchema),
@@ -281,8 +325,11 @@ export const EdgeSchema: z.ZodMiniType<DiagramEdge> = z.strictObject({
   to: IdSchema,
   variant: z.optional(z.enum(EDGE_VARIANTS)),
   label: z.optional(text),
+  labelRuns: runs,
   fromLabel: z.optional(text),
+  fromLabelRuns: runs,
   toLabel: z.optional(text),
+  toLabelRuns: runs,
   fromPort: z.optional(PortSchema),
   toPort: z.optional(PortSchema),
   fromAt: z.optional(fraction),
@@ -300,6 +347,7 @@ export const EdgeSchema: z.ZodMiniType<DiagramEdge> = z.strictObject({
   locked: z.optional(z.boolean()),
   messageType: z.optional(z.enum(MESSAGE_TYPES)),
   y: z.optional(coordinate),
+  room: z.optional(coordinate),
   loopSide: z.optional(z.enum(LOOP_SIDES)),
   meta: z.optional(MetaSchema),
 });
@@ -327,6 +375,7 @@ export const GroupLayoutSchema: z.ZodMiniType<GroupLayout> = z.strictObject({
 export const GroupSchema: z.ZodMiniType<DiagramGroup> = z.strictObject({
   id: IdSchema,
   label: z.optional(text),
+  labelRuns: runs,
   group: z.optional(IdSchema),
   frame: z.optional(z.boolean()),
   collapsed: z.optional(z.boolean()),
@@ -376,7 +425,7 @@ export const NotationSchema: z.ZodMiniType<Notation> = z.strictObject({
 export const DocSchema: z.ZodMiniType<DiagramDoc> = z.strictObject({
   $schema: z.optional(z.string().check(z.maxLength(LIMITS.linkLength))),
   version: z.literal(SCHEMA_VERSION),
-  kind: z.optional(z.enum(DIAGRAM_KINDS)),
+  kind: z.optional(KindSchema),
   notation: z.optional(NotationSchema),
   direction: z.optional(z.enum(DIRECTIONS)),
   layout: z.optional(LayoutSchema),

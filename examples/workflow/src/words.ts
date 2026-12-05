@@ -8,7 +8,7 @@ import {
 } from '@drawsmith/workflow';
 import type { LogLine } from '@/components/workflow/run-log';
 import { WORKFLOW_LABELS_AR } from '@/components/workflow/workflow-labels-ar';
-import type { Kind } from './workflow/kinds';
+import type { StepTypeName } from './workflow/step-types';
 
 export type Lang = 'en' | 'ar';
 
@@ -24,9 +24,9 @@ export type Status =
 export interface Words {
   title: string;
   fileName: string;
-  kinds: Record<Kind, string>;
-  /** What a new step of each kind is called. */
-  newStep: Record<Kind, string>;
+  stepTypes: Record<StepTypeName, string>;
+  /** What a new step of each type is called. */
+  newStep: Record<StepTypeName, string>;
   /** A number as the page writes it, for a step's name. */
   number: (n: number) => string;
   status: Record<Status, string>;
@@ -39,7 +39,7 @@ export interface Words {
   fields: Record<string, string>;
   choices: Record<string, string>;
   /** One line on what a step is set to do. */
-  summary: Record<Kind, (s: StepSettings) => string>;
+  summary: Record<StepTypeName, (s: StepSettings) => string>;
   stepSettings: string;
   name: string;
   moreSettings: string;
@@ -53,7 +53,7 @@ export interface Words {
   seconds: (ms: number) => string;
   problems: string;
   noProblems: string;
-  /** The words of the step kinds: their names, their ports' names, and in
+  /** The words of the step types: their names, their ports' names, and in
    *  Arabic the refusals and the findings. */
   labels: Partial<WorkflowLabels>;
   /** Why a line is refused that the page itself refuses, and why the next
@@ -67,9 +67,8 @@ export interface Words {
   exportNote: string;
   /** The PNG exporter's name in the export dialog. */
   png: string;
-  /** The workflow's delete, which keeps the flow joined, as a command
-   *  palette lists it. */
-  deleteSteps: string;
+  /** What a workflow is called, as the editor names the diagram. */
+  kind: string;
   /** The button beside a selected step that adds the step after it. */
   nextStep: string;
 }
@@ -77,7 +76,7 @@ export interface Words {
 const EN: Words = {
   title: 'Workflow builder',
   fileName: 'order.workflow.json',
-  kinds: {
+  stepTypes: {
     trigger: 'Trigger',
     action: 'Action',
     condition: 'Condition',
@@ -173,7 +172,7 @@ const EN: Words = {
           ? `${n} failed: ${l.text}`
           : l.detail === 'no-port'
             ? `${n} failed: it has no out of that name.`
-            : `${n} failed: nothing runs a step of its kind.`;
+            : `${n} failed: nothing runs a step of its type.`;
       case 'ended':
         return l.detail === 'completed'
           ? 'The run is over.'
@@ -211,7 +210,7 @@ const EN: Words = {
   exportNote:
     "Pictures draw each step's icon and name; Mermaid lists what it cannot keep.",
   png: 'PNG picture',
-  deleteSteps: 'Delete, keeping the flow joined',
+  kind: 'Workflow',
 };
 
 function EN_CHOICE(value: unknown): string {
@@ -243,7 +242,7 @@ const AR_PORTS: Record<string, string> = {
 const AR: Words = {
   title: 'منشئ سير العمل',
   fileName: 'الطلب.workflow.json',
-  kinds: {
+  stepTypes: {
     trigger: 'بداية',
     action: 'إجراء',
     condition: 'شرط',
@@ -362,12 +361,16 @@ const AR: Words = {
   nextStep: 'إضافة الخطوة التالية',
   exportNote: 'ترسم الصور أيقونة كل خطوة واسمها، وتذكر Mermaid ما لا تحفظه.',
   png: 'صورة PNG',
-  deleteSteps: 'حذف مع إبقاء التسلسل متصلًا',
+  kind: 'سير عمل',
 };
 
-// The kinds' and the ports' words are the labels' too, for the kinds the
+// The types' and the ports' words are the labels' too, for the types the
 // page makes in each language.
 for (const words of [EN, AR])
-  words.labels = { ...words.labels, kinds: words.kinds, ports: words.ports };
+  words.labels = {
+    ...words.labels,
+    stepTypes: words.stepTypes,
+    ports: words.ports,
+  };
 
 export const WORDS: Record<Lang, Words> = { en: EN, ar: AR };

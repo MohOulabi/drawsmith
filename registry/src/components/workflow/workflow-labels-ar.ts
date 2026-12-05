@@ -1,5 +1,5 @@
-// The step kinds' words in Arabic: every refusal and every finding. A
-// page gives its own kinds' and ports' names beside them.
+// The step types' words in Arabic: every refusal and every finding. A
+// page gives its own types' and ports' names beside them.
 
 import type { WorkflowLabels } from '@drawsmith/workflow';
 
@@ -21,6 +21,6 @@ export const WORKFLOW_LABELS_AR: WorkflowLabels = {
     unreachable: a => `لا شيء يصل إلى ${a.step}.`,
     'port-unconnected': a => `${a.step}: لا خط عند «${a.port}».`,
   },
-  kinds: {},
+  stepTypes: {},
   ports: {},
 };

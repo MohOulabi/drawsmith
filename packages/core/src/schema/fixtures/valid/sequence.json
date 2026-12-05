@@ -10,7 +10,13 @@
       "group": "front"
     },
     { "id": "auth", "label": "Auth API", "shape": "lifeline", "stem": 480 },
-    { "id": "db", "label": "Users DB", "shape": "lifeline" },
+    {
+      "id": "db",
+      "label": "Users DB",
+      "shape": "lifeline",
+      "room": 40,
+      "drop": 12
+    },
     {
       "id": "otp",
       "label": "OTP worker",
@@ -77,6 +83,7 @@
       "from": "spa",
       "to": "auth",
       "variant": "message",
+      "room": 24,
       "label": "POST /session"
     },
     {

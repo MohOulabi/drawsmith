@@ -5,12 +5,20 @@ import {
   type CoerceNote,
   coerceDoc,
   type DiagramDoc,
+  type HostLayouts,
   type Id,
   type Point,
   type Rect,
   type Size,
 } from '@drawsmith/core';
-import { collectElements, type Elements } from '@drawsmith/core/edit';
+import {
+  collectElements,
+  type EditPolicy,
+  type Elements,
+  editingOf,
+  lookup,
+} from '@drawsmith/core/edit';
+import { admitExport } from './admit';
 
 /** The media type of the clipboard's own form: a `Fragment` as JSON. */
 export const CLIPBOARD_TYPE = 'application/vnd.drawsmith.fragment+json';
@@ -42,6 +50,39 @@ export function copyFragment(
   return ids.length > 0
     ? { drawsmith: 'fragment', version: 1, ...collectElements(doc, ids) }
     : null;
+}
+
+/** The elements of `doc` as a copy carries them: its lists, and the
+ *  icons of `was` when it brings none of its own.
+ *  @internal */
+export function elementsOf(doc: DiagramDoc, was: Elements): Elements {
+  const icons = doc.icons ?? was.icons;
+  return {
+    nodes: doc.nodes,
+    edges: doc.edges,
+    groups: doc.groups ?? [],
+    ...(icons ? { icons } : {}),
+  };
+}
+
+/** The fragment a copy of `ids` writes once `policy.onExport` has had its
+ *  say: null when nothing is selected, false when it refused.
+ *  @internal */
+export function leavingFragment(
+  doc: DiagramDoc,
+  ids: readonly Id[],
+  policy: EditPolicy
+): Fragment | null | false {
+  const copied = copyFragment(doc, ids);
+  if (!copied) return null;
+  const { drawsmith: _form, ...rest } = copied;
+  // The lists are read, never changed.
+  const leaving = rest as DiagramDoc;
+  const out = admitExport(policy, { doc: leaving, format: 'clipboard' });
+  if (!out) return false;
+  return out === leaving
+    ? copied
+    : { drawsmith: 'fragment', version: 1, ...elementsOf(out, copied) };
 }
 
 /** Elements read from clipboard text, with what `coerceDoc` repaired. */
@@ -96,6 +137,36 @@ export function placedBounds(
     b = Math.max(b, el.y + (s?.h ?? el.h ?? 48));
   }
   return x === Infinity ? null : { x, y, w: r - x, h: b - y };
+}
+
+/**
+ * Whether every node of `elements` without a place lands where a rule
+ * seats it in `doc`: in a stack or a region the document has (a topic in
+ * its mind map, a lifeline in its sequence diagram, a card in its column),
+ * reached through the groups pasted with it, or on a canvas a layout
+ * places. Such a paste goes in as it is, each copy taking its turn beside
+ * what it was copied from, rather than being laid out on its own as a
+ * diagram of its own. @internal
+ */
+export function seatedOnLanding(
+  doc: DiagramDoc,
+  elements: Pick<Elements, 'nodes' | 'groups'>,
+  host?: HostLayouts
+): boolean {
+  const pasted = new Map(elements.groups.map(g => [g.id, g]));
+  return elements.nodes.every(n => {
+    if (n.x !== undefined && n.y !== undefined) return true;
+    let at = n.group;
+    const seen = new Set<Id>();
+    while (at !== undefined && pasted.has(at) && !seen.has(at)) {
+      seen.add(at);
+      at = pasted.get(at)?.group;
+    }
+    if (at === undefined)
+      return editingOf(doc, null, host).byPosition === false;
+    const found = lookup(doc, at);
+    return found?.kind === 'group' && found.el.layout !== undefined;
+  });
 }
 
 /** How to place a fragment. */

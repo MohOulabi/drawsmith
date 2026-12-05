@@ -19,6 +19,12 @@ const FIELD: TextField = {
   part: 'node',
   serial: 1,
   initial: 'Orders',
+  runs: null,
+  value: 'Orders',
+  looks: null,
+  selection: { from: 0, to: 6 },
+  over: { style: {}, mixed: [] },
+  revision: 0,
   select: 'all',
   name: 'Edit label of Orders',
   x: 10,
@@ -86,8 +92,10 @@ describe('TextFieldLayer', () => {
       <TextFieldLayer editor={editor} field={FIELD} />
     );
     const t = container.querySelector('textarea') as HTMLTextAreaElement;
+    // The selection is reported as it moves, beside what is asserted here.
+    const last = () => seen.filter(e => e.type !== 'select').at(-1);
     fireEvent.input(t, { target: { value: 'Order' } });
-    expect(seen.at(-1)).toEqual({ type: 'input', value: 'Order' });
+    expect(last()).toEqual({ type: 'input', value: 'Order' });
     // React listens at the root it renders into; the page above it sees
     // only what the field leaves alone.
     let bubbled = 0;
@@ -95,7 +103,7 @@ describe('TextFieldLayer', () => {
     document.body.addEventListener('keydown', count);
     const enter = fireEvent.keyDown(t, { key: 'Enter' });
     expect(enter).toBe(false);
-    expect(seen.at(-1)).toMatchObject({
+    expect(last()).toMatchObject({
       type: 'key',
       key: 'Enter',
       composing: false,
@@ -148,6 +156,145 @@ describe('TextFieldLayer', () => {
       fontStyle: 'italic',
       textAlign: 'right',
       outline: '1px solid var(--drawsmith-selection)',
+    });
+  });
+
+  it('draws a label in several looks in a field that shows them, and reads them back as typed', () => {
+    const { editor, seen } = fakeEditor(() => 'pass');
+    const rich: TextField = {
+      ...FIELD,
+      initial: 'Orders API',
+      value: 'Orders API',
+      runs: [{ text: 'Orders', fontWeight: 700 }, { text: ' API' }],
+      looks: [
+        { text: 'Orders', fontWeight: 700, color: 'var(--drawsmith-rose)' },
+        { text: ' API', underline: true },
+      ],
+      selection: { from: 0, to: 10 },
+    };
+    const { container, rerender } = render(
+      <TextFieldLayer editor={editor} field={rich} />
+    );
+    expect(container.querySelector('textarea')).toBeNull();
+    const f = container.querySelector('.drawsmith-text-field') as HTMLElement;
+    expect(f.getAttribute('role')).toBe('textbox');
+    expect(f.getAttribute('aria-label')).toBe('Edit label of Orders');
+    expect(f.getAttribute('dir')).toBe('auto');
+    expect(document.activeElement).toBe(f);
+    const spans = f.querySelectorAll('span');
+    expect(spans).toHaveLength(2);
+    expect((spans[0] as HTMLElement).style.fontWeight).toBe('700');
+    expect((spans[0] as HTMLElement).style.color).toBe('var(--drawsmith-rose)');
+    expect((spans[1] as HTMLElement).style.textDecorationLine).toBe(
+      'underline'
+    );
+    // Typed into the bold run: its text grows in its look.
+    ((spans[0] as HTMLElement).firstChild as Text).data = 'Orders!';
+    fireEvent.input(f);
+    expect(seen.filter(e => e.type === 'input').at(-1)).toEqual({
+      type: 'input',
+      value: 'Orders! API',
+      runs: [{ text: 'Orders!', fontWeight: 700 }, { text: ' API' }],
+    });
+    // Typing is not drawn again; a change the session made is.
+    rerender(
+      <TextFieldLayer
+        editor={editor}
+        field={{ ...rich, value: 'Orders! API', looks: rich.looks }}
+      />
+    );
+    expect(f.textContent).toBe('Orders! API');
+    rerender(
+      <TextFieldLayer
+        editor={editor}
+        field={{
+          ...rich,
+          value: 'Orders! API',
+          runs: [{ text: 'Orders! API', italic: true }],
+          looks: [{ text: 'Orders! API', italic: true }],
+          revision: 1,
+        }}
+      />
+    );
+    expect(f.querySelectorAll('span')).toHaveLength(1);
+    expect((f.querySelector('span') as HTMLElement).style.fontStyle).toBe(
+      'italic'
+    );
+  });
+
+  it('turns into a field that shows looks when the session gives the label one', () => {
+    const { editor } = fakeEditor(() => 'pass');
+    const { container, rerender } = render(
+      <TextFieldLayer editor={editor} field={FIELD} />
+    );
+    expect(container.querySelector('textarea')).not.toBeNull();
+    rerender(
+      <TextFieldLayer
+        editor={editor}
+        field={{
+          ...FIELD,
+          runs: [{ text: 'Orders', fontWeight: 700 }],
+          looks: [{ text: 'Orders', fontWeight: 700 }],
+          revision: 1,
+        }}
+      />
+    );
+    expect(container.querySelector('textarea')).toBeNull();
+    const f = container.querySelector('.drawsmith-text-field') as HTMLElement;
+    expect(f.textContent).toBe('Orders');
+    expect(document.activeElement).toBe(f);
+  });
+
+  it('asks for a link on the session’s word and sends what is typed there', () => {
+    const { editor, seen } = fakeEditor(e =>
+      e.type === 'key' && e.key === 'k' && e.mod ? 'link' : 'pass'
+    );
+    const { container } = render(
+      <TextFieldLayer editor={editor} field={FIELD} />
+    );
+    const t = container.querySelector('textarea') as HTMLTextAreaElement;
+    expect(fireEvent.keyDown(t, { key: 'k', metaKey: true })).toBe(false);
+    const input = container.querySelector(
+      '.drawsmith-link-field'
+    ) as HTMLInputElement;
+    expect(input.getAttribute('aria-label')).toBe('Link address');
+    expect(document.activeElement).toBe(input);
+    // Going into it does not end the edit.
+    expect(seen.some(e => e.type === 'blur')).toBe(false);
+    input.value = 'javascript:alert(1)';
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(seen.some(e => e.type === 'style')).toBe(false);
+    input.value = ' https://example.com ';
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(seen.at(-1)).toEqual({
+      type: 'style',
+      style: { link: 'https://example.com' },
+    });
+    expect(container.querySelector('.drawsmith-link-field')).toBeNull();
+    expect(document.activeElement).toBe(t);
+  });
+
+  it('hands a paste to the session and keeps the browser from it when placed', () => {
+    const { editor, seen } = fakeEditor(e =>
+      e.type === 'paste' && e.html ? 'handled' : 'pass'
+    );
+    const { container } = render(
+      <TextFieldLayer editor={editor} field={FIELD} />
+    );
+    const t = container.querySelector('textarea') as HTMLTextAreaElement;
+    const data = (values: Record<string, string>) => ({
+      clipboardData: { getData: (type: string) => values[type] ?? '' },
+    });
+    expect(fireEvent.paste(t, data({ 'text/plain': 'x' }))).toBe(true);
+    expect(seen.at(-1)).toEqual({ type: 'paste', text: 'x' });
+    expect(
+      fireEvent.paste(t, data({ 'text/plain': 'x', 'text/html': '<b>x</b>' }))
+    ).toBe(false);
+    expect(seen.at(-1)).toEqual({
+      type: 'paste',
+      text: 'x',
+      html: '<b>x</b>',
     });
   });
 });

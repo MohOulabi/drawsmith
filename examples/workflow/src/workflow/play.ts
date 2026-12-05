@@ -7,38 +7,38 @@ import type { DiagramDoc, Rule } from '@drawsmith/core';
 import { hasStart, runStepRules } from '@drawsmith/workflow';
 import { type RunOutcome, runWorkflow } from '@drawsmith/workflow/run';
 import { type LogLine, refusedLines } from '@/components/workflow/run-log';
-import type { OrderKinds } from './kinds';
 import { orderLines, START_LINE } from './run-log';
 import { createSimClock, simulatedHandlers, withOffSwitch } from './simulate';
+import type { OrderStepTypes } from './step-types';
 
 /** Most calls one run makes, so a loop cannot run for ever. */
 export const MOST_STEPS = 400;
 
-/** The rules a workflow meets before it runs: the kinds' own, and that it
+/** The rules a workflow meets before it runs: the types' own, and that it
  *  has a trigger. */
-export function orderRules(kinds: OrderKinds): readonly Rule[] {
-  return [...kinds.pack.rules, hasStart(kinds)];
+export function orderRules(stepTypes: OrderStepTypes): readonly Rule[] {
+  return [...stepTypes.pack.rules, hasStart(stepTypes)];
 }
 
 /** Plays `doc` with `seed` to its end, as fast as it goes. */
 export async function playLog(
-  kinds: OrderKinds,
+  stepTypes: OrderStepTypes,
   doc: DiagramDoc,
   seed: number
 ): Promise<{ lines: LogLine[]; outcome: RunOutcome | 'refused' }> {
-  const found = runStepRules(doc, orderRules(kinds));
+  const found = runStepRules(doc, orderRules(stepTypes));
   if (found.length)
     return { lines: [START_LINE, ...refusedLines(found)], outcome: 'refused' };
   const lines = [START_LINE];
   const clock = createSimClock(0);
   const ended = await runWorkflow(
-    kinds,
+    stepTypes,
     doc,
-    withOffSwitch(kinds, simulatedHandlers(seed, clock)),
+    withOffSwitch(stepTypes, simulatedHandlers(seed, clock)),
     {
       now: clock.now,
       maxStepRuns: MOST_STEPS,
-      onEvent: event => lines.push(...orderLines(kinds, doc, event)),
+      onEvent: event => lines.push(...orderLines(stepTypes, doc, event)),
     }
   ).ended;
   clock.stop();

@@ -922,6 +922,185 @@ export function rotated(): Sample {
   };
 }
 
+/**
+ * A sequence diagram a person spaced by hand, one of each: a message given
+ * room above it, a message nudged down with the next one taking it back,
+ * a lifeline pushed along its row, a header dropped below the top row and
+ * one raised above it, a tail set shorter than its last message (drawn
+ * down to it) and one set longer. A loop and an activation bar follow the
+ * messages they hold. Every output is held to this one document.
+ */
+export function sequenceFree(): Sample {
+  const m = (
+    id: string,
+    from: string,
+    to: string,
+    label: string,
+    extra: Partial<DiagramEdge> = {}
+  ): DiagramEdge => ({ id, from, to, label, variant: 'message', ...extra });
+  return {
+    name: 'sequence-free',
+    sequence: true,
+    doc: {
+      version: 1,
+      kind: 'sequence',
+      nodes: [
+        { id: 'shop', label: 'Shop', shape: 'lifeline', stem: 40 },
+        {
+          id: 'pay',
+          label: 'Payments',
+          shape: 'lifeline',
+          room: 80,
+          drop: 24,
+          style: { color: 'indigo' },
+        },
+        {
+          id: 'bank',
+          label: 'Bank',
+          shape: 'lifeline',
+          drop: -16,
+          stem: 520,
+          style: { color: 'amber' },
+        },
+        {
+          id: 'busy',
+          label: '',
+          shape: 'rect',
+          lifeline: 'pay',
+          messageRange: { from: 1, to: 3 },
+        },
+        {
+          id: 'retry',
+          label: 'loop',
+          shape: 'fragment',
+          guard: 'until it answers',
+          messageRange: { from: 2, to: 3 },
+        },
+      ],
+      edges: [
+        m('m0', 'shop', 'pay', 'Charge the card'),
+        m('m1', 'pay', 'bank', 'Ask for payment', { room: 30 }),
+        m('m2', 'bank', 'pay', 'Still working', {
+          messageType: 'return',
+          room: 12,
+        }),
+        m('m3', 'pay', 'bank', 'Ask again', { room: -12 }),
+        m('m4', 'bank', 'pay', 'Paid', { messageType: 'return', room: 60 }),
+        m('m5', 'pay', 'shop', 'Done', { messageType: 'return' }),
+      ],
+    },
+  };
+}
+
+/**
+ * Labels in several looks, each kind of run used once: a weight, a slant,
+ * an underline, a line through, a palette colour and a hex colour, a
+ * size by share, another font and a link, on a node's label, a frame's
+ * title and an edge's three labels. A label set whole in italic,
+ * underlined or struck through by its style is there too, with a run
+ * that takes the slant and the line away. An Arabic label has a bold
+ * stretch inside a word, whose letters join across both edges, and a
+ * node with a link of its own holds a run with another. Every node is
+ * placed, so each layout draws the same picture. Every output is held to
+ * this document, and `RICH_TEXT_LOSSES` in `scene-words.losses.ts` lists
+ * what each does not keep.
+ */
+export function richText(): Sample {
+  const box = { w: 220, h: 72 };
+  return {
+    name: 'rich-text',
+    doc: {
+      version: 1,
+      kind: 'flowchart',
+      groups: [
+        {
+          id: 'team',
+          label: 'Billing team',
+          labelRuns: [{ text: 'Billing', fontWeight: 700 }, { text: ' team' }],
+          style: { underline: true },
+        },
+      ],
+      nodes: [
+        {
+          id: 'api',
+          label: 'Orders API\nv2 beta',
+          labelRuns: [
+            { text: 'Orders', fontWeight: 700 },
+            { text: ' API\nv2 ' },
+            { text: 'beta', italic: true, textColor: '#b45309' },
+          ],
+          x: 40,
+          y: 40,
+          ...box,
+        },
+        {
+          id: 'guide',
+          label: 'Read the guide, not the old page',
+          labelRuns: [
+            { text: 'Read the ' },
+            {
+              text: 'guide',
+              underline: true,
+              link: 'https://example.com/guide?a=1&b=2',
+            },
+            { text: ', not the ' },
+            { text: 'old page', strikethrough: true, textColor: 'rose' },
+          ],
+          link: 'https://example.com/node',
+          x: 360,
+          y: 40,
+          ...box,
+        },
+        {
+          id: 'arabic',
+          label: 'تطبيق الطلبات',
+          labelRuns: [
+            { text: 'تط' },
+            { text: 'بي', fontWeight: 700 },
+            { text: 'ق الطلبات' },
+          ],
+          x: 40,
+          y: 200,
+          ...box,
+        },
+        {
+          id: 'sized',
+          label: 'Big and Georgia\nnot slanted',
+          labelRuns: [
+            { text: 'Big', fontScale: 1.5 },
+            { text: ' and ' },
+            { text: 'Georgia', font: 'Georgia' },
+            { text: '\nnot', italic: false },
+            { text: ' slanted' },
+          ],
+          style: { italic: true, strikethrough: true },
+          group: 'team',
+          x: 380,
+          y: 240,
+          ...box,
+        },
+      ],
+      edges: [
+        {
+          id: 'calls',
+          from: 'api',
+          to: 'guide',
+          label: 'see the runbook',
+          labelRuns: [
+            { text: 'see the ' },
+            { text: 'runbook', underline: false, fontWeight: 600 },
+          ],
+          fromLabel: '1',
+          fromLabelRuns: [{ text: '1', fontWeight: 700 }],
+          toLabel: '0..*',
+          toLabelRuns: [{ text: '0..*', textColor: 'rose' }],
+          style: { underline: true },
+        },
+      ],
+    },
+  };
+}
+
 /** Every sample. */
 export function samples(): Sample[] {
   return [
@@ -940,5 +1119,7 @@ export function samples(): Sample[] {
     sceneWords(),
     hostShapes(),
     rotated(),
+    sequenceFree(),
+    richText(),
   ];
 }

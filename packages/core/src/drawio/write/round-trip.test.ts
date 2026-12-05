@@ -9,6 +9,7 @@ import { fromMermaid } from '../../mermaid';
 import { CORPUS, mermaidFiles } from '../../mermaid/test-helpers';
 import type { DiagramDoc } from '../../model/types';
 import { listFiles, readText } from '../../schema/test-files';
+import { sequenceFree } from '../../svg/test-docs';
 import { type DrawioImported, fromDrawio } from '..';
 import { toDrawio } from '.';
 import { there } from './test-helpers';
@@ -91,6 +92,19 @@ describe('a document there and back', { timeout: 120_000 }, () => {
       ).text
     )) as DrawioImported;
     expect(back.warnings.filter(w => w.code === 'style-dropped')).toEqual([]);
+  });
+
+  it('writes a sequence diagram spaced by hand where it is drawn, and says nothing of its spacing', async () => {
+    const doc = sequenceFree().doc;
+    expect(await there(doc)).toEqual([]);
+    const plain: DiagramDoc = {
+      ...doc,
+      nodes: doc.nodes.map(({ room: _r, drop: _d, ...n }) => n),
+      edges: doc.edges.map(({ room: _r, ...e }) => e),
+    };
+    const said = async (d: DiagramDoc) =>
+      (await toDrawio(d, { themeColors: false })).warnings;
+    expect(await said(doc)).toEqual(await said(plain));
   });
 
   it('names what it writes as the nearest in a sequence diagram, and the reader names what it reads as the nearest', async () => {

@@ -5,7 +5,13 @@
    places it found as one change. The editing session does all three.
 
    Locked nodes, and the members of locked frames, keep their places, and
-   merged line ends keep theirs. */
+   merged line ends keep theirs.
+
+   In a sequence diagram, whose places are its layout's, laying out again
+   gives back the spacing a person gave: the `room` of its lifelines and
+   messages, and its headers' `drop` and tails' `stem`. That needs no
+   layout, so a request for a diagram that holds nothing else to place
+   names no node, and the command is given no places. */
 
 import { angleOf } from '../model/angle';
 import { backdropIds } from '../model/backdrop';
@@ -27,6 +33,7 @@ import { mergedPlaces } from '../routing/merged';
 import type { TargetArgs } from './elements';
 import { ancestors, isLocked, lookup, targets, withDescendants } from './model';
 import { allows } from './policy';
+import { sequenceOf } from './sequence';
 import type { Command, CommandContext, CommandResult } from './types';
 
 const NOTHING: CommandResult = { ops: [] };
@@ -38,7 +45,9 @@ export interface AutoLayoutArgs {
    *  the document's. */
   direction?: Direction;
   /** Where layout put each node laid out, as the top-left corner of its
-   *  box. Rounded to whole units when written. Absent: nothing to do. */
+   *  box. Rounded to whole units when written. Absent: nothing to do.
+   *  Empty, as for a request that names no node: only a sequence
+   *  diagram's spacing is given back, and nothing else changes. */
   places?: Readonly<Record<Id, Point>>;
 }
 
@@ -56,7 +65,9 @@ export interface AutoLayoutRequest {
    *  and the frames that hold nothing else. Locked lines keep theirs, and
    *  merged ends their places. */
   doc: DiagramDoc;
-  /** The nodes laid out, in document order. */
+  /** The nodes laid out, in document order. Empty when all there is to
+   *  do is give back a sequence diagram's spacing, which needs no layout:
+   *  the command is then run with no places. */
   nodes: Id[];
   /** The nodes that keep their places, in document order: backdrops,
    *  locked nodes and the members of locked frames. Empty for a
@@ -72,6 +83,58 @@ function pinnedSet(ctx: CommandContext): Set<Id> {
   for (const n of ctx.doc.nodes)
     if (backdrops.has(n.id) || isLocked(ctx, n.id)) out.add(n.id);
   return out;
+}
+
+/** What a person may space by hand in a sequence diagram, by kind. */
+const NODE_SPACING = ['room', 'drop', 'stem'] as const;
+
+/** The ops that give back the spacing a person gave the lifelines and
+ *  messages of sequence diagrams: all of them (`whole`), or those
+ *  selected (`ids`, else the selection), a selected region standing for
+ *  everything in it. Locked ones keep theirs. */
+function spacingOps(
+  ctx: CommandContext,
+  whole: boolean,
+  ids?: readonly Id[]
+): Op[] {
+  const { doc } = ctx;
+  const picked = whole ? null : targets(ctx, ids);
+  const reach = picked ? new Set(withDescendants(doc, picked)) : null;
+  const inScope = (id: Id): boolean => {
+    if (!reach || reach.has(id)) return true;
+    const region = sequenceOf(doc, id)?.region;
+    return region !== null && region !== undefined && reach.has(region);
+  };
+  const ops: Op[] = [];
+  for (const n of doc.nodes) {
+    if (n.shape !== 'lifeline') continue;
+    const unset = NODE_SPACING.filter(k => n[k] !== undefined);
+    if (unset.length === 0 || !inScope(n.id) || isLocked(ctx, n.id)) continue;
+    if (!sequenceOf(doc, n.id)) continue;
+    ops.push({ op: 'update', id: n.id, unset: [...unset] });
+  }
+  for (const e of doc.edges) {
+    if (e.variant !== 'message' || e.room === undefined) continue;
+    if (!inScope(e.id) || isLocked(ctx, e.id) || !sequenceOf(doc, e.id))
+      continue;
+    ops.push({ op: 'update', id: e.id, unset: ['room'] });
+  }
+  return ops;
+}
+
+/** `doc` without the spacing `ops` give back. */
+function unspaced(doc: DiagramDoc, ops: readonly Op[]): DiagramDoc {
+  if (ops.length === 0) return doc;
+  const gone = new Map<Id, readonly string[]>();
+  for (const o of ops) if (o.op === 'update') gone.set(o.id, o.unset ?? []);
+  const strip = <T extends { id: Id }>(el: T): T => {
+    const keys = gone.get(el.id);
+    if (!keys) return el;
+    const out = { ...el } as Record<string, unknown>;
+    for (const k of keys) delete out[k];
+    return out as T;
+  };
+  return { ...doc, nodes: doc.nodes.map(strip), edges: doc.edges.map(strip) };
 }
 
 interface Scope {
@@ -197,12 +260,15 @@ export function autoLayoutRequest(
   args: AutoLayoutSelectionArgs = {}
 ): AutoLayoutRequest | null {
   if (!allows(ctx, 'move')) return null;
-  const { doc } = ctx;
-  if (!placesByHand(doc, ctx)) return null;
+  const spacing = spacingOps(ctx, whole, args.ids);
+  const doc = unspaced(ctx.doc, spacing);
+  const spacedOnly: AutoLayoutRequest | null =
+    spacing.length > 0 ? { doc, nodes: [], pinned: [] } : null;
+  if (!placesByHand(doc, ctx)) return spacedOnly;
   const s = scopeOf(ctx, whole, args.ids);
   let free = 0;
   for (const id of s.nodes) if (!isSeated(doc, id)) free++;
-  if (free < (whole ? 1 : 2)) return null;
+  if (free < (whole ? 1 : 2)) return spacedOnly;
   const direction = args.direction ?? doc.direction;
   const laid = doc.nodes.filter(n => s.nodes.has(n.id)).map(n => n.id);
   const given = inScope(ctx, s, whole);
@@ -312,7 +378,9 @@ function write(
 /**
  * Lays the whole diagram out again: puts every node that is not pinned
  * (locked, or in a locked frame) at the place `places` gives it, gives
- * back every line's bends, places along its sides and label place (sides,
+ * back the spacing of every sequence diagram's lifelines and messages
+ * that are not locked (`room`, `drop`, `stem`), gives back every line's
+ * bends, places along its sides and label place (sides,
  * named ports, the places of merged ends and locked lines stay), clears the bounds of frames round
  * what moves, and with
  * `direction` sets the document's direction. `places` comes from laying
@@ -321,7 +389,10 @@ function write(
  */
 export const autoLayout: Command<AutoLayoutArgs> = (ctx, args) => {
   if (!args.places) return NOTHING;
+  if (Object.keys(args.places).length === 0)
+    return { ops: spacingOps(ctx, true) };
   const ops = write(ctx, scopeOf(ctx, true), true, args.places);
+  ops.push(...spacingOps(ctx, true));
   const direction = args.direction;
   if (direction && (ctx.doc.direction ?? 'TB') !== direction)
     ops.push(
@@ -336,7 +407,9 @@ export const autoLayout: Command<AutoLayoutArgs> = (ctx, args) => {
  * Lays the selection (or `ids`) out again on its own: puts each of its
  * nodes that is not pinned at the place `places` gives it, gives back the
  * bends, places along sides (but those of merged ends) and label places
- * of the lines with both ends among them, and clears the bounds of frames that hold only them.
+ * of the lines with both ends among them, gives back the spacing of the
+ * sequence lifelines and messages among them (all of a selected
+ * region's), and clears the bounds of frames that hold only them.
  * Nothing else moves. `places` comes from laying out
  * `autoLayoutRequest(ctx, false, args).doc` and moving the result to where the
  * selection was; without it there is nothing to do.
@@ -345,6 +418,13 @@ export const autoLayoutSelection: Command<AutoLayoutSelectionArgs> = (
   ctx,
   args
 ) =>
-  args.places
-    ? { ops: write(ctx, scopeOf(ctx, false, args.ids), false, args.places) }
-    : NOTHING;
+  !args.places
+    ? NOTHING
+    : Object.keys(args.places).length === 0
+      ? { ops: spacingOps(ctx, false, args.ids) }
+      : {
+          ops: [
+            ...write(ctx, scopeOf(ctx, false, args.ids), false, args.places),
+            ...spacingOps(ctx, false, args.ids),
+          ],
+        };

@@ -271,9 +271,9 @@ describe('looks', () => {
       expect(said(id), id).toEqual([
         ['style-dropped', 'the gradient is not carried.'],
       ]);
-    expect(said('aside')).toEqual([
-      ['style-dropped', 'italic is not carried.'],
-    ]);
+    // draw.io's italic is the style's own now
+    expect(said('aside')).toEqual([]);
+    expect(node(result.doc, 'aside').style?.italic).toBe(true);
     // A named family is kept as written, its source never read, and
     // nothing is said of it.
     expect(node(result.doc, 'plan').style?.font).toBe('Recursive');
@@ -462,10 +462,7 @@ describe('HTML labels', () => {
       shape: 'note',
       link: 'https://example.com/docs',
     });
-    expect(codesOf(result, 'docs')).toEqual([
-      'style-dropped',
-      'unsupported-feature',
-    ]);
+    expect(codesOf(result, 'docs')).toEqual(['unsupported-feature']);
     expect(node(doc, 'bad-link').link).toBeUndefined();
     expect(codesOf(result, 'bad-link')).toEqual(['unsafe-link']);
   });
@@ -570,7 +567,7 @@ describe('shapes', () => {
       compartments: [['+ id: number'], ['+ total(): number', '+ ship(): void']],
       style: { fontWeight: 700 },
     });
-    expect(node(doc, 'table').compartments).toEqual([['PK  id', 'name']]);
+    expect(node(doc, 'table').compartments).toEqual([['PK\tid', '\tname']]);
     expect(
       doc.nodes.some(n => n.id.startsWith('class-') || n.id.startsWith('row'))
     ).toBe(false);

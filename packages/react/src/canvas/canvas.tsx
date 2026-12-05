@@ -19,6 +19,9 @@ import {
   type KeyInput,
   type LabelsInput,
   mergeLabels,
+  type OverlayName,
+  type OverlayOptions,
+  withKinds,
 } from '@drawsmith/dom/edit';
 import {
   CULL_ABOVE,
@@ -53,6 +56,7 @@ import {
 import {
   type CSSProperties,
   type ReactElement,
+  type ReactNode,
   type Ref,
   type RefObject,
   useContext,
@@ -72,6 +76,13 @@ import { startGlide } from './glide';
 import { GridLayer, placeGrid, useGrid } from './grid';
 import { CanvasItems, type DrawnArea, inArea, planArea } from './items';
 import { OverlayLayer } from './overlay';
+import {
+  createOverlaySettings,
+  OVERLAY_COMPONENTS,
+  type OverlayComponents,
+  OverlaySettingsContext,
+  offOverlays,
+} from './overlays';
 import { TextFieldLayer } from './text-field';
 import { useThemeScope } from './theme-scope';
 
@@ -98,8 +109,8 @@ export interface CanvasHandle {
  * extensions, or other icons reaches the session in hand (`setTheme`,
  * `setFontSet`, `setSceneTransform`, `setDefinitions`), keeping the
  * selection, the history and the view; it never starts a new one, and
- * neither does another `snapping` (`setSnapping`), which is compared by
- * what it says, so it may be written in place.
+ * neither does another `snapping` (`setSnapping`) or `feel` (`setFeel`),
+ * each compared by what it says, so it may be written in place.
  * `nodeSize` is read whenever a node is measured and `stackLeaves` at each
  * layout. A theme's colours are given to the
  * canvas, scoped to it, in the mode `colors` says (or for `page`, the
@@ -164,6 +175,15 @@ export interface CanvasProps
    *  `renderNode` draws nodes. A title the content replaces has no text
    *  field, as a node's label has none. */
   renderFrameTitle?: RenderFrameTitle;
+  /** Changes to what the canvas draws over the diagram, each an overlay
+   *  component: `<Canvas.ConnectPoints>` with a function draws each point
+   *  the host's way, `<Canvas.Regions show={false} />` removes the
+   *  regions' marks, `<Canvas.Guides className='mine' />` adds a class.
+   *  Whatever is not named is drawn as it always is, and with no
+   *  children so is everything. They may sit anywhere inside, in any
+   *  order: the order things are painted in is the canvas's. Any other
+   *  element is drawn over the canvas, after everything of its own. */
+  children?: ReactNode;
 }
 
 const ZOOM_STEP = 1.25;
@@ -260,7 +280,7 @@ const NONE: ReadonlySet<string> = new Set();
  * focus its keys are its own, so two canvases on a page never both react.
  * The selection is announced in a polite status region.
  */
-export function Canvas(props: CanvasProps): ReactElement {
+function CanvasRoot(props: CanvasProps): ReactElement {
   const { colors, className, style, title, ref } = props;
   const store = useCanvasStore(props);
   const root = useContext(RootContext);
@@ -271,6 +291,7 @@ export function Canvas(props: CanvasProps): ReactElement {
   const shapes = props.shapes ?? own?.shapes;
   const layouts = props.layouts ?? own?.layouts;
   const defaultLayout = props.defaultLayout ?? own?.defaultLayout;
+  const kinds = props.kinds ?? own?.kinds;
   const rules = props.rules ?? own?.rules;
   const commands = props.commands ?? own?.commands;
   const partsNow = useRef({
@@ -278,6 +299,7 @@ export function Canvas(props: CanvasProps): ReactElement {
     shapes,
     layouts,
     defaultLayout,
+    kinds,
     rules,
     commands,
   });
@@ -286,6 +308,7 @@ export function Canvas(props: CanvasProps): ReactElement {
     shapes,
     layouts,
     defaultLayout,
+    kinds,
     rules,
     commands,
   };
@@ -298,6 +321,10 @@ export function Canvas(props: CanvasProps): ReactElement {
   const snappingNow = useRef(snapping);
   snappingNow.current = snapping;
   const snappingSays = JSON.stringify(snapping);
+  const feel = props.feel ?? own?.feel;
+  const feelNow = useRef(feel);
+  feelNow.current = feel;
+  const feelSays = JSON.stringify(feel);
   const keys = useRef(root?.keys.keymap);
   keys.current = root?.keys.keymap;
   const onClipboard = useRef(props.onClipboard);
@@ -327,8 +354,12 @@ export function Canvas(props: CanvasProps): ReactElement {
       : (root?.marks ?? ownMarks);
   const editors = root?.editors;
   const labels = useMemo(
-    () => mergeLabels(props.labels, root?.labels ?? DEFAULT_LABELS),
-    [props.labels, root?.labels]
+    () =>
+      withKinds(
+        mergeLabels(props.labels, root?.labels ?? DEFAULT_LABELS),
+        kinds
+      ),
+    [props.labels, root?.labels, kinds]
   );
   const labelsNow = useRef(labels);
   labelsNow.current = labels;
@@ -355,6 +386,17 @@ export function Canvas(props: CanvasProps): ReactElement {
   const clipboard = props.clipboard ?? own?.clipboard;
   const clipboardNow = useRef(clipboard);
   clipboardNow.current = clipboard;
+  // What the overlay components inside said: read again when one of
+  // them says something else.
+  const [settings] = useState(createOverlaySettings);
+  const looks = useSyncExternalStore(
+    settings.subscribe,
+    settings.get,
+    settings.get
+  );
+  const off = offOverlays(looks);
+  const offNow = useRef(off);
+  offNow.current = off;
   const contentMemory = useRef<unknown>(null);
   const content = useRef<ContentOutput | null>(null);
   const [editor, setEditor] = useState<EditorSession | null>(null);
@@ -400,6 +442,7 @@ export function Canvas(props: CanvasProps): ReactElement {
       ...startParts,
       ...(startExtensions ? { extensions: startExtensions } : {}),
       snapping: snappingNow.current,
+      ...(feelNow.current ? { feel: feelNow.current } : {}),
       ...(startTheme ? { theme: startTheme } : {}),
       ...(startTransform ? { transformScene: startTransform } : {}),
       ...(startFontSet ? { fontSet: startFontSet } : {}),
@@ -409,6 +452,7 @@ export function Canvas(props: CanvasProps): ReactElement {
       ...(clipboardNow.current === false ? { clipboard: false } : {}),
       ...(pressToPan ? { pressToPan } : {}),
       ...(mergeAtStart.current ? { mergeOnDrop: true } : {}),
+      ...(offNow.current ? { overlays: overlaysOf(offNow.current) } : {}),
       nodeSize: node => nodeSize.current?.(node),
       get stackLeaves() {
         return stackLeaves.current;
@@ -509,6 +553,7 @@ export function Canvas(props: CanvasProps): ReactElement {
       shapes,
       layouts,
       defaultLayout,
+      kinds,
       rules,
       commands,
       extensions,
@@ -519,6 +564,7 @@ export function Canvas(props: CanvasProps): ReactElement {
     shapes,
     layouts,
     defaultLayout,
+    kinds,
     rules,
     commands,
     extensions,
@@ -536,6 +582,27 @@ export function Canvas(props: CanvasProps): ReactElement {
   useLayoutEffect(() => {
     editor?.setSnapping(snappingNow.current);
   }, [editor, snappingSays]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the value is read when what it says changes, not when its identity does
+  useLayoutEffect(() => {
+    editor?.setFeel(feelNow.current);
+  }, [editor, feelSays]);
+
+  useLayoutEffect(() => {
+    editor?.setOverlays(overlaysOf(off));
+  }, [editor, off]);
+
+  // Without the status region nothing the editor says reaches a person
+  // who cannot see it: said once, since a host may mean it.
+  const silent = looks.off?.has('status') === true;
+  const warned = useRef(false);
+  useEffect(() => {
+    if (!silent || warned.current) return;
+    warned.current = true;
+    console.warn(
+      'Drawsmith: <Canvas.Status show={false} /> removes the region a screen reader hears the editor in. Say what `getAnnouncement()` of the session gives in a live region of your own.'
+    );
+  }, [silent]);
 
   useLayoutEffect(() => {
     editor?.setTheme(theme);
@@ -614,9 +681,10 @@ export function Canvas(props: CanvasProps): ReactElement {
     const geometry = editor?.getGeometry();
     if (!glide || glide.id === glided.current || !scene) return;
     glided.current = glide.id;
-    if (big || !geometry) return;
+    if (big || !geometry || !editor) return;
+    const settle = editor.getFeel().motion.settle;
     for (const layer of [itemsRef.current, contentRef.current])
-      if (layer) startGlide(layer, glide, geometry);
+      if (layer) startGlide(layer, glide, geometry, settle);
   }, [editor, scene, big]);
   // With the grid shown the scene's background is left out, so the grid
   // behind it shows, and the canvas takes its colour.
@@ -697,7 +765,7 @@ export function Canvas(props: CanvasProps): ReactElement {
     placeContent(contentRef.current, v);
   }, [editor, custom]);
   const over = overlay ? (
-    <OverlayLayer overlay={overlay} area={big ? area : null} />
+    <OverlayLayer overlay={overlay} area={big ? area : null} looks={looks} />
   ) : null;
 
   return (
@@ -787,10 +855,48 @@ export function Canvas(props: CanvasProps): ReactElement {
         // height the host gives later wins over it.
         <div aria-hidden='true' style={{ height: UNSIZED_HEIGHT }} />
       ) : null}
-      <TextFieldLayer editor={editor} field={overlay?.field ?? null} />
-      <div role='status' aria-live='polite' style={HIDDEN}>
-        {said}
-      </div>
+      <TextFieldLayer
+        editor={editor}
+        field={overlay?.field ?? null}
+        labels={labels}
+        className={looks.textField?.className}
+      />
+      <OverlaySettingsContext.Provider value={settings}>
+        {props.children}
+      </OverlaySettingsContext.Provider>
+      {silent ? null : (
+        <div
+          role='status'
+          aria-live='polite'
+          className={
+            looks.status?.className
+              ? `drawsmith-status ${looks.status.className}`
+              : 'drawsmith-status'
+          }
+          data-drawsmith-overlay='status'
+          style={HIDDEN}
+        >
+          {said}
+        </div>
+      )}
     </div>
   );
 }
+
+/** The session's `overlays` for the names in `off`, a space apart. */
+function overlaysOf(off: string): OverlayOptions | undefined {
+  if (!off) return undefined;
+  const out: { [K in OverlayName]?: boolean } = {};
+  for (const name of off.split(' '))
+    if (name !== 'status') out[name as OverlayName] = false;
+  return out;
+}
+
+/**
+ * The editing canvas, and on it one component for each thing it draws
+ * over the diagram (`Canvas.Selection`, `Canvas.ConnectPoints` and the
+ * rest; see `OverlayComponents`), which a host puts inside it to change
+ * that one thing.
+ */
+export const Canvas: ((props: CanvasProps) => ReactElement) &
+  OverlayComponents = Object.assign(CanvasRoot, OVERLAY_COMPONENTS);

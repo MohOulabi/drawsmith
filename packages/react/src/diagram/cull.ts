@@ -11,6 +11,7 @@ import type {
   DiagramDoc,
   Geometry,
   Id,
+  Kind,
   ShapeCorners,
   ShapeDefinition,
 } from '@drawsmith/core';
@@ -150,6 +151,9 @@ export interface CullingOptions {
   /** The host's own shapes the scene was drawn with, which the index
    *  hits by their outlines. */
   shapes?: readonly ShapeDefinition[] | undefined;
+  /** The host's kinds the scene was drawn with, whose own shapes the
+   *  index hits as it hits the host's. */
+  kinds?: readonly Kind[] | undefined;
   /** The layout of a document that names none, as the scene was drawn
    *  with: it decides which folded branches the index leaves out. */
   defaultLayout?: DefaultLayout | undefined;
@@ -183,8 +187,17 @@ export interface Culling {
  * again every few hundred pixels and the edges never show a gap.
  */
 export function useCulling(options: CullingOptions): Culling {
-  const { scene, doc, geometry, live, wantIndex, pinned, corners, shapes } =
-    options;
+  const {
+    scene,
+    doc,
+    geometry,
+    live,
+    wantIndex,
+    pinned,
+    corners,
+    shapes,
+    kinds,
+  } = options;
   // Kept while it says the same, so one written in place on every render
   // does not build the index again.
   const kept = useRef(options.defaultLayout);
@@ -210,7 +223,10 @@ export function useCulling(options: CullingOptions): Culling {
       .then(([core, g]) => {
         if (!alive) return;
         const index = g.createDiagramIndex(doc, geometry, {
-          shapes: core.withCorners(core.shapeRegistry(shapes), corners),
+          shapes: core.withCorners(
+            core.shapeRegistry(core.shapesWithKinds(shapes, kinds)),
+            corners
+          ),
           defaultLayout,
         });
         setPrepared(prepare(scene, index));
@@ -230,6 +246,7 @@ export function useCulling(options: CullingOptions): Culling {
     wantIndex,
     corners,
     shapes,
+    kinds,
     defaultLayout,
   ]);
 

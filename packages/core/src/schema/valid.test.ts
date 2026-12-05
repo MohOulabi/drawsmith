@@ -31,6 +31,7 @@ function usedFields(doc: Obj, out: Set<string>): void {
   note('Notation', doc.notation);
   each(doc.nodes, n => {
     note('DiagramNode', n);
+    each(n.labelRuns, run => note('TextRun', run));
     note('NodeStyle', n.style);
     if (isObj(n.style)) note('Padding', n.style.padding);
     note('MessageRange', n.messageRange);
@@ -39,11 +40,14 @@ function usedFields(doc: Obj, out: Set<string>): void {
   each(doc.edges, e => {
     note('DiagramEdge', e);
     note('EdgeStyle', e.style);
+    for (const r of [e.labelRuns, e.fromLabelRuns, e.toLabelRuns])
+      each(r, run => note('TextRun', run));
     each(e.waypoints, p => note('Point', p));
   });
   each(doc.groups, g => {
     note('DiagramGroup', g);
     note('GroupStyle', g.style);
+    each(g.labelRuns, run => note('TextRun', run));
     note('GroupLayout', g.layout);
   });
   each(doc.icons, icon => {

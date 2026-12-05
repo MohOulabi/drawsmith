@@ -15,8 +15,8 @@ import { coerceDoc } from '@drawsmith/core';
 import { DEFAULT_THEME } from '@drawsmith/core/svg';
 import type { LogLine } from '@/components/workflow/run-log';
 import { type Lang, WORDS } from '../src/words.ts';
-import { orderKinds } from '../src/workflow/kinds.ts';
 import { playLog } from '../src/workflow/play.ts';
+import { orderStepTypes } from '../src/workflow/step-types.ts';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -50,7 +50,7 @@ try {
 // The page opens a file the same way.
 const doc = coerceDoc(json).doc;
 const words = WORDS[lang];
-const kinds = orderKinds(
+const stepTypes = orderStepTypes(
   lang === 'ar',
   words.labels,
   DEFAULT_THEME.node.padding
@@ -58,6 +58,6 @@ const kinds = orderKinds(
 const say = (l: LogLine) =>
   console.log(`${words.seconds(l.at)}  ${words.line(l)}`);
 
-const { lines, outcome } = await playLog(kinds, doc, seed);
+const { lines, outcome } = await playLog(stepTypes, doc, seed);
 for (const line of lines) say(line);
 process.exit(outcome === 'completed' ? 0 : 1);

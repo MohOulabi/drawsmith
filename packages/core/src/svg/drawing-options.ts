@@ -7,6 +7,7 @@
    compile. Types only: nothing here is loaded. */
 
 import type { FontSet } from '../font-set';
+import type { Kind } from '../kinds/kind';
 import type { DiagramNode, Id } from '../model/types';
 import type { DefaultLayout, LayoutEngine } from '../parts/layouts';
 import type { ShapeDefinition } from '../shapes/types';
@@ -27,7 +28,7 @@ export type NodeSizer = (
  * host's own definitions cannot cross from a server to a page and are not part
  * of the fingerprint a prepared drawing carries, so a host that prepares
  * on a server and draws in the browser gives both the same `shapes`,
- * `layouts`, `icons`, `nodeSize` and `transformScene`.
+ * `layouts`, `kinds`, `icons`, `nodeSize` and `transformScene`.
  */
 export interface DrawingOptions {
   /** The theme to measure and draw with, from `createTheme`: its sizes,
@@ -64,6 +65,13 @@ export interface DrawingOptions {
    *  Absent: the engine's choice (radial for a mind map, a tree for an
    *  org chart that is one, layered otherwise). */
   defaultLayout?: DefaultLayout | undefined;
+  /** The host's own diagram kinds, `custom:<name>` (see `Kind`, made with
+   *  `defineKind`), which a document names as its `kind` and a group as
+   *  its `layout.name`; checked as `shapes` is. A document of a kind that
+   *  has a layout is laid out by it whatever its own `layout` says. A
+   *  document naming a kind not given is drawn as a plain one, with a
+   *  note, and is kept as it is. Absent: none. */
+  kinds?: readonly Kind[] | undefined;
   /** The host's own drawing, applied to every scene once it is built: see
    *  `SceneTransform`. Keep the same function between calls. */
   transformScene?: SceneTransform | undefined;

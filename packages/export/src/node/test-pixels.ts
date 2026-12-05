@@ -9,8 +9,10 @@ import type { ShapeDefinition } from '@drawsmith/core';
 import { renderDiagram } from '@drawsmith/core/render';
 import {
   hostShapes,
+  richText,
   rotated,
   sceneWords,
+  sequenceFree,
 } from '../../../core/src/svg/test-docs';
 import { TEST_SHAPE_SETS } from '../../../core/src/svg/test-shapes';
 import { type NodePngOptions, renderPng } from './index';
@@ -68,6 +70,23 @@ export const PIXEL_CASES: readonly PixelCase[] = [
     source: JSON.stringify(rotated().doc),
     options: { scale: 2 },
     shapes: TEST_SHAPE_SETS.card,
+  },
+  {
+    // A sequence diagram spaced by hand: room above messages, one pulled
+    // close, a lifeline pushed along, headers dropped and raised, and
+    // tails set short and long.
+    name: 'sequence spaced by hand, light, 2x',
+    source: JSON.stringify(sequenceFree().doc),
+    options: { scale: 2 },
+  },
+  {
+    // Labels in several looks: weights, a run leant by the oblique face
+    // beside upright ones, lines under and through runs, colours, a
+    // larger run, another font, a linked run, and Arabic letters joined
+    // across a bold stretch.
+    name: 'rich text, light, 2x',
+    source: JSON.stringify(richText().doc),
+    options: { scale: 2 },
   },
 ];
 

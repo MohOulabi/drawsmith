@@ -1,15 +1,15 @@
 // A step's card, drawn by the editor in place of the node's label through
-// `renderNode`: the kind's icon, the step's name, one line on what it is
+// `renderNode`: the type's icon, the step's name, one line on what it is
 // set to do, its status chip, which follows the step's mark with no
 // listener of its own, the names of its outs beside them, and a switch
 // that turns the step off without selecting it. It reads everything about
-// the step through `kinds`, so it names no kind of its own.
+// the step through `stepTypes`, so it names no type of its own.
 
 import type { DiagramNode } from '@drawsmith/core';
 import { patch } from '@drawsmith/core/edit';
 import type { ContentState } from '@drawsmith/react';
 import { useDiagramStore } from '@drawsmith/react/edit';
-import type { StepKinds } from '@drawsmith/workflow';
+import type { StepTypes } from '@drawsmith/workflow';
 import type * as React from 'react';
 import { CheckIcon } from '@/components/icons/check';
 import { CloseIcon } from '@/components/icons/close';
@@ -111,14 +111,14 @@ function OnSwitch({
 }
 
 export interface StepCardProps {
-  kinds: StepKinds;
+  stepTypes: StepTypes;
   node: DiagramNode;
   state: ContentState;
-  /** The kind's icon. Absent: none. */
-  icon?: (kind: string) => React.ReactNode;
+  /** The type's icon. Absent: none. */
+  icon?: (stepType: string) => React.ReactNode;
   /** One line on what the step is set to do. Absent: none. */
   summary?: (node: DiagramNode) => string;
-  /** An out's name beside it. Absent: the kinds' words for it. */
+  /** An out's name beside it. Absent: the types' words for it. */
   portLabel?: (node: DiagramNode, port: string) => string;
   /** The words of each status, by the mark that sets it; a mark with no
    *  words shows no chip. */
@@ -129,7 +129,7 @@ export interface StepCardProps {
 
 /** The card of one step; nothing for a node that is not a step. */
 export function StepCard({
-  kinds,
+  stepTypes,
   node,
   state,
   icon,
@@ -138,13 +138,13 @@ export function StepCard({
   statusWords = {},
   onSwitch,
 }: StepCardProps): React.JSX.Element | null {
-  const kind = kinds.kindOf(node);
-  if (kind === undefined) return null;
+  const stepType = stepTypes.typeOf(node);
+  if (stepType === undefined) return null;
   const off = onSwitch !== undefined && isStepOff(node);
   const mark = state.mark?.split(' ')[0] ?? '';
   const status = statusWords[mark] === undefined ? null : mark;
-  const outs = kinds.portsOf(node).outs;
-  const across = kinds.direction === 'TB' || kinds.direction === 'BT';
+  const outs = stepTypes.portsOf(node).outs;
+  const across = stepTypes.direction === 'TB' || stepTypes.direction === 'BT';
   return (
     <div
       data-card={node.id}
@@ -155,7 +155,7 @@ export function StepCard({
       )}
     >
       <div className='flex items-center gap-2'>
-        {icon?.(kind)}
+        {icon?.(stepType)}
         <span className='min-w-0 flex-1 truncate text-ui font-semibold'>
           {node.label}
         </span>
@@ -168,7 +168,7 @@ export function StepCard({
       ) : null}
       <div className='mt-auto flex items-center gap-1.5'>
         <span className='text-key font-medium tracking-wide text-ink-soft uppercase'>
-          {kinds.labelOf(kind)}
+          {stepTypes.labelOf(stepType)}
         </span>
         {off && onSwitch ? (
           <span className='rounded-soft border border-dashed border-rule-strong px-1.5 text-key font-semibold text-ink-soft'>
@@ -194,12 +194,14 @@ export function StepCard({
                 across
                   ? {
                       insetInlineStart: `${port.at * 100}%`,
-                      [kinds.direction === 'TB' ? 'bottom' : 'top']: '0.25rem',
+                      [stepTypes.direction === 'TB' ? 'bottom' : 'top']:
+                        '0.25rem',
                     }
                   : { top: `${port.at * 100}%` }
               }
             >
-              {portLabel?.(node, port.name) ?? kinds.labelOf(kind, port.name)}
+              {portLabel?.(node, port.name) ??
+                stepTypes.labelOf(stepType, port.name)}
             </span>
           ))
         : null}

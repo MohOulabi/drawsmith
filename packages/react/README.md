@@ -116,10 +116,10 @@ What a modifier does while a pointer drags, as people know it from Figma, draw.i
 
 | Held | On a move | On a resize | On a bend, an end or a node being placed | On a click | On the selection rectangle |
 | --- | --- | --- | --- | --- | --- |
-| Nothing | Snaps into line and into even spacing, and joins the frame it is dropped in | Snaps the moving edges, and takes the width or height of a box in its row or column | Snaps | Selects | Takes what lies wholly inside, nodes and lines |
+| Nothing | Snaps into line and into even spacing, and joins the frame it is dropped in | Snaps the moving edges, and takes the width or height of a box in its row or column | Snaps | Selects | Takes the nodes it touches and the lines and frames wholly inside it (`feel.marquee.rule` chooses another rule) |
 | Shift | Keeps to one axis, the one the pointer went further along | Keeps the proportions | | Adds to the selection or takes out | Adds to the selection |
 | Cmd | Exactly where it is put: no snapping, no grid, no change of frame | No snapping, no grid | No snapping, no grid, no frame joined | | |
-| Alt | Drags copies and leaves the originals, as one undo step | Sizes from the centre | | On a selected element, selects the one beneath it | Takes everything it touches |
+| Alt | Drags copies and leaves the originals, as one undo step | Sizes from the centre | | On a selected element, selects the one beneath it | Takes everything it touches, or under the rule `touch` what lies wholly inside |
 
 A press on a line only selects it. A click on a frame's body, where no member is, selects the frame. A drag there draws the selection rectangle while the frame is not selected, so what it holds can be boxed, and moves the frame with everything in it once it is selected, as a drag from its border or its title always does. A drag from a node's connection point draws a line; a click on one does nothing unless an extension answers it (see Behaviours by choice). Shift+Mod+V pastes at the copied elements' own places, and Ctrl with an arrow (Alt+Shift with one on a Mac, where Cmd with an arrow never reaches the page) makes the selected nodes wider, narrower, taller or shorter by a unit, or a grid cell with the grid on.
 

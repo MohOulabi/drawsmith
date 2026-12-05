@@ -4,6 +4,7 @@ import './styles.css';
 import './edit.css';
 
 import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
+import { sequence } from '@drawsmith/core/kinds';
 import { fromMermaid } from '@drawsmith/core/mermaid';
 import {
   Canvas,
@@ -12,12 +13,15 @@ import {
   describeSelection,
   type EditorExtension,
   EditorRoot,
+  type FeelOptions,
   makeRoom,
   type NodeSpec,
   stepLabel,
+  useAnchor,
   useCommand,
   useContextMenu,
   useDoc,
+  useEditor,
   useEditorSession,
   useHistory,
   useLabels,
@@ -329,6 +333,49 @@ function Strip() {
 }
 
 const TWO = new URLSearchParams(window.location.search).has('two');
+/** `?feel=lucid`: the host's own feel, with connection points shown under
+ *  the pointer only, 14 px out of a node and found within a larger
+ *  area. Kept as one object, though one written in place would do too. */
+const FEEL: FeelOptions | undefined =
+  new URLSearchParams(window.location.search).get('feel') === 'lucid'
+    ? { connect: { show: 'hover', offset: 14, hit: 40 } }
+    : undefined;
+/** `?points=arrow`: the host draws each connection point itself, as an
+ *  arrow pointing out of its side. The canvas puts it at the point and
+ *  still finds the press there; edit.css grows it under the pointer. */
+const ARROW_POINTS =
+  new URLSearchParams(window.location.search).get('points') === 'arrow';
+const OUT = { top: 0, right: 90, bottom: 180, left: 270 } as const;
+/** `?knob`: a resize knob of the page's own, an HTML button floating by
+ *  the selected node. Its press starts the canvas's own resize from the
+ *  bottom right corner, so the drag snaps, keeps its proportions with
+ *  Shift and lets go with Escape as the handle there does. */
+const KNOB = new URLSearchParams(window.location.search).has('knob');
+
+/** The page's resize knob, beside the one selected node. The canvas's
+ *  own keys still resize it, so the button takes no focus. */
+function ResizeKnob() {
+  const { ids } = useSelection();
+  const editor = useEditor();
+  const one = ids.length === 1 ? (ids[0] as string) : null;
+  // Past the node's own connection points, which stand just outside it.
+  const anchor = useAnchor({
+    by: one ? { id: one } : null,
+    side: 'end',
+    gap: 32,
+  });
+  return (
+    <button
+      ref={anchor.ref}
+      type='button'
+      className='resize-knob'
+      tabIndex={-1}
+      aria-hidden='true'
+      title='Drag to resize'
+      onPointerDown={e => editor.begin('resize', { handle: 'se' }, e)}
+    />
+  );
+}
 /** `?nosnapping`: the host turns snapping off. */
 const NO_SNAPPING = new URLSearchParams(window.location.search).has(
   'nosnapping'
@@ -354,18 +401,38 @@ function EditPage() {
 
   // The browser check drives the page through these.
   useEffect(() => {
-    Object.assign(window, { editPage: { stores, canvases: canvases.current } });
+    Object.assign(window, {
+      editPage: { stores, canvases: canvases.current, kinds: { sequence } },
+    });
   }, [stores]);
 
   const first = stores[0] as DiagramStore;
   const canvas = (i: number) => (
-    <Canvas
-      className='edit-canvas'
-      title={TWO ? `Diagram editor ${i + 1}` : 'Diagram editor'}
-      ref={handle => {
-        canvases.current[i] = handle;
-      }}
-    />
+    <div className='edit-canvas-wrap'>
+      <Canvas
+        className='edit-canvas'
+        title={TWO ? `Diagram editor ${i + 1}` : 'Diagram editor'}
+        ref={handle => {
+          canvases.current[i] = handle;
+        }}
+      >
+        {ARROW_POINTS ? (
+          <Canvas.ConnectPoints className='arrow-point'>
+            {point =>
+              point.port in OUT ? (
+                <path
+                  d='M0 -7L6 5H-6Z'
+                  transform={`rotate(${OUT[point.port as keyof typeof OUT]})`}
+                />
+              ) : (
+                point.default
+              )
+            }
+          </Canvas.ConnectPoints>
+        ) : null}
+      </Canvas>
+      {KNOB && i === 0 ? <ResizeKnob /> : null}
+    </div>
   );
   // The controls in the bar and the strip sit in the first canvas's
   // `EditorRoot`, so the hooks reach its session; a second canvas has an `EditorRoot`
@@ -375,6 +442,7 @@ function EditPage() {
       store={first}
       extensions={EXTENSIONS}
       {...(NO_SNAPPING ? { snapping: false } : {})}
+      {...(FEEL ? { feel: FEEL } : {})}
     >
       <div className='edit-page'>
         <header className='bar'>

@@ -294,14 +294,12 @@ describe("the import dialog's reader", () => {
     );
     expect(importWarningLines(read.warnings, EDITOR_LABELS)).toEqual([
       '3 shapes: the gradient is not carried: Plan the week, Buy groceries and Think it over',
-      '"An aside" (cell aside): italic is not carried.',
       'Cell weigh: shadow is not carried.',
     ]);
     // In Arabic each line is the dictionary's sentence for the code,
     // filled from the style keys the reader gives.
     expect(importWarningLines(read.warnings, EDITOR_LABELS_AR)).toEqual([
       `${ar(3)} أشكال: لم يُنقل من تنسيقه «gradientColor»: Plan the week، Buy groceries وThink it over`,
-      '«An aside»: لم يُنقل من تنسيقه «fontStyle».',
       'الخلية weigh: لم يُنقل من تنسيقه «shadow».',
     ]);
 
@@ -353,15 +351,15 @@ describe("the import dialog's reader", () => {
 
     // Mermaid and PlantUML are grouped by their sentence, named by line.
     const mermaid = await readImport(
-      'flowchart LR\n  a --> b\n  style a font-style:italic\n  style b font-style:italic\n'
+      'flowchart LR\n  a --> b\n  style a letter-spacing:2px\n  style b letter-spacing:2px\n'
     );
     if (mermaid.status !== 'ok') throw new Error(mermaid.status);
     expect(mermaid.warnings.map(w => w.text)).toEqual([
-      '3:3 Not kept on a node: font-style:italic.',
-      '4:3 Not kept on a node: font-style:italic.',
+      '3:3 Not kept on a node: letter-spacing:2px.',
+      '4:3 Not kept on a node: letter-spacing:2px.',
     ]);
     expect(importWarningLines(mermaid.warnings, EDITOR_LABELS)).toEqual([
-      '2 times: Not kept on a node: font-style:italic: lines 3 and 4',
+      '2 times: Not kept on a node: letter-spacing:2px: lines 3 and 4',
     ]);
     expect(importWarningLines(mermaid.warnings, EDITOR_LABELS_AR)).toEqual([
       `مرتان: تنسيق لا مكان له في المستند، فتُرك: السطران ${ar(3)} و${ar(4)}`,

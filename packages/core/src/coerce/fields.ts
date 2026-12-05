@@ -476,6 +476,9 @@ export const NODE_STYLE: Spec = {
   font,
   fontSize,
   fontWeight,
+  italic: bool,
+  underline: bool,
+  strikethrough: bool,
   iconColor: color,
   iconSize: num(0, LIMITS.inset, EXCLUSIVE),
   iconGap: inset,
@@ -491,6 +494,9 @@ export const EDGE_STYLE: Spec = {
   font,
   fontSize,
   fontWeight,
+  italic: bool,
+  underline: bool,
+  strikethrough: bool,
 };
 
 /** The fields of `GroupStyle`. */
@@ -505,6 +511,9 @@ export const GROUP_STYLE: Spec = {
   font,
   fontSize,
   fontWeight,
+  italic: bool,
+  underline: bool,
+  strikethrough: bool,
 };
 
 function messageRange(out: Rec, f: Field): Rec | undefined {
@@ -581,6 +590,50 @@ function angle(value: unknown, f: Field): unknown {
   return a;
 }
 
+/** A link a page may open, by the one guard `isUsableLink`. */
+function link(value: unknown, f: Field): unknown {
+  return typeof value === 'string' && isUsableLink(value)
+    ? value
+    : drop(f, `${describe(value)} is not in the allowed form.`);
+}
+
+/** The fields of a `TextRun`. */
+export const TEXT_RUN: Spec = {
+  text: (value, f) =>
+    typeof value === 'string'
+      ? value
+      : drop(f, `Expected text, got ${describe(value)}.`),
+  fontWeight,
+  italic: bool,
+  underline: bool,
+  strikethrough: bool,
+  textColor: color,
+  fontScale: num(LIMITS.fontScaleMin, LIMITS.fontScaleMax),
+  font,
+  link,
+};
+
+const runObject = object(TEXT_RUN, { color: 'textColor' }, needs('text'));
+
+/** One run. `bold` is read as the weight it names. */
+function run(value: unknown, f: Field): unknown {
+  if (isRec(value) && Object.hasOwn(value, 'bold')) {
+    const { bold, ...rest } = value;
+    tell(
+      { ...f, path: [...f.path, 'bold'] },
+      'converted',
+      `Read "bold": ${describe(bold)} as a font weight.`
+    );
+    if (bold === true && rest.fontWeight === undefined) rest.fontWeight = 700;
+    return runObject(rest, f);
+  }
+  return runObject(value, f);
+}
+
+/** A label's runs. How they fit the label is settled once the element is
+ *  read (`runs.ts`). */
+const textRuns = list(run);
+
 /** Labels written as `text` or `title`, the commonest slips. */
 const LABEL_ALIASES: Record<string, string> = { text: 'label', title: 'label' };
 
@@ -588,6 +641,7 @@ const LABEL_ALIASES: Record<string, string> = { text: 'label', title: 'label' };
 export const NODE: Spec = {
   id,
   label: text,
+  labelRuns: textRuns,
   shape: named(BUILTIN_SHAPES),
   x: coordinate,
   y: coordinate,
@@ -600,15 +654,14 @@ export const NODE: Spec = {
   compartments,
   stereotype: text,
   name: text,
-  link: (value: unknown, f: Field): unknown =>
-    typeof value === 'string' && isUsableLink(value)
-      ? value
-      : drop(f, `${describe(value)} is not in the allowed form.`),
+  link,
   hidden: bool,
   locked: bool,
   backdrop: bool,
   collapsed: bool,
   stem: size,
+  room: coordinate,
+  drop: coordinate,
   createAt: index,
   destroyAt: index,
   lifeline: ref,
@@ -634,8 +687,11 @@ export const EDGE: Spec = {
   to: ref,
   variant: oneOf(EDGE_VARIANTS),
   label: text,
+  labelRuns: textRuns,
   fromLabel: text,
+  fromLabelRuns: textRuns,
   toLabel: text,
+  toLabelRuns: textRuns,
   fromPort: port,
   toPort: port,
   fromAt: fraction,
@@ -653,6 +709,7 @@ export const EDGE: Spec = {
   locked: bool,
   messageType: oneOf(MESSAGE_TYPES),
   y: coordinate,
+  room: coordinate,
   loopSide: oneOf(LOOP_SIDES),
   meta,
 };
@@ -696,6 +753,7 @@ function groupLayout(value: unknown, f: Field): unknown {
 export const GROUP: Spec = {
   id,
   label: text,
+  labelRuns: textRuns,
   group: ref,
   frame: bool,
   collapsed: bool,
@@ -804,7 +862,7 @@ export const NOTATION: Spec = {
 export const DOC: Spec = {
   $schema: pattern(/^/, LIMITS.linkLength),
   version: v => v,
-  kind: oneOf(DIAGRAM_KINDS),
+  kind: named(DIAGRAM_KINDS),
   notation: object(NOTATION, undefined, needs('name')),
   direction: oneOf(DIRECTIONS, { TD: 'TB' }),
   layout: named(LAYOUTS),

@@ -25,6 +25,7 @@ import {
   useRef,
   useSyncExternalStore,
 } from 'react';
+import type { RootStreaming } from '../parts/stream';
 import type { EditorSlot } from './editor-slot';
 
 /** A command's keyboard shortcut, in the forms a control needs. */
@@ -81,6 +82,9 @@ export interface RootContextValue {
   readonly fontSet: FontSet | undefined;
   /** The marks the canvases draw. */
   readonly marks: MarkStore;
+  /** The root's writing of text that arrives, which `useStreaming`
+   *  reports and the action `stopStreaming` stops. */
+  readonly streaming: RootStreaming;
 }
 
 /** The context `EditorRoot` fills. Exported for `EditorRoot` only; hosts read it through

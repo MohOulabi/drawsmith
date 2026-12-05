@@ -310,12 +310,14 @@ async function prepare(
     ...(options.icons ? { icons: options.icons } : {}),
     ...(options.nodeSize ? { nodeSize: options.nodeSize } : {}),
     ...(options.defaultLayout ? { defaultLayout: options.defaultLayout } : {}),
+    ...(options.kinds ? { kinds: options.kinds } : {}),
   });
   const laid = await layoutDoc(doc, measured.sizes, {
     shapes,
     worker: false,
     ...(options.layouts ? { layouts: options.layouts } : {}),
     ...(options.defaultLayout ? { defaultLayout: options.defaultLayout } : {}),
+    ...(options.kinds ? { kinds: options.kinds } : {}),
     ...(options.routes ? { routes: options.routes } : {}),
     ...(options.stackLeaves !== undefined
       ? { stackLeaves: options.stackLeaves }
@@ -344,6 +346,7 @@ async function prepare(
       ...(options.defaultLayout
         ? { defaultLayout: options.defaultLayout }
         : {}),
+      ...(options.kinds ? { kinds: options.kinds } : {}),
       ...(options.transformScene
         ? { transformScene: options.transformScene }
         : {}),
@@ -358,7 +361,10 @@ async function prepare(
     width: scene.viewBox.w,
     height: scene.viewBox.h,
     doc,
-    description: describeDoc(doc),
+    description: describeDoc(
+      doc,
+      options.kinds ? { kinds: options.kinds } : {}
+    ),
     warnings,
     deterministic: measured.deterministic,
   };

@@ -79,6 +79,14 @@ export function htmlLabel(text: string): string {
     .replace(/\n/g, '<br>');
 }
 
+/** A value of an attribute inside a draw.io HTML label. */
+export function htmlAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;');
+}
+
 /** A draw.io style: the names written without a value first, in order,
  *  then `key=value` pairs in the order first set, a later value for a key
  *  taking the place of the earlier one. */

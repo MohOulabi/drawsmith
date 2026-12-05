@@ -260,6 +260,71 @@ export interface GenerateOptions {
   regions?: boolean;
   /** Turned nodes, left out for the same reason. */
   angles?: boolean;
+  /** The room and drops of a sequence diagram spaced by hand, left out
+   *  for the same reason. */
+  spacing?: boolean;
+  /** Labels cut into runs, and slant and lines in styles, from a stream of
+   *  their own, so the rest of each document stays as it was. */
+  runs?: boolean;
+}
+
+/** The looks a run may take, each field at least once between them. */
+const RUN_LOOKS: Obj[] = [
+  { fontWeight: 700 },
+  { italic: true },
+  { underline: true, textColor: 'rose' },
+  { strikethrough: true },
+  { textColor: '#b45309' },
+  { fontScale: 1.5 },
+  { font: 'mono' },
+  { link: 'https://example.com/runbook' },
+  { italic: false, fontWeight: 500 },
+];
+
+/** `text` cut into two or three runs of different looks, in their one
+ *  form, or undefined when it is too short to cut. */
+function runsFor(rand: Rand, text: string): Obj[] | undefined {
+  const points = Array.from(text);
+  if (points.some(c => /\p{M}|\u200d/u.test(c))) return undefined;
+  if (points.length < 2) return text ? [{ text, fontScale: 0.5 }] : undefined;
+  const cut = 1 + Math.floor(rand() * (points.length - 1));
+  const a = points.slice(0, cut).join('');
+  const b = points.slice(cut).join('');
+  const look = pick(rand, RUN_LOOKS);
+  return rand() < 0.5
+    ? [{ text: a, ...look }, { text: b }]
+    : [{ text: a }, { text: b, ...look }];
+}
+
+/** Adds runs and the three style fields to some of `doc`'s elements. */
+function addRuns(doc: Obj, seed: number): void {
+  const rand = mulberry32(seed);
+  const els = [
+    ...(doc.nodes as Obj[]),
+    ...((doc.groups as Obj[] | undefined) ?? []),
+    ...(doc.edges as Obj[]),
+  ];
+  for (const el of els) {
+    for (const [field, runsField] of [
+      ['label', 'labelRuns'],
+      ['fromLabel', 'fromLabelRuns'],
+      ['toLabel', 'toLabelRuns'],
+    ] as const) {
+      const text = el[field];
+      if (typeof text !== 'string' || rand() < 0.5) continue;
+      const runs = runsFor(rand, text);
+      if (runs) el[runsField] = runs;
+    }
+    if (rand() < 0.3)
+      el.style = {
+        ...((el.style as Obj | undefined) ?? {}),
+        ...some(rand, 0.5, {
+          italic: () => rand() < 0.5,
+          underline: () => rand() < 0.5,
+          strikethrough: () => true,
+        }),
+      };
+  }
 }
 
 /** A few icons a document carries, between them using every field. */
@@ -387,6 +452,12 @@ export function validDoc(
             }
           : {}),
         stem: () => size(rand),
+        ...(options.spacing
+          ? {
+              room: () => coordinate(rand),
+              drop: () => coordinate(rand),
+            }
+          : {}),
         createAt: () => index(rand),
         destroyAt: () => index(rand),
         guard: () => texts(rand),
@@ -440,6 +511,7 @@ export function validDoc(
         locked: () => rand() < 0.5,
         messageType: () => pick(rand, MESSAGE_TYPES),
         y: () => coordinate(rand),
+        ...(options.spacing ? { room: () => coordinate(rand) } : {}),
         loopSide: () => pick(rand, LOOP_SIDES),
         meta: () => meta(rand),
       }),
@@ -491,7 +563,9 @@ export function validDoc(
         variant: () => pick(rand, ['C4Container', 'v2']),
       }),
     };
-  return shuffled(rand, doc) as unknown as DiagramDoc;
+  const out = shuffled(rand, doc);
+  if (options.runs) addRuns(out, nNodes * 131 + nEdges);
+  return out as unknown as DiagramDoc;
 }
 
 /* Model-style garbage, after the schema's fuzz test: wrong types, nulls,

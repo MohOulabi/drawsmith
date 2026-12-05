@@ -1,7 +1,9 @@
 /* The layout of a document with regions whose rule places their members (a
-   mind map, a sequence diagram, a host's layout). Each region is laid out
-   on its own, innermost first, by the same `run` a whole document is: its
-   rule sees a document of its own (`regionDoc`), in its own frame. The
+   mind map, a sequence diagram, a host's layout or kind). Each region is
+   laid out on its own, innermost first, by the same `run` a whole document
+   is: its rule sees a document of its own (`regionDoc`), in its own frame.
+   A rule that is a host's kind's name is run by that kind's layout: the
+   rule names the kind, and the kind names the engine. The
    region is then one box to the rule round it, and its drawing is moved to
    where that box landed, by its origin: the point its rule's frame starts
    from, which the group's stored `x` and `y` give when it has them.
@@ -37,9 +39,10 @@ import type {
   Id,
   Point,
 } from '../model/types';
+import type { ShapeRegistry } from '../shapes/registry';
 import { type RouteLines, routeCrossing } from './crossing';
 import { finish } from './finish';
-import { frameInsets, frameMinWidth } from './graph';
+import { frameInsets, frameMinWidth, type prepare } from './graph';
 import type { LayoutDocOptions, LayoutDocResult } from './layout-doc';
 import { aborted, type LayoutNote } from './notes';
 import { EMPTY_STACK } from './stacks';
@@ -71,11 +74,18 @@ interface Kept {
   geometry: Geometry;
   box: Rect;
   notes: readonly LayoutNote[];
+  /** Grown from the drawing before, while text arrived. */
+  grown: boolean;
 }
 
 /** The last layout of each region with no region inside it, by its
  *  group, which a document changed elsewhere keeps as the same object. */
 const KEPT = new WeakMap<DiagramGroup, Kept>();
+
+/** The last layout of each region grown from the drawing before, by its
+ *  group's id, since its group is written again with its new bounds: it
+ *  stays as it grew until it changes, or is laid out afresh. */
+const GROWN = new Map<Id, Kept>();
 
 /** The sizes of a document's parts by id, read once per layout. */
 interface SizesById {
@@ -108,8 +118,10 @@ function partsOf(
     doc.icons,
     o.shapes,
     o.layouts,
+    o.kinds,
     o.defaultLayout,
     o.stackLeaves,
+    o.positions,
     ...r.nodes,
     ...r.groups,
     ...r.lines,
@@ -163,8 +175,10 @@ export async function layoutRegions(
     (stacks && r.rule === 'stack' && r.parent?.rule !== 'stack');
   const seating = plan.inward.filter(apart);
   const titles = new Map(sizes.groupTitles.map(t => [t.id, t]));
-  // A region is laid out on its own and grows from nothing: `previous` is
-  // the canvas's.
+  // A region is laid out on its own, and grows from `previous`, the
+  // canvas's drawing, only while text arrives and only by a rule that is
+  // not the sequence one: a sequence region is always laid out fresh, so
+  // the spacing a person gave it measures from the true automatic place.
   const inner: LayoutDocOptions = { ...o };
   delete inner.previous;
   // A region always draws its own lines.
@@ -210,8 +224,13 @@ export async function layoutRegions(
     if (r.children.length === 0) by ??= sizesById(sizes);
     const parts =
       r.children.length === 0 ? partsOf(doc, r, by as SizesById, o) : null;
-    const kept = parts ? KEPT.get(g) : undefined;
-    if (parts && kept && same(kept.parts, parts)) {
+    const kept = parts ? (KEPT.get(g) ?? GROWN.get(g.id)) : undefined;
+    if (
+      parts &&
+      kept &&
+      same(kept.parts, parts) &&
+      !(kept.grown && o.freshRegions)
+    ) {
       notes.push(...kept.notes);
       laid.set(g.id, { geometry: kept.geometry, box: kept.box, origin });
       continue;
@@ -227,7 +246,14 @@ export async function layoutRegions(
         : regionDoc(doc, g.id, sizes, boxes);
     if (!own) continue;
     const before = notes.length;
-    const out = await run(own.doc, own.sizes, inner, notes);
+    const previous =
+      r.rule !== 'sequence' ? framed(o.previous, own.doc, g.id) : undefined;
+    const out = await run(
+      own.doc,
+      own.sizes,
+      previous ? { ...inner, previous } : inner,
+      notes
+    );
     if (!out.ok) return out;
     const placed = anchored(
       withoutPlaceholders(out.geometry, r, origins, laid),
@@ -239,13 +265,20 @@ export async function layoutRegions(
         ? stackBox(placed, g)
         : boxOf(placed, g, titles.get(g.id));
     laid.set(g.id, { geometry: placed, box, origin });
-    if (parts)
-      KEPT.set(g, {
+    if (parts) {
+      const entry = {
         parts,
         geometry: placed,
         box,
         notes: notes.slice(before),
-      });
+        grown: !!previous,
+      };
+      if (previous) GROWN.set(g.id, entry);
+      else {
+        KEPT.set(g, entry);
+        GROWN.delete(g.id);
+      }
+    }
   }
 
   if (o.signal?.aborted) return aborted(notes);
@@ -345,6 +378,27 @@ function anchored(
     groups: g.groups.map(f => moveRect(f, by)),
     edges: g.edges.map(e => moveEdge(e, by)),
   });
+}
+
+/** The boxes of `doc`'s nodes in `previous`, the canvas's drawing, moved
+ *  into the frame of the region `id` drawn there. */
+function framed(
+  previous: Geometry | undefined,
+  doc: DiagramDoc,
+  id: Id
+): Geometry | undefined {
+  const at = previous?.regions?.find(b => b.id === id)?.origin;
+  if (!previous || !at) return undefined;
+  const ids = new Set(doc.nodes.map(n => n.id));
+  const by = { x: -at.x, y: -at.y };
+  const nodes = previous.nodes.filter(n => ids.has(n.id));
+  return nodes.length > 0
+    ? finish({
+        nodes: nodes.map(n => moveNode(n, by)),
+        groups: [],
+        edges: [],
+      })
+    : undefined;
 }
 
 /** Where a region's own frame starts, as its group stores it. */
@@ -595,4 +649,66 @@ function moveEdge(e: EdgePath, by: Point): EdgePath {
   if (e.fromLabel) out.fromLabel = moveRect(e.fromLabel, by);
   if (e.toLabel) out.toLabel = moveRect(e.toLabel, by);
   return out;
+}
+
+/** The sequence layout itself, as the sequence entry gives it. */
+type LayoutSequence = typeof import('./sequence').layoutSequence;
+
+/** What the layout reads of a document before any rule lays it out, as
+ *  the layout entry gives it (passed in, so this entry holds no second
+ *  copy). */
+type Prepare = typeof prepare;
+
+/** One sequence region laid out where it stands on the canvas. */
+export interface RegionDrawing {
+  /** Its lifelines, bars, fragments and notes, and its messages, placed by
+   *  its stored origin. */
+  geometry: Geometry;
+  /** Its box, as `Geometry.regions` holds it. */
+  region: RegionBox;
+}
+
+/**
+ * The sequence region `id` of `doc` laid out at once, by its stored origin,
+ * as `layoutRegions` lays it out with its lines drawn by its own rule: for
+ * an editor that draws one region again each frame of a drag. With
+ * `fresh`, the room and drops a person gave are left out. With `inner`,
+ * that document is laid out as the region's own, in place of the one cut
+ * from `doc`: the region as it would stand after a change. Undefined for a
+ * region that is not a sequence region with a stored origin, or one that
+ * holds another region.
+ * @internal
+ */
+export function sequenceRegionNow(
+  layoutSequence: LayoutSequence,
+  prepare: Prepare,
+  doc: DiagramDoc,
+  id: Id,
+  sizes: Sizes,
+  shapes: ShapeRegistry,
+  fresh = false,
+  inner?: DiagramDoc
+): RegionDrawing | undefined {
+  const r = regionsOf(doc).byId.get(id);
+  const g = r?.group;
+  if (!r || !g || r.rule !== 'sequence' || r.children.length > 0)
+    return undefined;
+  const origin = storedOrigin(g);
+  if (!origin || r.folded) return undefined;
+  const cut = regionDoc(doc, id, sizes, new Map());
+  if (!cut) return undefined;
+  const own = inner ? { doc: inner, sizes: cut.sizes } : cut;
+  const notes: LayoutNote[] = [];
+  const p = prepare(own.doc, own.sizes, shapes, notes);
+  const local = finish(
+    layoutSequence(own.doc, p, own.sizes, shapes, notes, undefined, fresh)
+  );
+  const title = sizes.groupTitles.find(t => t.id === id);
+  const box = moveRect(boxOf(local, g, title), origin);
+  const placed = finish({
+    nodes: local.nodes.map(n => moveNode(n, origin)),
+    groups: local.groups.map(f => moveRect(f, origin)),
+    edges: local.edges.map(e => moveEdge(e, origin)),
+  });
+  return { geometry: placed, region: { id, ...box, origin } };
 }

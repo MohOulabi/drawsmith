@@ -1,11 +1,14 @@
 'use client';
 
-import type {
-  DiagramDoc,
-  Geometry,
-  Id,
-  Rect,
-  ShapeDefinition,
+import {
+  type DiagramDoc,
+  type Geometry,
+  type Id,
+  type Kind,
+  kindLabel,
+  type Rect,
+  type ShapeDefinition,
+  writeKindText,
 } from '@drawsmith/core';
 import { collectElements } from '@drawsmith/core/edit';
 import type {
@@ -14,7 +17,10 @@ import type {
 } from '@drawsmith/core/mermaid/write';
 import type { Scene, Theme } from '@drawsmith/core/svg';
 import {
+  admitExport,
   type EditorSession,
+  type Labels,
+  useDiagramStore,
   useDoc,
   useEditorSession,
   useLabels,
@@ -213,6 +219,35 @@ export interface Exporter {
   create(
     context: ExportContext
   ): string | Blob | ExportResult | Promise<string | Blob | ExportResult>;
+}
+
+/** The exporter of the kind `kind` names, among `kinds`, when it writes
+ *  its own text: the kind's `write`, under the kind's name in words (in
+ *  `labels`, else its own `label`), as a `.txt` file of the app's own
+ *  grade. */
+export function kindExporters(
+  kind: string | undefined,
+  kinds: readonly Kind[] | undefined,
+  labels?: Labels
+): Exporter[] {
+  const own = kinds?.find(k => k.name === kind && k.write);
+  if (!own) return [];
+  return [
+    {
+      id: own.name,
+      label: labels?.kinds[own.name]?.label ?? kindLabel(own),
+      extension: 'txt',
+      grade: 'own',
+      create: ({ doc }) => {
+        const out = writeKindText(
+          { ...doc, kind: own.name as DiagramDoc['kind'] },
+          [own]
+        );
+        if (!out) throw new Error(`${own.name} could not write it`);
+        return out.text;
+      },
+    },
+  ];
 }
 
 /** What to export: the whole diagram, or the selection. */
@@ -777,7 +812,7 @@ function Preview({
 /** The body of the dialog, made each time it opens, so it reads the
  *  document, the selection and the marks as they were then. */
 function ExportBody({
-  exporters,
+  exporters: listed,
   fileName: initialName,
   remembered,
 }: {
@@ -787,6 +822,15 @@ function ExportBody({
 }): React.JSX.Element {
   const words = useEditorLabels();
   const { doc } = useDoc();
+  const store = useDiagramStore();
+  // A kind of the app's own that writes its text is offered for a
+  // document of that kind, after the others.
+  const kinds = store.getState().kinds;
+  const engineWords = useLabels();
+  const exporters = React.useMemo(
+    () => [...listed, ...kindExporters(doc.kind, kinds, engineWords)],
+    [listed, doc.kind, kinds, engineWords]
+  );
   const session = useEditorSession();
   const { ids } = useSelection();
   const id = React.useId();
@@ -883,10 +927,17 @@ function ExportBody({
           box: sized,
           fits: largestFittingScale(sized, exporter),
         };
-      const context = {
+      // The app's `onExport` has its say on the document handed over; a
+      // picture is drawn from the canvas, which it does not change.
+      const leaving = admitExport(store.getState().policy, {
         doc: selection.length
           ? selectionDoc(opened.doc, selection)
           : opened.doc,
+        format: exporter.id,
+      });
+      if (!leaving) return { status: 'failed', reason: words.exportRefused };
+      const context = {
+        doc: leaving,
         session: view,
         scene,
         colorMode,
@@ -931,6 +982,8 @@ function ExportBody({
     marks,
     hostShapes,
     ownInputs,
+    store,
+    words,
   ]);
 
   const text =

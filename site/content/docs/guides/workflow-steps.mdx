@@ -7,7 +7,7 @@ By the end of this page each [step](/docs/learn/glossary#step) in your workflow 
 
 ## Is this the one you want?
 
-- **Use this** for the steps themselves: their kinds, settings, cards, and adding and deleting them.
+- **Use this** for the steps themselves: their step types, settings, cards, and adding and deleting them.
 - **Use [Control which steps can connect](/docs/guides/workflow-connections)** for which lines may join two steps, and the problems found before a run.
 
 ## What you need
@@ -22,31 +22,31 @@ Three parts of the editor made for workflows. They are copied into `components/l
 npx shadcn@latest add @lineweight/step-card @lineweight/step-inspector @lineweight/next-step
 ```
 
-`step-card` draws a step as a card. `step-inspector` is the settings panel, and names a new step after its kind. `next-step` is the button that adds the next step.
+`step-card` draws a step as a card. `step-inspector` is the settings panel, and names a new step after its type. `next-step` is the button that adds the next step.
 
 ## The example
 
 <Example name='workflow-steps' />
 
-`app/workflow/step-parts.tsx` is new: the rail, the card and the settings panel. `app/workflow/workflow-editor.tsx` changes to use them and to delete in a way that keeps the flow joined. `workflow/kinds.ts` gains a condition and settings, `workflow/order-flow.json` gains a stock check, and `workflow/handlers.ts` gains a [handler](/docs/learn/glossary#handler) for the condition. The other files are as they were.
+`app/workflow/step-parts.tsx` is new: the rail, the card and the settings panel. `app/workflow/workflow-editor.tsx` changes to use them and to delete in a way that keeps the flow joined. `workflow/step-types.ts` gains a condition and settings, `workflow/order-flow.json` gains a stock check, and `workflow/handlers.ts` gains a [handler](/docs/learn/glossary#handler) for the condition. The other files are as they were.
 
 ## Steps
 
-**1. Add a kind with two outs.** A condition asks a question and leaves by yes or by no, in <Lines example='workflow-steps' file='workflow/kinds.ts' mark='condition' />. `at` places each out down the step's side, from 0 at the top to 1 at the bottom, so it sits beside its name on the card. `standIn: 'diamond'` writes a condition as a diamond in Mermaid.
+**1. Add a step type with two outs.** A condition asks a question and leaves by yes or by no, in <Lines example='workflow-steps' file='workflow/step-types.ts' mark='condition' />. `at` places each out down the step's side, from 0 at the top to 1 at the bottom, so it sits beside its name on the card. `standIn: 'diamond'` writes a condition as a diamond in Mermaid.
 
-**2. Give each kind its settings.** `settings` are what a new step of that kind starts with, in <Lines example='workflow-steps' file='workflow/kinds.ts' mark='settings' />. A step keeps its own under `meta.settings` in the drawing, so they are saved with it. `kinds.settingsOf(step)` gives the kind's settings with the step's own over them. `data` is yours, and the package never reads it. Here it lists the fields the settings panel shows for each kind.
+**2. Give each step type its settings.** `settings` are what a new step of that type starts with, in <Lines example='workflow-steps' file='workflow/step-types.ts' mark='settings' />. A step keeps its own under `meta.settings` in the drawing, so they are saved with it. `stepTypes.settingsOf(step)` gives the step type's settings with the step's own over them. `data` is yours, and the package never reads it. Here it lists the fields the settings panel shows for each step type.
 
 **3. Let the run follow the settings.** The condition's handler leaves by yes or no as the step's `answer` says, in <Lines example='workflow-steps' file='workflow/handlers.ts' mark='condition' />. Yours would ask your stock service there.
 
-**4. Draw each step as a card.** `renderNode` gives your own React content for a node's box, and the box stays the editor's: it is still what lines end on and what a click selects. In <Lines example='workflow-steps' file='app/workflow/step-parts.tsx' mark='card' />, every step is a `StepCard`, with its kind's icon, its name, one line on what it is set to do, and the names of its outs beside them. Anything that is not a step is drawn as the editor draws it.
+**4. Draw each step as a card.** `renderNode` gives your own React content for a node's box, and the box stays the editor's: it is still what lines end on and what a click selects. In <Lines example='workflow-steps' file='app/workflow/step-parts.tsx' mark='card' />, every step is a `StepCard`, with its type's icon, its name, one line on what it is set to do, and the names of its outs beside them. Anything that is not a step is drawn as the editor draws it.
 
-**5. Offer every kind in the rail.** <Lines example='workflow-steps' file='app/workflow/step-parts.tsx' mark='rail' /> makes one `RailItem` for each kind in `STEP_KINDS`, named by `kinds.labelOf`. A new kind then shows in the rail with no other change.
+**5. Offer every step type in the rail.** <Lines example='workflow-steps' file='app/workflow/step-parts.tsx' mark='rail' /> makes one `RailItem` for each step type in `STEP_TYPES`, named by `stepTypes.labelOf`. A new step type then shows in the rail with no other change.
 
-**6. Show the selected step's settings.** `StepInspector` shows a step's name and its kind's fields, and writes each change back into the step as one undo step. <Lines example='workflow-steps' file='app/workflow/step-parts.tsx' mark='settings' /> shows it when one step is selected. It sits under the canvas beside Run, in <Lines example='workflow-steps' file='app/workflow/workflow-editor.tsx' mark='footer' />, so it shows at any width. In an editor that fills the screen you can pass it as `panels` instead, and it is the column on the right. Below about 820 pixels of width the editor opens that column over the canvas only when asked, which is why this page keeps it under the canvas.
+**6. Show the selected step's settings.** `StepInspector` shows a step's name and its type's fields, and writes each change back into the step as one undo step. <Lines example='workflow-steps' file='app/workflow/step-parts.tsx' mark='settings' /> shows it when one step is selected. It sits under the canvas beside Run, in <Lines example='workflow-steps' file='app/workflow/workflow-editor.tsx' mark='footer' />, so it shows at any width. In an editor that fills the screen you can pass it as `panels` instead, and it is the column on the right. Below about 820 pixels of width the editor opens that column over the canvas only when asked, which is why this page keeps it under the canvas.
 
-**7. Add the next step from a button.** `NextStep` floats below the selected step. Its menu offers every kind a line may arrive at, and adds the chosen one beyond the step, joined from its first free out, as one undo step. `NameNewSteps` names each new step after its kind, "Action", then "Action 2". Both are in <Lines example='workflow-steps' file='app/workflow/workflow-editor.tsx' mark='editor' />, inside the editor. With `connectedCopy` in `extensions`, a click on a step's connection point adds a step of the same kind there, joined to it.
+**7. Add the next step from a button.** `NextStep` floats below the selected step. Its menu offers every step type a line may arrive at, and adds the chosen one beyond the step, joined from its first free out, as one undo step. `NameNewSteps` names each new step after its type, "Action", then "Action 2". Both are in <Lines example='workflow-steps' file='app/workflow/workflow-editor.tsx' mark='editor' />, inside the editor. With `connectedCopy` in `extensions`, a click on a step's connection point adds a step of the same step type there, joined to it.
 
-**8. Delete without breaking the flow.** `deleteAndJoin` from `@drawsmith/workflow/edit` deletes a step and joins the line that came in to where the line going out led, when the step had one of each and the kinds allow the joined line. Otherwise it deletes as the editor does. <Lines example='workflow-steps' file='app/workflow/workflow-editor.tsx' mark='delete' /> gives it to the editor as a command and points every key that deletes at it.
+**8. Delete without breaking the flow.** `deleteAndJoin` from `@drawsmith/workflow/edit` deletes a step and joins the line that came in to where the line going out led, when the step had one of each and the step types allow the joined line. Otherwise it deletes as the editor does. <Lines example='workflow-steps' file='app/workflow/workflow-editor.tsx' mark='delete' /> gives it to the editor as a command and points every key that deletes at it.
 
 ## Check it works
 
@@ -54,7 +54,7 @@ npx shadcn@latest add @lineweight/step-card @lineweight/step-inspector @lineweig
 2. Click Stock check. Under the canvas, on the left, you see its Name, Question and Answer.
 3. Set Answer to no and press Run. The run goes from Stock check to Order cancelled, and Take payment and Order shipped are not run.
 4. Choose Action in the rail on the left, then click an empty part of the canvas. A step named Action appears. Click it, and a + button shows below it. Choose it, then End. An End step appears beyond it, joined to it.
-5. Click Take payment and choose its + button. The menu's kinds are greyed out, since its only out has its line already.
+5. Click Take payment and choose its + button. The menu's step types are greyed out, since its only out has its line already.
 6. Click Take payment and press Delete. It goes, and a line now joins Stock check to Order shipped.
 7. Press Ctrl+Z, or Cmd+Z on a Mac. Take payment and both its lines are back.
 
@@ -67,13 +67,13 @@ npx shadcn@latest add @lineweight/step-card @lineweight/step-inspector @lineweig
 ## Options
 
 - **Steps whose outs depend on their settings.** `outs` may be a function of the step and its settings, such as a question with one out for each reply it offers. A port made that way whose name breaks the rules for names, or repeats one before it, is left out.
-- **What the button offers.** `NextStep` takes `offers`, a function from a step's kind to the kinds it offers after it.
+- **What the button offers.** `NextStep` takes `offers`, a function from a step's type to the step types it offers after it.
 - **A switch on each card.** `StepCard` takes `onSwitch`, which puts a switch on the card that turns the step off. `isStepOff` from the same file reads it. Your handlers decide what an off step does.
-- **Your words.** `labels` on `defineStepKinds` names your kinds and ports. A port is looked up as `kind.port`, then as `port`. For a page in another language, make one set of kinds per language. `npx shadcn@latest add @lineweight/workflow-labels-ar` copies the sentences in Arabic.
+- **Your words.** `labels` on `defineSteps` names your step types and ports. A port is looked up as `type.port`, then as `port`. For a page in another language, make one set of step types per language. `npx shadcn@latest add @lineweight/workflow-labels-ar` copies the sentences in Arabic.
 
 ## What this does not do
 
-- The card does not size its step. A step is the size its kind's `shape` gives.
+- The card does not size its step. A step is the size its type's `shape` gives.
 - A card is HTML, so an exported picture draws each step as its shape with its name, not as its card.
 - `deleteAndJoin` never joins a line that was itself selected to go, and a step with more than one line in or out is deleted with its lines.
 - A step's name and settings are changed in the settings panel, not by typing on the card.
@@ -81,7 +81,7 @@ npx shadcn@latest add @lineweight/step-card @lineweight/step-inspector @lineweig
 
 ## Reference used
 
-- [`defineStepKinds`](/docs/reference/workflow/steps#defineStepKinds), with [`settingsOf`, `newStep` and `labelOf`](/docs/reference/workflow/steps#StepKinds)
+- [`defineSteps`](/docs/reference/workflow/steps#defineSteps), with [`settingsOf`, `newStep` and `labelOf`](/docs/reference/workflow/steps#StepTypes)
 - [`deleteAndJoin`](/docs/reference/workflow/edit#deleteAndJoin)
 - [`connectedCopy`](/docs/reference/react-edit/more#connectedCopy)
 - [The editor's props](/docs/reference/editor/editor#Editor), among them `renderNode`, `commands`, `bindings` and `extensions`

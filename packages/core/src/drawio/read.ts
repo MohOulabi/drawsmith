@@ -8,6 +8,7 @@
  */
 import { normalAngle } from '../geometry/angle';
 import { coerceDoc, isUsableLink, LIMITS } from '../index';
+import { refitRuns, wholeRunsToStyle } from '../model/runs';
 import type {
   ArrowHead,
   Color,
@@ -22,6 +23,7 @@ import type {
   NodeStyle,
   Point,
   Side,
+  TextRun,
 } from '../model/types';
 import { htmlToText } from './labels';
 import type { DrawioFont } from './start';
@@ -61,6 +63,8 @@ interface Cell {
   role: Role;
   /** The text of its label, HTML reduced; '' when it has none. */
   label: string;
+  /** Its label in several looks, read from its HTML. */
+  runs?: TextRun[];
 }
 
 type Role =
@@ -166,7 +170,7 @@ class PageReader {
       const value = wrapper
         ? (wrapper.attrs.get('label') ?? '')
         : (cell.attrs.get('value') ?? '');
-      c.label = this.labelText(value, style);
+      c.label = this.labelText(value, style, c);
       this.cells.push(c);
     }
     // Ids: every cell's own where it is usable, else another.
@@ -216,12 +220,13 @@ class PageReader {
   }
 
   /** A label's text: HTML reduced when the style says it is HTML. */
-  labelText(value: string, style: Style): string {
+  labelText(value: string, style: Style, cell?: Cell): string {
     let text = value;
     if (isOn(style, 'html') && /[<&]/.test(value)) {
       const reduced = htmlToText(value);
       text = reduced.text;
       if (reduced.reduced) this.formatting = true;
+      if (reduced.runs && cell) cell.runs = reduced.runs;
     }
     return text.replace(/\r\n?/g, '\n');
   }
@@ -515,6 +520,8 @@ export function readPage(
   for (const c of r.cells) {
     if (c.role === 'node' || c.role === 'box') {
       const node = readNode(r, c);
+      withRuns(node, c);
+      wholeRunsToStyle(node);
       const g = groupOf(c);
       if (g !== undefined) node.group = g;
       if (isHidden(c)) node.hidden = true;
@@ -524,6 +531,8 @@ export function readPage(
       boxes.set(c.id, r.boxOf(c));
     } else if (c.role === 'group') {
       const group = readGroup(r, c);
+      withRuns(group, c);
+      wholeRunsToStyle(group);
       const g = groupOf(c);
       if (g !== undefined) group.group = g;
       if (isHidden(c)) group.hidden = true;
@@ -552,7 +561,8 @@ export function readPage(
   const borders = new BorderIndex(boxes);
   for (const c of r.cells) {
     if (c.role !== 'edge') continue;
-    const edge = readEdge(r, c, ends, borders, labels.get(c.raw) ?? []);
+    const at = labels.get(c.raw) ?? [];
+    const edge = readEdge(r, c, ends, borders, at);
     if (!edge) continue;
     if (isHidden(c)) edge.hidden = true;
     if (isLocked(c)) edge.locked = true;
@@ -680,10 +690,6 @@ function color(r: PageReader, c: Cell, key: string): ReadColor {
 function droppedStyle(c: Cell, kind: 'node' | 'group' | 'edge'): string[] {
   const s = c.style;
   const out: string[] = [];
-  const fontStyle = readNumber(s.values.get('fontStyle')) ?? 0;
-  if (fontStyle & 2) out.push('italic');
-  if (fontStyle & 4) out.push('underline');
-  if (fontStyle & 8) out.push('strikethrough');
   // A node and a frame cast the document's shadow (`looks`); a line has
   // none.
   if (kind === 'edge' && isOn(s, 'shadow')) out.push('shadow');
@@ -717,9 +723,6 @@ function droppedStyle(c: Cell, kind: 'node' | 'group' | 'edge'): string[] {
 /** The style key each thing `droppedStyle` and its callers name is
  *  written with, for a host that says the warning in its own words. */
 const DROPPED_KEYS: Readonly<Record<string, string>> = {
-  italic: 'fontStyle',
-  underline: 'fontStyle',
-  strikethrough: 'fontStyle',
   shadow: 'shadow',
   glass: 'glass',
   'the sketched look': 'sketch',
@@ -807,6 +810,9 @@ interface TextStyle {
   fontSize?: number;
   fontWeight?: FontWeight;
   font?: string;
+  italic?: boolean;
+  underline?: boolean;
+  strikethrough?: boolean;
 }
 
 /** The text style shared by nodes, frames and lines: colour, size, bold
@@ -824,7 +830,11 @@ function textStyle(
   const size = readNumber(s.values.get('fontSize'));
   if (size !== undefined && size > 0)
     out.fontSize = Math.min(LIMITS.fontSize, size);
-  if ((readNumber(s.values.get('fontStyle')) ?? 0) & 1) out.fontWeight = 700;
+  const bits = readNumber(s.values.get('fontStyle')) ?? 0;
+  if (bits & 1) out.fontWeight = 700;
+  if (bits & 2) out.italic = true;
+  if (bits & 4) out.underline = true;
+  if (bits & 8) out.strikethrough = true;
   const family = s.values.get('fontFamily');
   if (family && family.toLowerCase() !== 'helvetica') {
     if (/^[\p{L}\p{N}"'][\p{L}\p{M}\p{N} ,'"._&+#@-]{0,127}$/u.test(family)) {
@@ -977,6 +987,17 @@ function readAngle(c: Cell, node: DiagramNode): void {
   if (angle !== 0) node.angle = angle;
 }
 
+/** The runs of a cell's label on its element, fitted to the label the
+ *  element was given (cut, or joined with others, it may differ). */
+function withRuns(
+  el: { label?: string; labelRuns?: TextRun[] },
+  c: Cell
+): void {
+  if (!c.runs || el.label === undefined) return;
+  const runs = refitRuns(c.runs, el.label);
+  if (runs) el.labelRuns = runs;
+}
+
 function readNode(r: PageReader, c: Cell): DiagramNode {
   const node: DiagramNode = { id: c.id };
   const dropped = droppedStyle(c, 'node');
@@ -1074,23 +1095,41 @@ function rowsOf(r: PageReader, c: Cell): string[][] {
   if (isTable(c)) {
     const rows = kids.map(row => {
       const cells = (r.children.get(row.raw) ?? []).filter(k => k.vertex);
-      const parts = (cells.length > 0 ? cells : [row])
-        .map(k => oneLine(k.label))
-        .filter(Boolean);
-      return parts.join('  ').slice(0, TEXT_LIMIT);
+      return cells.length > 0
+        ? cells.map(k => oneLine(k.label))
+        : [oneLine(row.label)];
     });
-    return [rows.filter(Boolean)];
+    const table = rows.some(row => row.length > 1);
+    return [
+      rows
+        .filter(row => row.some(Boolean))
+        .map(row =>
+          (table ? joinCells(row) : (row[0] as string)).slice(0, TEXT_LIMIT)
+        ),
+    ];
   }
+  // A stack row keeps the tabs at its ends: a row written with an empty
+  // first cell starts with one, and a row with only a key ends with one.
+  const stackLine = (t: string) =>
+    t.replace(/[ \r]*\n[ \r]*/g, ' ').replace(/^[ \r\n]+|[ \r\n]+$/g, '');
   const out: string[][] = [[]];
   for (const k of kids) {
     const { row } = shapeOf(k.style);
     if (row?.drawio === 'line' && !oneLine(k.label)) out.push([]);
     else
       (out[out.length - 1] as string[]).push(
-        oneLine(k.label).slice(0, TEXT_LIMIT)
+        stackLine(k.label).slice(0, TEXT_LIMIT)
       );
   }
   return out;
+}
+
+/** A table row's cells as one row: joined by a tab, empty cells at the end
+ *  left off, and at least one tab, as `writeRows` writes a row. */
+export function joinCells(cells: readonly string[]): string {
+  const row = cells.map(c => c.replace(/\r\n|[\t\r\n]/g, ' ').trim());
+  while (row.length > 0 && row[row.length - 1] === '') row.pop();
+  return row.length > 1 ? row.join('\t') : `${row[0] ?? ''}\t`;
 }
 
 function readGroup(r: PageReader, c: Cell): DiagramGroup {
@@ -1240,29 +1279,44 @@ function fixedPoint(
 
 /** A line's labels by where they sit along it: its own value and the
  *  label cells inside it, before a third of the way, past two thirds, or
- *  between. */
+ *  between. A slot holding one label keeps that label's runs, and labels
+ *  joined into one keep only the line's own. */
 function edgeLabels(
   r: PageReader,
   c: Cell,
   children: Cell[]
-): { from?: string; middle?: string; to?: string } {
-  const slots: { from: string[]; middle: string[]; to: string[] } = {
+): {
+  from?: string;
+  middle?: string;
+  to?: string;
+  runs: { from?: TextRun[]; middle?: TextRun[]; to?: TextRun[] };
+} {
+  const slots: {
+    from: Cell[];
+    middle: Cell[];
+    to: Cell[];
+  } = {
     from: [],
     middle: [],
     to: [],
   };
-  const place = (cell: Cell, text: string): void => {
-    if (!text.trim()) return;
+  const place = (cell: Cell): void => {
+    if (!cell.label.trim()) return;
     const x = readNumber(cell.geometry?.attrs.get('x')) ?? 0;
     const relative = cell.geometry?.attrs.get('relative') === '1' || cell === c;
     const at = relative ? x : 0;
     (at <= -1 / 3 ? slots.from : at >= 1 / 3 ? slots.to : slots.middle).push(
-      text
+      cell
     );
   };
-  place(c, c.label);
-  for (const k of children) place(k, k.label);
-  const out: { from?: string; middle?: string; to?: string } = {};
+  place(c);
+  for (const k of children) place(k);
+  const out: {
+    from?: string;
+    middle?: string;
+    to?: string;
+    runs: { from?: TextRun[]; middle?: TextRun[]; to?: TextRun[] };
+  } = { runs: {} };
   for (const key of ['from', 'middle', 'to'] as const) {
     const list = slots[key];
     if (list.length === 0) continue;
@@ -1274,7 +1328,16 @@ function edgeLabels(
         'warning',
         { count: list.length }
       );
-    out[key] = limitText(r, c, list.join('\n'));
+    const text = limitText(r, c, list.map(k => k.label).join('\n'));
+    out[key] = text;
+    // One label keeps its runs. Labels joined keep the line's own, fitted
+    // to the joined text, and the others' looks are left out.
+    const kept = list.length === 1 ? list[0] : list.find(k => k === c);
+    if (kept?.runs) {
+      const runs = refitRuns(kept.runs, text);
+      if (runs) out.runs[key] = runs;
+    }
+    if (list.some(k => k !== kept && k.runs)) r.formatting = true;
   }
   return out;
 }
@@ -1324,6 +1387,9 @@ function readEdge(
   if (labels.middle !== undefined) edge.label = labels.middle;
   if (labels.from !== undefined) edge.fromLabel = labels.from;
   if (labels.to !== undefined) edge.toLabel = labels.to;
+  if (labels.runs.middle) edge.labelRuns = labels.runs.middle;
+  if (labels.runs.from) edge.fromLabelRuns = labels.runs.from;
+  if (labels.runs.to) edge.toLabelRuns = labels.runs.to;
 
   const exit =
     fixedPoint(r, c, 'exit', from.node) ??

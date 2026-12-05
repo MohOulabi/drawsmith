@@ -48,6 +48,10 @@ const LIMIT: Record<number, number> = { 1: 1, 2: 0.2 };
  */
 const ALLOW: Record<string, number> = {
   'flowchart-cjk-emoji-release': 4,
+  /* A run in Georgia, which Chrome draws from the system and resvg in the
+     bundled family, and underlines and strikes, which each engine places
+     and thickens by its own rule (0.43% measured at 2x). */
+  'golden/rich-text': 0.6,
 };
 
 function allowance(r: { name: string; scale: number }): number {

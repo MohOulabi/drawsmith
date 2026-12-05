@@ -28,6 +28,15 @@ export default defineConfig({
       },
       { find: '@drawsmith/core/edit', replacement: core('edit.ts') },
       {
+        find: '@drawsmith/core/stream/extend',
+        replacement: core('stream/extend.ts'),
+      },
+      { find: '@drawsmith/core/stream', replacement: core('stream/index.ts') },
+      {
+        find: '@drawsmith/core/kinds',
+        replacement: core('kinds/own/index.ts'),
+      },
+      {
         find: '@drawsmith/core/make-room',
         replacement: core('make-room/index.ts'),
       },
@@ -62,6 +71,7 @@ export default defineConfig({
         replacement: core('mermaid/index.ts'),
       },
       { find: '@drawsmith/core/svg', replacement: core('svg/index.ts') },
+      { find: '@drawsmith/core/json', replacement: core('json/index.ts') },
       {
         find: '@drawsmith/core/text/build',
         replacement: core('text/build/index.ts'),
@@ -78,9 +88,27 @@ export default defineConfig({
       { find: /^@drawsmith\/core$/, replacement: core('index.ts') },
       /* The framework-free package, from source as well. */
       {
+        find: '@drawsmith/dom/stream',
+        replacement: fileURLToPath(
+          new URL('../dom/src/stream.ts', import.meta.url)
+        ),
+      },
+      {
         find: '@drawsmith/dom/make-room',
         replacement: fileURLToPath(
           new URL('../dom/src/make-room.ts', import.meta.url)
+        ),
+      },
+      {
+        find: '@drawsmith/dom/looks',
+        replacement: fileURLToPath(
+          new URL('../dom/src/looks.ts', import.meta.url)
+        ),
+      },
+      {
+        find: '@drawsmith/dom/overlay',
+        replacement: fileURLToPath(
+          new URL('../dom/src/overlay.ts', import.meta.url)
         ),
       },
       {

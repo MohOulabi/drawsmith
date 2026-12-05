@@ -145,8 +145,8 @@ export function differences(
       ? n.compartments.map(c =>
           c.map(r =>
             labelBack(r)
-              .replace(/\s*\n\s*/g, ' ')
-              .trim()
+              .replace(/[ \r]*\n[ \r]*/g, ' ')
+              .replace(/^[ \r\n]+|[ \r\n]+$/g, '')
           )
         )
       : undefined;

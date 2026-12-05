@@ -67,9 +67,22 @@ export type HeadName =
   | 'oneOrMany'
   | 'zeroOrMany';
 
+/** What a column of a box's rows holds, as the engine's `ColumnRole`
+ *  names it. */
+export type RowColumnName = 'key' | 'name' | 'type' | 'comment' | 'text';
+
+/** A class member's visibility mark, `none` for no mark. */
+export type VisibilityName =
+  | 'none'
+  | 'public'
+  | 'private'
+  | 'protected'
+  | 'package';
+
 /** What the import dialog found, for its sentence. */
 export interface ImportFound {
-  readonly format: 'mermaid' | 'json' | 'drawio' | 'plantuml';
+  /** `kind`: the text of a kind of the host's own. */
+  readonly format: 'mermaid' | 'json' | 'drawio' | 'plantuml' | 'kind';
   /** The diagram's type, already in the interface's words. */
   readonly kind: string;
   readonly nodes: number;
@@ -176,6 +189,8 @@ export interface EditorLabels {
   readonly matchHeight: string;
   /** The grid toggle. */
   readonly grid: string;
+  /** The switch that turns snapping on and off for the whole canvas. */
+  readonly snap: string;
   /** The switch to the diagram's text. */
   readonly textView: string;
   /** The button that opens the command palette. */
@@ -280,6 +295,28 @@ export interface EditorLabels {
   readonly shape: string;
   readonly otherShapes: string;
   readonly placeAndSize: string;
+  /** The inspector's Rows section for a table, a class or another box of
+   *  rows: its heading, the stereotype field, each part's heading (a
+   *  class with two parts names them `attributes` and `methods`), the
+   *  name of each column's field, the name of a line and of each field in
+   *  it, the key and visibility choices, and the buttons. */
+  readonly rows: string;
+  readonly stereotype: string;
+  rowPart(n: number): string;
+  readonly attributes: string;
+  readonly methods: string;
+  rowColumn(role: RowColumnName, n: number): string;
+  rowLine(row: number, count: number): string;
+  rowCell(column: string, row: number, count: number): string;
+  readonly noKey: string;
+  readonly visibility: string;
+  readonly visibilities: Readonly<Record<VisibilityName, string>>;
+  readonly member: string;
+  readonly moveRowUp: string;
+  readonly moveRowDown: string;
+  readonly deleteRow: string;
+  readonly addRow: string;
+  readonly addPart: string;
   /** The line the inspector shows in place of a node's angle where the
    *  node may not be turned, one per reason (`turnRefusal`). */
   readonly cannotTurn: Readonly<Record<TurnRefusal, string>>;
@@ -304,13 +341,6 @@ export interface EditorLabels {
   readonly axisY: string;
   readonly axisW: string;
   readonly axisH: string;
-  /** A lifeline's rows in "Position and size": its header's size and its
-   *  tail's length, each Automatic (`labelPlaceAutomatic`) or Set
-   *  (`labelPlaceSet`), with a button that gives it back. */
-  readonly headerSize: string;
-  readonly resetHeaderSize: string;
-  readonly tail: string;
-  readonly resetTail: string;
   /** The colour fields: a node's or frame's outline (an edge's is
    *  `line`), its fill and its text. `colour` above heads them. */
   readonly outline: string;
@@ -338,6 +368,12 @@ export interface EditorLabels {
   fontInDefault: (name: string) => string;
   readonly fontSize: string;
   readonly fontWeight: string;
+  /** The buttons that slant, underline and strike through a whole label. */
+  readonly italic: string;
+  readonly underline: string;
+  readonly strikethrough: string;
+  /** The name of the row of those three buttons. */
+  readonly textLines: string;
   readonly fontWeights: Readonly<Record<WeightName, string>>;
   readonly textAlign: string;
   readonly textAligns: Readonly<Record<'left' | 'center' | 'right', string>>;
@@ -347,9 +383,6 @@ export interface EditorLabels {
   readonly lineWeight: string;
   readonly routing: string;
   readonly routings: Readonly<Record<RoutingName, string>>;
-  /** A selected sequence message's kind, as the format names them. */
-  readonly messageKind: string;
-  readonly messageKinds: Readonly<Record<'sync' | 'async' | 'return', string>>;
   readonly dashed: string;
   readonly startHead: string;
   readonly endHead: string;
@@ -502,6 +535,15 @@ export interface EditorLabels {
   historyDropped(count: number): string;
   /** Said after going to a step, given its title. */
   historyWent(title: string): string;
+  /** The bar shown while text arrives into the editor, given how many
+   *  elements it has added so far. */
+  writing(count: number): string;
+  /** The button on that bar that stops the writing where it is. */
+  readonly stopWriting: string;
+  /** The button on that bar that brings what is being written into
+   *  view, and its longer name for a screen reader. */
+  readonly showWriting: string;
+  readonly showWritingLabel: string;
 
   /** The minimap. */
   readonly minimap: string;
@@ -531,6 +573,9 @@ export interface EditorLabels {
   readonly exportFile: string;
   readonly exportBusy: string;
   exportFailed(reason: string): string;
+  /** Why nothing was made when the app's `onExport` refused it, as
+   *  `exportFailed` gives it. */
+  readonly exportRefused: string;
   readonly exportWarnings: string;
   /** A writer's warning in this language, one entry for each code. A code
    *  with no entry is shown in the writer's own English sentence, so the
@@ -637,6 +682,9 @@ export interface EditorLabels {
   readonly importBeside: string;
   readonly importBusy: string;
   importFailed(reason: string): string;
+  /** Why nothing was added when the app's `onImport` refused it, as
+   *  `importFailed` gives it. */
+  readonly importRefused: string;
   /** The template dialog, its button and its palette row, and what an
    *  empty canvas offers. */
   readonly templates: string;
@@ -679,6 +727,13 @@ export interface EditorLabels {
   readonly selectionBar: string;
   readonly moreActions: string;
   readonly align: string;
+  /** The bar that floats by an open text field: its name, and the
+   *  button for bold and the one that removes the selected words' link.
+   *  Italic, underline, the line through and the colour use the words
+   *  above. */
+  readonly textBar: string;
+  readonly bold: string;
+  readonly removeLink: string;
   /** The card that floats by an element under the pointer, named for the
    *  element. */
   elementCard(name: string): string;
@@ -729,6 +784,7 @@ export const EDITOR_LABELS: EditorLabels = {
   matchWidth: 'Match width',
   matchHeight: 'Match height',
   grid: 'Snap to grid',
+  snap: 'Snap',
   textView: 'Mermaid',
   commands: 'Commands',
   export: 'Export',
@@ -826,6 +882,32 @@ export const EDITOR_LABELS: EditorLabels = {
   shape: 'Shape',
   otherShapes: 'Other shapes',
   placeAndSize: 'Position and size',
+  rows: 'Rows',
+  stereotype: 'Stereotype',
+  rowPart: n => `Part ${n}`,
+  attributes: 'Attributes',
+  methods: 'Methods',
+  rowColumn: (role, n) =>
+    role === 'text'
+      ? `Column ${n}`
+      : { key: 'Key', name: 'Name', type: 'Type', comment: 'Comment' }[role],
+  rowLine: (row, count) => `Row ${row} of ${count}`,
+  rowCell: (column, row, count) => `${column}, row ${row} of ${count}`,
+  noKey: 'No key',
+  visibility: 'Visibility',
+  visibilities: {
+    none: 'None',
+    public: 'Public',
+    private: 'Private',
+    protected: 'Protected',
+    package: 'Package',
+  },
+  member: 'Member',
+  moveRowUp: 'Move row up',
+  moveRowDown: 'Move row down',
+  deleteRow: 'Delete row',
+  addRow: 'Add row',
+  addPart: 'Add part',
   cannotTurn: {
     off: 'Turning nodes is switched off in this editor.',
     sequence:
@@ -854,10 +936,6 @@ export const EDITOR_LABELS: EditorLabels = {
   axisY: 'Y',
   axisW: 'W',
   axisH: 'H',
-  headerSize: 'Header size',
-  resetHeaderSize: 'Reset header size',
-  tail: 'Tail',
-  resetTail: 'Reset tail length',
   outline: 'Outline',
   fill: 'Fill',
   textColour: 'Text colour',
@@ -873,6 +951,10 @@ export const EDITOR_LABELS: EditorLabels = {
   fontInDefault: name => `${name} (drawn in the default font)`,
   fontSize: 'Size',
   fontWeight: 'Weight',
+  italic: 'Italic',
+  underline: 'Underline',
+  strikethrough: 'Strikethrough',
+  textLines: 'Slant and lines',
   fontWeights: { 400: 'Regular', 500: 'Medium', 600: 'Semibold', 700: 'Bold' },
   textAlign: 'Alignment',
   textAligns: {
@@ -889,8 +971,6 @@ export const EDITOR_LABELS: EditorLabels = {
   lineWeight: 'Weight',
   routing: 'Routing',
   routings: { straight: 'Straight', orthogonal: 'Square', curved: 'Curved' },
-  messageKind: 'Message',
-  messageKinds: { sync: 'Call', async: 'Async', return: 'Reply' },
   dashed: 'Dashed',
   startHead: 'Start',
   endHead: 'End',
@@ -1026,6 +1106,11 @@ export const EDITOR_LABELS: EditorLabels = {
   historyDropped: n =>
     `${n} older ${n === 1 ? 'step was' : 'steps were'} dropped to keep the history short`,
   historyWent: title => `Now at: ${title}`,
+  writing: n =>
+    n === 0 ? 'Writing' : `Writing: ${n} ${n === 1 ? 'element' : 'elements'}`,
+  stopWriting: 'Stop',
+  showWriting: 'Show',
+  showWritingLabel: 'Show what is being written',
   minimap: 'Minimap',
   minimapRole: 'minimap',
   minimapHint:
@@ -1065,6 +1150,7 @@ export const EDITOR_LABELS: EditorLabels = {
     'This format is a file with no text to show. Download it to open it.',
   exportBusy: 'Making the file…',
   exportFailed: reason => `It could not be made: ${reason}`,
+  exportRefused: 'this app does not let it out.',
   exportWarnings: 'What this format cannot keep',
   exportWarningCodes: {},
   exportNotes: 'Notes',
@@ -1112,7 +1198,7 @@ export const EDITOR_LABELS: EditorLabels = {
   importFile: 'Choose a file',
   importDrop: 'Drop the file to read it',
   importFound: f =>
-    `${f.kind} in ${f.format === 'json' ? 'Drawsmith JSON' : f.format === 'drawio' ? 'draw.io' : f.format === 'plantuml' ? 'PlantUML' : 'Mermaid'}: ${f.nodes === 1 ? '1 node' : `${f.nodes} nodes`}, ${f.edges === 1 ? '1 edge' : `${f.edges} edges`}.`,
+    `${f.kind} in ${f.format === 'json' ? 'Drawsmith JSON' : f.format === 'drawio' ? 'draw.io' : f.format === 'plantuml' ? 'PlantUML' : f.format === 'kind' ? 'its own text' : 'Mermaid'}: ${f.nodes === 1 ? '1 node' : `${f.nodes} nodes`}, ${f.edges === 1 ? '1 edge' : `${f.edges} edges`}.`,
   diagramKind: kind =>
     ({
       flowchart: 'Flowchart',
@@ -1181,6 +1267,7 @@ export const EDITOR_LABELS: EditorLabels = {
   importBeside: 'Add beside',
   importBusy: 'Adding the diagram…',
   importFailed: reason => `It could not be added: ${reason}`,
+  importRefused: 'this app does not take it.',
   templates: 'New from template',
   templatesTitle: 'Start from a template',
   templatesDescription:
@@ -1212,6 +1299,9 @@ export const EDITOR_LABELS: EditorLabels = {
   foundNothing: query => `No element holds “${query}”.`,
   selectionBar: 'Selection actions',
   moreActions: 'More actions',
+  textBar: 'Text looks',
+  bold: 'Bold',
+  removeLink: 'Remove link',
   align: 'Align',
   elementCard: name => `About ${name}`,
   nothingToArrange:

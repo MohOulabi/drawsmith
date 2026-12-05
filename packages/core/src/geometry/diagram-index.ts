@@ -1,3 +1,4 @@
+import type { Kind } from '../kinds/kind';
 import { backdropIds } from '../model/backdrop';
 import { isActivationBar } from '../model/bar';
 import { laidOutAs } from '../model/layout-of';
@@ -13,8 +14,9 @@ import type {
 } from '../model/types';
 import type { DefaultLayout } from '../parts/layouts';
 import { flattenPath, insideOutline } from '../shapes/outline';
-import { placedOutline } from '../shapes/placed';
+import { placedOutline, placedPath } from '../shapes/placed';
 import type { ShapeRegistry } from '../shapes/registry';
+import type { ShapeDefinition } from '../shapes/types';
 import {
   along,
   cleanPoints,
@@ -67,6 +69,10 @@ export interface ElementRef {
 /** One drawn part of one element: what a point lands on. */
 export interface Hit extends ElementRef {
   part: IndexPart;
+  /** For a node, the name of the part of its shape the point is on, when
+   *  that part has one (`ShapePart.name`): a part drawn above the outline
+   *  wins over the body under it. Absent: the point is on no named part. */
+  shapePart?: string;
 }
 
 /** One drawn part of one element, with the box it is drawn in. */
@@ -143,6 +149,9 @@ export interface DiagramIndexOptions {
   /** The layout of a document that names none; see
    *  `DrawingOptions.defaultLayout`. Give every step the same. */
   defaultLayout?: DefaultLayout | undefined;
+  /** The host's own kinds; see `DrawingOptions.kinds`. Give every step
+   *  the same. */
+  kinds?: readonly Kind[] | undefined;
 }
 
 /**
@@ -188,6 +197,17 @@ interface Entry extends IndexedItem {
   /** A backdrop's body: a line or label near the point above it is taken
    *  before the body the point is inside. */
   beneath?: boolean;
+  /** A node's named shape parts, in the order drawn, which `shape` holds
+   *  beside the outline. */
+  named?: readonly NamedPart[];
+  /** With `named`, the node's outline alone. */
+  body?: Shape;
+}
+
+/** A part of a node's shape with a name, placed where it is drawn. */
+interface NamedPart {
+  readonly name: string;
+  readonly shape: Shape;
 }
 
 /** Computes something on first use and keeps it. */
@@ -574,15 +594,72 @@ export function createDiagramIndex(
     // A turned node is hit where its turned outline is; its entry's box
     // is the turned box's bounds.
     const polygons = lazy(() => placedOutline(def, n, box));
+    const outline = outlineShape(polygons);
+    const named = namedParts(def, n, box);
+    const bounds = grow(rotatedBounds(box), half);
     (into ?? nodes).push({
       kind: 'node',
       id: n.id,
       part: 'node',
-      box: grow(rotatedBounds(box), half),
+      box: named ? unionAll([bounds, grow(named.box, half)]) : bounds,
       half,
-      shape: outlineShape(polygons),
+      shape: named
+        ? named.parts.reduce((a, p) => eitherShape(a, p.shape), outline)
+        : outline,
+      ...(named && { named: named.parts, body: outline }),
       ...(into === frames && { beneath: true }),
     });
+  }
+
+  /** The parts of a host's shape that have a name, placed and turned as
+   *  the node is, with the box round them; undefined when it has none. A
+   *  built-in shape names none, so only a host's is asked. */
+  function namedParts(
+    def: ShapeDefinition,
+    n: DiagramNode,
+    box: NodeBox
+  ): { parts: NamedPart[]; box: Rect } | undefined {
+    if (!def.name.startsWith('custom:') || !def.parts) return undefined;
+    let given: ReturnType<NonNullable<ShapeDefinition['parts']>>;
+    try {
+      given = def.parts(box.w, box.h, n);
+    } catch {
+      return undefined;
+    }
+    const parts: NamedPart[] = [];
+    const boxes: Rect[] = [];
+    for (const part of Array.isArray(given) ? given : []) {
+      if (typeof part?.name !== 'string' || part.name === '') continue;
+      const d =
+        part.type === 'line'
+          ? `M${part.x1} ${part.y1}L${part.x2} ${part.y2}`
+          : part.type === 'path' && typeof part.d === 'string'
+            ? part.d
+            : undefined;
+      if (d === undefined) continue;
+      const placed = placedPath(d, box);
+      if (placed.length === 0) continue;
+      const filled =
+        part.type === 'path' &&
+        part.paint !== undefined &&
+        part.paint !== 'line' &&
+        part.paint !== 'none';
+      const lines = placed.map(poly =>
+        filled || part.type === 'path' ? [...poly, poly[0] as Point] : poly
+      );
+      const stroke: Shape = {
+        distance: p => {
+          if (filled && insideOutline(placed, p)) return 0;
+          let best = Number.POSITIVE_INFINITY;
+          for (const l of lines) best = Math.min(best, distanceToLine(p, l));
+          return best;
+        },
+        touches: r => lines.some(l => lineTouchesBox(l, r)),
+      };
+      parts.push({ name: part.name, shape: stroke });
+      boxes.push(boundsOf(placed.flat()));
+    }
+    return parts.length > 0 ? { parts, box: unionAll(boxes) } : undefined;
   }
 
   function edgeEntries(e: DiagramEdge, path: EdgePath): void {
@@ -665,9 +742,27 @@ export function createDiagramIndex(
     return out;
   }
 
-  const hitOf = (i: number): Hit => {
+  /** The entry at `i` as a hit at `p`, with the named part of its shape
+   *  the point is on: the topmost the point is on, else, outside the
+   *  body, the nearest within the slack `t`. */
+  const hitOf = (i: number, p: Point, t: number): Hit => {
     const e = entries[i] as Entry;
-    return { kind: e.kind, id: e.id, part: e.part };
+    const hit: Hit = { kind: e.kind, id: e.id, part: e.part };
+    if (!e.named) return hit;
+    let on: string | undefined;
+    let near: string | undefined;
+    let nearest = Number.POSITIVE_INFINITY;
+    for (const part of e.named) {
+      const d = part.shape.distance(p) - e.half;
+      if (d <= 0) on = part.name;
+      else if (d <= t && d < nearest) {
+        nearest = d;
+        near = part.name;
+      }
+    }
+    const inBody = e.body !== undefined && e.body.distance(p) === 0;
+    const name = on ?? (inBody ? undefined : near);
+    return name === undefined ? hit : { ...hit, shapePart: name };
   };
 
   return {
@@ -681,15 +776,17 @@ export function createDiagramIndex(
       for (const i of found) {
         const e = entries[i] as Entry;
         const d = e.shape.distance(p) - e.half;
-        if (d <= 0) return hitOf(e.beneath && near !== undefined ? near : i);
+        if (d <= 0)
+          return hitOf(e.beneath && near !== undefined ? near : i, p, t);
         if (d < nearest && d <= t) {
           near = i;
           nearest = d;
         }
       }
-      return near === undefined ? undefined : hitOf(near);
+      return near === undefined ? undefined : hitOf(near, p, t);
     },
-    hitTestAll: (point, o) => under(point, o).map(hitOf),
+    hitTestAll: (point, o) =>
+      under(point, o).map(i => hitOf(i, point, slack(o))),
     inRect(rect, o) {
       const inside = o?.mode === 'inside';
       const found = search(rect.x, rect.y, rect.x + rect.w, rect.y + rect.h);

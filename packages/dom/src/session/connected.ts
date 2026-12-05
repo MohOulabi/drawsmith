@@ -271,6 +271,7 @@ export function createConnectedNodes(deps: ConnectedDeps): ConnectedNodes {
       policy: st.policy,
       layouts: st.layouts,
       defaultLayout: st.defaultLayout,
+      kinds: st.kinds,
     });
     const plan = connectedNodePlan(ctx, base);
     if (!plan) return null;
@@ -313,6 +314,7 @@ export function createConnectedNodes(deps: ConnectedDeps): ConnectedNodes {
       policy: st.policy,
       layouts: st.layouts,
       defaultLayout: st.defaultLayout,
+      kinds: st.kinds,
     });
     let first: ConnectionRefusal | null = null;
     for (const args of tries) {
@@ -408,6 +410,7 @@ export function createConnectedNodes(deps: ConnectedDeps): ConnectedNodes {
           policy: st.policy,
           layouts: st.layouts,
           defaultLayout: st.defaultLayout,
+          kinds: st.kinds,
         }),
         pick
       );

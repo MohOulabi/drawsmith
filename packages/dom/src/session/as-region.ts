@@ -7,22 +7,42 @@ import type { DiagramDoc, HostLayouts } from '@drawsmith/core';
 import { asRegion, editingOf, type Op } from '@drawsmith/core/edit';
 
 /**
- * `doc` as the session edits it, and the ops that make it so from `doc`.
- * No ops, and `doc` itself, where its canvas is free already; for a
- * document with no node yet, whose first topic or lifeline comes by the
- * diagram's own keys and is made a region in the step that adds it; and
- * where only the host's default layout seats it (`defaultLayout`), which
- * the host may change while it is edited, so it is never written into
- * the document.
+ * `doc` in the form the session edits it in: `doc` itself where its
+ * canvas is free already; for a document with no node yet, whose first
+ * topic or lifeline comes by the diagram's own keys and is made a region
+ * in the step that adds it; and where only the host's default layout
+ * seats it (`defaultLayout`), which the host may change while it is
+ * edited, so it is never written into the document. A document of a
+ * host's kind is edited whole unless the kind's things are always one
+ * unit (`Kind.grouped`), when it is made one region too. Otherwise one
+ * region, whose id is `id` where given.
+ */
+export function editedForm(
+  doc: DiagramDoc,
+  host?: HostLayouts,
+  id?: string
+): DiagramDoc {
+  if (doc.nodes.length === 0) return doc;
+  const own = host?.layouts ? { layouts: host.layouts } : {};
+  // A document of a kind that is always one unit is made a region; one
+  // of any other kind is edited whole, by the kind.
+  const always =
+    doc.kind !== undefined &&
+    Array.isArray(host?.kinds) &&
+    host.kinds.some(k => k?.name === doc.kind && k.grouped === 'always');
+  if (!always && editingOf(doc, null, own).byPosition) return doc;
+  return asRegion(doc, host, id);
+}
+
+/**
+ * `doc` as the session edits it (`editedForm`), and the ops that make it
+ * so from `doc`: none where it is `doc` itself.
  */
 export function asEdited(
   doc: DiagramDoc,
   host?: HostLayouts
 ): { doc: DiagramDoc; ops: Op[] } {
-  if (doc.nodes.length === 0) return { doc, ops: [] };
-  const own = host?.layouts ? { layouts: host.layouts } : {};
-  if (editingOf(doc, null, own).byPosition) return { doc, ops: [] };
-  const next = asRegion(doc, host);
+  const next = editedForm(doc, host);
   if (next === doc) return { doc, ops: [] };
   const ops: Op[] = [];
   const was = doc as unknown as Record<string, unknown>;

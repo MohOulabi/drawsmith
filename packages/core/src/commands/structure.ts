@@ -1,6 +1,7 @@
 /* Commands that change structure: groups and paint order. */
 
 import { overlaps } from '../geometry/rect';
+import { groupedOf } from '../kinds/find';
 import { isSequenceDoc } from '../model/backdrop';
 import { isStack, stackOf } from '../model/stack';
 import type { DiagramDoc, Id } from '../model/types';
@@ -134,7 +135,9 @@ export const frameSelection: Command<GroupArgs> = (ctx, args) => {
  * level up and is selected. A frame's title, style and bounds go with it,
  * since they belong to the frame and not to what it held. With no group
  * selected, the group around the first selected node, as when the user has
- * entered it and picked one member. Locked groups stay.
+ * entered it and picked one member. Locked groups stay, and so does a
+ * region of a host's kind whose things are always one unit
+ * (`Kind.grouped`).
  */
 export const ungroup: Command<TargetArgs> = (ctx, args) => {
   const ids = targets(ctx, args.ids);
@@ -143,7 +146,9 @@ export const ungroup: Command<TargetArgs> = (ctx, args) => {
     const around = ids.map(id => parentOf(ctx.doc, id)).find(Boolean);
     groups = around ? [around] : [];
   }
-  groups = groups.filter(id => !isLocked(ctx, id));
+  // A locked group stays, and so does a region of a kind whose things
+  // are always one unit.
+  groups = groups.filter(id => !isLocked(ctx, id) && !alwaysGrouped(ctx, id));
   if (groups.length === 0) return NOTHING;
   const select = groups
     .flatMap(id => childrenOf(ctx.doc, id))
@@ -153,6 +158,16 @@ export const ungroup: Command<TargetArgs> = (ctx, args) => {
     select,
   };
 };
+
+/** Whether `id` is a region whose rule names a kind of the host's that
+ *  is always one unit (`Kind.grouped`). */
+function alwaysGrouped(ctx: CommandContext, id: Id): boolean {
+  const found = lookup(ctx.doc, id);
+  return (
+    found?.kind === 'group' &&
+    groupedOf(ctx.kinds, found.el.layout?.name) === 'always'
+  );
+}
 
 /** Arguments of `setFrame`. */
 export interface SetFrameArgs extends TargetArgs {

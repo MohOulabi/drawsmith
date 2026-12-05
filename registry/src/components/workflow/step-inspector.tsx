@@ -1,13 +1,13 @@
 // The inspector for a step: its name and its settings, each change one
 // undo step, with the registry's own sections (colour, place, arrange)
 // kept under a disclosure. For anything else it is the registry's
-// inspector as it comes. It reads the step through `kinds` and its fields
-// through `fields`, so it names no kind of its own.
+// inspector as it comes. It reads the step through `stepTypes` and its fields
+// through `fields`, so it names no type of its own.
 
 import type { DiagramNode } from '@drawsmith/core';
 import { patch } from '@drawsmith/core/edit';
 import { useDiagramStore, useNode, useSelection } from '@drawsmith/react/edit';
-import type { Json, StepKinds } from '@drawsmith/workflow';
+import type { Json, StepTypes } from '@drawsmith/workflow';
 import * as React from 'react';
 import {
   ChoiceField,
@@ -23,7 +23,7 @@ import {
 } from '@/components/ui/collapsible';
 
 /** A setting's field: its key in the step's settings, and what it takes.
- *  The value it starts at is the kind's own setting. */
+ *  The value it starts at is the type's own setting. */
 export type StepField =
   | { key: string; type: 'text' }
   | { key: string; type: 'number'; min: number; max: number }
@@ -46,18 +46,18 @@ export interface StepInspectorWords {
 /** One setting's field, which writes the step's whole settings back into
  *  its `meta` as one undo step. */
 function SettingField({
-  kinds,
+  stepTypes,
   node,
   field,
   words,
 }: {
-  kinds: StepKinds;
+  stepTypes: StepTypes;
   node: DiagramNode;
   field: StepField;
   words: StepInspectorWords;
 }): React.JSX.Element {
   const store = useDiagramStore();
-  const settings = kinds.settingsOf(node);
+  const settings = stepTypes.settingsOf(node);
   const value = settings[field.key];
   const set = (next: Json) =>
     store.run(patch, {
@@ -100,21 +100,21 @@ function SettingField({
   );
 }
 
-/** The step's own section: its name and its kind's fields. */
+/** The step's own section: its name and its type's fields. */
 function StepForm({
-  kinds,
+  stepTypes,
   node,
   fields,
   words,
 }: {
-  kinds: StepKinds;
+  stepTypes: StepTypes;
   node: DiagramNode;
-  fields: (kind: string) => readonly StepField[];
+  fields: (stepType: string) => readonly StepField[];
   words: StepInspectorWords;
 }): React.JSX.Element | null {
   const store = useDiagramStore();
-  const kind = kinds.kindOf(node);
-  if (kind === undefined) return null;
+  const stepType = stepTypes.typeOf(node);
+  if (stepType === undefined) return null;
   return (
     <section
       data-section='step'
@@ -128,10 +128,10 @@ function StepForm({
         value={node.label ?? ''}
         onCommit={label => store.run(patch, { id: node.id, set: { label } })}
       />
-      {fields(kind).map(field => (
+      {fields(stepType).map(field => (
         <SettingField
           key={`${node.id}:${field.key}`}
-          kinds={kinds}
+          stepTypes={stepTypes}
           node={node}
           field={field}
           words={words}
@@ -143,24 +143,24 @@ function StepForm({
 
 /** The inspector in the panels column. */
 export function StepInspector({
-  kinds,
+  stepTypes,
   fields,
   words,
 }: {
-  kinds: StepKinds;
-  /** The fields of a kind's settings, in order. */
-  fields: (kind: string) => readonly StepField[];
+  stepTypes: StepTypes;
+  /** The fields of a type's settings, in order. */
+  fields: (stepType: string) => readonly StepField[];
   words: StepInspectorWords;
 }): React.JSX.Element {
   const { ids } = useSelection();
   const node = useNode(ids.length === 1 ? (ids[0] as string) : '');
   const [open, setOpen] = React.useState(false);
-  if (!node || kinds.kindOf(node) === undefined) return <Inspector />;
+  if (!node || stepTypes.typeOf(node) === undefined) return <Inspector />;
   return (
     <Inspector>
       <StepForm
         key={node.id}
-        kinds={kinds}
+        stepTypes={stepTypes}
         node={node}
         fields={fields}
         words={words}
@@ -181,7 +181,7 @@ export function StepInspector({
   );
 }
 
-/** The name a new step of a kind starts with: the kind's own (`base`),
+/** The name a new step of a type starts with: the type's own (`base`),
  *  numbered from 2 when a step of that name is there already. */
 export function stepName(
   base: string,
@@ -197,17 +197,17 @@ export function stepName(
 }
 
 /**
- * A step made by a click on an out's point is a copy of its kind with no
+ * A step made by a click on an out's point is a copy of its type with no
  * name, and its card is HTML, so there is no field to type into on the
- * canvas. This gives it its kind's name (numbered where that name is taken)
+ * canvas. This gives it its type's name (numbered where that name is taken)
  * in the same undo step, and puts the focus in the name field of its
  * panel, so the person can type its own name at once.
  */
 export function NameNewSteps({
-  kinds,
+  stepTypes,
   number,
 }: {
-  kinds: StepKinds;
+  stepTypes: StepTypes;
   /** A number as the page writes it. Absent: as digits. */
   number?: (n: number) => string;
 }): null {
@@ -220,14 +220,17 @@ export function NameNewSteps({
           op.op === 'add' && op.node?.id ? [op.node.id] : []
         );
         const made = event.doc.nodes.filter(
-          n => added.includes(n.id) && !n.label && kinds.kindOf(n) !== undefined
+          n =>
+            added.includes(n.id) &&
+            !n.label &&
+            stepTypes.typeOf(n) !== undefined
         );
         const node = made[0];
-        const kind = kinds.kindOf(node);
-        if (made.length !== 1 || !node || kind === undefined) return;
+        const stepType = stepTypes.typeOf(node);
+        if (made.length !== 1 || !node || stepType === undefined) return;
         const id = node.id;
         const label = stepName(
-          kinds.labelOf(kind),
+          stepTypes.labelOf(stepType),
           event.doc.nodes.map(n => n.label),
           number
         );
@@ -242,7 +245,7 @@ export function NameNewSteps({
           focusName(id, label);
         });
       }),
-    [store, kinds, number]
+    [store, stepTypes, number]
   );
   return null;
 }

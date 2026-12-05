@@ -126,7 +126,7 @@ function boxes(): Promise<{
     const o = s.getOverlay().selection;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const it of o) {
-      const pts = it.kind === 'edge' ? it.points : [{ x: it.box.x, y: it.box.y }, { x: it.box.x + it.box.w, y: it.box.y + it.box.h }];
+      const pts = it.type === 'edge' ? it.points : [{ x: it.box.x, y: it.box.y }, { x: it.box.x + it.box.w, y: it.box.y + it.box.h }];
       for (const p of pts) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
     }
     const a = s.viewport.toClient(x0, y0), b = s.viewport.toClient(x1, y1);

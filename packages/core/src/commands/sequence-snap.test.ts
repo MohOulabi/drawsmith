@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { sequenceSnap } from '../model/sequence-snap';
 import type { DiagramDoc } from '../model/types';
-import { sequenceSnap } from './sequence-snap';
 
 /* B's header ends at 50; its messages are drawn at 80 and 120, a bar on
    it reaches 128, and a message between A and C at 200 is not on it. */
@@ -78,5 +78,37 @@ describe('sequenceSnap for a tail', () => {
       length: 12,
       stop: null,
     });
+  });
+});
+
+describe('sequenceSnap for a header', () => {
+  const header = (drop: number) => ({ kind: 'header', id: 'b', drop }) as const;
+
+  it('keeps a drop above the first thing on the lifeline, in whole units', () => {
+    expect(sequenceSnap(DOC, header(10.4), DRAWN)).toEqual({
+      drop: 10,
+      stop: null,
+    });
+  });
+
+  it('stops a little above the highest thing, named by it', () => {
+    // The bar starts at 74, the header is 50 tall: 74 - 8 - 50 = 16.
+    for (const drop of [16, 40, 400])
+      expect(sequenceSnap(DOC, header(drop), DRAWN)).toEqual({
+        drop: 16,
+        stop: { y: 66, at: 'bar' },
+      });
+  });
+
+  it('reads the top row from a header dropped already', () => {
+    const dropped: DiagramDoc = {
+      ...DOC,
+      nodes: DOC.nodes.map(n => (n.id === 'b' ? { ...n, drop: 10 } : n)),
+    };
+    const drawn = {
+      ...DRAWN,
+      boxes: { ...DRAWN.boxes, b: { x: 100, y: 10, w: 80, h: 50 } },
+    };
+    expect(sequenceSnap(dropped, header(30), drawn).drop).toBe(16);
   });
 });

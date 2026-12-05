@@ -167,6 +167,43 @@ describe('node sizes', () => {
     expect(size?.h).toBeGreaterThanOrEqual((comp?.y ?? 0) + (comp?.h ?? 0));
   });
 
+  it('puts each cell of rows that do not line up in its own column', () => {
+    const { text } = one({
+      label: 'order_item',
+      compartments: [['PK  id  bigint', 'FK  product_id  bigint']],
+    });
+    const comp = text?.compartments?.[0];
+    expect(comp?.rows.map(r => r.map(c => c.lines.join('')))).toEqual([
+      ['PK', 'id', 'bigint'],
+      ['FK', 'product_id', 'bigint'],
+    ]);
+    expect(comp?.key).toBe(true);
+  });
+
+  it('draws the same table from tabs as from padding', () => {
+    const padded = one(
+      { label: 'w', compartments: [['PK  id    uuid', '    name  text']] },
+      { kind: 'er' }
+    );
+    const tabbed = one(
+      { label: 'w', compartments: [['PK\tid\tuuid', '\tname\ttext']] },
+      { kind: 'er' }
+    );
+    expect(tabbed.size).toEqual(padded.size);
+    expect(tabbed.text).toEqual(padded.text);
+  });
+
+  it('takes only PK, FK and UK as keys', () => {
+    expect(
+      one({ label: 't', compartments: [['ID   int', 'URL  text']] }).text
+        ?.compartments?.[0]?.key
+    ).toBeUndefined();
+    expect(
+      one({ label: 't', compartments: [['PK, FK\tid', 'UK\tname']] }).text
+        ?.compartments?.[0]?.key
+    ).toBe(true);
+  });
+
   it('wraps long class rows', () => {
     const { text } = one({
       label: 'Store',

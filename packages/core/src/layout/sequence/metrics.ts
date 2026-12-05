@@ -31,6 +31,10 @@ export const SELF_LABEL_DX = 6;
 
 /** Width of an activation bar whose node gives none. */
 export const BAR_W = 12;
+/** Least space between two neighbouring stems, however close a person
+ *  spaces them: an activation bar's width, so two tails never meet or
+ *  pass. */
+export const LEAST_STEM_GAP = BAR_W;
 /** How far a nested activation bar is moved sideways from the one it is
  *  in. */
 export const BAR_NEST = 6;

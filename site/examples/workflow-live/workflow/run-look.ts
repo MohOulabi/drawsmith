@@ -2,7 +2,7 @@ import type { DiagramDoc, Id } from '@drawsmith/core';
 import { createTheme, type Marks } from '@drawsmith/core/svg';
 import { RUN_MARKS } from '@drawsmith/workflow/run';
 import { LINEWEIGHT_THEME } from '@/components/lineweight/lib/lineweight-theme';
-import { kinds } from './kinds';
+import { stepTypes } from './step-types';
 
 // [!mark marks:15]
 export const WORKFLOW_THEME = createTheme(
@@ -25,7 +25,7 @@ export const WORKFLOW_THEME = createTheme(
 export function waitingMarks(doc: DiagramDoc): Marks {
   const marks: Record<Id, string> = {};
   for (const node of doc.nodes)
-    if (kinds.kindOf(node) !== undefined) marks[node.id] = 'waiting';
+    if (stepTypes.typeOf(node) !== undefined) marks[node.id] = 'waiting';
   return marks;
 }
 
@@ -33,7 +33,7 @@ export function waitingMarks(doc: DiagramDoc): Marks {
 export function skippedMarks(doc: DiagramDoc, started: Set<Id>): Marks {
   const marks: Record<Id, string> = {};
   for (const node of doc.nodes)
-    if (kinds.kindOf(node) !== undefined && !started.has(node.id))
+    if (stepTypes.typeOf(node) !== undefined && !started.has(node.id))
       marks[node.id] = 'skipped';
   return marks;
 }

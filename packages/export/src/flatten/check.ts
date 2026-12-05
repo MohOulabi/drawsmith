@@ -61,6 +61,11 @@ export function checkFlatSvg(
 
   function check(el: XmlElement, italic: boolean, inherited: string): void {
     if (REFUSED_ELEMENTS.has(el.name)) note(el, 'element left in');
+    if (
+      el.name === 'tspan' &&
+      el.children.some(c => c.kind === 'element' && c.name === 'tspan')
+    )
+      note(el, 'a run inside a run, whose lines resvg breaks');
     const props: [string, string][] = el.attrs.map(a => [a.name, a.value]);
     for (const [p, v] of parseDeclarations(attr(el, 'style') ?? ''))
       props.push([p, v]);

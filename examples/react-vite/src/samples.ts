@@ -1,4 +1,5 @@
 // Samples from the test corpus, read as text at build time.
+import json from '../../../corpus/json/flowchart/architecture.json?raw';
 import serverless from '../../../corpus/mermaid/architecture/aws-serverless.mmd?raw';
 import domain from '../../../corpus/mermaid/class/ecommerce-domain.mmd?raw';
 import billing from '../../../corpus/mermaid/er/saas-billing.mmd?raw';
@@ -16,8 +17,8 @@ import lifecycle from '../../../corpus/mermaid/state/order-lifecycle.mmd?raw';
 export interface Sample {
   id: string;
   name: string;
-  /** The Mermaid text, or a way to load it for a sample too large to
-   *  ship with the page. */
+  /** The Mermaid text, or a document written as JSON, or a way to load
+   *  it for a sample too large to ship with the page. */
   text: string | (() => Promise<string>);
 }
 
@@ -45,6 +46,9 @@ export const SAMPLES: Sample[] = [
   { id: 'lifecycle', name: 'State', text: lifecycle },
   { id: 'launch', name: 'Mind map', text: launch },
   { id: 'reply', name: "A model's reply", text: reply },
+  /* A document written as JSON, which streams as Mermaid does: each box
+     and line is drawn once it is whole. */
+  { id: 'json', name: 'A document as JSON', text: json },
   { id: 'gantt', name: 'Gantt (not yet)', text: GANTT },
   {
     /* 2,000 services in 42 subgraphs with 5,065 calls, from the stress

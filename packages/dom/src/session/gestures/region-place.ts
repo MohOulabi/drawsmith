@@ -1,123 +1,130 @@
 // What a node put down at a point becomes: inside a region whose rule
 // places every member it is what that rule makes of it (a child topic of
-// a mind map, a lifeline at its turn in a sequence diagram, a member a
-// host's layout places), and anywhere else a free node where it is put.
+// a mind map, a lifeline at its turn in a sequence diagram, as their
+// kinds say, a member a host's layout places), and anywhere else a free
+// node where it is put.
 // The place gesture and the text tool share it.
 
-import type { DiagramDoc, Id, Point } from '@drawsmith/core';
+import type { Id, Landing, Point } from '@drawsmith/core';
 import {
-  addChild,
   addNode,
-  type DiagramStore,
   editingOf,
   lookup,
   type NodeContent,
 } from '@drawsmith/core/edit';
-import { regionOf } from '@drawsmith/core/svg';
-import type { Picture } from '../picture';
+import {
+  type KindPlace,
+  kindContext,
+  kindPlaceIn,
+  runLanding,
+} from '../kind-landing';
+import type { GestureContext } from './types';
 
 /**
- * Adds `node` put down at `point` inside the region of `picture` under it
- * whose rule places every member, as that rule's own model of editing
- * says: in a mind map a child topic of the topic it is on or nearest,
- * the line Tab makes; in a sequence diagram a lifeline at the turn among
- * the lifelines it falls in; under a host's layout a member it places,
- * with no place. A document whose own rule seats and that has no node yet
- * (an empty mind map) is asked as a whole. Gives the new node's id, null
- * when nothing was added, and undefined outside every such region, where
- * the node is taken where it is put.
+ * Adds `node` put down at `point` inside the region of the picture under
+ * it whose rule places every member, as that rule's own model of editing
+ * says: where a kind says what adding there does (`editing.add`, as a
+ * mind map makes it a child of the nearest topic and a sequence diagram
+ * a lifeline at the turn it falls in), that, and nothing where its
+ * landing runs nothing; under any other rule a member it places, with no
+ * place. Gives the new node's id, null when nothing was
+ * added, and undefined outside every such region, where the node is
+ * taken where it is put.
  */
 export function addInRegion(
-  store: DiagramStore,
-  picture: Picture | null,
+  ctx: GestureContext,
   node: NodeContent,
   point: Point
 ): Id | null | undefined {
+  const store = ctx.store;
+  const picture = ctx.picture();
+  // A kind that says where a new node lands is asked first.
+  const own = addLandingAt(ctx, node, point);
+  if (own) return landed(ctx, own);
   const st = store.getState();
   const region = picture?.regionUnder(point);
   const found = region === undefined ? undefined : lookup(st.doc, region);
   const rule = found?.kind === 'group' ? found.el.layout?.name : undefined;
-  const model =
-    region === undefined
-      ? editingOf(st.doc, null, st).model
-      : rule === 'radial'
-        ? 'mindmap'
-        : rule;
+  const model = region === undefined ? editingOf(st.doc, null, st).model : rule;
   if (model === null || model === undefined) return undefined;
-  if (region === undefined && model !== 'mindmap' && model !== 'sequence')
-    return undefined;
-  const into = region === undefined ? {} : { group: region };
-  const topic =
-    model === 'mindmap' && picture
-      ? nearestTopic(picture, region, point)
-      : undefined;
-  const out =
-    model === 'mindmap' && (topic !== undefined || region === undefined)
-      ? store.run(addChild, {
-          ...(topic !== undefined ? { id: topic } : {}),
-          node,
-        })
-      : model === 'sequence'
-        ? store.run(addNode, {
-            node: { ...node, ...into, shape: 'lifeline' },
-            ...(picture
-              ? { index: lifelineTurn(st.doc, picture, region, point) }
-              : {}),
-          })
-        : store.run(addNode, { node: { ...node, ...into } });
+  if (region === undefined) return undefined;
+  const out = store.run(addNode, { node: { ...node, group: region } });
   return out.ok && out.changed ? (store.getState().selection[0] ?? null) : null;
 }
 
-/** The topic of a mind map nearest `point` as drawn, among the members of
- *  the region `region` (the canvas's own nodes when undefined): the one it
- *  is on, else the one whose box is closest; undefined in an empty map. */
-function nearestTopic(
-  picture: Picture,
-  region: Id | undefined,
-  point: Point
-): Id | undefined {
-  let best: Id | undefined;
-  let far = Number.POSITIVE_INFINITY;
-  const doc = picture.doc;
-  for (const n of doc.nodes) {
-    const b = picture.box(n.id);
-    if (!b || n.hidden || regionOf(doc, n.id)?.id !== region) continue;
-    const dx = Math.max(b.x - point.x, 0, point.x - (b.x + b.w));
-    const dy = Math.max(b.y - point.y, 0, point.y - (b.y + b.h));
-    const d = dx * dx + dy * dy;
-    if (d < far) {
-      far = d;
-      best = n.id;
-    }
-  }
-  return best;
+/**
+ * Adds the first node of a document that holds none, as the kind the
+ * whole document is edited by says (`editing.add`, asked with nothing
+ * there). Gives the new node's id, and null when the kind says nothing
+ * or nothing was added.
+ */
+export function addFirst(ctx: GestureContext): Id | null {
+  const own = addLanding(ctx, null, {}, { x: 0, y: 0 });
+  return own ? landed(ctx, own) : null;
 }
 
-/** The turn among the lifelines of the region `region` (the canvas's own
- *  when undefined) that `point` falls in: before the first lifeline drawn
- *  past it in reading order (to its right, or to its left in a right to
- *  left diagram), else after the last. One added since the picture was
- *  drawn is passed over. */
-function lifelineTurn(
-  doc: DiagramDoc,
-  picture: Picture,
-  region: Id | undefined,
+/** Whether a typed character would add the first node of the document:
+ *  it holds none, and its kind says what adding there runs. */
+export function addsFirst(ctx: GestureContext): boolean {
+  if (ctx.store.getState().doc.nodes.length > 0) return false;
+  return addLanding(ctx, null, {}, { x: 0, y: 0 })?.landing.run !== undefined;
+}
+
+type Found = { place: KindPlace; landing: Landing };
+
+/** Runs what a kind said of a node added, and gives the node's id. */
+function landed(ctx: GestureContext, own: Found): Id | null {
+  const before = ctx.store.getState().doc;
+  runLanding(ctx, own.place, own.landing, []);
+  const after = ctx.store.getState();
+  return after.doc === before ? null : (after.selection[0] ?? null);
+}
+
+/**
+ * What the kind of the unit under `point` says of a node added there
+ * (`editing.add`): the unit and its landing. Undefined where no unit of a
+ * kind that says so is under the point, and where it gives no landing,
+ * so the node is added as a member the kind's layout places.
+ */
+export function addLandingAt(
+  ctx: GestureContext,
+  node: NodeContent,
   point: Point
-): number {
-  const group = region === undefined ? undefined : lookup(doc, region);
-  const way =
-    group?.kind === 'group'
-      ? (group.el.layout?.direction ?? doc.direction)
-      : doc.direction;
-  const rtl = way === 'RL';
-  const lifelines = doc.nodes.filter(
-    n => n.shape === 'lifeline' && regionOf(doc, n.id)?.id === region
+): Found | undefined {
+  return addLanding(
+    ctx,
+    ctx.picture()?.regionUnder(point) ?? null,
+    node,
+    point
   );
-  const past = lifelines.findIndex(n => {
-    const b = picture.box(n.id);
-    if (!b) return false;
-    const middle = b.x + b.w / 2;
-    return rtl ? middle < point.x : middle > point.x;
-  });
-  return past < 0 ? lifelines.length : past;
+}
+
+function addLanding(
+  ctx: GestureContext,
+  region: Id | null,
+  node: NodeContent,
+  point: Point
+): Found | undefined {
+  const doc = ctx.store.getState().doc;
+  const place = kindPlaceIn(ctx, doc, region);
+  const add = place?.kind.editing?.add;
+  if (!place || !add) return undefined;
+  const kctx = kindContext(ctx, place, doc, undefined, undefined, true);
+  if (!kctx) return undefined;
+  try {
+    const landing = add(
+      kctx,
+      { ...node },
+      {
+        at: point,
+        by: { x: 0, y: 0 },
+        pull: false,
+        reach: 0,
+        px: 1 / ctx.view.zoom(),
+      }
+    );
+    return landing ? { place, landing } : undefined;
+  } catch {
+    return undefined;
+  }
 }

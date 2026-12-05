@@ -18,7 +18,7 @@ function node(r: MermaidImported, id: string): DiagramNode | undefined {
 const codes = (r: MermaidImported): string[] => r.warnings.map(w => w.code);
 
 describe('ER diagrams', () => {
-  it('turns entities into nodes with one compartment of aligned rows', () => {
+  it('turns entities into nodes with one compartment of rows in tab form', () => {
     const r = read(
       [
         '  CUSTOMER ||--o{ ORDER : places',
@@ -40,9 +40,9 @@ describe('ER diagrams', () => {
           label: 'CUSTOMER',
           compartments: [
             [
-              '        name        string',
-              'PK      custNumber  string  the number on the card',
-              'FK, UK  sector      int',
+              '\tname\tstring',
+              'PK\tcustNumber\tstring\tthe number on the card',
+              'FK, UK\tsector\tint',
             ],
           ],
         },
@@ -62,10 +62,10 @@ describe('ER diagrams', () => {
     expect(r.warnings).toEqual([]);
   });
 
-  it('leaves out the key and comment columns when no row has one', () => {
+  it('starts a row with no key with a tab and leaves off an empty comment', () => {
     const r = read('  A {\n    int id\n    varchar(255) name\n  }');
     expect(node(r, 'A')?.compartments).toEqual([
-      ['id    int', 'name  varchar(255)'],
+      ['\tid\tint', '\tname\tvarchar(255)'],
     ]);
   });
 
@@ -158,7 +158,7 @@ describe('ER diagrams', () => {
     expect(node(read('  A {\n    int id PK\n', true), 'A')).toBeUndefined();
     const whole = read('  A {\n    int id PK\n    string name\n  }\n', true);
     expect(node(whole, 'A')?.compartments).toEqual([
-      ['PK  id    int', '    name  string'],
+      ['PK\tid\tint', '\tname\tstring'],
     ]);
     expect(codes(read('  A {\n    int id PK\n'))).toEqual(['unclosed-block']);
   });

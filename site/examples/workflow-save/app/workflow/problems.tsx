@@ -3,7 +3,7 @@
 import { useDiagramStore, useDoc } from '@drawsmith/react/edit';
 import { runStepRules } from '@drawsmith/workflow';
 import { useMemo } from 'react';
-import { RULES } from '../../workflow/kinds';
+import { RULES } from '../../workflow/step-types';
 
 export function Problems() {
   const { doc } = useDoc();

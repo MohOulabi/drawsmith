@@ -25,7 +25,7 @@
 // over it, and on release everything moved belongs to it, or to no frame
 // over open canvas, in the same undo step. A moving element's own frame
 // grows to follow it as layout fits it, until the element's centre is
-// more than `LEAVE_MARGIN` outside where the frame was when the drag
+// more than `feel.move.leave` outside where the frame was when the drag
 // began; from then on the frame fits what else it holds. Cmd (Ctrl
 // elsewhere) held moves without changing what belongs where. A backdrop
 // is not a container and never changes frame by a drop: it stays in its
@@ -95,7 +95,7 @@ const NO_GUIDES: readonly SnapGuide[] = [];
 
 /** The outline of the frame a drop would go into. */
 interface DropOutline extends Extract<Outline, { box: Rect }> {
-  kind: 'group';
+  type: 'group';
 }
 
 /**
@@ -106,8 +106,6 @@ interface DropOutline extends Extract<Outline, { box: Rect }> {
  * keeps its centre well inside this and the frame grows as before; only a
  * node carried clearly past the edge is let go.
  */
-export const LEAVE_MARGIN = 24;
-
 /** The size a frame emptied by a drag keeps when it had no bounds of its
  *  own, so it stays on the canvas to drop things into. */
 export const EMPTY_FRAME = { w: 160, h: 100 } as const;
@@ -142,6 +140,10 @@ interface Drag {
   last: Point;
   /** Snapping for this drag, over the boxes that stay still. */
   snap: Snapper | null;
+  /** What was asked to move, as `movingUnits` gave it. */
+  ids: Id[];
+  /** What is lifted above the rest while it moves. */
+  moving: Set<Id>;
   /** The boxes of what moves, as they were when the drag started. */
   boxes: Rect[];
   /** What moves, as units that can change frame. */
@@ -242,14 +244,7 @@ export const createMove: GestureFactory = ctx => {
       ? movingBoxes(picture, doc, ids, ctx.store.getState())
       : [];
     const vis = visibility(doc, ctx.store.getState());
-    const snap =
-      picture && boxes.length > 0
-        ? createSnap(stillBoxes(picture, doc, ids, ctx.store.getState()), {
-            ...snapOptions(doc),
-            zoom: ctx.view.zoom(),
-            view: ctx.view.visible(),
-          })
-        : null;
+    const snap = picture && boxes.length > 0 ? snapping(picture, ids) : null;
     const moving = withNested(doc, ids);
     const backdrops = backdropIds(doc);
     const was = new Map<Id, Rect>();
@@ -303,6 +298,8 @@ export const createMove: GestureFactory = ctx => {
       pending: null,
       last: origin,
       snap,
+      ids,
+      moving,
       boxes,
       units,
       targets,
@@ -312,6 +309,17 @@ export const createMove: GestureFactory = ctx => {
       seated: new Map(),
       ends: [...ends],
     };
+  }
+
+  /** Snapping over the boxes of `picture` that stay still while `ids`
+   *  move. */
+  function snapping(picture: Picture, ids: readonly Id[]): Snapper {
+    const st = ctx.store.getState();
+    return createSnap(stillBoxes(picture, st.doc, ids, st), {
+      ...snapOptions(st.doc),
+      zoom: ctx.view.zoom(),
+      view: ctx.view.visible(),
+    });
   }
 
   /** The boxes `moveBy` judges bends by, as drawn now, and those of the
@@ -400,7 +408,7 @@ export const createMove: GestureFactory = ctx => {
       const c = { x: u.center.x + d.applied.x, y: u.center.y + d.applied.y };
       const keep = u.frames.find(f => {
         const b = d.was.get(f);
-        return b !== undefined && holdsNear(b, c, LEAVE_MARGIN);
+        return b !== undefined && holdsNear(b, c, ctx.feel().move.leave);
       });
       if (keep !== u.frames[0]) out.set(u.id, keep);
     }
@@ -438,7 +446,7 @@ export const createMove: GestureFactory = ctx => {
       const id = targetAt(d, picture, d.last);
       const b = id === undefined ? undefined : picture.box(id);
       if (id !== undefined && b) {
-        next = { kind: 'group', id, box: b };
+        next = { type: 'group', id, box: b };
         const doc = ctx.store.getState().doc;
         const found = lookup(doc, id);
         if (found?.kind === 'group' && found.el.layout?.name === 'stack')
@@ -675,6 +683,17 @@ export const createMove: GestureFactory = ctx => {
       d?.edit.cancel();
       c?.edit.cancel();
       giveBack();
+    },
+    shown() {
+      // Text that arrived meanwhile was drawn into a new picture: what
+      // moves is lifted in it again, keeps the frame it is seated in for
+      // now, and snaps to the boxes it holds, those that arrived too.
+      const d = drag;
+      const picture = ctx.picture();
+      if (!d || !picture) return;
+      picture.lift(d.moving);
+      if (d.seated.size > 0) picture.regroup(d.seated);
+      if (d.snap) d.snap = snapping(picture, d.ids);
     },
     key(e, down) {
       if (!drag && !copying) return false;

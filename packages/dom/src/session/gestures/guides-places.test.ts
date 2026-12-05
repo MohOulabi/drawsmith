@@ -59,9 +59,9 @@ function shown(editor: EditorSession): string[] {
   return editor
     .getOverlay()
     .guides.map(g =>
-      g.kind === 'align'
+      g.type === 'align'
         ? `${g.axis} ${g.side} ${g.boxes.map(b => b.id).join(' ')}`
-        : `${g.kind} ${g.axis}`
+        : `${g.type} ${g.axis}`
     );
 }
 
@@ -118,7 +118,7 @@ describe('the guides in a frame', () => {
     expect(boxOf(editor, 'f').x).toBe(800);
     const on = editor
       .getOverlay()
-      .guides.flatMap(g => (g.kind === 'align' ? g.boxes.map(b => b.id) : []));
+      .guides.flatMap(g => (g.type === 'align' ? g.boxes.map(b => b.id) : []));
     expect(on).toContain('q');
     expect(on).not.toContain('p1');
     expect(on).not.toContain('p2');
@@ -157,7 +157,7 @@ describe('the guides in a group that is not drawn', () => {
     });
     const on = editor
       .getOverlay()
-      .guides.flatMap(g => (g.kind === 'align' ? g.boxes.map(b => b.id) : []));
+      .guides.flatMap(g => (g.type === 'align' ? g.boxes.map(b => b.id) : []));
     expect(on).toContain('q');
     expect(on).not.toContain('w2');
   });

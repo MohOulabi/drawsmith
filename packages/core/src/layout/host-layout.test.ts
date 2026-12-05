@@ -105,6 +105,26 @@ describe('what a host layout is given', () => {
     expect(fresh.geometry.nodes.map(n => n.x)).toEqual([0, 200, 400]);
   });
 
+  it('draws a node at a size it gives, and at the size measured else', async () => {
+    const d = { ...THREE, layout: 'custom:row' as const };
+    const tall: LayoutEngine = {
+      name: 'custom:row',
+      async run(given, o) {
+        const out = await row().run(given, o);
+        const nodes = out.doc.nodes.map(n =>
+          n.id === 'b' ? { ...n, h: 300 } : n
+        );
+        return { ...out, doc: { ...out.doc, nodes } };
+      },
+    };
+    const out = await laid(d, [tall]);
+    expect(out.geometry.nodes.map(n => [n.id, n.w, n.h])).toEqual([
+      ['a', 100, 40],
+      ['b', 100, 300],
+      ['c', 100, 40],
+    ]);
+  });
+
   it('reads the direction from the document', async () => {
     let seen: DiagramDoc['direction'];
     const d = {

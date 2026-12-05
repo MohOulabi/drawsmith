@@ -50,6 +50,7 @@ export const createPan: GestureFactory = ctx => {
       return true;
     },
     blur: release,
-    cursor: () => (space || ctx.tool() === PAN_TOOL ? 'grab' : null),
+    cursor: () =>
+      space || ctx.tool() === PAN_TOOL ? ctx.feel().cursors.grab : null,
   };
 };

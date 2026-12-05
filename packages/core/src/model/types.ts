@@ -30,8 +30,11 @@ import type {
   VALIGNS,
 } from './constants';
 
-/** What kind of diagram a document is. */
+/** A built-in kind of diagram. */
 export type DiagramKind = (typeof DIAGRAM_KINDS)[number];
+/** The kind a document names: built-in, or `custom:<name>` for one of the
+ *  host's own, given as `kinds`. */
+export type KindName = DiagramKind | `custom:${string}`;
 /** Flow axis and its sense: top to bottom, bottom to top, left to right,
  *  right to left. */
 export type Direction = (typeof DIRECTIONS)[number];
@@ -204,6 +207,12 @@ export interface NodeStyle {
   fontSize?: number;
   /** Label font weight. Absent: the theme's label weight. */
   fontWeight?: FontWeight;
+  /** The whole label slanted. Absent: upright. */
+  italic?: boolean;
+  /** The whole label with a line under it. Absent: none. */
+  underline?: boolean;
+  /** The whole label with a line through it. Absent: none. */
+  strikethrough?: boolean;
   /** Icon glyph colour. Absent: `color`. An icon the document carries
    *  with `colors: 'keep'`, and a path of a set's icon that keeps a colour,
    *  are drawn in their own colours whatever this says. */
@@ -266,6 +275,47 @@ export interface DocIcon {
   colors?: 'keep';
 }
 
+/**
+ * A stretch of a label with one look: its characters and how they look.
+ * A label with runs (`labelRuns`, `fromLabelRuns`, `toLabelRuns`) is its
+ * plain text cut into runs, in reading order as typed. Every field but
+ * `text` is optional, and a field left out takes the element's: a run's
+ * `fontWeight` wins over `style.fontWeight` for its characters only.
+ */
+export interface TextRun {
+  /** The characters, never empty. `\n` breaks the line, as in the label
+   *  itself. Required. */
+  text: string;
+  /** The weight of these characters. Absent: the element's. */
+  fontWeight?: FontWeight;
+  /** Slanted, or with `false` upright in an element whose style is
+   *  italic. Absent: as the element's. */
+  italic?: boolean;
+  /** A line under these characters, or with `false` none where the
+   *  element's style has one. Absent: as the element's. */
+  underline?: boolean;
+  /** A line through these characters, or with `false` none where the
+   *  element's style has one. Absent: as the element's. */
+  strikethrough?: boolean;
+  /** The colour of these characters. Absent: the element's text colour. */
+  textColor?: Color;
+  /** The size of these characters as a share of the element's label size,
+   *  from 0.25 to 4 (1.5 is half as large again), so they keep their
+   *  proportion when the element's size or the theme's changes. Absent:
+   *  1. */
+  fontScale?: number;
+  /** The font of these characters. Absent: the element's. */
+  font?: FontName;
+  /** A link these characters open in the viewer, read as a node's `link`
+   *  is: an `http`, `https` or `mailto` URL, or a relative reference. The
+   *  element's own `link`, where it has one, then covers its shape and
+   *  not these characters. Absent: none. */
+  link?: string;
+}
+
+/** How a run looks: a run without its text. */
+export type RunStyle = Omit<TextRun, 'text'>;
+
 /** How an edge looks. Every field is optional and falls back to the theme. */
 export interface EdgeStyle {
   /** Line and arrowhead colour. Absent: the theme's default edge colour for
@@ -287,6 +337,12 @@ export interface EdgeStyle {
   /** Font weight of the edge's labels. Absent: the theme's edge label
    *  weight. */
   fontWeight?: FontWeight;
+  /** Every label of the edge slanted. Absent: upright. */
+  italic?: boolean;
+  /** Every label of the edge with a line under it. Absent: none. */
+  underline?: boolean;
+  /** Every label of the edge with a line through it. Absent: none. */
+  strikethrough?: boolean;
 }
 
 /** How a group's frame looks. Every field is optional and falls back to the
@@ -320,6 +376,12 @@ export interface GroupStyle {
   fontSize?: number;
   /** Title font weight. Absent: the theme's frame title weight. */
   fontWeight?: FontWeight;
+  /** The whole title slanted. Absent: upright. */
+  italic?: boolean;
+  /** The whole title with a line under it. Absent: none. */
+  underline?: boolean;
+  /** The whole title with a line through it. Absent: none. */
+  strikethrough?: boolean;
 }
 
 /** An inclusive range of message indices. A message's index is its position
@@ -362,6 +424,18 @@ export interface DiagramNode {
    *  entity box it is the title; for a fragment, the operator (`alt`,
    *  `loop`). Absent: empty. */
   label?: string;
+  /** `label` cut into runs that each look their own way: bold, italic,
+   *  underlined, struck through, in a colour, size or font, or linked. The
+   *  runs' texts joined are exactly `label`, which always holds the whole
+   *  text; when they differ, `label` wins and the runs are fitted to it
+   *  by the text the two still share, or dropped when they share none.
+   *  Neighbouring runs look different, and at least one run looks other
+   *  than the element. A look over the whole label is said in `style`, not
+   *  here. At most 256 runs. For example, `"label": "Orders API v2"` with
+   *  `"labelRuns": [{ "text": "Orders API", "fontWeight": 700 }, { "text":
+   *  " v2" }]` draws "Orders API" bold and " v2" as the rest of the node.
+   *  Absent: the label is drawn in one look. */
+  labelRuns?: TextRun[];
   /** The node's outline. Absent: `rect`. */
   shape?: ShapeName;
   /** Left edge in canvas units. Set together with `y`, or neither. Absent:
@@ -399,7 +473,19 @@ export interface DiagramNode {
    *  drawn under the title and separated by rules. A class has fields and
    *  methods; an entity has one compartment of attribute rows. Present: the
    *  node is drawn as a class or entity box whatever its shape. Absent: no
-   *  compartments. */
+   *  compartments.
+   *
+   *  A row is one string. A tab parts its cells, so a compartment where
+   *  some row holds a tab is a table: `"PK\tid\tbigint"`, and
+   *  `"\temail\ttext"` for a row with no key. A table row always holds a
+   *  tab (`"PK\t"` is a key alone), and empty cells at its end may be left
+   *  off. Rows with no tab whose words are parted by two or more spaces are
+   *  read as a table too: cut where the columns start when the rows line
+   *  up, else each row at its own runs of spaces. Any other row is one
+   *  line, wrapped when long. In an entity document (`kind: 'er'`) a
+   *  table's cells are key, name, type and comment, in that order. Keys
+   *  are `PK`, `FK` and `UK`, alone or with commas, and a first column of
+   *  keys is drawn muted. */
   compartments?: string[][];
   /** A stereotype drawn as `«text»` above the title, such as `interface` or
    *  `table`. Absent: none. */
@@ -431,8 +517,26 @@ export interface DiagramNode {
    *  branch is open. */
   collapsed?: boolean;
   /** Lifelines only: length of the dashed stem below the header box, in canvas
-   *  units. Absent: layout sizes it to the last message. */
+   *  units. It never ends above the last thing on its lifeline (its lowest
+   *  message end or activation bar), where a shorter one is drawn as long
+   *  as that. Absent: layout sizes it to the last message. */
   stem?: number;
+  /** Lifelines only: how much more space stands before this lifeline in
+   *  its row than layout gives it, in canvas units, so it and every
+   *  lifeline after it move along. Less than none counts only when the
+   *  lifeline before it also has `room`, and never brings two stems closer
+   *  than an activation bar's width. Written by an editor when a person
+   *  spaces a lifeline by hand. A program that writes a diagram leaves it
+   *  out. Not read when every lifeline and message has a position. Absent:
+   *  the space layout gives. */
+  room?: number;
+  /** Lifelines only: how far the header starts below the top row, in canvas
+   *  units, above it when less than none. No message moves with it. Not
+   *  read for a lifeline a message creates, or when every lifeline and
+   *  message has a position. Written by an editor when a person drags a
+   *  header up or down. A program that writes a diagram leaves it out.
+   *  Absent: on the top row. */
+  drop?: number;
   /** Lifelines only (Mermaid `create`): index of the message at which this
    *  participant appears, usually the message that creates it; layout puts
    *  the header there instead of the top row. Absent: present from the
@@ -517,11 +621,26 @@ export interface DiagramEdge {
   /** Label at the middle of the edge. Plain text; `\n` breaks a line. An empty
    *  string is kept. Absent: no label. */
   label?: string;
+  /** `label` cut into runs that each look their own way: bold, italic,
+   *  underlined, struck through, in a colour, size or font, or linked. The
+   *  runs' texts joined are exactly `label`, which always holds the whole
+   *  text; when they differ, `label` wins and the runs are fitted to it
+   *  by the text the two still share, or dropped when they share none.
+   *  Neighbouring runs look different, and at least one run looks other
+   *  than the element. A look over every label of the edge is said in `style`, not
+   *  here. At most 256 runs. Absent: the label is drawn in one look. */
+  labelRuns?: TextRun[];
   /** Label at the `from` end, such as a cardinality (`1`, `0..*`). Absent:
    *  none. */
   fromLabel?: string;
+  /** `fromLabel` cut into runs, as `labelRuns` cuts `label`. Absent: one
+   *  look. */
+  fromLabelRuns?: TextRun[];
   /** Label at the `to` end. Absent: none. */
   toLabel?: string;
+  /** `toLabel` cut into runs, as `labelRuns` cuts `label`. Absent: one
+   *  look. */
+  toLabelRuns?: TextRun[];
   /** Flow edges: where the edge leaves the `from` node, a side or a port of
    *  its shape. Ignored on messages and on edges that start at a group.
    *  Absent, or a port the shape does not define: the router picks. */
@@ -602,6 +721,15 @@ export interface DiagramEdge {
   /** Messages only: vertical position of the message line in canvas units.
    *  Absent: layout places it from the message order. */
   y?: number;
+  /** Messages only: how much more space stands above this message than
+   *  layout gives it, in canvas units, so it and every message after it
+   *  move down together. Less than none counts only when the message
+   *  before it also has `room`, and never draws its line above what comes
+   *  before it. Written by an editor when a person spaces a message by
+   *  hand. A program that writes a diagram leaves it out. Not read when
+   *  every lifeline and message has a position. Absent: the space layout
+   *  gives. */
+  room?: number;
   /** Self-loops only: the side of the page the loop bows out to;
    *  `direction: 'RL'` does not swap the sides. Absent: `right`. */
   loopSide?: LoopSide;
@@ -622,6 +750,15 @@ export interface DiagramGroup {
   id: Id;
   /** The frame's title. Absent: no title. */
   label?: string;
+  /** `label` cut into runs that each look their own way: bold, italic,
+   *  underlined, struck through, in a colour, size or font, or linked. The
+   *  runs' texts joined are exactly `label`, which always holds the whole
+   *  text; when they differ, `label` wins and the runs are fitted to it
+   *  by the text the two still share, or dropped when they share none.
+   *  Neighbouring runs look different, and at least one run looks other
+   *  than the element. A look over the whole title is said in `style`, not
+   *  here. At most 256 runs. Absent: the label is drawn in one look. */
+  labelRuns?: TextRun[];
   /** Id of the group this one is nested in, named as a node names its
    *  group. The nesting must not form a cycle. Absent: a top-level group. */
   group?: Id;
@@ -754,9 +891,14 @@ export interface DiagramDoc {
   /** Format version. Always `1`. Required; `coerceDoc` adds it to input that
    *  has none. */
   version: 1;
-  /** What kind of diagram this is. A hint for layout, routing and defaults; it
-   *  never changes what is valid. Absent: `free`. */
-  kind?: DiagramKind;
+  /** What kind of diagram this is: one of `DIAGRAM_KINDS`, or
+   *  `custom:<name>` for a kind of the host's own, given as `kinds`. A
+   *  built-in kind chooses the layout and the defaults of a document that
+   *  names none. A host's kind is laid out and edited as the kind says,
+   *  and its layout is used whatever `layout` says. It never changes what
+   *  is valid, and a reader that was not given the kind draws the document
+   *  as `free`, by its `layout`, and keeps the name. Absent: `free`. */
+  kind?: KindName;
   /** Where the document was read from, set by the reader that made it and
    *  by nothing else: no command changes it and no export writes it. A
    *  writer of the same notation reads it to write the document back in the

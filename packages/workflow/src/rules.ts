@@ -11,23 +11,23 @@ import {
 } from '@drawsmith/core';
 import { stepName } from './connect';
 import { type Flow, readFlow } from './flow';
-import type { StepFinding, StepKinds, StepReport, StepRule } from './types';
+import type { StepFinding, StepReport, StepRule, StepTypes } from './types';
 
-/** The start of the rule names of the kinds `defineStepKinds` made:
+/** The start of the rule names of the types `defineSteps` made:
  *  `custom:workflow/`, then the namespace when they have one. */
-const PREFIXES = new WeakMap<StepKinds, string>();
+const PREFIXES = new WeakMap<StepTypes, string>();
 
-/** The rule names' start for kinds kept under `namespace`, remembered for
+/** The rule names' start for types kept under `namespace`, remembered for
  *  `hasStart`. */
 export function rulePrefix(
-  kinds: StepKinds,
+  stepTypes: StepTypes,
   namespace: string | undefined
 ): string {
   const prefix =
     namespace === undefined
       ? 'custom:workflow/'
       : `custom:workflow/${namespace}/`;
-  PREFIXES.set(kinds, prefix);
+  PREFIXES.set(stepTypes, prefix);
   return prefix;
 }
 
@@ -40,11 +40,11 @@ function startsOf(flow: Flow): Id[] {
 
 /** A step no start reaches. Silent when there is no start, which
  *  `hasStart` reports. */
-export function reachableRule(kinds: StepKinds, prefix: string): StepRule {
+export function reachableRule(stepTypes: StepTypes, prefix: string): StepRule {
   return {
     name: `${prefix}reachable`,
     check(doc) {
-      const flow = readFlow(kinds, doc);
+      const flow = readFlow(stepTypes, doc);
       const reached = new Set(startsOf(flow));
       if (reached.size === 0) return [];
       const queue = [...reached];
@@ -60,8 +60,8 @@ export function reachableRule(kinds: StepKinds, prefix: string): StepRule {
           out.push({
             path: `nodes[${s.index}]`,
             code: 'unreachable',
-            message: kinds.labels.findings.unreachable({
-              step: stepName(kinds, s.node),
+            message: stepTypes.labels.findings.unreachable({
+              step: stepName(stepTypes, s.node),
               port: '',
             }),
             step: s.node.id,
@@ -72,11 +72,14 @@ export function reachableRule(kinds: StepKinds, prefix: string): StepRule {
 }
 
 /** A port marked `required` with no line in the flow. */
-export function requiredPortsRule(kinds: StepKinds, prefix: string): StepRule {
+export function requiredPortsRule(
+  stepTypes: StepTypes,
+  prefix: string
+): StepRule {
   return {
     name: `${prefix}required-ports`,
     check(doc) {
-      const flow = readFlow(kinds, doc);
+      const flow = readFlow(stepTypes, doc);
       const out: StepFinding[] = [];
       for (const s of flow.steps.values()) {
         const id = s.node.id;
@@ -92,9 +95,9 @@ export function requiredPortsRule(kinds: StepKinds, prefix: string): StepRule {
           out.push({
             path: `nodes[${s.index}]`,
             code: 'port-unconnected',
-            message: kinds.labels.findings['port-unconnected']({
-              step: stepName(kinds, s.node),
-              port: kinds.labelOf(s.kind, port),
+            message: stepTypes.labels.findings['port-unconnected']({
+              step: stepName(stepTypes, s.node),
+              port: stepTypes.labelOf(s.stepType, port),
             }),
             step: id,
             port,
@@ -107,19 +110,22 @@ export function requiredPortsRule(kinds: StepKinds, prefix: string): StepRule {
 
 /** The rule that a document with steps has a start, a step with no ins.
  *  Not in `pack.rules`: a host that wants it adds it. Its name is
- *  `custom:workflow/has-start`, with the kinds' namespace after
+ *  `custom:workflow/has-start`, with the types' namespace after
  *  `workflow/` when they have one. */
-export function hasStart(kinds: StepKinds): StepRule {
+export function hasStart(stepTypes: StepTypes): StepRule {
   return {
-    name: `${PREFIXES.get(kinds) ?? 'custom:workflow/'}has-start`,
+    name: `${PREFIXES.get(stepTypes) ?? 'custom:workflow/'}has-start`,
     check(doc) {
-      const flow = readFlow(kinds, doc);
+      const flow = readFlow(stepTypes, doc);
       if (flow.steps.size === 0 || startsOf(flow).length > 0) return [];
       return [
         {
           path: '',
           code: 'no-start',
-          message: kinds.labels.findings['no-start']({ step: '', port: '' }),
+          message: stepTypes.labels.findings['no-start']({
+            step: '',
+            port: '',
+          }),
         },
       ];
     },

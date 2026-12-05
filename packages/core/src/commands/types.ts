@@ -1,3 +1,4 @@
+import type { RowRef } from '../model/rows';
 import type { DiagramDoc, Id } from '../model/types';
 import type { Op } from '../ops/types';
 import type { HostLayouts } from '../parts/layouts';
@@ -16,8 +17,8 @@ export type IdFactory = (doc: DiagramDoc) => NewId;
 /**
  * What a command reads: the document, the selection and how to name new
  * elements. Plain data, so a command can run without a store. It carries
- * what the host says about layout (`layouts` and `defaultLayout`, as the
- * store holds them), so a command asks `editingOf(ctx.doc, id, ctx)` and
+ * what the host says about layout (`layouts`, `defaultLayout` and `kinds`,
+ * as the store holds them), so a command asks `editingOf(ctx.doc, id, ctx)` and
  * gets the answer the editor draws by.
  */
 export interface CommandContext extends HostLayouts {
@@ -28,6 +29,9 @@ export interface CommandContext extends HostLayouts {
   /** The group the user has entered, whose members are selected one by one
    *  instead of as the group. Null when none is. */
   readonly entered: Id | null;
+  /** The selected row of the one selected node, or one cell of it. Null
+   *  when none is. The row commands act on it when they name no row. */
+  readonly row: RowRef | null;
   /** Names new elements. */
   readonly newId: NewId;
   /** What a person may do: the editor's policy, which commands obey
@@ -49,6 +53,10 @@ export interface CommandResult {
   /** The selection after the change. Absent: the selection stays, less any
    *  element the ops removed. */
   readonly select?: readonly Id[];
+  /** The selected row after the change: where the row the command acted
+   *  on is now, or null for none. Absent: the row stays, as long as its
+   *  node and its place are still there. */
+  readonly row?: RowRef | null;
 }
 
 /**

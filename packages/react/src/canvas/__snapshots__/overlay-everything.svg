@@ -1,0 +1,129 @@
+<svg aria-hidden="true">
+<g class="drawsmith-overlay" pointer-events="none" aria-hidden="true">
+<rect class="drawsmith-entered" data-drawsmith-overlay="selection" data-drawsmith-state="entered" data-drawsmith-outline="g" x="-4" y="-4" width="408" height="208" rx="3" fill="none" stroke="var(--drawsmith-selection)" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="4 3" vector-effect="non-scaling-stroke">
+</rect>
+<g class="drawsmith-regions">
+<g class="drawsmith-region" data-drawsmith-overlay="regions">
+<rect x="500" y="0" width="200" height="100" fill="none" stroke="var(--drawsmith-selection)" stroke-opacity="0.55" stroke-width="1" stroke-dasharray="4 3" vector-effect="non-scaling-stroke">
+</rect>
+<g class="drawsmith-region-chip">
+<rect x="500" y="-14" width="40" height="10" rx="2" fill="var(--drawsmith-surface)" stroke="var(--drawsmith-selection)" stroke-width="1" vector-effect="non-scaling-stroke">
+</rect>
+<text x="503.5" y="-9" dominant-baseline="central" text-anchor="start" direction="ltr" font-size="5.5" font-weight="600" font-family="var(--drawsmith-font)" fill="var(--drawsmith-selection)">Mind map</text>
+</g>
+</g>
+<g class="drawsmith-region" data-drawsmith-overlay="regions" data-drawsmith-state="selected far">
+<g class="drawsmith-region-chip">
+<rect x="800" y="-14" width="10" height="10" rx="2" fill="var(--drawsmith-selection)" stroke="var(--drawsmith-selection)" stroke-width="1" vector-effect="non-scaling-stroke">
+</rect>
+<g>
+<circle cx="803" cy="-10" r="0.5" fill="var(--drawsmith-surface)">
+</circle>
+<circle cx="805" cy="-10" r="0.5" fill="var(--drawsmith-surface)">
+</circle>
+<circle cx="807" cy="-10" r="0.5" fill="var(--drawsmith-surface)">
+</circle>
+<circle cx="803" cy="-8" r="0.5" fill="var(--drawsmith-surface)">
+</circle>
+<circle cx="805" cy="-8" r="0.5" fill="var(--drawsmith-surface)">
+</circle>
+<circle cx="807" cy="-8" r="0.5" fill="var(--drawsmith-surface)">
+</circle>
+</g>
+</g>
+</g>
+</g>
+<rect class="drawsmith-selection" data-drawsmith-overlay="selection" data-drawsmith-state="hovered" x="298" y="18" width="84" height="44" rx="3" fill="none" stroke="var(--drawsmith-selection)" stroke-opacity="0.55" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</rect>
+<rect class="drawsmith-drop" data-drawsmith-overlay="dropMarks" x="200" y="0" width="200" height="200" rx="3" fill="var(--drawsmith-selection)" fill-opacity="0.06" stroke="var(--drawsmith-selection)" stroke-width="2.5" vector-effect="non-scaling-stroke">
+</rect>
+<rect class="drawsmith-selection" data-drawsmith-overlay="selection" data-drawsmith-state="selected" x="8" y="18" width="124" height="64" transform="rotate(30 70 50)" rx="3" fill="none" stroke="var(--drawsmith-selection)" stroke-opacity="1" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</rect>
+<path class="drawsmith-selection" data-drawsmith-overlay="selection" data-drawsmith-state="selected" d="M0 0L0 50" fill="none" stroke="var(--drawsmith-selection)" stroke-opacity="0.3" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke">
+</path>
+<rect class="drawsmith-focus" data-drawsmith-overlay="selection" data-drawsmith-state="focused" fill="none" stroke="var(--drawsmith-selection)" stroke-width="2" vector-effect="non-scaling-stroke" x="5.75" y="15.75" width="128.5" height="68.5" rx="4.5">
+</rect>
+<rect class="drawsmith-marquee" data-drawsmith-overlay="marquee" x="5" y="5" width="50" height="40" fill="var(--drawsmith-selection)" fill-opacity="0.08" stroke="var(--drawsmith-selection)" stroke-width="1" vector-effect="non-scaling-stroke">
+</rect>
+<g class="drawsmith-guides">
+<path data-drawsmith-overlay="guides" data-drawsmith-guide="align" d="M10 0V200" fill="none" stroke="var(--drawsmith-guide)" stroke-width="1" vector-effect="non-scaling-stroke">
+</path>
+</g>
+<g class="drawsmith-connect">
+<rect class="drawsmith-target" data-drawsmith-overlay="connectPreview" x="298" y="18" width="84" height="44" rx="3" fill="none" stroke="var(--drawsmith-selection)" stroke-opacity="1" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</rect>
+<line class="drawsmith-connect-side" data-drawsmith-overlay="connectPreview" x1="300" y1="20" x2="300" y2="60" stroke="var(--drawsmith-selection)" stroke-width="3" stroke-linecap="round" vector-effect="non-scaling-stroke">
+</line>
+<g class="drawsmith-connect-preview" data-drawsmith-overlay="connectPreview">
+<path d="M150 50L280 40" fill="none" stroke="var(--drawsmith-selection)" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke">
+</path>
+<path d="M280 40L268.49552516728943 46.90268489962633L267.57516718067257 34.938031073607355Z" fill="var(--drawsmith-selection)">
+</path>
+</g>
+<path class="drawsmith-connect-moved" data-drawsmith-overlay="connectPreview" d="M1 1L2 2" fill="none" stroke="var(--drawsmith-selection)" stroke-width="1.5" stroke-opacity="0.6" stroke-linejoin="round" vector-effect="non-scaling-stroke">
+</path>
+<circle class="drawsmith-merge" data-drawsmith-overlay="connectPreview" data-drawsmith-state="merges" data-drawsmith-merge="merges" cx="280" cy="40" r="5" fill="none" stroke="var(--drawsmith-selection)" stroke-width="2" vector-effect="non-scaling-stroke">
+</circle>
+<circle class="drawsmith-connect-point" data-drawsmith-overlay="connectPoints" data-drawsmith-port="top" data-drawsmith-port-node="a" cx="70" cy="0" r="2" fill="var(--drawsmith-surface)" stroke="var(--drawsmith-selection)" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</circle>
+<circle class="drawsmith-connect-point" data-drawsmith-overlay="connectPoints" data-drawsmith-state="hovered" data-drawsmith-port="right" data-drawsmith-port-node="a" cx="150" cy="50" r="2.5" fill="color-mix(in srgb, var(--drawsmith-selection) 20%, var(--drawsmith-surface))" stroke="var(--drawsmith-selection)" stroke-width="2" vector-effect="non-scaling-stroke">
+</circle>
+<circle class="drawsmith-connect-point" data-drawsmith-overlay="connectPoints" data-drawsmith-state="active" data-drawsmith-port="left" data-drawsmith-port-node="b" cx="280" cy="40" r="2" fill="var(--drawsmith-selection)" stroke="var(--drawsmith-selection)" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</circle>
+<g class="drawsmith-slide" data-drawsmith-overlay="connectPreview">
+<path d="M300 20L300 60" fill="none" stroke="var(--drawsmith-selection)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke">
+</path>
+<line data-drawsmith-slide-tick="active" x1="304.9" y1="40" x2="295.1" y2="40" stroke="var(--drawsmith-selection)" stroke-width="2.5" stroke-linecap="round" vector-effect="non-scaling-stroke">
+</line>
+</g>
+<g class="drawsmith-end" data-drawsmith-overlay="lineHandles">
+<rect data-drawsmith-end="from" data-drawsmith-end-setting="automatic" x="-2" y="-2" width="4" height="4" rx="0.75" fill="var(--drawsmith-surface)" stroke="var(--drawsmith-selection)" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</rect>
+</g>
+<g class="drawsmith-end" data-drawsmith-overlay="lineHandles">
+<line class="drawsmith-end-tick" x1="0" y1="50" x2="0" y2="54.5" stroke="var(--drawsmith-selection)" stroke-width="2" stroke-linecap="round" vector-effect="non-scaling-stroke">
+</line>
+<rect data-drawsmith-end="to" data-drawsmith-end-setting="fixed" x="-2" y="48" width="4" height="4" rx="0.75" fill="var(--drawsmith-selection)" stroke="var(--drawsmith-surface)" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</rect>
+</g>
+</g>
+<rect class="drawsmith-resize-box" data-drawsmith-overlay="resizeHandles" x="-2" y="-2" width="304" height="104" fill="none" stroke="var(--drawsmith-selection)" stroke-width="1" vector-effect="non-scaling-stroke">
+</rect>
+<g class="drawsmith-handles">
+<rect class="drawsmith-handle" data-drawsmith-overlay="resizeHandles" data-drawsmith-handle="nw" transform="rotate(30 10 20)" x="8" y="18" width="4" height="4" rx="0.75" fill="var(--drawsmith-surface)" stroke="var(--drawsmith-selection)" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</rect>
+<rect class="drawsmith-handle" data-drawsmith-overlay="resizeHandles" data-drawsmith-handle="se" x="128" y="78" width="4" height="4" rx="0.75" fill="var(--drawsmith-surface)" stroke="var(--drawsmith-selection)" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</rect>
+</g>
+<g class="drawsmith-rotate" data-drawsmith-overlay="rotateHandle">
+<line x1="131.4142135623731" y1="18.585786437626904" x2="148.23223304703365" y2="1.7677669529663687" stroke="var(--drawsmith-selection)" stroke-width="1" vector-effect="non-scaling-stroke">
+</line>
+<circle data-drawsmith-rotate="a" cx="150" cy="0" r="2.5" fill="var(--drawsmith-surface)" stroke="var(--drawsmith-selection)" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</circle>
+</g>
+<path class="drawsmith-ghost" data-drawsmith-overlay="ghost" transform="translate(0 300)" d="M0 0H100V50H0Z" fill="var(--drawsmith-selection)" fill-opacity="0.12" stroke="var(--drawsmith-selection)" stroke-width="1.5" stroke-dasharray="4 3" vector-effect="non-scaling-stroke">
+</path>
+<line class="drawsmith-insert" data-drawsmith-overlay="dropMarks" x1="0" y1="400" x2="50" y2="400" stroke="var(--drawsmith-selection)" stroke-width="3" stroke-linecap="round" vector-effect="non-scaling-stroke">
+</line>
+<line class="drawsmith-stop" data-drawsmith-overlay="dropMarks" x1="0" y1="420" x2="50" y2="420" stroke="var(--drawsmith-selection)" stroke-width="2" stroke-linecap="round" vector-effect="non-scaling-stroke">
+</line>
+<g class="drawsmith-bends">
+<circle class="drawsmith-bend" data-drawsmith-overlay="lineHandles" data-drawsmith-state="set" data-drawsmith-bend="bend" data-drawsmith-bend-index="1" cx="0" cy="25" data-drawsmith-bend-set="true" r="2.5" fill="var(--drawsmith-selection)" fill-opacity="1" stroke="var(--drawsmith-surface)" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</circle>
+<circle class="drawsmith-bend" data-drawsmith-overlay="lineHandles" data-drawsmith-bend="middle" data-drawsmith-bend-index="0" cx="0" cy="12" r="2" fill="var(--drawsmith-selection)" fill-opacity="0.8" stroke="var(--drawsmith-surface)" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</circle>
+</g>
+<g class="drawsmith-label-place" data-drawsmith-overlay="lineHandles">
+<rect data-drawsmith-label-place="automatic" x="20" y="30" width="40" height="16" rx="1" fill="var(--drawsmith-selection)" fill-opacity="0" stroke="var(--drawsmith-selection)" stroke-width="1.5" stroke-dasharray="3 3" vector-effect="non-scaling-stroke">
+</rect>
+<path data-drawsmith-label-place="set" d="M50,18.25 L51.75,20 L50,21.75 L48.25,20 Z" fill="var(--drawsmith-selection)" stroke="var(--drawsmith-surface)" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</path>
+</g>
+<text class="drawsmith-hint" data-drawsmith-overlay="hint" x="12" y="-2" font-size="6" font-family="var(--drawsmith-font)" fill="var(--drawsmith-ink)" stroke="var(--drawsmith-surface)" stroke-width="2" paint-order="stroke" unicode-bidi="plaintext">
+<tspan>On the right side</tspan>
+<tspan fill="var(--drawsmith-muted)"> · Double click</tspan>
+</text>
+<circle class="drawsmith-hold" data-drawsmith-overlay="holdRing" cx="60" cy="60" r="11" fill="var(--drawsmith-selection)" fill-opacity="0.12" stroke="var(--drawsmith-selection)" stroke-width="1.5" opacity="0.6" vector-effect="non-scaling-stroke">
+</circle>
+</g>
+</svg>

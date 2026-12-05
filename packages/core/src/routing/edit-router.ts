@@ -33,6 +33,7 @@ import {
   type Router,
 } from '../router';
 import { busesOf, type EdgeBuses } from './bus';
+import { FRAME_BORDER_COST } from './frames';
 import {
   DocRouting,
   foldsOf,
@@ -90,8 +91,10 @@ export interface EditRouter {
    *  the moved end carried along. */
   step(timeUp?: () => boolean): RoutingStep;
   /** Reroutes every marked edge exactly and settles the edges this edit
-   *  changed, for when a drag rests or ends. Gives back the paths that
-   *  changed; nothing when nothing changed since the last call. */
+   *  changed, for when a drag rests or ends, sliding their stretches that
+   *  run beside a frame border off it where nothing else changes. Gives
+   *  back the paths that changed; nothing when nothing changed since the
+   *  last call. */
   settle(): EdgePath[];
   /** Ends an edit: the edges it changed are kept as they are from now
    *  on, as every other edge is. */
@@ -322,10 +325,14 @@ export interface CreateEditRouterOptions extends RoutingOptions {
 /**
  * A router for `doc` as laid out in `boxes` (a `Geometry`'s nodes and
  * groups), whose labels have the sizes in `sizes`. Without `drawn`, its
- * first paths are the ones `routeDoc` gives for the same input. With
- * `drawn`, the paths a picture shows (for this document, or for it before
- * an edit), it keeps every drawn path the difference between the two does
- * not have to change, and routes the rest round them.
+ * first paths are the ones `routeDoc` gives for the same input, with
+ * `borderCost` at `FRAME_BORDER_COST` where frames are drawn and the
+ * options give none. With `drawn`, the paths a picture shows (for this
+ * document, or for it before an edit), it keeps every drawn path the
+ * difference between the two does not have to change, and routes the rest
+ * round them. Lines routed again in an edit pay for running beside a frame
+ * border, and `settle` slides their stretches still beside one off it where
+ * nothing else changes, as a fresh layout does; no other line is touched.
  */
 export function createEditRouter(
   doc: DiagramDoc,
@@ -350,7 +357,12 @@ export function createEditRouter(
     if (path) req.route = path.points.map(p => ({ x: p.x, y: p.y }));
   }
   const requests = new Map<Id, EdgeRequest>(input.edges.map(e => [e.id, e]));
-  const router: Router = createRouter(input, r.options);
+  // Where frames are drawn, a search pays for running beside a border, as
+  // a fresh layout's does when it keeps off borders.
+  const router: Router = createRouter(input, {
+    ...(r.frames.length > 0 ? { borderCost: FRAME_BORDER_COST } : {}),
+    ...r.options,
+  });
   const current = new Map<Id, EdgePath>();
   /** The router's route each path was made from, so a route the router
    *  did not touch is not read again. */
@@ -372,6 +384,9 @@ export function createEditRouter(
    *  carried with a line whose two ends moved together. The label keeps
    *  it while it can, as a reshaped line's does. */
   const carried = new Map<Id, Point>();
+  /** Edges routed again in this edit whose line is not the one they had
+   *  before it: the ones `settle` slides off frame borders. */
+  const rerouted = new Set<Id>();
 
   const centre = (l: Rect | undefined): Point | undefined =>
     l && { x: l.x + l.w / 2, y: l.y + l.h / 2 };
@@ -464,10 +479,54 @@ export function createEditRouter(
       const was = current.get(id);
       if (was && !before.has(id)) before.set(id, was);
       current.set(id, p);
+      if (!r.routed.has(id) || again.has(id)) continue;
+      const first = before.get(id);
+      if (first && same(first, p)) rerouted.delete(id);
+      else rerouted.add(id);
     }
     return r.edges
       .map(e => fresh.get(e.id))
       .filter((p): p is EdgePath => p !== undefined);
+  };
+
+  /** Slides the stretches of the edges routed again in this edit that run
+   *  beside a frame border off it, where nothing else changes, as a fresh
+   *  layout does; every other line stays as drawn. Their labels are placed
+   *  again on the slid lines. Gives the ids of the edges it changed. */
+  const keepOffFrames = (): Set<Id> => {
+    const out = new Set<Id>();
+    if (r.frames.length === 0 || rerouted.size === 0) return out;
+    // A line bent by hand keeps the shape it was given.
+    const free = new Set<Id>();
+    for (const e of r.edges)
+      if (rerouted.has(e.id) && !e.waypoints?.length) free.add(e.id);
+    if (free.size === 0) return out;
+    // Copies, so the paths already handed out never change.
+    const all = r.edges
+      .map(e => current.get(e.id))
+      .filter((p): p is EdgePath => p !== undefined)
+      .map(p => ({ ...p }));
+    const slid = r.keepOffFrames(all, free);
+    for (const id of slid.slides.keys()) out.add(id);
+    for (const id of slid.reshaped) out.add(id);
+    if (out.size === 0) return out;
+    const taken: Rect[] = [];
+    const keep = new Map<Id, Point>();
+    for (const p of all) {
+      const c = centre(current.get(p.id)?.label);
+      if (!out.has(p.id)) {
+        if (p.label) taken.push(p.label);
+      } else if (c) keep.set(p.id, c);
+    }
+    r.placeLabels(all, new Map(), {
+      only: out,
+      taken,
+      onLine: true,
+      keep,
+      keepOnLine: new Set(keep.keys()),
+    });
+    for (const p of all) if (out.has(p.id)) current.set(p.id, p);
+    return out;
   };
 
   if (drawn) {
@@ -570,10 +629,18 @@ export function createEditRouter(
     },
     settle() {
       router.settle();
-      return collect();
+      const changed = collect();
+      const slid = keepOffFrames();
+      if (slid.size === 0) return changed;
+      const ids = new Set(changed.map(p => p.id));
+      return r.edges
+        .filter(e => ids.has(e.id) || slid.has(e.id))
+        .map(e => current.get(e.id))
+        .filter((p): p is EdgePath => p !== undefined);
     },
     commit() {
       router.commit();
+      rerouted.clear();
       replaced.clear();
       before.clear();
       shaped.clear();

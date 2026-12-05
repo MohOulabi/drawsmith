@@ -8,7 +8,9 @@
 import type {
   DiagramDoc,
   EdgePath,
+  Geometry,
   Id,
+  Kind,
   Point,
   Rect,
   ShapeRegistry,
@@ -19,16 +21,20 @@ import type {
   Ability,
   CanConnect,
   Command,
+  CommandEntry,
   DiagramStore,
   NodeContent,
+  RunOptions,
 } from '@drawsmith/core/edit';
 import type { Scene, Theme } from '@drawsmith/core/svg';
 import type { Labels } from '../../labels';
-import type { SnapHandle, SnapOptions } from '../../snap';
+import type { SnapOptions } from '../../snap';
 import type { NewNodeRequest, PortClickRequest } from '../connected';
 import type { ConnectionRefusal } from '../connection-refusal';
+import type { Feel } from '../feel';
 import type { FieldEvent, FieldReply } from '../field';
-import type { GestureOverlay, Ghost } from '../overlay';
+import type { GestureOverlay, Ghost, HandleTarget } from '../overlay';
+import type { OverlayName } from '../overlays';
 import type { MeasureNode, Picture } from '../picture';
 import type { SelectionChange } from '../selection';
 import type { PointerKind } from '../touch';
@@ -39,24 +45,13 @@ import type { PointerKind } from '../touch';
 export type Target =
   /** A node or an edge, or a frame by its border or its title. */
   | { kind: 'element'; hit: Hit }
-  /** A resize handle round element `id`. */
-  | { kind: 'handle'; id: Id; handle: SnapHandle }
-  /** The handle at the end of lifeline `id`'s tail. */
-  | { kind: 'tail'; id: Id }
-  /** The handle that turns node `id`. */
-  | { kind: 'rotate'; id: Id }
-  /** A point on element `id` that edges attach to. */
-  | { kind: 'port'; id: Id; port: string }
+  /** A handle the session draws. */
+  | HandleTarget
   /** Nothing drawn: empty canvas, or with `frame` the body of that
    *  drawn frame, where no member is, which a click selects and a drag
    *  draws the selection rectangle from, or moves the frame by once it
    *  is selected. */
-  | { kind: 'empty'; frame?: Id }
-  /** The handle at the `from` or `to` end of edge `id`. */
-  | { kind: 'end'; id: Id; end: 'from' | 'to' }
-  /** A handle that bends edge `id`: at bend `index`, or with `middle` at
-   *  the middle of the segment from point `index`. */
-  | { kind: 'bend'; id: Id; index: number; middle: boolean };
+  | { kind: 'empty'; frame?: Id };
 
 /** A pointer as a gesture reads it. */
 export interface PointerInput {
@@ -85,8 +80,9 @@ export interface PressInput extends PointerInput {
 export interface LiveEdit {
   /** True until it is committed or cancelled. */
   readonly open: boolean;
-  /** Runs a command as one frame. */
-  run<A>(command: Command<A>, args: A): void;
+  /** Runs a command as one frame, under the store's `options` when a
+   *  command is run by its name. */
+  run<A>(command: Command<A>, args: A, options?: RunOptions): void;
   /** Routes edges exactly, draws the whole scene once and makes every
    *  frame one undo step. */
   commit(): void;
@@ -202,6 +198,9 @@ export interface GestureContext {
   readonly routes: GestureRoutes;
   readonly connecting: GestureConnecting;
   readonly text: GestureText;
+  /** Whether the overlay `name` is on (the session's `overlays`). One
+   *  that is off is not worked out and takes no press. */
+  shows(name: OverlayName): boolean;
   /** Measures one node as its document would, at the size it gives. */
   measureNode: MeasureNode;
   /** The measurer labels are measured with; null until it is loaded. */
@@ -218,6 +217,11 @@ export interface GestureContext {
    *  (a sequence diagram, a mind map) or there is no picture. Only one is
    *  open at a time. */
   edit(): LiveEdit | null;
+  /** Opens what the frames of a kind's live move in the unit `region` are
+   *  run in: a live edit where the session lays that unit out at once
+   *  itself, so the picture follows each frame, and otherwise a store
+   *  gesture, each frame drawn again from the document. */
+  frames(region: Id | null): LiveEdit;
   /** Changes the selection as a press does. */
   select(change: SelectionChange): void;
   /** Asks for a frame: the running gesture's `frame` is called in it. */
@@ -238,6 +242,25 @@ export interface GestureContext {
    *  frame's update does not draw. The new picture comes a little later
    *  (`picture()` then holds the store's document). */
   drawFromDocument(): void;
+  /** The command run under `name`: a built-in one, a host's, or one a
+   *  kind brings (`custom:timeline/moveEvent`). */
+  command(name: string): CommandEntry | undefined;
+  /** Kinds of the library's own, each found by the built-in name of the
+   *  diagram its things are edited as. */
+  ownKinds(): readonly Kind[];
+  /** Does what the session does after the command `name` changed the
+   *  document when a key ran it: the text field of a topic just added
+   *  opens. */
+  followed(name: string): void;
+  /** One unit of `kind` laid out at once where it stands: `doc` is the
+   *  unit's own document, changed or not, and `region` the group that is
+   *  the unit (null for the whole document). Undefined when the kind's
+   *  layout cannot be run at once. */
+  layoutUnit(
+    kind: Kind,
+    region: Id | null,
+    doc: DiagramDoc
+  ): Geometry | undefined;
   /** Says something in the session's polite announcement. */
   announce(text: string): void;
   /** Whether the keymap does something with a key, so a gesture leaves
@@ -249,6 +272,10 @@ export interface GestureContext {
    *  call of the snap module (see `hostSnapping`); a gesture adds the
    *  zoom, and may turn a kind off for itself. */
   snapping(): SnapOptions;
+  /** How the editor feels in the hand: every distance, size and timing
+   *  a gesture works by, read when it is needed, so a change reaches the
+   *  next press. */
+  feel(): Feel;
   /** Asks for a context menu at a pointer, as a right click does: what is
    *  under it is selected first unless it is selected already, empty
    *  canvas clears the selection. False, and nothing changes, when nobody

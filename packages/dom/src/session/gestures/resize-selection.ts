@@ -28,18 +28,12 @@ import {
   resizeSelection,
 } from '@drawsmith/core/edit';
 import { rotatedBounds } from '@drawsmith/core/svg';
+import type { Feel } from '../feel';
 import { frameLimits, type Limits, nodeLimits } from '../limits';
 import type { ResizeHandle } from '../overlay';
 import type { Picture } from '../picture';
 import { boxesBox } from '../rects';
-import {
-  alone,
-  HANDLE_HIT,
-  HANDLE_OFFSET,
-  handleGesture,
-  handlesOf,
-  sides,
-} from './handles';
+import { alone, handleGesture, handlesOf, sides } from './handles';
 import type { GestureContext, GestureFactory } from './types';
 
 /** What the box of handles is drawn round. */
@@ -91,10 +85,14 @@ function shownFor(
 /** The handles of a box seen at `zoom`: side handles that would overlap a
  *  corner's, along an axis thinner on screen than a handle's reach, are
  *  left out. */
-function handlesFor(box: Rect, zoom: number): ResizeHandle[] {
-  const narrow = box.w * zoom < HANDLE_HIT;
-  const low = box.h * zoom < HANDLE_HIT;
-  return handlesOf(box, HANDLE_OFFSET / zoom).filter(
+function handlesFor(
+  box: Rect,
+  zoom: number,
+  feel: Feel['resize']
+): ResizeHandle[] {
+  const narrow = box.w * zoom < feel.hit;
+  const low = box.h * zoom < feel.hit;
+  return handlesOf(box, feel.offset / zoom).filter(
     m =>
       !(narrow && (m.handle === 'n' || m.handle === 's')) &&
       !(low && (m.handle === 'e' || m.handle === 'w'))
@@ -244,7 +242,7 @@ export const createResizeSelection: GestureFactory = ctx => {
       memo = { picture, doc, selection, shown };
       return shown;
     },
-    handles: (t, zoom) => handlesFor(t.box, zoom),
+    handles: (t, zoom) => handlesFor(t.box, zoom, ctx.feel().resize),
     overlay: t => ({ resizeBox: t.box }),
     moving: t => t.parts.units,
     // The box round several elements is nobody's width or height, so it

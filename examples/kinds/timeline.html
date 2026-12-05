@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect width=%2716%27 height=%2716%27 rx=%274%27 fill=%27%2314b8a6%27/%3E%3C/svg%3E" />
+    <title>A timeline</title>
+    <link rel="stylesheet" href="/src/page.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>A timeline</h1>
+        <div id="tools" role="toolbar" aria-label="A timeline tools"></div>
+        <a href="./">Both kinds</a>
+      </header>
+      <svg id="editor" role="application" aria-label="The timeline, as an editor"></svg>
+      <aside>
+        <label for="text">The timeline as text</label>
+        <textarea id="text" spellcheck="false"></textarea>
+      </aside>
+      <footer>
+        <span id="help"></span>
+        <span id="said" role="status" aria-live="polite"></span>
+      </footer>
+    </main>
+    <script type="module" src="/src/timeline-page.ts"></script>
+  </body>
+</html>

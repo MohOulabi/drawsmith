@@ -4,8 +4,12 @@
  * its turn.
  */
 import { describe, expect, it } from 'vitest';
-import { SCENE_WORD_LOSSES } from '../../../core/src/svg/scene-words.losses';
-import { rotated, sceneWords } from '../../../core/src/svg/test-docs';
+import {
+  RICH_TEXT_LOSSES,
+  SCENE_WORD_LOSSES,
+} from '../../../core/src/svg/scene-words.losses';
+import { richText, rotated, sceneWords } from '../../../core/src/svg/test-docs';
+import { flattenSvg } from '../flatten/flatten';
 import { sceneOf, svgOf } from '../flatten/test-corpus';
 import { renderPdf } from './index';
 import { contentOf, pdfObjects } from './test-dump';
@@ -45,3 +49,33 @@ describe('the words of a scene item, in a PDF', () => {
     expect(content).toContain('BT');
   });
 });
+
+describe('labels in several looks, in a PDF', () => {
+  it('keeps every look of every run, as the list says', async () => {
+    expect(RICH_TEXT_LOSSES.pdf.loses).toEqual([]);
+    const scene = await sceneOf(richText().doc);
+    if (!scene) throw new Error('not laid out');
+    const { pdf } = await renderPdf(svgOf(scene));
+    const content = contentOf(pdf);
+    const read = await readPdf(pdf);
+    // the node's link and the run's, each its own annotation
+    expect(read.links.map(l => l.url).sort()).toEqual([
+      'https://example.com/guide?a=1&b=2',
+      'https://example.com/node',
+    ]);
+    // a run in italic leant by its text matrix
+    expect(content).toMatch(/^1 0 0\.25 -1 [-\d.]+ [-\d.]+ Tm$/m);
+    // lines under and through runs, as filled bars
+    const bars = content.match(/^[-\d.]+ [-\d.]+ [\d.]+ [\d.]+ re f$/gm) ?? [];
+    expect(bars.length).toBeGreaterThanOrEqual(RICH_TEXT_WORDS_LINES);
+    // a run of its own size and a run of its own colour inside the text
+    expect(content).toMatch(/\/F\d+ 21\.75 Tf/);
+    expect(read.text.join(' ')).toContain('runbook');
+    // the flat SVG it was made from holds the same runs
+    expect(flattenSvg(svgOf(scene))).toContain('runbook');
+  });
+});
+
+/** Runs drawing a line under or through them in the rich text document,
+ *  each line a bar: one per run with a line, a run with both two. */
+const RICH_TEXT_WORDS_LINES = 10;

@@ -2,6 +2,7 @@
 
 import type { ShapeName } from '@drawsmith/core';
 import type { Op } from '@drawsmith/core/edit';
+import { mindMap, sequence } from '@drawsmith/core/kinds';
 import {
   ariaKeys,
   Canvas,
@@ -14,7 +15,11 @@ import {
   FIND_ACTION,
   formatKeys,
   type KeyBinding,
+  makeRoom,
   type NodeSpec,
+  OVERLAY_NAMES,
+  type OverlayName,
+  type OverlayOptions,
   useAbilities,
   useDiagramStore,
   useDoubleClick,
@@ -60,8 +65,13 @@ import {
   EmptyCanvas,
   TemplateDialog,
 } from '@/components/editor/template-dialog';
+import { TextBar } from '@/components/editor/text-bar';
 import { ToolRail } from '@/components/editor/tool-rail';
-import { ZoomControl } from '@/components/editor/zoom-control';
+import { WritingBar } from '@/components/editor/writing-bar';
+import {
+  SnapSwitchContext,
+  ZoomControl,
+} from '@/components/editor/zoom-control';
 import { PanelIcon } from '@/components/icons/panel';
 import { DirectionProvider } from '@/components/ui/direction';
 import { PortalContainer } from '@/components/ui/portal-container';
@@ -148,6 +158,18 @@ export interface EditorShellProps extends Omit<EditorRootProps, 'children'> {
    *  when the editor starts. Default true; false leaves a drop on a line's
    *  end to the node, its side or its connection point. */
   mergeOnDrop?: boolean;
+  /** Which of the things the canvas draws over the diagram are on, by
+   *  name, as `createEditor` takes them: each on unless false. Off, one
+   *  is not drawn and takes no press, as `<Canvas.Regions show={false} />`
+   *  inside the canvas does. `{ regions: false }` draws no hairline and
+   *  no chip round a region; the region is still chosen with Escape from
+   *  something in it, or from the element list. */
+  overlays?: OverlayOptions;
+  /** What goes inside the canvas: its own components that restyle,
+   *  replace or remove what it draws over the diagram, such as
+   *  `<Canvas.KindHandles>` given a function that draws a kind's handles
+   *  the host's way. */
+  canvasChildren?: React.ReactNode;
   /** The host's own header, above everything. */
   header?: React.ReactNode;
   /** The document bar along the top. */
@@ -167,6 +189,9 @@ export interface EditorShellProps extends Omit<EditorRootProps, 'children'> {
   minimap?: React.ReactNode;
   /** The zoom control, in the canvas's near corner. */
   zoomControl?: SlotContent;
+  /** The bar with its Stop button shown at the canvas's top while text
+   *  arrives (`source` with `streaming`). */
+  writingBar?: SlotContent;
   /** The menu a right click, a long press, the ContextMenu key or
    *  Shift+F10 opens. */
   contextMenu?: SlotContent;
@@ -191,10 +216,30 @@ export interface EditorShellProps extends Omit<EditorRootProps, 'children'> {
    *  is on, Alt+F10 (the `focusFloating` host action) reaches it from the
    *  canvas. */
   selectionBar?: boolean | React.ReactNode;
+  /** The bar of looks that floats above an open text field, for the words
+   *  selected in it: absent or false for none (the default), true for the
+   *  registry's `TextBar`, or an element of the host's own. */
+  textBar?: boolean | React.ReactNode;
   /** The card that floats by an element under the pointer: absent or
    *  false for none, true for the registry's `HoverCard`, or an element of
    *  the host's own. While it is on, Alt+F10 reaches it too. */
   hoverCard?: boolean | React.ReactNode;
+  /** The two plus handles by a mind map topic selected alone, which add a
+   *  child and the next sibling: absent or false for none, true to give
+   *  the editor the library's mind map kind (`mindMap`), whose handles
+   *  they are. A kind named `mindmap` in `kinds` is the host's own mind
+   *  map and is left as it is. `Editor` turns them on. While they are on,
+   *  Alt+F10 puts the keys on the handles of what is selected. */
+  topicButtons?: boolean;
+  /** The plus buttons of a sequence diagram: one by a lifeline selected
+   *  alone, which adds an activation bar, and one by the first of the
+   *  messages selected, which wraps them in a fragment. Absent or false
+   *  for none, true to give the editor the library's sequence kind
+   *  (`sequence`), whose handles they are. A kind named `sequence` in
+   *  `kinds` is the host's own and is left as it is. `Editor` turns them
+   *  on. While they are on, Alt+F10 puts the keys on the handles of what
+   *  is selected. */
+  sequenceButtons?: boolean;
   /** The diagram as text, shown in the canvas's place while the bar's
    *  switch is on. Absent, the switch is not shown. */
   textView?: React.ReactNode;
@@ -209,7 +254,7 @@ export interface EditorShellProps extends Omit<EditorRootProps, 'children'> {
   fileState?: React.ReactNode;
   /** Opens the host's own export from the bar's button, in place of the
    *  shell's export dialog. */
-  onExport?: () => void;
+  openExport?: () => void;
   /** An export control in place of the bar's button; false for none. */
   exportButton?: React.ReactNode;
   /** The exporters the shell's export dialog offers: a list in place of
@@ -221,7 +266,7 @@ export interface EditorShellProps extends Omit<EditorRootProps, 'children'> {
   exportFileName?: string;
   /** Opens the host's own import from the bar's button, in place of the
    *  shell's import dialog. */
-  onImport?: () => void;
+  openImport?: () => void;
   /** An import control in place of the bar's button; false for none. */
   importButton?: React.ReactNode;
   /** The starting points the template dialog offers, opened from the
@@ -250,6 +295,28 @@ export type DoubleClickPlacing =
   | ((request: DoubleClickRequest) => NodeSpec | null | undefined);
 
 /** What to draw in a slot: the host's, the shell's, or nothing. */
+/** The canvas's own component for each overlay `overlays` turns off,
+ *  told to show nothing. */
+function OverlaysOff({
+  overlays,
+}: {
+  overlays: OverlayOptions;
+}): React.JSX.Element {
+  return (
+    <>
+      {OVERLAY_NAMES.filter(name => overlays[name] === false).map(name => {
+        const Off = Canvas[componentOf(name)];
+        return <Off key={name} show={false} />;
+      })}
+    </>
+  );
+}
+
+/** The name an overlay's component is carried under on `Canvas`. */
+function componentOf(name: OverlayName): Capitalize<OverlayName> {
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)}` as Capitalize<OverlayName>;
+}
+
 function slotOf(given: SlotContent | undefined, made: () => React.ReactNode) {
   if (given === false || given === null) return null;
   if (given === undefined || given === true) return made();
@@ -457,9 +524,9 @@ function Frame(props: EditorShellProps): React.JSX.Element {
   // The shell's own dialogs, unless the host opens its own or puts its
   // own control in the bar.
   const ownExport =
-    props.onExport === undefined && props.exportButton === undefined;
+    props.openExport === undefined && props.exportButton === undefined;
   const ownImport =
-    props.onImport === undefined && props.importButton === undefined;
+    props.openImport === undefined && props.importButton === undefined;
   const [ownText, setOwnText] = React.useState(false);
   const textShown = props.textView !== undefined && (props.showText ?? ownText);
   const setText = (shown: boolean) => {
@@ -621,6 +688,17 @@ function Frame(props: EditorShellProps): React.JSX.Element {
     floating.next();
     return true;
   });
+  // A kind's handles are drawn on the canvas, which keeps the focus: the
+  // key puts the keys on the next of them, after the bar and the card.
+  const handles = props.topicButtons === true || props.sequenceButtons === true;
+  React.useEffect(() => {
+    if (!handles) return;
+    return floating.offer({
+      order: 2,
+      element: () => null,
+      focus: () => sessionNow.current?.perform({ type: 'nextHandle' }) ?? false,
+    });
+  }, [floating, handles]);
 
   // Elsewhere the same bindings are read from the keymap by hand.
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -744,16 +822,17 @@ function Frame(props: EditorShellProps): React.JSX.Element {
       {...(props.commandPalette === undefined || props.commandPalette === true
         ? { onCommands: () => setPaletteOpen(true), commandsShortcut }
         : {})}
-      onExport={ownExport ? () => setExportOpen(true) : props.onExport}
+      onExport={ownExport ? () => setExportOpen(true) : props.openExport}
       exportButton={props.exportButton === false ? null : props.exportButton}
       {...(templates ? { onTemplates: () => setTemplatesOpen(true) } : {})}
-      onImport={ownImport ? () => setImportOpen(true) : props.onImport}
+      onImport={ownImport ? () => setImportOpen(true) : props.openImport}
       importButton={props.importButton === false ? null : props.importButton}
       primaryAction={props.primaryAction}
       end={hasPanels ? sideToggle('panels', 'below') : undefined}
     />
   ));
   const zoom = slotOf(props.zoomControl, () => <ZoomControl />);
+  const writing = slotOf(props.writingBar, () => <WritingBar />);
 
   const optional = (
     given: boolean | React.ReactNode,
@@ -859,9 +938,23 @@ function Frame(props: EditorShellProps): React.JSX.Element {
                   ? { renderFrameTitle: props.renderFrameTitle }
                   : {})}
                 {...(props.nodeSize ? { nodeSize: props.nodeSize } : {})}
-              />
+              >
+                {props.overlays ? (
+                  <OverlaysOff overlays={props.overlays} />
+                ) : null}
+                {props.canvasChildren}
+              </Canvas>
               {templates && !textShown ? (
                 <EmptyCanvas onTemplates={() => setTemplatesOpen(true)} />
+              ) : null}
+              {writing !== null ? (
+                <div
+                  data-slot='editor-corner'
+                  data-corner='writing'
+                  className='pointer-events-none absolute inset-x-0 top-4 z-10 flex justify-center [&>*]:pointer-events-auto'
+                >
+                  {writing}
+                </div>
               ) : null}
               {zoom !== null ? (
                 <div
@@ -940,6 +1033,9 @@ function Frame(props: EditorShellProps): React.JSX.Element {
           {optional(props.selectionBar, () => (
             <SelectionBar />
           ))}
+          {optional(props.textBar, () => (
+            <TextBar />
+          ))}
           {optional(props.hoverCard, () => (
             <HoverCard />
           ))}
@@ -967,11 +1063,21 @@ const ROOT_PROPS = Object.keys({
   abilities: true,
   readOnly: true,
   canConnect: true,
+  onImport: true,
+  onExport: true,
+  source: true,
+  streaming: true,
+  read: true,
+  settle: true,
+  extend: true,
+  onStreamingEnd: true,
+  onStopStreaming: true,
   marks: true,
   fontSet: true,
   icons: true,
   shapes: true,
   layouts: true,
+  kinds: true,
   defaultLayout: true,
   transformScene: true,
   nodeSize: true,
@@ -980,11 +1086,17 @@ const ROOT_PROPS = Object.keys({
   commands: true,
   extensions: true,
   snapping: true,
+  feel: true,
   clipboard: true,
 } satisfies Record<
   Exclude<keyof EditorRootProps, 'children' | 'bindings' | 'theme'>,
   true
 >) as (keyof EditorShellProps)[];
+
+/** What the shell's editor runs with when the host gives no
+ *  `extensions`: room made round a shape, a stack or a region that grew,
+ *  so it never covers its neighbours. A host's own list replaces it. */
+const DEFAULT_EXTENSIONS = [makeRoom];
 
 function rootPropsOf(props: EditorShellProps): EditorRootProps {
   const out: Record<string, unknown> = {};
@@ -1026,13 +1138,30 @@ export function EditorShell(props: EditorShellProps): React.JSX.Element {
     className,
     style,
   } = props;
-  const floating = isOn(props.selectionBar) || isOn(props.hoverCard);
+  const floating =
+    isOn(props.selectionBar) ||
+    isOn(props.hoverCard) ||
+    isOn(props.topicButtons) ||
+    isOn(props.sequenceButtons);
   const keys = React.useMemo(
     () => withRegionKeys(bindings, floating),
     [bindings, floating]
   );
   const mode = useThemeOf(colors);
+  // The plus handles are the library's mind map and sequence kinds':
+  // each given with the host's kinds unless one of them has its name.
+  const given = props.kinds;
+  const topics = props.topicButtons === true;
+  const messages = props.sequenceButtons === true;
+  const kinds = React.useMemo(() => {
+    const own = [...(topics ? [mindMap] : []), ...(messages ? [sequence] : [])];
+    const added = own.filter(o => !given?.some(k => k.name === o.name));
+    return added.length > 0 ? [...(given ?? []), ...added] : given;
+  }, [given, topics, messages]);
   const [portal, setPortal] = React.useState<HTMLDivElement | null>(null);
+  // The "Snap" switch: off, every drag lands exactly where it is let go.
+  const [snapOn, setSnapOn] = React.useState(true);
+  const snap = React.useMemo(() => ({ on: snapOn, set: setSnapOn }), [snapOn]);
   return (
     <div
       data-slot='editor'
@@ -1044,16 +1173,25 @@ export function EditorShell(props: EditorShellProps): React.JSX.Element {
       )}
       style={style}
     >
-      <EditorRoot {...rootPropsOf(props)} theme={theme} bindings={keys}>
-        <EditorLabelsProvider labels={editorLabels}>
-          <DirectionProvider dir={dir}>
-            <PortalContainer container={portal}>
-              <TooltipProvider>
-                <Frame {...props} />
-              </TooltipProvider>
-            </PortalContainer>
-          </DirectionProvider>
-        </EditorLabelsProvider>
+      <EditorRoot
+        {...rootPropsOf(props)}
+        {...(kinds ? { kinds } : {})}
+        extensions={props.extensions ?? DEFAULT_EXTENSIONS}
+        snapping={snapOn ? props.snapping : false}
+        theme={theme}
+        bindings={keys}
+      >
+        <SnapSwitchContext.Provider value={snap}>
+          <EditorLabelsProvider labels={editorLabels}>
+            <DirectionProvider dir={dir}>
+              <PortalContainer container={portal}>
+                <TooltipProvider>
+                  <Frame {...props} />
+                </TooltipProvider>
+              </PortalContainer>
+            </DirectionProvider>
+          </EditorLabelsProvider>
+        </SnapSwitchContext.Provider>
       </EditorRoot>
       {/* What floats out of the editor (menus, tooltips, the palette) is
           put here: inside its root, so it keeps the editor's theme and

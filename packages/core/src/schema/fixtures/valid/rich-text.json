@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "api",
+      "label": "Orders API\nv2 beta",
+      "labelRuns": [
+        { "text": "Orders API", "fontWeight": 700 },
+        { "text": "\nv2 " },
+        { "text": "beta", "italic": true, "textColor": "#b45309" }
+      ]
+    },
+    {
+      "id": "svc",
+      "label": "خدمة Orders للطلبات",
+      "labelRuns": [
+        { "text": "خدمة " },
+        { "text": "Orders", "fontWeight": 700, "fontScale": 1.25 },
+        { "text": " للطلبات" }
+      ],
+      "style": { "italic": true }
+    },
+    {
+      "id": "doc",
+      "label": "Read the guide, not the old page",
+      "labelRuns": [
+        { "text": "Read the " },
+        {
+          "text": "guide",
+          "link": "https://example.com/guide",
+          "underline": true
+        },
+        { "text": ", not the " },
+        {
+          "text": "old page",
+          "strikethrough": true,
+          "italic": false,
+          "font": "mono"
+        }
+      ],
+      "style": { "underline": false, "strikethrough": false }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "api",
+      "to": "svc",
+      "label": "see the runbook",
+      "labelRuns": [
+        { "text": "see the " },
+        {
+          "text": "runbook",
+          "underline": true,
+          "link": "https://example.com/runbook"
+        }
+      ],
+      "fromLabel": "1",
+      "fromLabelRuns": [{ "text": "1", "fontWeight": 700 }],
+      "toLabel": "0..*",
+      "toLabelRuns": [{ "text": "0..*", "textColor": "rose" }],
+      "style": { "italic": true, "underline": false, "strikethrough": false }
+    }
+  ],
+  "groups": [
+    {
+      "id": "g",
+      "label": "Billing team",
+      "labelRuns": [
+        { "text": "Billing", "fontWeight": 600 },
+        { "text": " team" }
+      ],
+      "style": { "italic": false, "underline": true, "strikethrough": false }
+    }
+  ]
+}

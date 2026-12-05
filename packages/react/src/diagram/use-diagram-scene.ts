@@ -28,8 +28,10 @@ import {
  * the same ones.
  */
 export interface DiagramSceneOptions extends DrawingOptions {
-  /** Mermaid text, bare or inside a chat reply. Takes precedence over
-   *  `doc`. */
+  /** Mermaid text, bare or inside a chat reply, or a document written as
+   *  JSON text (text that starts with `{`). Either may arrive a little at
+   *  a time (see `streaming`): a document's last element waits until it
+   *  is whole. Takes precedence over `doc`. */
   source?: string;
   /** A Drawsmith document, or any JSON value (or JSON text) that should be
    *  one; it is repaired by `coerceDoc`. A document that is a new object
@@ -222,6 +224,7 @@ const DRAWING_KEYS = Object.keys({
   icons: true,
   shapes: true,
   layouts: true,
+  kinds: true,
   defaultLayout: true,
   transformScene: true,
   nodeSize: true,
@@ -280,6 +283,7 @@ export function useDiagramScene(
     icons,
     shapes,
     layouts,
+    kinds,
     theme,
     fontSet,
     transformScene,
@@ -293,6 +297,7 @@ export function useDiagramScene(
       objectKey('i', icons) +
       objectKey('p', shapes) +
       objectKey('l', layouts) +
+      objectKey('k', kinds) +
       objectKey('x', transformScene) +
       (theme ? `t${themeKey(theme)}:` : '') +
       (stackLeaves !== undefined ? `s${stackLeaves}:` : '') +
@@ -305,6 +310,7 @@ export function useDiagramScene(
       icons,
       shapes,
       layouts,
+      kinds,
       theme,
       fontSetId,
       transformScene,

@@ -11,6 +11,7 @@ import {
   AR_NODES,
   type ArabicForms,
   arabicCount,
+  arabicNumber,
 } from '@/lib/arabic-count';
 
 const GROUPS: ArabicForms = {
@@ -38,6 +39,22 @@ function counted(c: ElementCounts): string {
   if (c.frames) parts.push(arabicCount(c.frames, FRAMES));
   const last = parts.pop() ?? '';
   return parts.length ? `${parts.join('، ')} و${last}` : last;
+}
+
+/** What text that arrived added: "عدد العناصر المضافة ١٤: ٩ عقد و٥
+ *  وصلات.", with the parts only when `parts` is true. */
+function written(
+  a: {
+    readonly nodes: number;
+    readonly edges: number;
+    readonly groups: number;
+  },
+  parts: boolean
+): string {
+  const n = a.nodes + a.edges + a.groups;
+  if (n === 0) return 'لم يُضف شيء.';
+  const head = `عدد العناصر المضافة ${arabicNumber(n)}`;
+  return parts ? `${head}: ${counted({ ...a, frames: 0 })}.` : `${head}.`;
 }
 
 /** Bends, as the subject of a verb. */
@@ -164,6 +181,7 @@ const SHAPE_NAMES: Readonly<Record<string, string>> = {
 export const EDITOR_AR: Labels = {
   canvas: 'محرر المخططات',
   canvasRole: 'محرر مخططات',
+  number: n => arabicNumber(n),
   selection: c => {
     const text = counted(c);
     return text ? `المحدد: ${text}` : 'لا شيء محدد';
@@ -186,6 +204,9 @@ export const EDITOR_AR: Labels = {
   fieldSaved: 'تم الحفظ.',
   fieldUnchanged: 'لم يتغير شيء.',
   fieldCanceled: 'أُلغي التعديل.',
+  fieldLink: 'عنوان الرابط',
+  fieldLinkRefused:
+    'هذا ليس رابطًا يحفظه المخطط: استخدم http أو https أو mailto أو مسارًا.',
   clipboard: r => {
     if (r.status === 'too-large') return 'النص أطول من أن يُلصق.';
     if (r.status === 'unsupported')
@@ -194,6 +215,12 @@ export const EDITOR_AR: Labels = {
         : 'لا يمكن لصق هذا النوع من المخططات بعد.';
     if (r.status === 'error')
       return r.detail ? `لم يُلصق شيء: ${r.detail}` : 'لم يُلصق شيء.';
+    if (r.status === 'refused')
+      return {
+        copy: 'لم يُنسخ شيء.',
+        cut: 'لم يُقص شيء.',
+        paste: 'لم يُلصق شيء.',
+      }[r.operation];
     const what = counted(r) || 'لا شيء';
     const done = { copy: 'نُسخ', cut: 'قُص', paste: 'لُصق' }[r.operation];
     return `${done}: ${what}.`;
@@ -239,6 +266,7 @@ export const EDITOR_AR: Labels = {
     moveGroup: 'نقل إلى مجموعة',
     moveLane: 'نقل المسار',
     moveLifeline: 'نقل خط الحياة',
+    moveRow: 'نقل الصف',
     moveMessage: 'نقل الرسالة في الترتيب الزمني',
     reorderByOne: 'نقل العنصر مكانًا واحدًا',
     moveWaypoint: 'نقل الانحناءة',
@@ -272,7 +300,6 @@ export const EDITOR_AR: Labels = {
     setLabelAt: 'وضع التسمية',
     setLayout: 'تعيين التخطيط',
     setLocked: 'قفل أو إلغاء القفل',
-    setMessageY: 'نقل الرسالة',
     setRow: 'تعديل الصف',
     setStack: 'ترتيب عمودي أو أفقي أو إلغاؤه',
     setWaypoints: 'تعيين الانحناءات',
@@ -283,18 +310,39 @@ export const EDITOR_AR: Labels = {
     tidySelection: 'ترتيب المحدد',
     toggleGrid: 'إظهار الشبكة أو إخفاؤها',
     ungroup: 'فك التجميع',
+    addActivation: 'إضافة شريط تنشيط',
+    moveActivation: 'نقل شريط التنشيط',
+    resizeActivation: 'تغيير طول شريط التنشيط',
+    addNote: 'إضافة ملاحظة',
+    moveNote: 'نقل الملاحظة',
+    addFragment: 'إحاطة بمقطع',
+    setFragmentRange: 'تغيير ما يحويه المقطع',
+    moveFragment: 'نقل المقطع',
+    addSection: 'إضافة قسم',
+    moveSection: 'نقل القسم',
+    removeSection: 'حذف القسم',
+    relabelSection: 'إعادة تسمية القسم',
+    spaceLifelines: 'توزيع خطوط الحياة بالتساوي',
+    alignLifelineTops: 'محاذاة رؤوس خطوط الحياة',
+    setCreatedBy: 'تعيين بداية خط الحياة',
+    setDestroyedBy: 'تعيين نهاية خط الحياة',
+    tidySequence: 'ترتيب مخطط التسلسل',
+    keepDrawnSpacing: 'إبقاء المسافات كما هي مرسومة',
   },
   actions: {
     undo: 'تراجع',
     redo: 'إعادة',
     selectAll: 'تحديد الكل',
     escape: 'إلغاء التحديد',
+    stopStreaming: 'إيقاف الكتابة',
     selectConnected: 'تحديد المتصل',
     selectReachable: 'تحديد كل المتصل',
+    selectFollowing: 'تحديد هذا وما بعده',
     copyStyle: 'نسخ التنسيق',
     pasteStyle: 'لصق التنسيق',
     selectContents: 'تحديد المحتوى',
     fitSelection: 'تكبير إلى التحديد',
+    nextHandle: 'الانتقال إلى المقبض التالي',
     selectNodes: 'تحديد العقد فقط',
     selectEdges: 'تحديد الخطوط فقط',
     selectNext: 'تحديد التالي',
@@ -325,6 +373,10 @@ export const EDITOR_AR: Labels = {
   bendsRemoved: (bends, lines) =>
     `حُذفت ${arabicCount(bends, BENDS)} من ${arabicCount(lines, LINES_AFTER)}`,
   steps: {
+    stream: w =>
+      typeof w.value === 'number'
+        ? `كتابة ${arabicCount(w.value, ELEMENTS_AFTER)}`
+        : 'جارٍ الكتابة…',
     addChild: w =>
       w.count ? `إضافة فرع إلى ${w.name || 'عقدة'}` : 'إضافة عقدة',
     addSibling: w => `إضافة عقدة بعد ${w.name || 'عقدة'}`,
@@ -363,9 +415,24 @@ export const EDITOR_AR: Labels = {
     moveBy: w => `نقل ${els(w)}`,
     moveGroup: w => `نقل ${els(w)} في القائمة`,
     moveLane: w => `نقل ${w.name || 'المسار'} إلى موضع آخر بين المسارات`,
-    moveLifeline: w => `نقل ${w.name || 'خط الحياة'} إلى موضع آخر`,
+    moveLifeline: w =>
+      w.count > 1
+        ? `نقل ${els(w)}`
+        : w.value === 'kept'
+          ? `نقل ${w.name || 'خط الحياة'}`
+          : `نقل ${w.name || 'خط الحياة'} إلى موضع آخر`,
+    moveRow: w =>
+      w.value === 'before'
+        ? `نقل صف في ${w.name || 'صندوق'} إلى الأعلى`
+        : w.value === 'after'
+          ? `نقل صف في ${w.name || 'صندوق'} إلى الأسفل`
+          : `نقل صف في ${w.name || 'صندوق'}`,
     moveMessage: w =>
-      `نقل ${w.name || 'الرسالة'} إلى موضع آخر في الترتيب الزمني`,
+      w.count > 1
+        ? `نقل ${els(w)}`
+        : w.value === 'kept'
+          ? `نقل ${w.name || 'الرسالة'}`
+          : `نقل ${w.name || 'الرسالة'} إلى موضع آخر في الترتيب الزمني`,
     reorderByOne: w =>
       `نقل ${els(w)} ${w.value === 'up' ? 'إلى الأمام' : 'إلى الخلف'}`,
     moveWaypoint: () => 'نقل انحناءة',
@@ -409,7 +476,7 @@ export const EDITOR_AR: Labels = {
       w.value ? `رسم ${els(w)} كإطار` : `جعل ${els(w)} مجموعة غير مرسومة`,
     setGrid: w => (w.value === 'none' ? 'إخفاء الشبكة' : 'إظهار الشبكة'),
     setGridSize: w =>
-      `تعيين حجم الشبكة إلى ${typeof w.value === 'number' ? w.value.toLocaleString('ar') : w.value}`,
+      `تعيين حجم الشبكة إلى ${typeof w.value === 'number' ? arabicNumber(w.value) : w.value}`,
     setGroup: w =>
       w.value === 'reordered'
         ? `إعادة ترتيب ${els(w)}`
@@ -421,7 +488,6 @@ export const EDITOR_AR: Labels = {
         : `وضع تسمية ${w.name || 'وصلة'}`,
     setLayout: () => 'تغيير التخطيط',
     setLocked: w => `${w.value ? 'قفل' : 'إلغاء قفل'} ${els(w)}`,
-    setMessageY: () => 'نقل رسالة',
     setRow: w => `تعديل صف في ${w.name || 'صندوق'}`,
     setStack: w =>
       w.value === null
@@ -437,11 +503,30 @@ export const EDITOR_AR: Labels = {
     tidySelection: w => `ترتيب ${els(w)}`,
     toggleGrid: () => 'تبديل الشبكة',
     ungroup: w => `فك تجميع ${els(w)} مع إبقاء ما فيه`,
+    addActivation: () => 'إضافة شريط تنشيط',
+    moveActivation: () => 'نقل شريط تنشيط',
+    resizeActivation: () => 'تغيير طول شريط تنشيط',
+    addNote: () => 'إضافة ملاحظة',
+    moveNote: w => `نقل ${w.name || 'الملاحظة'}`,
+    addFragment: w => `إحاطة ${els(w)} بمقطع`,
+    setFragmentRange: w => `تغيير ما يحويه ${w.name || 'المقطع'}`,
+    moveFragment: w => `نقل ${w.name || 'المقطع'}`,
+    addSection: w => `إضافة قسم إلى ${w.name || 'المقطع'}`,
+    moveSection: w => `نقل قسم في ${w.name || 'المقطع'}`,
+    removeSection: w => `حذف قسم من ${w.name || 'المقطع'}`,
+    relabelSection: w => `إعادة تسمية قسم في ${w.name || 'المقطع'}`,
+    spaceLifelines: w => `توزيع ${els(w)} بالتساوي`,
+    alignLifelineTops: w => `محاذاة رؤوس ${els(w)}`,
+    setCreatedBy: w => `تغيير بداية ${w.name || 'خط الحياة'}`,
+    setDestroyedBy: w => `تغيير نهاية ${w.name || 'خط الحياة'}`,
+    tidySequence: () => 'ترتيب مخطط التسلسل',
+    keepDrawnSpacing: () => 'إبقاء مسافات مخطط التسلسل كما هي مرسومة',
   },
   stepUnnamed: 'تعديل',
-  sequenceLocked: 'العنصر مقفل، فلم يتغير مخطط التسلسل.',
-  messageEndMoved: (message, lifeline, end) =>
-    `«${message || 'الرسالة'}» الآن ${end === 'to' ? 'إلى' : 'من'} ${lifeline || 'خط حياة آخر'}`,
+  streamStarted: 'يُكتب المخطط الآن.',
+  streamComplete: a => `اكتمل المخطط. ${written(a, true)}`,
+  streamStopped: a => `توقفت الكتابة. ${written(a, false)}`,
+  moveLocked: 'العنصر مقفل، فلم يتحرك شيء.',
   connectionRefused: reason =>
     reason ? `لم يتم التوصيل: ${reason}` : 'لم يتم التوصيل.',
   mergeRefused: reason =>
@@ -451,20 +536,18 @@ export const EDITOR_AR: Labels = {
     automatic: 'تلقائي',
     onSide: side => `على الجانب ${side}`,
     fixed: (percent, side) =>
-      `مثبّت عند ${percent.toLocaleString('ar')}٪ من الجانب ${side}`,
+      `مثبّت عند ${arabicNumber(percent)}٪ من الجانب ${side}`,
     port: name => `عند المنفذ ${name}`,
     sideBack: 'أفلته على العقدة ليعود تلقائيًا',
     fixedBack: 'اسحبه إلى علامة المنتصف ليعود موضعه تلقائيًا',
     bends: n => `${arabicCount(n, BENDS)} بوضع يدوي`,
     bendsBack: 'مسح الانحناءات يعيدها',
-    angle: degrees => `${degrees.toLocaleString('ar')}°`,
+    angle: degrees => `${arabicNumber(degrees)}°`,
     mergesWith: n => `يندمج مع ${arabicCount(n, LINES_AFTER)}`,
     samePoint: reason =>
       reason
         ? `على النقطة نفسها. لم يندمج: ${reason}.`
         : 'على النقطة نفسها. لم يندمج.',
-    tail: length => `الذيل ${length.toLocaleString('ar')}`,
-    stopsAt: name => (name ? `يتوقف عند ${name}` : 'يتوقف هنا'),
   },
   mergeReasons: {
     off: 'التوصيل متوقف',
@@ -482,6 +565,82 @@ export const EDITOR_AR: Labels = {
     'named-port': 'الطرف على نقطة مسماة من الشكل',
     'by-itself': 'هذه الخطوط تندمج من تلقاء نفسها',
   },
-  mindMapKeys:
-    'خريطة ذهنية. يضيف مفتاح Tab فرعًا، ومفتاح Enter عقدة مجاورة، ومفتاح المسافة يطوي الفرع. للخروج من الخريطة اضغط Escape ثم Tab.',
+  kinds: {
+    mindmap: {
+      label: 'خريطة ذهنية',
+      words: {
+        keysHelp:
+          'خريطة ذهنية. يضيف مفتاح Tab فرعًا، ومفتاح Enter عقدة مجاورة، ومفتاح المسافة يطوي الفرع. للخروج من الخريطة اضغط Escape ثم Tab.',
+      },
+    },
+    sequence: {
+      label: 'مخطط تسلسل',
+      words: {
+        locked: 'العنصر مقفل، فلم يتغير مخطط التسلسل.',
+        tail: 'الذيل',
+        from: 'بداية الرسالة',
+        to: 'نهاية الرسالة',
+        tailLength: 'الذيل {length}',
+        stopsAt: 'يتوقف عند {name}',
+        stopsHere: 'يتوقف هنا',
+        joined: 'انضمت إلى {name}.',
+        joinedOne: 'انضمت إلى مقطع.',
+        left: 'خرجت من {name}.',
+        leftOne: 'خرجت من مقطع.',
+        goesTo: '«{message}» الآن إلى {lifeline}',
+        comesFrom: '«{message}» الآن من {lifeline}',
+        aMessage: 'الرسالة',
+        aLifeline: 'خط حياة آخر',
+        // The words of its plus buttons.
+        addActivation: 'إضافة شريط تنشيط',
+        wrap: 'إحاطة بمقطع',
+        // The words of its parts and of what moving them says.
+        barTop: 'بداية شريط التنشيط',
+        barBottom: 'نهاية شريط التنشيط',
+        noteSize: 'حجم الملاحظة',
+        messageN: 'الرسالة {n}',
+        barCovers: 'يغطي الآن من «{from}» إلى «{to}».',
+        barCoversOne: 'يغطي الآن «{name}».',
+        noteBefore: 'هي الآن قبل «{name}».',
+        noteLast: 'هي الآن بعد آخر رسالة.',
+        noteOver: 'هي الآن فوق {name}.',
+        noteLeft: 'هي الآن إلى يسار {name}.',
+        noteRight: 'هي الآن إلى يمين {name}.',
+        fragmentTop: 'الحافة العليا للمقطع',
+        fragmentBottom: 'الحافة السفلى للمقطع',
+        sectionLine: 'خط القسم',
+        aFragment: 'المقطع',
+        holds: '{name} يضم الآن {n} رسائل.',
+        holdsOne: '{name} يضم الآن رسالة واحدة.',
+        keepsOne: '{name} يحتفظ برسالة واحدة',
+        sectionAt: 'يبدأ القسم الآن عند «{name}».',
+        sectionEmpty: 'القسم الآن فارغ، بعد آخر رسالة.',
+        needsMessages: 'المقطع يحيط برسائل.',
+        // The words of the context menu's rows.
+        spaceEvenly: 'توزيع خطوط الحياة بالتساوي',
+        alignTops: 'محاذاة رؤوس خطوط الحياة',
+        tidyParts: 'ترتيب المحدد',
+        tidyAll: 'ترتيب المخطط',
+        // The words of the inspector's rows.
+        place: 'الموضع والحجم',
+        'header-size': 'حجم الرأس',
+        'reset-header-size': 'إعادة حجم الرأس التلقائي',
+        'reset-tail': 'إعادة طول الذيل التلقائي',
+        'space-before': 'المسافة قبله',
+        'reset-space-before': 'إعادة المسافة التلقائية قبله',
+        'header-drop': 'نزول الرأس',
+        'reset-header-drop': 'إعادة الرأس إلى الصف العلوي',
+        message: 'الرسالة',
+        messageType: 'الرسالة',
+        sync: 'استدعاء',
+        async: 'غير متزامنة',
+        return: 'رد',
+        'space-above': 'المسافة فوقها',
+        'reset-space-above': 'إعادة المسافة التلقائية فوقها',
+        loopSide: 'جهة الحلقة',
+        loopRight: 'يمين',
+        loopLeft: 'يسار',
+      },
+    },
+  },
 };

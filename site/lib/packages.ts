@@ -40,6 +40,8 @@ const HOLDS: Record<string, string> = {
   '@drawsmith/core/layout':
     'layoutDoc, which loads ELK and the other layouts on demand',
   '@drawsmith/core/layout/elk-worker': 'The worker ELK runs in, in a browser',
+  '@drawsmith/core/json':
+    'fromDocText: a document written as JSON text, read whole or as it arrives',
   '@drawsmith/core/mermaid': 'fromMermaid, every Mermaid type read at once',
   '@drawsmith/core/mermaid/load':
     'loadMermaid: the same as a promise, loading one reader per type',
@@ -74,8 +76,12 @@ const HOLDS: Record<string, string> = {
     'The mark store and the viewport’s types, with no framework',
   '@drawsmith/dom/edit':
     'createEditor, the editing session on one svg, with its keys, clipboard, labels, element tree and snapping',
+  '@drawsmith/dom/looks':
+    'defaultLooks and layOutOverlay: the editor’s overlay as drawing records, for any binding',
   '@drawsmith/dom/make-room':
     'makeRoom: shapes below a node that grew move down to keep their gap',
+  '@drawsmith/dom/overlay':
+    'drawOverlays: the editor’s overlay drawn in a page with no framework',
   '@drawsmith/react/server': 'ServerDiagram, prepareDiagram and StaticDiagram',
   '@drawsmith/markdown': 'remarkDrawsmith and rehypeDrawsmith',
   '@drawsmith/export': 'flattenSvg: an SVG any renderer draws',
@@ -92,7 +98,7 @@ const HOLDS: Record<string, string> = {
   '@drawsmith/icons/iconify': 'Icon sets from Iconify JSON',
   '@drawsmith/icons/cloud': 'AWS, Azure and Google Cloud icon files',
   '@drawsmith/workflow':
-    'defineStepKinds, the connection rule, the rules and their words',
+    'defineSteps, the connection rule, the rules and their words',
   '@drawsmith/workflow/run':
     'runWorkflow, whenAll, eventMarks and RUN_MARKS: a drawn flow run and shown',
   '@drawsmith/workflow/edit':
@@ -117,7 +123,7 @@ export const PACKAGE_LINES: Record<string, string> = {
   '@drawsmith/icons':
     'Icons as plain data: sixty built in, sets from Iconify JSON, and the cloud providers\u2019 icon files.',
   '@drawsmith/workflow':
-    'Steps for a workflow people draw: step kinds as data, which lines connect them, the rules a flow meets, and a small runner that calls a handler for each step.',
+    'Steps for a workflow people draw: step types as data, which lines connect them, the rules a flow meets, and a small runner that calls a handler for each step.',
 };
 
 /** The packages the page lists, in order: the engine, then outward. */

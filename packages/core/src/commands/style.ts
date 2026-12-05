@@ -47,6 +47,12 @@ export interface StylePatch {
   fontSize?: number | null;
   /** Label font weight. */
   fontWeight?: FontWeight | null;
+  /** The whole label slanted. */
+  italic?: boolean | null;
+  /** The whole label underlined. */
+  underline?: boolean | null;
+  /** The whole label with a line through it. */
+  strikethrough?: boolean | null;
   /** Node shape. Lifelines keep theirs, and no node becomes one, because a
    *  lifeline carries messages; the parts of a sequence diagram (a
    *  fragment, and a bar or a note that names a lifeline or spans
@@ -98,6 +104,9 @@ const SHARED = [
   'font',
   'fontSize',
   'fontWeight',
+  'italic',
+  'underline',
+  'strikethrough',
 ] as const;
 const STYLE_KEYS = {
   node: [...SHARED, 'fill', 'radius', 'shadow', 'padding'],

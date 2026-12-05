@@ -1,3 +1,6 @@
+import type { Kind } from '../kinds/kind';
+import { kindListProblems } from '../kinds/problems';
+import { shapesWithKinds } from '../kinds/shapes';
 import {
   type DefinitionsError,
   definitionsError,
@@ -16,6 +19,7 @@ import { type Rule, type RuleRegistry, ruleRegistry } from './rules';
 export interface DefinitionLists {
   readonly shapes?: readonly ShapeDefinition[] | undefined;
   readonly layouts?: readonly LayoutEngine[] | undefined;
+  readonly kinds?: readonly Kind[] | undefined;
   readonly rules?: readonly Rule[] | undefined;
 }
 
@@ -28,7 +32,8 @@ export interface Registries {
 
 /**
  * The registries for a host's lists of definitions, each the built-ins (shapes
- * have them) followed by the host's own. Each list is made into its
+ * have them) followed by the host's own, the shapes with those its kinds
+ * bring after them (`shapesWithKinds`). Each list is made into its
  * registry once: the same arrays give the same registries, so a consumer
  * may call this on every drawing. Every list is checked before anything
  * is made, and when any cannot be used this throws one error naming every
@@ -47,9 +52,21 @@ export function registriesOf(lists: DefinitionLists): Registries {
       return undefined;
     }
   };
-  const shapes = take(() => shapeRegistry(lists.shapes));
+  // Kinds are read from their list as given, so there is no registry to
+  // make: the list is only checked. The shapes they bring join the
+  // host's, once they can be used.
+  const kindIssues = kindListProblems(lists.kinds);
+  const shapes = take(() =>
+    shapeRegistry(
+      kindIssues.length > 0
+        ? lists.shapes
+        : shapesWithKinds(lists.shapes, lists.kinds)
+    )
+  );
   const layouts = take(() => layoutRegistry(lists.layouts));
   const rules = take(() => ruleRegistry(lists.rules));
-  if (!shapes || !layouts || !rules) throw definitionsError(problems);
+  problems.push(...kindIssues);
+  if (!shapes || !layouts || !rules || problems.length > 0)
+    throw definitionsError(problems);
   return { shapes, layouts, rules };
 }

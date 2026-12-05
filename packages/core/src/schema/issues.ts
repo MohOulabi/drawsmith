@@ -17,6 +17,8 @@ export const ISSUE_CODES = [
   'invalid-shape',
   /** Not a built-in layout or `custom:<name>`. */
   'invalid-layout',
+  /** Not a built-in kind or `custom:<name>`. */
+  'invalid-kind',
   /** Not a font key or a plain font family name. */
   'invalid-font',
   /** Not an icon key. */
@@ -45,6 +47,11 @@ export const ISSUE_CODES = [
   'incomplete-bounds',
   /** A message range ends before it starts. */
   'invalid-range',
+  /** A label's runs are not in their one form: their texts joined differ
+   *  from the label, two neighbours look the same, a run starts on a mark
+   *  or a joiner, no run looks other than its element, or one run covers a
+   *  node's label or a group's title with a look its style says. */
+  'invalid-runs',
   /** A `meta` value that is not plain JSON (a function, `undefined`, a class
    *  instance, a non-finite number, a cycle). */
   'invalid-meta',

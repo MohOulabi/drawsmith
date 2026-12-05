@@ -163,6 +163,28 @@ describe('dragging in a stack', () => {
     expect(placed(store)).toEqual([]);
   });
 
+  it('lands a copy of a card at the gap with Alt held, the card staying', async () => {
+    const { store, editor } = await sessions.open(BOARD);
+    const c = box(editor, 'c');
+    sessions.drag(
+      editor,
+      middle(box(editor, 'a')),
+      { x: c.x + c.w / 2, y: c.y + c.h - 4 },
+      { init: { altKey: true } }
+    );
+    const copy = store.getState().selection[0] as string;
+    expect(order(store)).toEqual([
+      'a:todo',
+      'b:todo',
+      'c:todo',
+      `${copy}:todo`,
+      'd:done',
+    ]);
+    expect(placed(store)).toEqual([]);
+    expect(store.undo()).toBe(true);
+    expect(order(store)).toEqual(['a:todo', 'b:todo', 'c:todo', 'd:done']);
+  });
+
   it('takes several selected cards together, in document order', async () => {
     const { store, editor } = await sessions.open(BOARD);
     store.select(['c', 'a']);

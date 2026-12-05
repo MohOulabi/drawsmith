@@ -351,10 +351,7 @@ describe('the rows of an entity, written out', () => {
     ]);
     expect(written.warnings[0]?.message).toContain('row 3');
     expect(written.warnings[1]?.message).toContain('"email"');
-    expect(rowsBack(written.text)).toEqual([
-      'PK  id     int',
-      '    email  unknown',
-    ]);
+    expect(rowsBack(written.text)).toEqual(['PK\tid\tint', '\temail\tunknown']);
     expect(toMermaid(entity(['UK'])).text).toBe('erDiagram\n  T\n');
   });
 
@@ -379,9 +376,9 @@ describe('the rows of an entity, written out', () => {
     );
     expect(written.warnings).toEqual([]);
     expect(rowsBack(written.text)).toEqual([
-      'PK  id          bigint',
-      'FK  product_id  bigint',
-      '    created_at  timestamptz',
+      'PK\tid\tbigint',
+      'FK\tproduct_id\tbigint',
+      '\tcreated_at\ttimestamptz',
     ]);
   });
 
@@ -392,6 +389,44 @@ describe('the rows of an entity, written out', () => {
     );
     expect(said(written)).toEqual([['dropped', 'T']]);
     expect(written.warnings[0]?.message).toContain('"x"');
-    expect(rowsBack(written.text)).toEqual(['PK  id    int', '    name  text']);
+    expect(rowsBack(written.text)).toEqual(['PK\tid\tint', '\tname\ttext']);
+  });
+
+  it('reads rows in tab form by place', () => {
+    const rows = [
+      'PK\tid\tbigint',
+      '\temail\ttext\tthe  login',
+      'FK, UK\towner_id\tbigint',
+    ];
+    const written = toMermaid(entity(rows));
+    expect(written.text).toBe(
+      [
+        'erDiagram',
+        '  T {',
+        '    bigint id PK',
+        '    text email "the  login"',
+        '    bigint owner_id FK, UK',
+        '  }',
+        '',
+      ].join('\n')
+    );
+    expect(written.warnings).toEqual([]);
+    expect(rowsBack(written.text)).toEqual(rows);
+  });
+
+  it('keeps the columns of a tab row with an empty middle cell', () => {
+    const written = toMermaid(entity(['PK\tid\tint', '\t\ttext\tno name']));
+    expect(written.text).toBe('erDiagram\n  T {\n    int id PK\n  }\n');
+    expect(said(written)).toEqual([['skipped', 'T']]);
+    expect(written.warnings[0]?.message).toContain('row 2');
+  });
+
+  it('leaves out a word in the key column of a tab row', () => {
+    const written = toMermaid(entity(['\tid\tint', 'x\tname\ttext']));
+    expect(written.text).toBe(
+      'erDiagram\n  T {\n    int id\n    text name\n  }\n'
+    );
+    expect(said(written)).toEqual([['dropped', 'T']]);
+    expect(written.warnings[0]?.message).toContain('"x"');
   });
 });

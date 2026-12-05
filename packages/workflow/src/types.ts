@@ -1,5 +1,5 @@
-/* The types of the main entry: step kinds as a host gives them, what
-   `defineStepKinds` makes of them, the connection rule's refusals and the
+/* The types of the main entry: step types as a host gives them, what
+   `defineSteps` makes of them, the connection rule's refusals and the
    rules' findings with their words. Types only. */
 
 import type {
@@ -9,6 +9,7 @@ import type {
   Finding,
   Id,
   JsonValue,
+  Kind,
   Rule,
   RuleReport,
   ShapeDefinition,
@@ -17,7 +18,7 @@ import type { CanConnect } from '@drawsmith/core/edit';
 import type { Pack } from '@drawsmith/core/svg';
 
 /** A JSON value as code writes it, lists and objects read-only as
- *  `as const` makes them: a kind's default settings. */
+ *  `as const` makes them: a type's default settings. */
 export type Json =
   | null
   | boolean
@@ -61,21 +62,21 @@ export interface StepOut {
   at?: number;
 }
 
-/** A kind's ports: one list for every step of the kind, or a list worked
+/** A type's ports: one list for every step of the type, or a list worked
  *  out for each step from its node and its settings. */
 export type PortsOf<P> =
   | readonly P[]
   | ((node: DiagramNode, settings: StepSettings) => readonly P[]);
 
-/** One kind of step, as a host defines it. */
-export interface StepKind {
+/** One step type, as a host defines it. */
+export interface StepType {
   /** The ports lines arrive at. Absent: none, so the step is a start. */
   ins?: PortsOf<StepIn>;
   /** The ports lines leave by. Absent: none, so the step is final. */
   outs?: PortsOf<StepOut>;
   /** The settings' defaults: a step that sets none has these. */
   settings?: Readonly<Record<string, Json>>;
-  /** The host's own data about the kind, never read here; it comes back
+  /** The host's own data about the type, never read here; it comes back
    *  typed in `byName` and in a run's calls. */
   data?: unknown;
   /** How the step is drawn, as a shape definition without its name and
@@ -84,8 +85,8 @@ export interface StepKind {
   shape?: Partial<Omit<ShapeDefinition, 'name' | 'ports'>>;
 }
 
-/** Step kinds by name. */
-export type StepKindMap = Readonly<Record<string, StepKind>>;
+/** Step types by name. */
+export type StepTypeMap = Readonly<Record<string, StepType>>;
 
 /** A port with its place along its side worked out. */
 export type Placed<P> = P & { readonly at: number };
@@ -132,9 +133,9 @@ export interface WorkflowLabels {
   refusals: Readonly<Record<ConnectRefusal, (about: RefusalAbout) => string>>;
   /** A sentence for each finding. */
   findings: Readonly<Record<StepFindingCode, (about: FindingAbout) => string>>;
-  /** Each step kind's name, by kind. Absent: the kind's own name. */
-  kinds: Readonly<Record<string, string>>;
-  /** Each port's words, by `<kind>.<port>`, then by `<port>`. Absent: the
+  /** Each step type's name, by type. Absent: the type's own name. */
+  stepTypes: Readonly<Record<string, string>>;
+  /** Each port's words, by `<type>.<port>`, then by `<port>`. Absent: the
    *  port's name. */
   ports: Readonly<Record<string, string>>;
 }
@@ -157,15 +158,15 @@ export interface StepReport extends RuleReport {
   port?: string;
 }
 
-/** The step kinds as definitions every consumer takes: a shape for each
- *  kind, and the rules a flow must meet. */
+/** The step types as definitions every consumer takes: a shape for each
+ *  type, and the rules a flow must meet. */
 export interface StepPack extends Pack {
   readonly shapes: readonly ShapeDefinition[];
   readonly rules: readonly StepRule[];
 }
 
-/** How `defineStepKinds` reads the kinds. */
-export interface StepKindsOptions {
+/** How `defineSteps` reads the types. */
+export interface DefineStepsOptions {
   /** The way the flow runs, which puts ins on the side it comes from and
    *  outs on the side it goes to. Default `LR`. Give what the document
    *  has. */
@@ -175,45 +176,59 @@ export interface StepKindsOptions {
   /** Words merged over `WORKFLOW_LABELS`, key by key. */
   labels?: Partial<WorkflowLabels>;
   /** A name the shapes and the rules are kept under:
-   *  `custom:<namespace>/<kind>`. Absent: `custom:<kind>`. */
+   *  `custom:<namespace>/<type>`. Absent: `custom:<type>`. */
   namespace?: string;
 }
 
-/** Step kinds made ready: their shapes, rules, connection rule and words,
+/** Step types made ready: their shapes, rules, connection rule and words,
  *  and the questions a host asks about a step. Plain values; make it once
  *  and keep it. */
-export interface StepKinds<T extends StepKindMap = StepKindMap> {
-  /** The kinds as given. */
+export interface StepTypes<T extends StepTypeMap = StepTypeMap> {
+  /** The types as given. */
   readonly byName: T;
-  /** A shape for each kind, and the two rules every flow meets. */
+  /** A shape for each type, and the two rules every flow meets. */
   readonly pack: StepPack;
+  /**
+   * The workflow as a diagram kind, made with `defineKind`: a document
+   * whose `kind` is its name (`custom:workflow`, or
+   * `custom:workflow/<namespace>`) is a workflow. Give it in an editor's
+   * `kinds`, beside `pack.shapes`, and the editor offers each step type
+   * as a node to add (named by its words), runs the two rules of `pack`
+   * over the workflow (`custom:workflow/reachable` and
+   * `custom:workflow/required-ports`) and asks `canConnect` of every line
+   * that ends on one of its things. Its steps stand loose on the canvas
+   * (`grouped: 'never'`). Start from it with `extends` to change any of
+   * it: `@drawsmith/workflow/edit` gives the delete that keeps the flow
+   * joined as a command to add.
+   */
+  readonly kind: Kind;
   /** Which lines may connect steps, for the editor's `canConnect`. */
   readonly canConnect: CanConnect;
   /** The words in use. */
   readonly labels: WorkflowLabels;
   /** The way the flow runs. */
   readonly direction: Direction;
-  /** A node's step kind, or undefined for a node that is not a step.
-   *  (Written as a conditional type so that kinds of any map can be given
-   *  where `StepKinds` is asked for.) */
-  kindOf(
+  /** A node's step type, or undefined for a node that is not a step.
+   *  (Written as a conditional type so that types of any map can be given
+   *  where `StepTypes` is asked for.) */
+  typeOf(
     node: DiagramNode | undefined
   ): (T extends unknown ? keyof T & string : never) | undefined;
   /** A step's ports with their places; none for a node that is not a
    *  step. */
   portsOf(node: DiagramNode): StepPorts;
-  /** A step's settings: its kind's defaults under its `meta.settings`. */
+  /** A step's settings: its type's defaults under its `meta.settings`. */
   settingsOf(node: DiagramNode): StepSettings;
-  /** A new step's node without its id: the shape, the size and the kind's
+  /** A new step's node without its id: the shape, the size and the type's
    *  name as its label, then `fields` over them. It writes no settings,
    *  since a step without them has the defaults. */
   newStep(
-    kind: keyof T & string,
+    stepType: keyof T & string,
     fields?: Partial<Omit<DiagramNode, 'id' | 'shape'>>
   ): Omit<DiagramNode, 'id'>;
   /** A step's ports with room for another line under `maxEdges`, not
    *  counting the edge `without`. */
   freePorts(doc: DiagramDoc, step: Id, without?: Id): StepPorts;
-  /** A kind's words, or a port's words on that kind. */
-  labelOf(kind: keyof T & string, port?: string): string;
+  /** A type's words, or a port's words on that type. */
+  labelOf(stepType: keyof T & string, port?: string): string;
 }

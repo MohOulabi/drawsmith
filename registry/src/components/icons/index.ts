@@ -40,6 +40,7 @@ export { ImportIcon } from './import';
 export { LayersIcon } from './layers';
 export { LinkIcon } from './link';
 export { LockIcon } from './lock';
+export { MagnetIcon } from './magnet';
 export { MergeIcon } from './merge';
 export { MinimapIcon } from './minimap';
 export { MinusIcon } from './minus';

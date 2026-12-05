@@ -13,36 +13,11 @@ import type { DiagramDoc, Id, Point, Rect } from '@drawsmith/core';
 import { lookup, rotate } from '@drawsmith/core/edit';
 import { normalAngle, toOwn, toPage, turnRefusal } from '@drawsmith/core/svg';
 import { bentLineEnds } from '../boxes';
+import { DEFAULT_FEEL } from '../feel';
 import type { GestureOverlay, RotateHandle } from '../overlay';
 import type { Picture } from '../picture';
-import { alone, HANDLE_HIT, HANDLE_OFFSET, handlesOf } from './handles';
+import { alone, handlesOf } from './handles';
 import type { GestureContext, GestureFactory, LiveEdit } from './types';
-
-/** How far the rotate handle sits beyond its node's top right corner,
- *  along the corner's diagonal, in screen pixels; further for a finger,
- *  so its hit area leaves the corner's resize handle room. */
-export const ROTATE_OFFSET: number = 22;
-export const ROTATE_OFFSET_TOUCH: number = 30;
-
-/** How near a quarter turn, in degrees, an angle is pulled onto it; more
- *  for a finger. */
-const PULL = 3;
-const PULL_TOUCH = 5;
-
-/** The step Shift turns by, in degrees. */
-const STEP = 15;
-
-/** The cursor over the rotate handle and while turning: a curved arrow,
- *  with `grab` where a drawn cursor is not shown. */
-export const ROTATE_CURSOR: string = `url("data:image/svg+xml,${encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">' +
-    '<g fill="none" stroke-linecap="round" stroke-linejoin="round">' +
-    '<path d="M5 13a7 7 0 1 0 2.6-5.4" stroke="#fff" stroke-width="4"/>' +
-    '<path d="M3.5 4.5 7.6 7.6 4 11" stroke="#fff" stroke-width="4"/>' +
-    '<path d="M5 13a7 7 0 1 0 2.6-5.4" stroke="#000" stroke-width="1.75"/>' +
-    '<path d="M3.5 4.5 7.6 7.6 4 11" stroke="#000" stroke-width="1.75"/>' +
-    '</g></svg>'
-)}") 12 12, grab`;
 
 /** The node the handle turns: the one selected element, lines aside,
  *  when it is a node that may turn and is not locked, nor inside a
@@ -106,15 +81,16 @@ function bearing(c: Point, p: Point): number {
 }
 
 /** The angle a drag asks for, as the modifiers and the pull make it: in
- *  whole degrees, by steps of 15 with Shift, pulled onto a quarter turn
- *  within `pull` degrees unless `free`. From 0 up to but not 360. */
+ *  whole degrees, by steps of `step` with Shift, pulled onto a quarter
+ *  turn within `pull` degrees unless `free`. From 0 up to but not 360. */
 export function turnTo(
   asked: number,
   mods: { shift: boolean; free: boolean },
-  pull: number
+  pull: number,
+  step: number = DEFAULT_FEEL.rotate.step
 ): number {
   const a = normalAngle(asked);
-  if (mods.shift) return normalAngle(Math.round(a / STEP) * STEP);
+  if (mods.shift) return normalAngle(Math.round(a / step) * step);
   const whole = normalAngle(Math.round(a));
   if (mods.free || pull <= 0) return whole;
   const quarter = Math.round(a / 90) * 90;
@@ -146,6 +122,7 @@ export const createRotate: GestureFactory = ctx => {
   const finger = () => ctx.pointerType() === 'touch';
 
   function target(): Turning | null {
+    if (!ctx.shows('rotateHandle')) return null;
     const st = ctx.store.getState();
     return turnable(ctx, ctx.picture(), st.doc, st.selection);
   }
@@ -154,11 +131,12 @@ export const createRotate: GestureFactory = ctx => {
    *  it, as it leaves out the resize handles. */
   function handle(t: Turning): RotateHandle | null {
     const zoom = ctx.view.zoom();
-    if (Math.min(t.box.w, t.box.h) * zoom < HANDLE_HIT) return null;
+    const { resize, rotate: turning } = ctx.feel();
+    if (Math.min(t.box.w, t.box.h) * zoom < resize.hit) return null;
     return rotateHandleOf(
       t,
       zoom,
-      finger() ? ROTATE_OFFSET_TOUCH : ROTATE_OFFSET
+      finger() ? turning.offsetTouch : turning.offset
     );
   }
 
@@ -170,11 +148,17 @@ export const createRotate: GestureFactory = ctx => {
   function apply(r: Run): void {
     const p = r.pending as Point;
     r.pending = null;
-    const pull = ctx.snapping().off ? 0 : finger() ? PULL_TOUCH : PULL;
+    const turning = ctx.feel().rotate;
+    const pull = ctx.snapping().off
+      ? 0
+      : finger()
+        ? turning.pullTouch
+        : turning.pull;
     const next = turnTo(
       r.target.angle + bearing(r.centre, p) - r.from,
       { shift, free: mod },
-      pull
+      pull,
+      turning.step
     );
     if (next === r.applied) {
       ctx.changed();
@@ -198,14 +182,15 @@ export const createRotate: GestureFactory = ctx => {
       if (!t || !h) return null;
       const zoom = ctx.view.zoom();
       const d = Math.hypot(at.x - h.x, at.y - h.y);
-      if (d > HANDLE_HIT / 2 / zoom) return null;
+      const { resize, rotate: turning } = ctx.feel();
+      if (d > turning.hit / 2 / zoom) return null;
       // Nearest centre wins against the resize handles shown round the
       // same node, turned with it: read in its own frame, where they
       // stand upright.
       if (ctx.allows('resize')) {
-        const reach = HANDLE_HIT / 2 / zoom;
+        const reach = resize.hit / 2 / zoom;
         const own = toOwn({ ...t.box, angle: t.angle }, at);
-        for (const m of handlesOf(t.box, HANDLE_OFFSET / zoom))
+        for (const m of handlesOf(t.box, resize.offset / zoom))
           if (
             Math.abs(own.x - m.x) <= reach &&
             Math.abs(own.y - m.y) <= reach &&
@@ -315,8 +300,8 @@ export const createRotate: GestureFactory = ctx => {
       };
     },
     cursor(t) {
-      if (run) return ROTATE_CURSOR;
-      return t?.kind === 'rotate' ? ROTATE_CURSOR : null;
+      if (run) return ctx.feel().cursors.rotate;
+      return t?.kind === 'rotate' ? ctx.feel().cursors.rotate : null;
     },
   };
 };

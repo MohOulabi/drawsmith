@@ -7,7 +7,8 @@
 // does both, as for any element), and a double click names it (the text
 // gesture). For a finger the chip is hit 44 pixels across; far out it is a
 // grip without words. Nothing of this is drawn in a picture of the
-// diagram.
+// diagram, and nothing at all while the session's `regions` overlay is
+// off.
 
 import type { Id, Point, Rect } from '@drawsmith/core';
 import { lookup } from '@drawsmith/core/edit';
@@ -20,7 +21,6 @@ import {
   regionChip,
 } from '../overlay';
 import type { Picture } from '../picture';
-import { TOUCH_HIT } from '../touch';
 import type { GestureContext, GestureFactory, Target } from './types';
 
 /** The press target a region's chip is: the region's group, by its title,
@@ -52,6 +52,7 @@ export const createRegionChip: GestureFactory = (ctx: GestureContext) => {
   /** The regions to show now: under the pointer, holding the selection,
    *  or selected, each once, in the order the picture holds them. */
   function shown(p: Picture): Id[] {
+    if (!ctx.shows('regions')) return [];
     const st = ctx.store.getState();
     const want = new Set<Id>();
     if (hovered !== null) want.add(hovered);
@@ -95,6 +96,7 @@ export const createRegionChip: GestureFactory = (ctx: GestureContext) => {
         words,
         rtl,
         selected: st.selection.includes(id),
+        hovered: id === hovered,
       });
     }
     return out;
@@ -108,7 +110,7 @@ export const createRegionChip: GestureFactory = (ctx: GestureContext) => {
     for (const m of marks) {
       let c = m.chip;
       if (touch) {
-        const reach = TOUCH_HIT / zoom;
+        const reach = ctx.feel().touch.hit / zoom;
         const cx = c.x + c.w / 2;
         const cy = c.y + c.h / 2;
         const w = Math.max(c.w, reach);
@@ -135,7 +137,9 @@ export const createRegionChip: GestureFactory = (ctx: GestureContext) => {
     },
     cursor(t) {
       if (t?.kind !== 'element' || t.hit.part !== 'frame-title') return null;
-      return marks.some(m => m.id === t.hit.id) ? 'grab' : null;
+      return marks.some(m => m.id === t.hit.id)
+        ? ctx.feel().cursors.grab
+        : null;
     },
     overlay() {
       marks = marksNow();

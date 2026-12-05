@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "kind": "sequence",
+  "nodes": [
+    {
+      "id": "shop",
+      "label": "Shop",
+      "shape": "lifeline",
+      "x": 0,
+      "y": 40
+    },
+    {
+      "id": "pay",
+      "label": "Payments",
+      "shape": "lifeline",
+      "x": 196,
+      "y": 40
+    },
+    {
+      "id": "bank",
+      "label": "Bank",
+      "shape": "lifeline",
+      "x": 392,
+      "y": 40
+    },
+    {
+      "id": "busy",
+      "label": "",
+      "shape": "rect",
+      "lifeline": "pay",
+      "messageRange": {
+        "from": 1,
+        "to": 4
+      }
+    },
+    {
+      "id": "retry",
+      "label": "loop",
+      "shape": "fragment",
+      "guard": "until the bank answers",
+      "messageRange": {
+        "from": 2,
+        "to": 3
+      }
+    },
+    {
+      "id": "answer",
+      "label": "alt",
+      "shape": "fragment",
+      "guard": "paid",
+      "messageRange": {
+        "from": 4,
+        "to": 5
+      },
+      "branches": [
+        {
+          "at": 5,
+          "label": "refused"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "m0",
+      "from": "shop",
+      "to": "pay",
+      "variant": "message",
+      "label": "Charge the card",
+      "y": 126
+    },
+    {
+      "id": "m1",
+      "from": "pay",
+      "to": "pay",
+      "variant": "message",
+      "label": "check the amount",
+      "y": 178
+    },
+    {
+      "id": "m2",
+      "from": "pay",
+      "to": "bank",
+      "variant": "message",
+      "label": "Ask for payment",
+      "messageType": "async",
+      "y": 288
+    },
+    {
+      "id": "m3",
+      "from": "bank",
+      "to": "pay",
+      "variant": "message",
+      "label": "Still working",
+      "messageType": "return",
+      "y": 340
+    },
+    {
+      "id": "m4",
+      "from": "pay",
+      "to": "shop",
+      "variant": "message",
+      "label": "Paid",
+      "messageType": "return",
+      "y": 440
+    },
+    {
+      "id": "m5",
+      "from": "pay",
+      "to": "shop",
+      "variant": "message",
+      "label": "Refused",
+      "messageType": "return",
+      "y": 524
+    }
+  ]
+}

@@ -15,7 +15,7 @@ import {
   pointsBox,
 } from '@drawsmith/dom/edit';
 import { useLayoutEffect, useMemo, useState } from 'react';
-import { DURATION, EASE } from '../canvas/glide';
+import { EASE } from '../canvas/glide';
 import { type AnchorSide, type ClientRect, placeBeside } from './anchor-place';
 import { useSessionOf } from './use-editor';
 
@@ -76,7 +76,7 @@ function indexOf(geometry: Geometry): Map<Id, Rect> {
 /** The box an outline is drawn in on the page: a turned node's bounds,
  *  so what sits by it stays clear of its corners and its rotate handle. */
 function outlineBox(o: Outline): Rect | null {
-  if (o.kind === 'edge') return pointsBox(o.points);
+  if (o.type === 'edge') return pointsBox(o.points);
   return o.angle ? rotatedBounds({ ...o.box, angle: o.angle }) : o.box;
 }
 
@@ -228,6 +228,7 @@ export function useAnchor(options: AnchorOptions): AnchorValue {
           last &&
           (last.x !== x || last.y !== y) &&
           typeof element.animate === 'function' &&
+          session.getFeel().motion.settle > 0 &&
           !reducedMotion(element)
         )
           element.animate(
@@ -235,7 +236,7 @@ export function useAnchor(options: AnchorOptions): AnchorValue {
               { translate: `${last.x - x}px ${last.y - y}px` },
               { translate: '0px 0px' },
             ],
-            { duration: DURATION, easing: EASE }
+            { duration: session.getFeel().motion.settle, easing: EASE }
           );
       }
       last = { x, y };

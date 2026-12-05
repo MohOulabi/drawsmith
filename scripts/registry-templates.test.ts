@@ -9,6 +9,7 @@ import type { DiagramDoc } from '@drawsmith/core';
 import { fromMermaid } from '@drawsmith/core/mermaid';
 import { toMermaid } from '@drawsmith/core/mermaid/write';
 import { prepareRender, renderDiagram } from '@drawsmith/core/render';
+import { readRows } from '@drawsmith/core/svg';
 import { validateDoc } from '@drawsmith/core/validate';
 import { describe, expect, it } from 'vitest';
 import {
@@ -108,27 +109,20 @@ describe('the entity and class templates', () => {
         ].map(m => m[1]);
         for (const n of doc.nodes)
           for (const row of n.compartments?.flat() ?? [])
-            for (const cell of id === 'erd' ? row.split(/\s{2,}/) : [row])
+            for (const cell of id === 'erd' ? row.split('\t') : [row])
               if (cell.trim())
                 expect(texts, `${id} ${n.id}`).toContain(cell.trim());
       }
     });
 
-    it(`line up the columns of every entity's rows, in ${language}`, () => {
-      // A column starts at the start of a row, or after two spaces.
-      const starts = (row: string): number[] =>
-        [...row].flatMap((c, i) =>
-          c !== ' ' && (i === 0 || row.slice(Math.max(0, i - 2), i) === '  ')
-            ? [i]
-            : []
-        );
+    it(`keep every entity row as key, name and type, in ${language}`, () => {
       for (const n of find('erd').nodes) {
-        const rows = n.compartments?.flat() ?? [];
-        const all = new Set(rows.flatMap(starts));
-        for (const row of rows)
-          for (const c of all)
-            if (c > 0 && c < row.length)
-              expect(row[c - 1], `${n.id}: "${row}" at ${c}`).toBe(' ');
+        const read = readRows(n.compartments?.flat() ?? [], 'er');
+        expect(read.form, n.id).toBe('table');
+        for (const row of read.cells) {
+          expect(row[1], `${n.id}: the name`).not.toBe('');
+          expect(row[2], `${n.id}: the type`).not.toBe('');
+        }
       }
     });
 

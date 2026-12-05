@@ -11,4 +11,4 @@ export type {
   TextStyle,
   WrapResult,
 } from './types';
-export { breakUnits, wrap, wrapLines } from './wrap';
+export { breakUnits, wrap, wrapLines, wrapRanges } from './wrap';

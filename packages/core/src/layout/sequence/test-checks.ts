@@ -26,10 +26,23 @@ function near(a: number, b: number): boolean {
 /** Least room between a fragment's side and a lifeline's stem. */
 const SIDE_CLEAR = 8;
 
+/** Whether a person pulled some lifeline or message closer than layout
+ *  puts it, or moved a header up or down: then two messages may be level,
+ *  and headers, notes and labels may meet, by the person's choice. */
+function spacedTight(doc: DiagramDoc): boolean {
+  return (
+    doc.nodes.some(n => (n.room ?? 0) < 0 || n.drop !== undefined) ||
+    doc.edges.some(e => (e.room ?? 0) < 0)
+  );
+}
+
 /** Every problem in the geometry `g` of the sequence document `doc`. With
  *  `placed`, positions are the author's and may be anywhere, so only the
  *  checks that hold for any positions are made. With `sizes`, the measured
- *  guards and section labels are checked too. */
+ *  guards and section labels are checked too. A document a person spaced
+ *  closer than layout would (`room` below none, or a `drop`) is not held
+ *  to headers and labels kept apart, and its messages may be level, never
+ *  out of order. */
 export function sequenceProblems(
   doc: DiagramDoc,
   g: Geometry,
@@ -38,6 +51,7 @@ export function sequenceProblems(
 ): string[] {
   const measured = new Map((sizes?.nodes ?? []).map(n => [n.id, n]));
   const out: string[] = [];
+  const tight = spacedTight(doc);
   const box = new Map<Id, NodeBox>(g.nodes.map(n => [n.id, n]));
   const node = new Map(doc.nodes.map(n => [n.id, n]));
   const path = new Map(g.edges.map(e => [e.id, e]));
@@ -69,7 +83,7 @@ export function sequenceProblems(
 
   /* Headers. */
   const heads = g.nodes.filter(n => kind(n.id) === 'lifeline');
-  for (let i = 0; i < heads.length; i++)
+  for (let i = 0; i < heads.length && !tight; i++)
     for (let j = i + 1; j < heads.length; j++)
       if (overlaps(heads[i] as Rect, heads[j] as Rect))
         out.push(`headers ${heads[i]?.id} and ${heads[j]?.id} overlap`);
@@ -85,7 +99,7 @@ export function sequenceProblems(
   );
   for (const e of drawn) {
     const y = path.get(e.id)?.points[0]?.y ?? Number.NaN;
-    if (!placed && !(y > last))
+    if (!placed && !(y > last || (tight && y >= last)))
       out.push(`message ${e.id} is not below message ${lastId}`);
     last = y;
     lastId = e.id;
@@ -131,7 +145,7 @@ export function sequenceProblems(
     labels.push([`label of ${e.id}`, l]);
     if (l.y + l.h > first.y + SLACK)
       out.push(`label of ${e.id} is not above its line`);
-    if (e.from !== e.to) {
+    if (e.from !== e.to && !tight) {
       const x0 = Math.min(first.x, end.x);
       const x1 = Math.max(first.x, end.x);
       if (l.x < x0 - SLACK || l.x + l.w > x1 + SLACK)
@@ -172,7 +186,7 @@ export function sequenceProblems(
             out.push(`a side of fragment ${f.id} is on the stem of ${h.id}`);
       }
   }
-  for (const [name, l] of labels)
+  for (const [name, l] of tight ? [] : labels)
     for (const [other, r] of avoid)
       if (
         other !== name &&
@@ -231,9 +245,11 @@ export function sequenceProblems(
       if (kind(o.id) === 'fragment' && within(o, n)) continue;
       const pinned = node.get(o.id);
       if (pinned?.lifeline !== undefined && pinned.messageRange) continue;
+      // A header a person dropped may sit over anything.
+      if (tight && kind(o.id) === 'lifeline') continue;
       out.push(`note ${n.id} overlaps node ${o.id}`);
     }
-    for (const [name, l] of labels)
+    for (const [name, l] of tight ? [] : labels)
       if (overlaps(n, l)) out.push(`note ${n.id} overlaps ${name}`);
     for (const e of drawn) {
       const pts = path.get(e.id)?.points ?? [];

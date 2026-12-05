@@ -11,32 +11,36 @@ import { PlayIcon } from '@/components/lineweight/icons/play';
 import { StopIcon } from '@/components/lineweight/icons/stop';
 import { StepCard } from '@/components/lineweight/workflow/step-card';
 import { StepInspector } from '@/components/lineweight/workflow/step-inspector';
-import { kinds, STEP_KINDS, type StepKindName } from '../../workflow/kinds';
+import {
+  STEP_TYPES,
+  type StepTypeName,
+  stepTypes,
+} from '../../workflow/step-types';
 
-const ICONS: Record<StepKindName, React.ComponentType<{ size?: number }>> = {
+const ICONS: Record<StepTypeName, React.ComponentType<{ size?: number }>> = {
   trigger: PlayIcon,
   action: CodeIcon,
   condition: BranchIcon,
   end: StopIcon,
 };
 
-/** A kind's icon, at the size a card and a menu draw it. */
-export function kindIcon(kind: string): React.ReactNode {
-  const Icon = ICONS[kind as StepKindName];
+/** A type's icon, at the size a card and a menu draw it. */
+export function stepTypeIcon(stepType: string): React.ReactNode {
+  const Icon = ICONS[stepType as StepTypeName];
   return Icon ? <Icon size={16} /> : null;
 }
 
-// [!mark rail:17] [!note Each kind in the rail: a click arms it, a drag brings it in.]
+// [!mark rail:17] [!note Each type in the rail: a click arms it, a drag brings it in.]
 export function StepRail() {
   return (
     <>
-      {Object.keys(STEP_KINDS).map(kind => {
-        const Icon = ICONS[kind as StepKindName];
+      {Object.keys(STEP_TYPES).map(stepType => {
+        const Icon = ICONS[stepType as StepTypeName];
         return (
           <RailItem
-            key={kind}
-            label={kinds.labelOf(kind as StepKindName)}
-            spec={kinds.newStep(kind as StepKindName)}
+            key={stepType}
+            label={stepTypes.labelOf(stepType as StepTypeName)}
+            spec={stepTypes.newStep(stepType as StepTypeName)}
             icon={<Icon />}
           />
         );
@@ -47,8 +51,8 @@ export function StepRail() {
 
 /** One line on what a step is set to do, for its card. */
 function summary(node: DiagramNode): string {
-  const settings = kinds.settingsOf(node);
-  switch (kinds.kindOf(node)) {
+  const settings = stepTypes.settingsOf(node);
+  switch (stepTypes.typeOf(node)) {
     case 'trigger':
       return `From ${settings.source}`;
     case 'action':
@@ -62,12 +66,12 @@ function summary(node: DiagramNode): string {
 
 // [!mark card:10] [!note A step is drawn as a card. Anything else is drawn as the editor draws it.]
 export const renderStep: RenderNode = (node, state) =>
-  kinds.kindOf(node) === undefined ? undefined : (
+  stepTypes.typeOf(node) === undefined ? undefined : (
     <StepCard
-      kinds={kinds}
+      stepTypes={stepTypes}
       node={node}
       state={state}
-      icon={kindIcon}
+      icon={stepTypeIcon}
       summary={summary}
     />
   );
@@ -84,7 +88,7 @@ const FIELD_NAMES: Record<string, string> = {
 export function StepSettings() {
   const { ids } = useSelection();
   const node = useNode(ids.length === 1 ? (ids[0] as string) : '');
-  if (!node || kinds.kindOf(node) === undefined)
+  if (!node || stepTypes.typeOf(node) === undefined)
     return (
       <p className='min-w-64 flex-1 border-t border-rule px-3.5 py-3 text-meta text-ink-soft'>
         Select a step to see its settings.
@@ -93,8 +97,8 @@ export function StepSettings() {
   return (
     <div className='max-h-56 min-w-64 flex-1 overflow-y-auto border-t border-rule'>
       <StepInspector
-        kinds={kinds}
-        fields={kind => STEP_KINDS[kind as StepKindName].data.fields} // [!note The fields each kind lists in its data.]
+        stepTypes={stepTypes}
+        fields={stepType => STEP_TYPES[stepType as StepTypeName].data.fields} // [!note The fields each type lists in its data.]
         words={{
           step: 'Step',
           name: 'Name',

@@ -7,11 +7,14 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   HOST_SHAPE_WORDS,
+  RICH_TEXT_LOSSES,
+  RICH_TEXT_WORDS,
   ROTATED_WORDS,
   SCENE_WORD_LOSSES,
 } from '../../../core/src/svg/scene-words.losses';
-import { rotated, sceneWords } from '../../../core/src/svg/test-docs';
+import { richText, rotated, sceneWords } from '../../../core/src/svg/test-docs';
 import { TEST_SHAPE_SETS } from '../../../core/src/svg/test-shapes';
+import { leansRuns } from '../fonts/files';
 import { checkFlatSvg } from './check';
 import { flattenSvg } from './flatten';
 import {
@@ -80,6 +83,7 @@ const GOLDEN = [
   'scene-words',
   'host-shapes',
   'rotated',
+  'sequence-free',
 ];
 
 describe('golden flat SVGs', () => {
@@ -201,5 +205,38 @@ describe('the turned nodes document, flattened', () => {
         expect(turns(flat)).toEqual(ROTATED_WORDS.turns);
         expect(offsets(flat)).toEqual(ROTATED_WORDS.offsets);
       }
+  });
+});
+
+/* Labels in several looks: every run must come through flattening flat,
+   never one run inside another, with its look, its joiners and its link,
+   and a run in italic left to the oblique face rather than skewed. */
+describe('the rich text document, flattened', () => {
+  it('keeps every run, as the list says, and nothing a strict renderer draws wrongly', async () => {
+    expect(RICH_TEXT_LOSSES.flat.loses).toEqual([]);
+    const scene = await sceneOf(richText().doc);
+    if (!scene) throw new Error('not laid out');
+    for (const colors of COLORS)
+      for (const colorMode of MODES) {
+        const flat = flattenSvg(svgOf(scene, { colors }), {
+          colors: colorMode,
+        });
+        expect(checkFlatSvg(flat), `${colors}, ${colorMode}`).toEqual([]);
+      }
+    const source = svgOf(scene);
+    const flat = flattenSvg(source);
+    const runs = flat.match(/<tspan[^>]*>/g) ?? [];
+    expect(runs.length).toBeGreaterThanOrEqual(RICH_TEXT_WORDS.runs);
+    expect(flat.match(/‍/g)).toHaveLength(RICH_TEXT_WORDS.joiners);
+    expect(flat.match(/<a href="https:\/\/example.com\/guide/g)).toHaveLength(
+      RICH_TEXT_WORDS.links
+    );
+    expect(flat.match(/"underline/g)).toHaveLength(RICH_TEXT_WORDS.underlines);
+    expect(flat.match(/line-through/g)).toHaveLength(RICH_TEXT_WORDS.strikes);
+    // A line holding a run of its own slant is not skewed; its runs keep
+    // the slant they ask for.
+    expect(flat).toContain('<tspan font-style="normal"');
+    expect(flat).toContain('font-style="italic"');
+    expect(leansRuns(flat)).toBe(true);
   });
 });

@@ -2,6 +2,7 @@
    free canvas. The document's own rule then places only what that region
    holds, so anything can be added beside it. */
 
+import { groupedOf } from '../kinds/find';
 import type { HostLayouts } from '../parts/layouts';
 import { isSequenceDoc } from './backdrop';
 import { editingOf } from './editing';
@@ -12,6 +13,7 @@ import type {
   DiagramGroup,
   DiagramNode,
   GroupLayout,
+  Id,
 } from './types';
 
 const REGION_ID = /^region:(\d+)$/;
@@ -51,11 +53,18 @@ export function nextRegionId(
  * it keeps them when every lifeline and message has one, and a backdrop
  * keeps its own, as it is no member. Message indices
  * are unchanged: the region holds every message. A document whose own
- * rule arranges is returned as it is. `doc` is never changed.
+ * rule arranges is returned as it is, and so is one of a host's kind
+ * that is never grouped (`Kind.grouped`). `doc` is never changed. `id`,
+ * where given, is the region's id in place of the next free one.
  */
-export function asRegion(doc: DiagramDoc, host?: HostLayouts): DiagramDoc {
+export function asRegion(
+  doc: DiagramDoc,
+  host?: HostLayouts,
+  id: Id = nextRegionId(doc)
+): DiagramDoc {
   if (editingOf(doc, null, host).byPosition) return doc;
-  const id = nextRegionId(doc);
+  // A kind whose things are never one unit leaves them loose.
+  if (groupedOf(host?.kinds, doc.kind) === 'never') return doc;
   const layout: GroupLayout = {
     name: isSequenceDoc(doc) ? 'sequence' : layoutOf(doc, host),
   };

@@ -5,6 +5,8 @@
    and layouts each in their own way, so a bend is offered exactly where
    it is kept. */
 
+import { kindBuiltinLayout, kindNamed, kindOf } from '../kinds/find';
+import type { Kind } from '../kinds/kind';
 import type { HostLayouts } from '../parts/layouts';
 import { backdropIds, isSequenceDoc } from './backdrop';
 import { DIRECTIONS } from './constants';
@@ -20,7 +22,8 @@ import type {
 } from './types';
 
 /** The diagram whose own model of editing applies: a mind map's tree, a
- *  sequence diagram's lifelines and messages, or a host's layout. */
+ *  sequence diagram's lifelines and messages, or a host's kind or layout
+ *  by its name. */
 export type EditingModel = 'mindmap' | 'sequence' | `custom:${string}`;
 
 /** How a document is edited (`editingOf`). */
@@ -69,6 +72,12 @@ export interface DocEditing {
  * model, and says what it keeps in its `editing`
  * (`LayoutEngine.editing`), read from `host.layouts`; one that says
  * nothing, or is not among them, is edited as a plain diagram is.
+ *
+ * A host's kind is asked before any of that: a document whose `kind`
+ * names one of `host.kinds`, and a region whose rule does, is edited as
+ * the kind's `editing` says, each facet it leaves out as the kind's
+ * layout has it, and the kind's name is the model. A kind the host did
+ * not give is edited as a plain diagram is.
  */
 export function editingOf(
   doc: DiagramDoc,
@@ -130,7 +139,28 @@ export function modelOf(
 /* How the canvas of `doc` is edited: by the document's own rule. */
 function canvasEditing(doc: DiagramDoc, host?: HostLayouts): DocEditing {
   if (isSequenceDoc(doc)) return SEQUENCE;
+  const kind = kindOf(doc, host?.kinds);
+  if (kind) return kindEditing(kind, layoutOf(doc, host), host);
   return layoutEditing(layoutOf(doc, host), host);
+}
+
+/* How what the kind `kind` draws is edited, laid out by `layout` where
+   the kind names no layout of its own: what the kind says, and for a
+   facet it leaves out what its layout keeps. */
+function kindEditing(
+  kind: Kind,
+  layout?: LayoutName,
+  host?: HostLayouts
+): DocEditing {
+  const own = kind.layout ? kindBuiltinLayout(kind) : layout;
+  const base = own ? layoutEditing(own, host) : PLAIN;
+  const says = kind.editing;
+  return {
+    byPosition: says?.byPosition ?? base.byPosition,
+    model: kind.name as EditingModel,
+    bends: says?.bends ?? base.bends,
+    ends: says?.ends ?? base.ends,
+  };
 }
 
 /* How the members of a region with the rule `rule` are edited. */
@@ -150,6 +180,8 @@ function layoutEditing(
   if (layout === 'radial') return MIND_MAP;
   if (layout === 'tree' || layout === 'layered' || layout === 'stack')
     return PLAIN;
+  const kind = kindNamed(host?.kinds, layout);
+  if (kind) return kindEditing(kind);
   // Read from the list as given, never a registry: this guards edits, so
   // it must answer for a list that has a problem elsewhere in it.
   const list = host?.layouts;

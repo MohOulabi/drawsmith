@@ -3,6 +3,7 @@ import type {
   EdgePath,
   Geometry,
   Id,
+  Kind,
   Point,
   Rect,
 } from '@drawsmith/core';
@@ -403,5 +404,57 @@ describe('walking the selection', () => {
     expect(
       walkSelection(doc, p, state, 'F', 'inside', false, new Map())
     ).toBeNull();
+  });
+});
+
+describe('walking a kind that says its order and where an arrow goes', () => {
+  const kind = {
+    name: 'custom:rows',
+    layout: 'layered',
+    editing: {
+      order: (doc: DiagramDoc) => doc.nodes.map(n => n.id).reverse(),
+      // Up always goes to the first node, wherever it is drawn.
+      walk: (unit: { nodes: readonly { id: Id }[] }, _from: Id, way: string) =>
+        way === 'up' ? unit.nodes[0]?.id : undefined,
+    },
+  } as unknown as Kind;
+  const host = { kinds: [kind] };
+  const ROWS: DiagramDoc = {
+    version: 1,
+    kind: 'custom:rows',
+    nodes: [
+      { id: 'a', x: 0, y: 0 },
+      { id: 'b', x: 200, y: 0 },
+      { id: 'c', x: 400, y: 0 },
+    ],
+    edges: [{ id: 'ab', from: 'a', to: 'b' }],
+  };
+  const places = placesOf(ROWS);
+  const go = (from: Id, move: WalkMove) =>
+    walkSelection(
+      ROWS,
+      places,
+      { selection: [from], entered: null },
+      from,
+      move,
+      false,
+      new Map(),
+      host
+    )?.selection;
+
+  it('reads its things in the order the kind gives, the rest after', () => {
+    expect(readingOrder(ROWS, places, null, host)).toEqual([
+      'c',
+      'b',
+      'a',
+      'ab',
+    ]);
+    expect(readingOrder(ROWS, places, null)).toEqual(['a', 'ab', 'b', 'c']);
+  });
+
+  it('goes where the kind says, and to the nearest where it says nothing', () => {
+    expect(go('c', 'up')).toEqual(['a']);
+    expect(go('c', 'left')).toEqual(['b']);
+    expect(go('c', 'next')).toEqual(['b']);
   });
 });

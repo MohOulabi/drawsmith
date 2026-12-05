@@ -1,13 +1,13 @@
 import type { DiagramDoc } from '@drawsmith/core';
 import { readGraph } from '@drawsmith/core/graph';
 import type { StepSettings } from '@drawsmith/workflow';
-import { kinds } from './kinds';
+import { stepTypes } from './step-types';
 
 /** One step as an engine of yours might take it: what it is, how it is
  *  set, and the step each of its outs leads to. */
 export interface EngineStep {
   id: string;
-  kind: string;
+  stepType: string;
   name: string;
   settings: StepSettings;
   next: Record<string, string>;
@@ -20,19 +20,19 @@ export function toEngine(doc: DiagramDoc): EngineStep[] {
   // [!note Every step after every step with a line to it.]
   return graph.order.flatMap(id => {
     const node = doc.nodes.find(n => n.id === id);
-    const kind = kinds.kindOf(node);
-    if (!node || kind === undefined) return [];
+    const stepType = stepTypes.typeOf(node);
+    if (!node || stepType === undefined) return [];
     const next: Record<string, string> = {};
     for (const link of graph.outgoing(id)) {
-      const out = link.port ?? kinds.portsOf(node).outs[0]?.name;
+      const out = link.port ?? stepTypes.portsOf(node).outs[0]?.name;
       if (out) next[out] = link.node;
     }
     return [
       {
         id,
-        kind,
+        stepType,
         name: node.label ?? id,
-        settings: kinds.settingsOf(node),
+        settings: stepTypes.settingsOf(node),
         next,
       },
     ];

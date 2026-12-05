@@ -152,8 +152,8 @@ describe('time', () => {
         const out = snap.move(from, (f % 11) - 5, (f % 7) - 3);
         guides += out.guides.length;
         for (const g of out.guides) {
-          kinds.add(`${g.axis} ${g.kind}`);
-          refs += g.kind === 'align' ? g.boxes.length : 0;
+          kinds.add(`${g.axis} ${g.type}`);
+          refs += g.type === 'align' ? g.boxes.length : 0;
         }
       }
     });

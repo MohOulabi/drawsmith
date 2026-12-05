@@ -354,6 +354,7 @@ export function Diagram(props: DiagramProps): ReactElement {
     pinned: [active, current],
     corners: props.theme?.node.radii,
     shapes: props.shapes,
+    kinds: props.kinds,
     defaultLayout: props.defaultLayout,
   });
 
@@ -445,6 +446,7 @@ export function Diagram(props: DiagramProps): ReactElement {
     marks,
     backdrops,
     shapes: props.shapes,
+    kinds: props.kinds,
   });
 
   /** The level for a zoom, set on the svg at once and told to React when

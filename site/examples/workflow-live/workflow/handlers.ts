@@ -1,5 +1,5 @@
 import type { StepHandlers } from '@drawsmith/workflow/run';
-import type { STEP_KINDS } from './kinds';
+import type { STEP_TYPES } from './step-types';
 
 /** Stands in for the time a real step takes. It ends early when the run
  *  is stopped. */
@@ -13,7 +13,7 @@ function work(signal: AbortSignal): Promise<void> {
   });
 }
 
-export const handlers: StepHandlers<typeof STEP_KINDS> = {
+export const handlers: StepHandlers<typeof STEP_TYPES> = {
   trigger: ({ initial }) => {
     return { next: initial };
   },

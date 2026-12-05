@@ -1,5 +1,5 @@
 // A small workflow's steps, after the workflow example in this repository
-// (examples/workflow), cut to what the landing page shows: four kinds of
+// (examples/workflow), cut to what the landing page shows: four types of
 // step as shapes of the host's own with named points, the lines the
 // workflow allows, how a run's states look as marks, and one run played
 // as marks at fixed times. Nothing here knows React.
@@ -15,30 +15,30 @@ import type { CanConnect } from '@drawsmith/core/edit';
 import type { MarkStyle, Marks } from '@drawsmith/core/svg';
 import type { Copy, Lang } from './copy';
 
-export const STEP_KINDS = ['trigger', 'condition', 'action', 'end'] as const;
-export type StepKind = (typeof STEP_KINDS)[number];
+export const STEP_TYPES = ['trigger', 'condition', 'action', 'end'] as const;
+export type StepType = (typeof STEP_TYPES)[number];
 
 /** Every step is drawn this size, in canvas units. */
 const STEP = { w: 176, h: 68 } as const;
 
 /** The point a line arrives at, and the points lines leave from. */
 export const INPUT = 'in';
-export const OUTPUTS: Record<StepKind, readonly string[]> = {
+export const OUTPUTS: Record<StepType, readonly string[]> = {
   trigger: ['next'],
   condition: ['yes', 'no'],
   action: ['next'],
   end: [],
 };
 
-/** The kind of a node, from its shape `custom:<kind>`. */
-export function kindOf(node: DiagramNode | undefined): StepKind | undefined {
+/** The type of a node, from its shape `custom:<type>`. */
+export function typeOf(node: DiagramNode | undefined): StepType | undefined {
   const name = node?.shape?.replace(/^custom:/, '');
-  return (STEP_KINDS as readonly string[]).includes(name ?? '')
-    ? (name as StepKind)
+  return (STEP_TYPES as readonly string[]).includes(name ?? '')
+    ? (name as StepType)
     : undefined;
 }
 
-/** The four kinds as shapes: a box with the theme's soft corners, the
+/** The four types as shapes: a box with the theme's soft corners, the
  *  input on the side the flow comes from and the outputs on the other,
  *  mirrored for a page that reads from the right. */
 export function stepShapes(rtl: boolean): ShapeDefinition[] {
@@ -46,18 +46,18 @@ export function stepShapes(rtl: boolean): ShapeDefinition[] {
   const [inDir, outDir] = rtl
     ? (['right', 'left'] as const)
     : (['left', 'right'] as const);
-  return STEP_KINDS.map(kind => {
-    const outputs = OUTPUTS[kind];
+  return STEP_TYPES.map(stepType => {
+    const outputs = OUTPUTS[stepType];
     return {
-      name: `custom:${kind}`,
+      name: `custom:${stepType}`,
       size: STEP,
-      standIn: kind === 'condition' ? 'diamond' : 'rect',
+      standIn: stepType === 'condition' ? 'diamond' : 'rect',
       outline: (w, h, _node, c = DEFAULT_CORNERS) => {
         const r = c.rect;
         return `M${r} 0H${w - r}A${r} ${r} 0 0 1 ${w} ${r}V${h - r}A${r} ${r} 0 0 1 ${w - r} ${h}H${r}A${r} ${r} 0 0 1 0 ${h - r}V${r}A${r} ${r} 0 0 1 ${r} 0Z`;
       },
       ports: [
-        ...(kind === 'trigger'
+        ...(stepType === 'trigger'
           ? []
           : [{ name: INPUT, x: inX, y: 0.5, dir: inDir }]),
         ...outputs.map((name, i) => ({
@@ -79,13 +79,13 @@ export function sampleFlow(t: Copy, lang: Lang): DiagramDoc {
   const x = (left: number) => (rtl ? 832 - left - STEP.w : left);
   const step = (
     id: Id,
-    kind: StepKind,
+    stepType: StepType,
     label: string,
     left: number,
     top: number
   ): DiagramNode => ({
     id,
-    shape: `custom:${kind}`,
+    shape: `custom:${stepType}`,
     label,
     x: x(left),
     y: top,
@@ -127,19 +127,19 @@ const named = (port: string | undefined): boolean =>
 export function flowCanConnect(reasons: Copy['flow']['reasons']): CanConnect {
   return ({ from, to, edge, doc, dragging }) => {
     const node = (id: Id) => doc.nodes.find(n => n.id === id);
-    const fromKind = kindOf(node(from.id));
-    const toKind = kindOf(node(to.id));
+    const fromType = typeOf(node(from.id));
+    const toType = typeOf(node(to.id));
     const no = (reason: string) => ({ allowed: false, reason });
-    if (!fromKind || !toKind) return true;
+    if (!fromType || !toType) return true;
     if (from.id === to.id) return no(reasons.itself);
-    if (toKind === 'trigger') return no(reasons.triggerInput);
-    if (fromKind === 'end') return no(reasons.endOutput);
+    if (toType === 'trigger') return no(reasons.triggerInput);
+    if (fromType === 'end') return no(reasons.endOutput);
     // A body or a side's middle for the end being chosen: no reason, so
     // the editor looks for a step's own point there.
     const [chosen, fixed] = dragging === 'to' ? [to, from] : [from, to];
     if (!named(fixed.port)) return no(reasons.outputToInput);
     if (!named(chosen.port)) return false;
-    if (!OUTPUTS[fromKind].includes(from.port ?? '') || to.port !== INPUT)
+    if (!OUTPUTS[fromType].includes(from.port ?? '') || to.port !== INPUT)
       return no(reasons.outputToInput);
     const used = doc.edges.some(
       e => e.from === from.id && e.fromPort === from.port && e.id !== edge?.id

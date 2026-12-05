@@ -27,7 +27,11 @@ import {
   type RenderWarning,
   renderDiagram,
 } from '@drawsmith/core/render';
-import { BUNDLED_FONT_FILES } from '../fonts/files';
+import {
+  BUNDLED_FONT_FILES,
+  BUNDLED_OBLIQUE_FILES,
+  leansRuns,
+} from '../fonts/files';
 import { withFamiliesOf } from '../fonts/names';
 import { readFontFile, type Sfnt } from '../pdf/font/sfnt';
 import {
@@ -109,6 +113,13 @@ export function bundledFontDir(): string {
 export function bundledFontFiles(): string[] {
   const dir = bundledFontDir();
   return BUNDLED_FONT_FILES.map(f => join(dir, f));
+}
+
+/** The paths of the bundled oblique faces, for a flat SVG holding a run
+ *  in italic. */
+function obliqueFontFiles(): string[] {
+  const dir = bundledFontDir();
+  return BUNDLED_OBLIQUE_FILES.map(f => join(dir, f));
 }
 
 let bundledFaces: Sfnt[] | undefined;
@@ -253,7 +264,11 @@ async function draw(
   const image = await renderAsync(prepared.svg, {
     fitTo: { mode: 'zoom', value: prepared.scale },
     font: {
-      fontFiles: [...bundledFontFiles(), ...files],
+      fontFiles: [
+        ...bundledFontFiles(),
+        ...(leansRuns(prepared.svg) ? obliqueFontFiles() : []),
+        ...files,
+      ],
       loadSystemFonts: options.systemFonts === true,
       defaultFontFamily: prepared.defaultFamily,
     },

@@ -22,17 +22,17 @@ Nothing new.
 
 <Example name='workflow-connections' />
 
-`workflow/kinds.ts` changes: some ports say what they give and take, the condition's outs are required, and the rules are listed. `app/workflow/problems.tsx` is new: the list under the canvas. `app/workflow/run-controls.tsx` refuses to run while there are problems, and `app/workflow/workflow-editor.tsx` puts the list in. The other files are as they were.
+`workflow/step-types.ts` changes: some ports say what they give and take, the condition's outs are required, and the rules are listed. `app/workflow/problems.tsx` is new: the list under the canvas. `app/workflow/run-controls.tsx` refuses to run while there are problems, and `app/workflow/workflow-editor.tsx` puts the list in. The other files are as they were.
 
 ## Steps
 
-**1. Know what the kinds refuse already.** The kinds' rule, `kinds.canConnect`, which the editor has had since the first page, answers for every line while it is drawn. In this order, it refuses a line from a [step](/docs/learn/glossary#step) to itself, a line into a step with no [ins](/docs/learn/glossary#ins-and-outs), a line out of a step with no outs, a line that goes from an in or to an out, and a line into or out of a port that holds its `maxEdges` lines. Each refusal is drawn under the line, in words. The editor asks the same rule when an end of a line is moved and for every command that joins two steps, so a button of yours that joins them is off when the line would be refused.
+**1. Know what the step types refuse already.** The step types' rule, `stepTypes.canConnect`, which the editor has had since the first page, answers for every line while it is drawn. In this order, it refuses a line from a [step](/docs/learn/glossary#step) to itself, a line into a step with no [ins](/docs/learn/glossary#ins-and-outs), a line out of a step with no outs, a line that goes from an in or to an out, and a line into or out of a port that holds its `maxEdges` lines. Each refusal is drawn under the line, in words. The editor asks the same rule when an end of a line is moved and for every command that joins two steps, so a button of yours that joins them is off when the line would be refused.
 
-**2. Type what each port gives and takes.** A type is a word you choose. An out's `type` is what it gives, and an in's `accepts` is what it takes. In <Lines example='workflow-connections' file='workflow/kinds.ts' mark='condition' />, a stock check accepts an `order`, which a trigger gives. An action gives `paid`, so a paid order cannot go back into a stock check. A port with neither fits anything.
+**2. Type what each port gives and takes.** A type is a word you choose. An out's `type` is what it gives, and an in's `accepts` is what it takes. In <Lines example='workflow-connections' file='workflow/step-types.ts' mark='condition' />, a stock check accepts an `order`, which a trigger gives. An action gives `paid`, so a paid order cannot go back into a stock check. A port with neither fits anything.
 
 **3. Say what must be there.** `required: true` on an out means a line must leave by it. The condition's yes and no are both required, so a stock check with a branch missing is found before a run.
 
-**4. List the rules.** A **rule** reads the whole drawing and reports what is wrong, and never changes it. The kinds bring two in `kinds.pack.rules`: a step no start reaches, and a required port with no line. `hasStart(kinds)` adds a third: a workflow with no trigger. They are listed in <Lines example='workflow-connections' file='workflow/kinds.ts' mark='rules' />.
+**4. List the rules.** A **rule** reads the whole drawing and reports what is wrong, and never changes it. The step types bring two in `stepTypes.pack.rules`: a step no start reaches, and a required port with no line. `hasStart(stepTypes)` adds a third: a workflow with no trigger. They are listed in <Lines example='workflow-connections' file='workflow/step-types.ts' mark='rules' />.
 
 **5. Show the problems.** `runStepRules` runs the rules and gives one problem each, with its sentence and the step it is about. In <Lines example='workflow-connections' file='app/workflow/problems.tsx' mark='find' /> it runs again on every change, since `useDoc` gives the drawing as it is now. Each problem is a button that selects its step, in <Lines example='workflow-connections' file='app/workflow/problems.tsx' mark='list' />.
 
@@ -52,7 +52,7 @@ For a line from Take payment's done into Stock check, the editor writes "in on S
 | `full` | A port already holds its `maxEdges` lines. |
 | `loop` | The line would close a loop, under `loops: 'none'`. |
 
-Give your own sentences in `labels.refusals` on `defineStepKinds`, and your own words for the problems in `labels.findings`.
+Give your own sentences in `labels.refusals` on `defineSteps`, and your own words for the problems in `labels.findings`.
 
 ## Check it works
 
@@ -65,16 +65,16 @@ Give your own sentences in `labels.refusals` on `defineStepKinds`, and your own 
 
 ## If it does not work
 
-- **A line from Take payment into Stock check is allowed.** The editor has its own `canConnect`, or none. Pass `canConnect={kinds.canConnect}`.
+- **A line from Take payment into Stock check is allowed.** The editor has its own `canConnect`, or none. Pass `canConnect={stepTypes.canConnect}`.
 - **Run starts with a branch missing.** The Run button does not run the rules. Add the check in step 6.
 
 ## Options
 
 - **Your own message.** `useConnectionRefusal()` from `@drawsmith/react/edit` gives the last refusal, for a message of your own beside the canvas.
-- **No loops at all.** Pass `loops: 'none'` to `defineStepKinds`, and a line that would close a loop is refused with `loop`.
-- **A rule of your own on lines.** Ask `kinds.canConnect` first, then your own question. `findLoop(doc, from, to, { passes })` from `@drawsmith/workflow` gives the steps a new line would close a loop through, so you can allow only a loop that passes a wait step.
+- **No loops at all.** Pass `loops: 'none'` to `defineSteps`, and a line that would close a loop is refused with `loop`.
+- **A rule of your own on lines.** Ask `stepTypes.canConnect` first, then your own question. `findLoop(doc, from, to, { passes })` from `@drawsmith/workflow` gives the steps a new line would close a loop through, so you can allow only a loop that passes a wait step.
 - **A rule of your own on the drawing.** A `StepRule` is a `custom:` name and a `check` that returns problems, each with a `path`, a `code`, a `message` and the `step` it is about. Add it to `RULES`.
-- **The same rules on your server.** The kinds and rules need no page. Run `runStepRules` in your route before you store or run a workflow. The command line's `check` takes them too.
+- **The same rules on your server.** The step types and rules need no page. Run `runStepRules` in your route before you store or run a workflow. The command line's `check` takes them too.
 
 ## What this does not do
 

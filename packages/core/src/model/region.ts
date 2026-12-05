@@ -70,9 +70,11 @@ const ARRANGING: readonly (GroupLayoutName | undefined)[] = ['layered', 'tree'];
 const KNOWN = new WeakMap<DiagramDoc, RegionPlan>();
 
 /** Whether a region's rule seats its members, setting every place itself:
- *  a mind map (`radial`), a sequence diagram, or a host's layout. Such a
- *  region is laid out on its own and placed as one box; a stack, and a
- *  rule that arranges, are not.
+ *  a mind map (`radial`), a sequence diagram, or a host's layout or kind.
+ *  Such a region is laid out on its own and placed as one box; a stack,
+ *  and a rule that arranges, are not. A rule of a host's seats whatever
+ *  its kind says of editing: the answer is the rule's alone, so every
+ *  caller gets the same one with or without the host's lists.
  *  @internal */
 export function seatsMembers(rule: GroupLayoutName | undefined): boolean {
   return (

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { defineConfig } from 'bunup';
 import { cleanDist, stripInternal } from '../../bunup.shared';
 
-/* Three builds into one dist/. The main entry is the step kinds, the
+/* Three builds into one dist/. The main entry is the step types, the
    connection rule and the rules, which an editor and a server both load.
    The runner (`./run`) is a build of its own that reaches the main entry
    by the package's name, so a page that runs and edits holds one copy of

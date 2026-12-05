@@ -3,6 +3,7 @@
    only the lists every consumer already takes, so combining packs is
    joining lists: there is no pack object to register and nothing to load. */
 
+import type { Kind } from '../kinds/kind';
 import type { CommandEntry } from '../parts/command-entry';
 import type { LayoutEngine } from '../parts/layouts';
 import type { Rule } from '../parts/rules';
@@ -12,7 +13,8 @@ import { combineIcons, type IconSet } from './icons';
 
 /**
  * A host's own definitions that belong together: the lists a consumer
- * takes as `shapes`, `layouts`, `rules` and `commands`, and the `icons`
+ * takes as `shapes`, `layouts`, `kinds`, `rules` and `commands`, and the
+ * `icons`
  * its shapes draw. Every part is optional, so a pack of shapes alone is a
  * pack.
  */
@@ -21,6 +23,8 @@ export interface Pack {
   readonly shapes?: readonly ShapeDefinition[] | undefined;
   /** Layouts, `custom:<name>`. */
   readonly layouts?: readonly LayoutEngine[] | undefined;
+  /** Diagram kinds, `custom:<name>`. */
+  readonly kinds?: readonly Kind[] | undefined;
   /** Document checks, `custom:<name>`. */
   readonly rules?: readonly Rule[] | undefined;
   /** Commands, `custom:<name>`. */
@@ -29,7 +33,7 @@ export interface Pack {
   readonly icons?: IconSet | undefined;
 }
 
-const LISTS = ['shapes', 'layouts', 'rules', 'commands'] as const;
+const LISTS = ['shapes', 'layouts', 'kinds', 'rules', 'commands'] as const;
 
 /**
  * Several packs as one: each list is the packs' lists joined in the order

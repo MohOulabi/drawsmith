@@ -1,16 +1,29 @@
-import type { DiagramDoc, DiagramNode } from '@drawsmith/core';
+import {
+  type DiagramDoc,
+  type DiagramNode,
+  defineKind,
+  kindProblems,
+  runRules,
+} from '@drawsmith/core';
 import {
   type CanConnect,
   type CommandEntry,
+  connect,
   createDiagramStore,
+  deleteElements,
+  kindCommandProblems,
   runCommand,
 } from '@drawsmith/core/edit';
-import { defineStepKinds } from '@drawsmith/workflow';
-import { DELETE_AND_JOIN, deleteAndJoin } from '@drawsmith/workflow/edit';
+import { defineSteps } from '@drawsmith/workflow';
+import {
+  DELETE_AND_JOIN,
+  deleteAndJoin,
+  joinedDelete,
+} from '@drawsmith/workflow/edit';
 import { describe, expect, it } from 'vitest';
 
 /** A start, actions with one way on, a branch and a final step. */
-const kinds = defineStepKinds({
+const stepTypes = defineSteps({
   start: { outs: [{ name: 'next', maxEdges: 1 }] },
   act: {
     ins: [{ name: 'in' }],
@@ -22,8 +35,8 @@ const kinds = defineStepKinds({
   end: { ins: [{ name: 'in' }] },
 });
 
-/** Kinds whose lines carry a type. */
-const typed = defineStepKinds({
+/** Step types whose lines carry a type. */
+const typed = defineSteps({
   read: { outs: [{ name: 'rows', type: 'rows' }] },
   filter: {
     ins: [{ name: 'in', accepts: 'rows', maxEdges: 1 }],
@@ -45,10 +58,10 @@ const COMMANDS: readonly CommandEntry[] = [
   },
 ];
 
-function step(id: string, kind: string, i: number): DiagramNode {
+function step(id: string, stepType: string, i: number): DiagramNode {
   return {
     id,
-    shape: `custom:${kind}`,
+    shape: `custom:${stepType}`,
     label: id,
     x: i * 300,
     y: 0,
@@ -83,7 +96,7 @@ function chain(n: number): DiagramDoc {
 function deleted(
   doc: DiagramDoc,
   ids: string[],
-  canConnect: CanConnect | null = kinds.canConnect
+  canConnect: CanConnect | null = stepTypes.canConnect
 ) {
   const store = createDiagramStore(canConnect ? { doc, canConnect } : { doc });
   store.select(ids);
@@ -230,12 +243,91 @@ describe('deleteAndJoin', () => {
   it('obeys the delete switch through its entry’s needs', () => {
     const store = createDiagramStore({
       doc: chain(2),
-      canConnect: kinds.canConnect,
+      canConnect: stepTypes.canConnect,
       abilities: { delete: false },
     });
     store.select(['a1']);
     runCommand(store, COMMANDS, DELETE_AND_JOIN, {});
     expect(store.getState().doc).toEqual(chain(2));
     expect(DELETE_AND_JOIN).toBe('custom:workflow/delete-and-join');
+  });
+});
+
+describe('the workflow as a kind', () => {
+  /** The workflow's kind with the joined delete as its own delete. */
+  const KIND = defineKind({
+    extends: stepTypes.kind,
+    name: stepTypes.kind.name,
+    commands: { deleteElements: joinedDelete },
+  });
+
+  /** `chain(n)` as a document of the workflow's kind. */
+  function workflow(n: number): DiagramDoc {
+    return { ...chain(n), kind: stepTypes.kind.name as `custom:${string}` };
+  }
+
+  it('has no problems, and is named so its rules keep their names', () => {
+    expect(kindProblems(KIND)).toEqual([]);
+    expect(kindCommandProblems(KIND)).toEqual([]);
+    expect(KIND.name).toBe('custom:workflow');
+    const report = runRules({ ...workflow(1), edges: [] }, [], {
+      kinds: [KIND],
+    }).map(r => `${r.rule} ${r.code}`);
+    expect(report).toEqual(
+      runRules({ ...chain(1), edges: [] }, stepTypes.pack.rules).map(
+        r => `${r.rule} ${r.code}`
+      )
+    );
+  });
+
+  it('joins the flow on the built-in delete, as one undo step', () => {
+    const doc = workflow(3);
+    const store = createDiagramStore({ doc, kinds: [KIND] });
+    store.select(['a2']);
+    store.run(deleteElements, {});
+    const after = store.getState().doc;
+    expect(after.nodes.map(n => n.id)).toEqual(['t', 'a1', 'a3', 'e']);
+    expect(after.edges.find(e => e.from === 'a1')?.to).toBe('a3');
+    expect(store.getState().history.undo.length).toBe(1);
+    store.undo();
+    expect(store.getState().doc).toEqual(doc);
+  });
+
+  it('deletes plainly outside a workflow, and while the delete switch is off it deletes nothing', () => {
+    const plain = createDiagramStore({ doc: chain(3), kinds: [KIND] });
+    plain.select(['a2']);
+    plain.run(deleteElements, {});
+    expect(plain.getState().doc.edges.some(e => e.from === 'a1')).toBe(false);
+    const off = createDiagramStore({
+      doc: workflow(3),
+      kinds: [KIND],
+      abilities: { delete: false },
+    });
+    off.select(['a2']);
+    off.run(deleteElements, {});
+    expect(off.getState().doc.nodes).toHaveLength(5);
+  });
+
+  it("refuses a line its connection rule refuses, with the rule's reason, in a workflow only", () => {
+    const store = createDiagramStore({ doc: workflow(1), kinds: [KIND] });
+    const lines = () => store.getState().doc.edges.length;
+    const before = lines();
+    store.run(connect, { from: 'e', to: 't' });
+    expect(lines()).toBe(before);
+    const outside = createDiagramStore({ doc: chain(1), kinds: [KIND] });
+    outside.run(connect, { from: 'e', to: 't' });
+    expect(outside.getState().doc.edges.length).toBe(before + 1);
+  });
+
+  it("asks a host's own rule given with extends in the joined delete", () => {
+    const never = defineKind({
+      extends: KIND,
+      name: KIND.name,
+      canConnect: (({ to }) => to.id !== 'a3') satisfies CanConnect,
+    });
+    const store = createDiagramStore({ doc: workflow(3), kinds: [never] });
+    store.select(['a2']);
+    store.run(deleteElements, {});
+    expect(store.getState().doc.edges.some(e => e.to === 'a3')).toBe(false);
   });
 });

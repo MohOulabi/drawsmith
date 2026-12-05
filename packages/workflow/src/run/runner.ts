@@ -9,21 +9,21 @@ import type { DiagramDoc, DiagramNode, Id } from '@drawsmith/core';
 import {
   type Flow,
   readFlow,
-  type StepKindMap,
-  type StepKinds,
   type StepSettings,
+  type StepTypeMap,
+  type StepTypes,
 } from '@drawsmith/workflow';
 
 /** What a handler is given for one call of a step. */
-export interface StepCall<T extends StepKindMap, K extends keyof T & string> {
+export interface StepCall<T extends StepTypeMap, K extends keyof T & string> {
   /** The run's id, as every event carries it. */
   runId: string;
   /** The step's node, as the document has it. */
   step: DiagramNode;
-  kind: K;
-  /** The kind's own data. */
+  stepType: K;
+  /** The type's own data. */
   data: T[K]['data'];
-  /** The step's settings: its kind's defaults under its own. */
+  /** The step's settings: its type's defaults under its own. */
   settings: StepSettings;
   /** The latest value at each in port since the step last left. */
   values: Readonly<Record<string, unknown>>;
@@ -48,15 +48,15 @@ export interface StepCall<T extends StepKindMap, K extends keyof T & string> {
 // biome-ignore lint/suspicious/noConfusingVoidType: a handler that returns nothing holds its step
 export type StepResult = Readonly<Record<string, unknown>> | void;
 
-/** Runs one call of a step of kind `K`. */
-export type StepHandler<T extends StepKindMap, K extends keyof T & string> = (
+/** Runs one call of a step of type `K`. */
+export type StepHandler<T extends StepTypeMap, K extends keyof T & string> = (
   call: StepCall<T, K>
 ) => StepResult | Promise<StepResult>;
 
-/** A handler for each step kind. Where the kinds are known to the type
- *  system, as `defineStepKinds` gives them, one missing or misnamed is a
+/** A handler for each step type. Where the types are known to the type
+ *  system, as `defineSteps` gives them, one missing or misnamed is a
  *  type error; `missingHandlers` checks handlers made at run time. */
-export type StepHandlers<T extends StepKindMap> = {
+export type StepHandlers<T extends StepTypeMap> = {
   readonly [K in keyof T & string]: StepHandler<T, K>;
 };
 
@@ -78,20 +78,26 @@ export interface RunEventBase {
  *  an event is JSON but for a failure's `error`. */
 export type RunEvent = RunEventBase &
   (
-    | { type: 'step-arrived'; step: Id; kind: string; port: string; edge?: Id }
+    | {
+        type: 'step-arrived';
+        step: Id;
+        stepType: string;
+        port: string;
+        edge?: Id;
+      }
     | {
         type: 'step-started';
         step: Id;
-        kind: string;
+        stepType: string;
         port?: string;
         edge?: Id;
       }
     | {
         type: 'step-finished';
         step: Id;
-        kind: string;
+        stepType: string;
         edge?: Id;
-        /** The outs it left by, in the kind's order. */
+        /** The outs it left by, in the type's order. */
         outs: readonly string[];
         /** The lines leaving by them, which the run follows. */
         edges: readonly Id[];
@@ -99,14 +105,14 @@ export type RunEvent = RunEventBase &
     | {
         type: 'step-held';
         step: Id;
-        kind: string;
+        stepType: string;
         edge?: Id;
         waiting: readonly string[];
       }
     | {
         type: 'step-failed';
         step: Id;
-        kind?: string;
+        stepType?: string;
         edge?: Id;
         reason: FailReason;
         message: string;
@@ -169,23 +175,23 @@ export interface WorkflowRun {
 }
 
 /**
- * The step kinds `doc` uses that `handlers` has no handler for, in the
+ * The step types `doc` uses that `handlers` has no handler for, in the
  * order their first steps come in the document. Empty when a run can
  * start. A run started without one fails before any call, with
- * `no-handler`; this says so before, and names every such kind.
+ * `no-handler`; this says so before, and names every such type.
  */
-export function missingHandlers<T extends StepKindMap>(
-  kinds: StepKinds<T>,
+export function missingHandlers<T extends StepTypeMap>(
+  stepTypes: StepTypes<T>,
   doc: DiagramDoc,
   handlers: NoInfer<Partial<StepHandlers<T>>>
 ): string[] {
   const missing: string[] = [];
-  for (const step of readFlow(kinds as StepKinds, doc).steps.values())
+  for (const step of readFlow(stepTypes as StepTypes, doc).steps.values())
     if (
-      !missing.includes(step.kind) &&
-      typeof handlers[step.kind as keyof T & string] !== 'function'
+      !missing.includes(step.stepType) &&
+      typeof handlers[step.stepType as keyof T & string] !== 'function'
     )
-      missing.push(step.kind);
+      missing.push(step.stepType);
   return missing;
 }
 
@@ -207,7 +213,7 @@ interface Arrival {
 /** A step's state while a run lasts. */
 interface StepState {
   readonly node: DiagramNode;
-  readonly kind: string;
+  readonly stepType: string;
   readonly ins: readonly string[];
   readonly outs: readonly string[];
   /** The in ports with a line in the flow. */
@@ -224,7 +230,7 @@ function isResult(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Runs `doc` with a handler for each step kind. Without `from`, every
+ * Runs `doc` with a handler for each step type. Without `from`, every
  * start (a step with no ins) is called once. A call's returned values
  * leave by the outs they are keyed by, along every line there, and each
  * arrival is a call of the step it reaches. One step never has two calls
@@ -233,8 +239,8 @@ function isResult(value: unknown): value is Record<string, unknown> {
  * fails the step and ends the run. The run is over when no call is
  * running and nothing is waiting to be called; `ended` says how.
  */
-export function runWorkflow<T extends StepKindMap>(
-  kinds: StepKinds<T>,
+export function runWorkflow<T extends StepTypeMap>(
+  stepTypes: StepTypes<T>,
   doc: DiagramDoc,
   handlers: NoInfer<StepHandlers<T>>,
   options: RunOptions = {}
@@ -267,13 +273,13 @@ export function runWorkflow<T extends StepKindMap>(
   }
   const edgeOf = (edge: Id | undefined) => (edge === undefined ? {} : { edge });
 
-  const flow: Flow = readFlow(kinds as StepKinds, doc);
+  const flow: Flow = readFlow(stepTypes as StepTypes, doc);
   const states = new Map<Id, StepState>();
   for (const s of flow.steps.values()) {
     const ins = s.ports.ins.map(p => p.name);
     states.set(s.node.id, {
       node: s.node,
-      kind: s.kind,
+      stepType: s.stepType,
       ins,
       outs: s.ports.outs.map(p => p.name),
       wired: ins.filter(p => flow.in(s.node.id, p).length > 0),
@@ -313,7 +319,7 @@ export function runWorkflow<T extends StepKindMap>(
   }
 
   function fail(
-    state: { node: { id: Id }; kind?: string },
+    state: { node: { id: Id }; stepType?: string },
     arrival: Arrival | undefined,
     reason: FailReason,
     message: string,
@@ -323,7 +329,7 @@ export function runWorkflow<T extends StepKindMap>(
       ...base(),
       type: 'step-failed',
       step: state.node.id,
-      ...(state.kind === undefined ? {} : { kind: state.kind }),
+      ...(state.stepType === undefined ? {} : { stepType: state.stepType }),
       ...edgeOf(arrival?.edge),
       reason,
       message,
@@ -340,7 +346,7 @@ export function runWorkflow<T extends StepKindMap>(
         ...base(),
         type: 'step-arrived',
         step: state.node.id,
-        kind: state.kind,
+        stepType: state.stepType,
         port: arrival.port,
         ...edgeOf(arrival.edge),
       });
@@ -381,12 +387,12 @@ export function runWorkflow<T extends StepKindMap>(
       ...base(),
       type: 'step-started',
       step: id,
-      kind: state.kind,
+      stepType: state.stepType,
       ...(arrival.port === undefined ? {} : { port: arrival.port }),
       ...edgeOf(arrival.edge),
     });
-    const kind = state.kind as keyof T & string;
-    const handler = handlers[kind] as
+    const stepType = state.stepType as keyof T & string;
+    const handler = handlers[stepType] as
       | StepHandler<T, keyof T & string>
       | undefined;
     let result: unknown;
@@ -394,9 +400,9 @@ export function runWorkflow<T extends StepKindMap>(
       result = await handler?.({
         runId,
         step: state.node,
-        kind,
-        data: kinds.byName[kind]?.data as T[keyof T & string]['data'],
-        settings: kinds.settingsOf(state.node),
+        stepType,
+        data: stepTypes.byName[stepType]?.data as T[keyof T & string]['data'],
+        settings: stepTypes.settingsOf(state.node),
         values: { ...state.values },
         waiting: state.wired.filter(p => !(p in state.values)),
         ...(arrival.port === undefined ? {} : { port: arrival.port }),
@@ -433,7 +439,7 @@ export function runWorkflow<T extends StepKindMap>(
         ...base(),
         type: 'step-held',
         step: id,
-        kind: state.kind,
+        stepType: state.stepType,
         ...edgeOf(arrival.edge),
         waiting: state.wired.filter(p => !(p in state.values)),
       });
@@ -447,7 +453,7 @@ export function runWorkflow<T extends StepKindMap>(
       ...base(),
       type: 'step-finished',
       step: id,
-      kind: state.kind,
+      stepType: state.stepType,
       ...edgeOf(arrival.edge),
       outs,
       edges: leaving.map(e => e.id),
@@ -466,15 +472,15 @@ export function runWorkflow<T extends StepKindMap>(
 
   function begin(): void {
     if (outcome !== null) return;
-    // Found before any call: the first step whose kind has no handler,
+    // Found before any call: the first step whose type has no handler,
     // then a `from` entry that names no step.
     for (const state of states.values())
-      if (!handlers[state.kind as keyof T & string]) {
+      if (!handlers[state.stepType as keyof T & string]) {
         fail(
           state,
           undefined,
           'no-handler',
-          `No handler runs a step of kind ${state.kind}.`
+          `No handler runs a step of type ${state.stepType}.`
         );
         return;
       }
@@ -526,7 +532,7 @@ export function runWorkflow<T extends StepKindMap>(
 
 /** A handler that holds while a wired in port has no value yet, and then
  *  calls `handler`: a join that waits for every branch. */
-export function whenAll<T extends StepKindMap, K extends keyof T & string>(
+export function whenAll<T extends StepTypeMap, K extends keyof T & string>(
   handler: StepHandler<T, K>
 ): StepHandler<T, K> {
   return call => (call.waiting.length > 0 ? undefined : handler(call));

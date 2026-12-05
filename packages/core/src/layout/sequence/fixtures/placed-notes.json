@@ -1,0 +1,116 @@
+{
+  "version": 1,
+  "kind": "sequence",
+  "nodes": [
+    {
+      "id": "user",
+      "label": "User",
+      "shape": "lifeline",
+      "icon": "user",
+      "x": 94,
+      "y": 40
+    },
+    {
+      "id": "app",
+      "label": "App",
+      "shape": "lifeline",
+      "x": 290,
+      "y": 40
+    },
+    {
+      "id": "store",
+      "label": "Store",
+      "shape": "lifeline",
+      "x": 486,
+      "y": 40
+    },
+    {
+      "id": "over",
+      "label": "Signed in already",
+      "shape": "note",
+      "lifeline": "user",
+      "messageRange": {
+        "from": 0,
+        "to": 0
+      }
+    },
+    {
+      "id": "right",
+      "label": "Cached for a day",
+      "shape": "note",
+      "lifeline": "store",
+      "noteSide": "right",
+      "messageRange": {
+        "from": 1,
+        "to": 2
+      }
+    },
+    {
+      "id": "left",
+      "label": "Shown at once",
+      "shape": "note",
+      "lifeline": "user",
+      "noteSide": "left",
+      "messageRange": {
+        "from": 3,
+        "to": 3
+      }
+    },
+    {
+      "id": "both",
+      "label": "Both keep the same copy",
+      "shape": "note",
+      "lifeline": "app",
+      "lifelineTo": "store",
+      "messageRange": {
+        "from": 3,
+        "to": 4
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "m0",
+      "from": "user",
+      "to": "app",
+      "variant": "message",
+      "label": "Open the list",
+      "y": 242
+    },
+    {
+      "id": "m1",
+      "from": "app",
+      "to": "store",
+      "variant": "message",
+      "label": "Read the list",
+      "y": 294
+    },
+    {
+      "id": "m2",
+      "from": "store",
+      "to": "app",
+      "variant": "message",
+      "label": "The list",
+      "messageType": "return",
+      "y": 442
+    },
+    {
+      "id": "m3",
+      "from": "app",
+      "to": "user",
+      "variant": "message",
+      "label": "Show the list",
+      "messageType": "return",
+      "y": 590
+    },
+    {
+      "id": "m4",
+      "from": "app",
+      "to": "store",
+      "variant": "message",
+      "label": "Mark as read",
+      "messageType": "async",
+      "y": 738
+    }
+  ]
+}

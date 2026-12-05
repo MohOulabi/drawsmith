@@ -91,7 +91,8 @@ function keptColumns(
 
 /** Lays out a sequence document, before rounding. Notes go into `notes`.
  *  `previous`, the drawing on screen, keeps the columns of the lifelines it
- *  holds; it is not read when the author placed the diagram.
+ *  holds; it is not read when the author placed the diagram. `fresh`
+ *  leaves out the room and drops a person gave lifelines and messages.
  *  @internal */
 export function layoutSequence(
   doc: DiagramDoc,
@@ -99,14 +100,21 @@ export function layoutSequence(
   sizes: Sizes,
   shapes: ShapeRegistry,
   notes: LayoutNote[],
-  previous?: Geometry
+  previous?: Geometry,
+  fresh = false
 ): Draft {
-  const read = readSequence(doc, p, sizes);
+  const read = readSequence(doc, p, sizes, undefined, fresh);
   const placed = authorPlaced(read);
   /* Grown from the drawing on screen, read again knowing what it holds. */
   const m =
     previous && !placed
-      ? readSequence(doc, p, sizes, new Set(previous.nodes.map(n => n.id)))
+      ? readSequence(
+          doc,
+          p,
+          sizes,
+          new Set(previous.nodes.map(n => n.id)),
+          fresh
+        )
       : read;
   const kept = placed ? undefined : keptColumns(m, previous);
   if (
@@ -182,19 +190,35 @@ export function layoutSequence(
   const rowY = (i: number) => rows.y[i] ?? rows.end;
   const rowBottom = (i: number) => rows.bottom[i] ?? rows.end;
 
-  /* Lifelines: the header on the top row, or centred on the message that
-     creates it (below everything when no message follows); the stem to
-     the last row, to the message that destroys it (just below everything
-     when no message follows), or as long as the author made it. */
+  /* Activation bars. */
+  for (const b of m.bars) {
+    const y = rowY(b.span.from) - BAR_PAD;
+    const h = Math.max(BAR_MIN_H, rowBottom(b.span.to) + BAR_PAD - y);
+    boxes.set(b.node.id, {
+      id: b.node.id,
+      x: stem(b.lifeline) + b.dx,
+      y,
+      w: b.w,
+      h,
+    });
+  }
+
+  /* Lifelines: the header on the top row, as far below it as a person
+     dropped it, or centred on the message that creates it (below
+     everything when no message follows); the stem to the last row, to the
+     message that destroys it (just below everything when no message
+     follows), or as long as the author made it, but never ending above
+     the last thing on it. */
   const headerY = (l: DiagramNode): number => {
     if (placed) return l.y as number;
-    if (!created(l)) return headTop;
+    if (!created(l)) return headTop + (m.fresh ? 0 : finite(l.drop));
     const at = l.createAt as number;
     return at < count ? rowY(at) - size(l.id).h / 2 : rows.end + ROW_GAP;
   };
   let last = rows.end;
   for (const l of m.lifelines) last = Math.max(last, headerY(l) + size(l.id).h);
   const stemEnd = last + STEM_TAIL;
+  const lowest = lowestOn(m, rows, boxes);
   const ends = new Map<Id, number>();
   for (const l of m.lifelines) {
     const s = size(l.id);
@@ -209,7 +233,10 @@ export function layoutSequence(
     const d = l.destroyAt;
     const end =
       l.stem !== undefined
-        ? y + s.h + l.stem
+        ? Math.max(
+            y + s.h + l.stem,
+            lowest.get(l.id) ?? Number.NEGATIVE_INFINITY
+          )
         : d !== undefined && d >= 0 && d < count
           ? rowBottom(d)
           : d === count
@@ -218,19 +245,6 @@ export function layoutSequence(
     box.stem = Math.max(0, end - y - s.h);
     ends.set(l.id, y + s.h + box.stem);
     boxes.set(l.id, box);
-  }
-
-  /* Activation bars. */
-  for (const b of m.bars) {
-    const y = rowY(b.span.from) - BAR_PAD;
-    const h = Math.max(BAR_MIN_H, rowBottom(b.span.to) + BAR_PAD - y);
-    boxes.set(b.node.id, {
-      id: b.node.id,
-      x: stem(b.lifeline) + b.dx,
-      y,
-      w: b.w,
-      h,
-    });
   }
 
   /* Messages. */
@@ -515,6 +529,39 @@ export function layoutSequence(
     : moveToOrigin(draft);
 }
 
+/** A number a person gave, or none. */
+function finite(v: number | undefined): number {
+  return v !== undefined && Number.isFinite(v) ? v : 0;
+}
+
+/**
+ * The lowest point of what is drawn on each lifeline, by id: the line of
+ * each message that starts or ends on it (the bottom of the loop for a
+ * message to itself) and the bottom of each activation bar on it. A tail
+ * never ends above it, and the editor's tail handle stops there
+ * (`sequenceSnap` reads the same parts from the drawing).
+ */
+function lowestOn(
+  m: SequenceModel,
+  rows: Rows,
+  boxes: Map<Id, NodeBox>
+): Map<Id, number> {
+  const out = new Map<Id, number>();
+  const take = (id: Id, y: number) =>
+    out.set(id, Math.max(out.get(id) ?? Number.NEGATIVE_INFINITY, y));
+  for (const msg of m.messages) {
+    if (!msg.drawn) continue;
+    const y = rows.y[msg.index] as number;
+    take(msg.edge.from, msg.self ? y + LOOP_H : y);
+    take(msg.edge.to, y);
+  }
+  for (const b of m.bars) {
+    const box = boxes.get(b.node.id);
+    if (box) take(b.lifeline, box.y + box.h);
+  }
+  return out;
+}
+
 /**
  * A fragment's sides, `x0` and `x1`, with room for its tab: the corner the
  * tab is drawn in (top left, or top right when the fragment is aligned
@@ -640,7 +687,7 @@ function fitFrames(
       x0 = Math.min(x0, s > 0 ? x0 : sx - reach);
       x1 = Math.max(x1, s > 0 ? sx + reach : x1);
     }
-    const top = placed ? box.y : headTop;
+    const top = placed ? box.y : Math.min(headTop, box.y);
     const end = placed ? (ends.get(id) ?? box.y + box.h) : bottom;
     return { x: x0, y: top, w: x1 - x0, h: end - top };
   };

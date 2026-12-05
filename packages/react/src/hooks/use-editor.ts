@@ -7,6 +7,8 @@ import type { Id } from '@drawsmith/core';
 import { policyAllows } from '@drawsmith/core/edit';
 import {
   ariaKeys,
+  type BeginAction,
+  type BeginItems,
   CONNECT_MANY_TOOL,
   CONNECT_TOOL,
   type ConnectionRefusal,
@@ -16,6 +18,7 @@ import {
   type EditorSession,
   formatKeys,
   type Labels,
+  type LiveCommand,
   type NewNodeRequest,
   type NodeSpec,
   PAN_TOOL,
@@ -205,6 +208,51 @@ export function usePlace(): PlaceValue {
       cancel: () => editor?.place.cancel(),
     }),
     [editor, placing]
+  );
+}
+
+/** What `useEditor` returns. */
+export interface EditorValue {
+  /** Hands the press on a host's own element to the canvas's gesture for
+   *  `action` (`resize`, `rotate`, `connect`, `reconnect`, `bend`, or
+   *  `move` for a kind's grip), as a press on the library's control for
+   *  `item` starts it: the item an overlay's function is given fits, or
+   *  just what names the control. Call it from the element's
+   *  `onPointerDown` and give the element `touch-action: none`. False when
+   *  nothing took the press. */
+  begin<A extends BeginAction>(
+    action: A,
+    item: BeginItems[A],
+    event: PointerEvent | { nativeEvent: PointerEvent }
+  ): boolean;
+  /** Runs the command called `command` a frame at a time as one undo
+   *  step: `update` with each frame's arguments, then `commit` or
+   *  `cancel`. Null with no canvas, while a press is open, or for a
+   *  command not known. */
+  live<A = unknown>(command: string): LiveCommand<A> | null;
+}
+
+/**
+ * The canvas's own controls, taken over by a host's element: start the
+ * library's resize, rotate, connect or bend from a knob drawn anywhere,
+ * or run a command live from a control of the host's own. Only the press
+ * moves to the host: the drag, snapping, keys and what is said stay the
+ * library's. A host that runs commands with `live` keeps the keys and
+ * words of its control itself.
+ */
+export function useEditor(): EditorValue {
+  const editor = useSessionOf('useEditor');
+  return useMemo(
+    () => ({
+      begin: (action, item, event) =>
+        editor?.begin(
+          action,
+          item,
+          'nativeEvent' in event ? event.nativeEvent : event
+        ) ?? false,
+      live: command => editor?.live(command) ?? null,
+    }),
+    [editor]
   );
 }
 

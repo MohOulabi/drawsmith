@@ -5,8 +5,10 @@
 
    Nothing joins or leaves a frame. Locked nodes, and the members of
    locked frames, keep their places, as does whatever a stack holds,
-   whose place is the stack's. Sequence diagrams and mind maps are
-   placed by their own layouts, so there is nothing to tidy in them. */
+   whose place is the stack's. Mind maps are placed by their own
+   layouts, so there is nothing to tidy in them. A sequence diagram keeps
+   a person's spacing as room, which `tidySequence` tidies in the same
+   step. */
 
 import { rotatedBounds } from '../geometry/angle';
 import { keptBends, type MovedBox } from '../geometry/bends';
@@ -24,6 +26,7 @@ import { editorGrid } from './document';
 import type { TargetArgs } from './elements';
 import { ancestors, isLocked, lookup, targets, withDescendants } from './model';
 import { allows } from './policy';
+import { holdsSpacing, tidySequence } from './sequence-tidy';
 import { straighten, type TidyBox } from './straighten';
 import type { Command, CommandContext, CommandResult } from './types';
 
@@ -268,12 +271,39 @@ function write(
 }
 
 function run(ctx: CommandContext, args: TidyArgs, reach: Set<Id> | null) {
-  if (!editingOf(ctx.doc, null, ctx).byPosition) return NOTHING;
+  const ops = [...spacing(ctx, args, reach)];
+  if (!editingOf(ctx.doc, null, ctx).byPosition)
+    return ops.length > 0 ? { ops } : NOTHING;
   const scene = sceneOf(ctx, args, reach);
-  if (scene.free < (reach ? 2 : 1)) return NOTHING;
-  const grid = editorGrid(ctx.doc);
-  const after = straighten(scene.boxes, grid.style === 'none' ? 0 : grid.size);
-  return { ops: write(ctx, scene.boxes, after, args.boxes) };
+  if (scene.free >= (reach ? 2 : 1)) {
+    const grid = editorGrid(ctx.doc);
+    const after = straighten(
+      scene.boxes,
+      grid.style === 'none' ? 0 : grid.size
+    );
+    ops.unshift(...write(ctx, scene.boxes, after, args.boxes));
+  }
+  return ops.length > 0 ? { ops } : NOTHING;
+}
+
+/** The spacing of the sequence diagrams within reach tidied
+ *  (`tidySequence`), each message's line read from its drawn box. */
+function spacing(
+  ctx: CommandContext,
+  args: TidyArgs,
+  reach: Set<Id> | null
+): readonly Op[] {
+  if (!ctx.doc.nodes.some(n => n.shape === 'lifeline')) return [];
+  const lines: Record<Id, number> = {};
+  if (args.boxes)
+    for (const e of ctx.doc.edges) {
+      const b = args.boxes[e.id];
+      if (e.variant === 'message' && b) lines[e.id] = b.y;
+    }
+  return tidySequence(ctx, {
+    ...(reach ? { ids: [...reach] } : {}),
+    ...(args.boxes ? { boxes: args.boxes, lines } : {}),
+  }).ops;
 }
 
 /** The ids a tidy of the selection (or `ids`) may move: what is selected
@@ -287,8 +317,9 @@ function reachOf(ctx: CommandContext, ids?: readonly Id[]): Set<Id> {
  * nearly equal gaps equal, overlaps parted, frames fitted round their
  * members, each node moved as little as that needs; order and membership
  * kept; locked nodes stay. `boxes` are the boxes as drawn (the session
- * gives them), which nodes placed by layout need. A diagram already tidy
- * gives no change.
+ * gives them), which nodes placed by layout need. A sequence diagram's
+ * spacing is tidied in the same step (`tidySequence`), each message's line
+ * read from its box in `boxes`. A diagram already tidy gives no change.
  */
 export const tidy: Command<TidyArgs> = (ctx, args) => run(ctx, args, null);
 
@@ -305,14 +336,17 @@ export const tidySelection: Command<TidySelectionArgs> = (ctx, args) =>
  *  `ids`) has anything it may move, without working out where: for a
  *  control to say whether it is enabled. False while the policy keeps
  *  things from moving, and where no node is placed by hand
- *  (`placesByHand`: every place is the layout's or a stack's). */
+ *  (`placesByHand`: every place is the layout's or a stack's) and no
+ *  sequence diagram within reach holds spacing a person gave. */
 export function canTidy(
   ctx: CommandContext,
   whole: boolean,
   ids?: readonly Id[]
 ): boolean {
-  if (!placesByHand(ctx.doc, ctx) || !allows(ctx, 'move')) return false;
+  if (!allows(ctx, 'move')) return false;
   const reach = whole ? null : reachOf(ctx, ids);
+  if (holdsSpacing(ctx, reach)) return true;
+  if (!placesByHand(ctx.doc, ctx)) return false;
   let free = 0;
   const backdrops = backdropIds(ctx.doc);
   for (const n of ctx.doc.nodes) {

@@ -1,5 +1,6 @@
-// The workflow builder: the registry's whole editor, given the step kinds'
-// shapes and cards, which lines they allow (canConnect), a rail and an
+// The workflow builder: the registry's whole editor, given the step types'
+// shapes and cards, the workflow as a kind (which lines it allows, and the
+// delete that keeps the flow joined), a rail and an
 // inspector of the page's own, the problems and the run log beside the
 // element list, and Open, Save, Auto layout and Run in the bar. The steps
 // are @drawsmith/workflow's; what is this page's own lives in ./workflow,
@@ -19,7 +20,6 @@ import {
   useDiagramStore,
   useEditorSession,
 } from '@drawsmith/react/edit';
-import { DELETE_AND_JOIN } from '@drawsmith/workflow/edit';
 import * as React from 'react';
 import { Editor } from '@/components/editor/editor';
 import { ElementList } from '@/components/editor/element-list';
@@ -39,20 +39,20 @@ import {
   StepInspector,
 } from '@/components/workflow/step-inspector';
 import { LINEWEIGHT_THEME } from '@/lib/lineweight-theme';
-import { orderCanConnect, orderCommands, orderRunner } from './order';
-import { kindIcon } from './ui/kind-icons';
+import { orderKind, orderRunner } from './order';
 import { orderRenderNode } from './ui/order-card';
 import { FileButtons, SeedField, StepItems, StepPicker } from './ui/panels';
+import { stepTypeIcon } from './ui/step-type-icons';
 import { type Lang, WORDS } from './words';
-import {
-  fieldsOf,
-  type Kind,
-  type OrderKinds,
-  orderKinds,
-} from './workflow/kinds';
 import { orderRules } from './workflow/play';
 import { largeWorkflow, sampleWorkflow } from './workflow/sample';
 import { ORDER_MARKS } from './workflow/states';
+import {
+  fieldsOf,
+  type OrderStepTypes,
+  orderStepTypes,
+  type StepTypeName,
+} from './workflow/step-types';
 
 const QUERY = new URLSearchParams(location.search);
 
@@ -61,49 +61,37 @@ const QUERY = new URLSearchParams(location.search);
 const THEME = createTheme({ marks: ORDER_MARKS }, LINEWEIGHT_THEME);
 const LANG: Lang = QUERY.get('lang') === 'ar' ? 'ar' : 'en';
 const RTL = LANG === 'ar';
-/** The kinds, made once for the page's language. */
-const KINDS: OrderKinds = orderKinds(
+/** The types, made once for the page's language. */
+const STEP_TYPES: OrderStepTypes = orderStepTypes(
   RTL,
   WORDS[LANG].labels,
   THEME.node.padding
 );
-/** The rules a workflow meets before it runs: the kinds' own, and that it
+/** The rules a workflow meets before it runs: the types' own, and that it
  *  has a trigger. */
-const RULES = orderRules(KINDS);
-/** The page's commands: the delete that keeps the flow joined. */
-const COMMANDS = orderCommands(WORDS[LANG].deleteSteps);
+const RULES = orderRules(STEP_TYPES);
+/** The workflow as a kind: the order's connection rule and the delete
+ *  that keeps the flow joined, which runs on every key, menu row and cut
+ *  that deletes inside a workflow. One array, made once. */
+const KINDS = [
+  orderKind(STEP_TYPES, {
+    label: WORDS[LANG].kind,
+    loop: WORDS[LANG].reasons.loop,
+  }),
+];
 /** What the editor adds to its session: a click on a connection point
  *  makes a connected copy. One array, so the editor never sees a changed
  *  list. */
 const EXTENSIONS: readonly EditorExtension[] = [connectedCopy];
 
-/** The editor's keys, with every key that deletes running the workflow's
- *  own delete, which keeps the flow joined. */
-function workflowBindings(
-  defaults: readonly KeyBinding[]
-): readonly KeyBinding[] {
-  return defaults.map(b =>
-    'command' in b && b.command === 'deleteElements'
-      ? { ...b, command: DELETE_AND_JOIN }
-      : b
-  );
-}
-
 /** The editor's keys, with Alt+F10 reaching the button that floats beside
- *  a selected step, as the shell binds it for its own floating parts. */
-function withFloatingKey(
-  defaults: readonly KeyBinding[]
-): readonly KeyBinding[] {
+ *  a selected step, as the shell binds it for its own floating parts. One
+ *  function, so the editor never sees a changed one. */
+function pageBindings(defaults: readonly KeyBinding[]): readonly KeyBinding[] {
   return [
     ...defaults,
     { keys: 'Alt+F10', action: { type: 'host', name: FLOATING_ACTION } },
   ];
-}
-
-/** The page's keys: the workflow's delete, and the key that reaches its
- *  floating button. One function, so the editor never sees a changed one. */
-function pageBindings(defaults: readonly KeyBinding[]): readonly KeyBinding[] {
-  return withFloatingKey(workflowBindings(defaults));
 }
 
 /** What the page's check reads. */
@@ -135,18 +123,20 @@ export function WorkflowPage(): React.JSX.Element {
   const [doc] = React.useState<DiagramDoc>(() =>
     QUERY.get('sample') === 'large' ? largeWorkflow() : sampleWorkflow(LANG)
   );
-  // The editor's words, with each step's shape named by its kind, as the
+  // The editor's words, with each step's shape named by its type, as the
   // export dialog says what a format loses of it.
   const labels = React.useMemo((): Partial<Labels> => {
     const base = RTL ? EDITOR_AR : DEFAULT_LABELS;
     return {
       ...(RTL ? EDITOR_AR : {}),
       shape: name => {
-        const kind = KINDS.kindOf({
+        const stepType = STEP_TYPES.typeOf({
           id: '',
           shape: name as `custom:${string}`,
         });
-        return kind === undefined ? base.shape(name) : KINDS.labelOf(kind);
+        return stepType === undefined
+          ? base.shape(name)
+          : STEP_TYPES.labelOf(stepType);
       },
     };
   }, []);
@@ -154,16 +144,12 @@ export function WorkflowPage(): React.JSX.Element {
   const seedNow = React.useRef(seed);
   seedNow.current = seed;
   const [runner] = React.useState(() =>
-    orderRunner(KINDS, () => seedNow.current)
+    orderRunner(STEP_TYPES, () => seedNow.current)
   );
   const [said, say] = React.useState('');
-  const canConnect = React.useMemo(
-    () => orderCanConnect(KINDS, words.reasons.loop),
-    [words]
-  );
   // Each step is a card; anything else is drawn as the editor draws it.
   const renderNode = React.useMemo(
-    () => orderRenderNode(KINDS, words),
+    () => orderRenderNode(STEP_TYPES, words),
     [words]
   );
   // The editor's exporters, and a PNG picture beside them.
@@ -183,11 +169,10 @@ export function WorkflowPage(): React.JSX.Element {
         dir={RTL ? 'rtl' : 'ltr'}
         labels={labels}
         {...(RTL ? { editorLabels: EDITOR_LABELS_AR } : {})}
-        shapes={KINDS.pack.shapes}
+        shapes={STEP_TYPES.pack.shapes}
         theme={THEME}
-        canConnect={canConnect}
-        commands={COMMANDS}
-        // A click on a step's connection point adds a step of the same kind
+        kinds={KINDS}
+        // A click on a step's connection point adds a step of the same type
         // beyond it, connected.
         extensions={EXTENSIONS}
         bindings={pageBindings}
@@ -195,10 +180,10 @@ export function WorkflowPage(): React.JSX.Element {
         fileName={words.fileName}
         exportFileName='workflow'
         exporters={exporters}
-        railItems={<StepItems kinds={KINDS} words={words} />}
-        nodePicker={<StepPicker kinds={KINDS} words={words} />}
-        // Every step is chosen by its kind and set up in the inspector, so
-        // a double click guessing a kind would add one to replace: steps
+        railItems={<StepItems stepTypes={STEP_TYPES} words={words} />}
+        nodePicker={<StepPicker stepTypes={STEP_TYPES} words={words} />}
+        // Every step is chosen by its type and set up in the inspector, so
+        // a double click guessing a type would add one to replace: steps
         // come from the rail or from a line drawn out of another step.
         placeOnDoubleClick={false}
         importButton={<FileButtons words={words} say={say} />}
@@ -217,8 +202,10 @@ export function WorkflowPage(): React.JSX.Element {
         panels={
           <>
             <StepInspector
-              kinds={KINDS}
-              fields={kind => fieldsOf(KINDS, kind as Kind)}
+              stepTypes={STEP_TYPES}
+              fields={stepType =>
+                fieldsOf(STEP_TYPES, stepType as StepTypeName)
+              }
               words={{
                 step: words.stepSettings,
                 name: words.name,
@@ -234,10 +221,10 @@ export function WorkflowPage(): React.JSX.Element {
         }
       >
         <ForChecks runner={runner} />
-        <NameNewSteps kinds={KINDS} number={words.number} />
+        <NameNewSteps stepTypes={STEP_TYPES} number={words.number} />
         <NextStep
-          kinds={KINDS}
-          icon={kindIcon}
+          stepTypes={STEP_TYPES}
+          icon={stepTypeIcon}
           words={{ nextStep: words.nextStep, full: words.reasons.outputUsed }}
         />
         <p role='status' className='sr-only'>

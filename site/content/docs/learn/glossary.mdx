@@ -125,11 +125,11 @@ Each word has an address of its own, such as `/docs/learn/glossary#document`, so
 
 <span id='step' />**Step.** A box in a workflow: something your app does when the run reaches it. Each line says which step comes next. [Build a workflow builder](/docs/guides/workflow-builder)
 
-<span id='step-kind' />**Step kind.** A sort of step, such as a trigger or an action, written as data: its ins, its outs and how it is drawn.
+<span id='step-type' />**Step type.** A sort of step, such as a trigger or an action, written as data: its ins, its outs and how it is drawn.
 
-<span id='ins-and-outs' />**Ins and outs.** The named points of a step kind. A line arrives at an in and leaves by an out. A step with no ins starts the flow, and one with no outs ends it.
+<span id='ins-and-outs' />**Ins and outs.** The named points of a step type. A line arrives at an in and leaves by an out. A step with no ins starts the flow, and one with no outs ends it.
 
-<span id='handler' />**Handler.** Your function that the runner calls when a run reaches a step of one kind. It gets the values that arrived at the step's ins and returns values by out. [Run a workflow](/docs/guides/workflow-run)
+<span id='handler' />**Handler.** Your function that the runner calls when a run reaches a step of one type. It gets the values that arrived at the step's ins and returns values by out. [Run a workflow](/docs/guides/workflow-run)
 
 <span id='rule' />**Rule.** A check that reads the whole drawing and reports what is wrong, such as a step no start reaches. It never changes the drawing. The connection rule is another thing: it answers for one line while it is drawn. [Check what people connect](/docs/guides/workflow-connections)
 

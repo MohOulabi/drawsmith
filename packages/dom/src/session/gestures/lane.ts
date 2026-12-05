@@ -166,6 +166,6 @@ export const createLaneDrag: GestureFactory = ctx => {
       if (!drag || !ghost) return null;
       return { ghost, drop: null, insert: gap?.line ?? null };
     },
-    cursor: () => (drag && ghost ? 'grabbing' : null),
+    cursor: () => (drag && ghost ? ctx.feel().cursors.grabbing : null),
   };
 };

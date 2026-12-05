@@ -96,9 +96,9 @@ describe('walking the selection by key', () => {
   it('rings what it reached until a pointer goes down', async () => {
     const { store, editor } = await open();
     press('.', { altKey: true, code: 'Period' });
-    expect(editor.getOverlay().focus).toMatchObject({ kind: 'node', id: 'a' });
+    expect(editor.getOverlay().focus).toMatchObject({ type: 'node', id: 'a' });
     press('>', { altKey: true, shiftKey: true, code: 'Period' });
-    expect(editor.getOverlay().focus).toMatchObject({ kind: 'edge', id: 'ab' });
+    expect(editor.getOverlay().focus).toMatchObject({ type: 'edge', id: 'ab' });
     expect(editor.getOverlay().selection).toHaveLength(2);
     s.pointer(editor, s.svg(), 'pointerdown', { x: 2000, y: 2000 });
     expect(editor.getOverlay().focus).toBeNull();

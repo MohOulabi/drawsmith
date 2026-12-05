@@ -1,6 +1,11 @@
 import { isUsableLink } from '../../coerce/link';
 import { fmt } from '../format';
-import type { SceneItem, SceneShadow } from '../scene/types';
+import type {
+  SceneElement,
+  SceneItem,
+  SceneShadow,
+  SceneTextRun,
+} from '../scene/types';
 
 /*
  * What the group of a scene item carries, said once. Every writer of items
@@ -81,4 +86,36 @@ export function itemRotation(
 export function itemLink(item: Pick<ItemTags, 'href'>): string | undefined {
   const href = item.href;
   return typeof href === 'string' && isUsableLink(href) ? href : undefined;
+}
+
+/**
+ * The link a run of text opens, or undefined when it has none a page
+ * should open: the same guard as an item's.
+ * @internal
+ */
+export function runLink(run: Pick<SceneTextRun, 'href'>): string | undefined {
+  const href = run.href;
+  return typeof href === 'string' && isUsableLink(href) ? href : undefined;
+}
+
+/**
+ * An item's elements parted for its link: those its `<a href>` wraps, and
+ * the lines of text holding a linked run, which are written after the link
+ * and inside the item's group, since a link may not hold another. The
+ * item's own link then covers its shape and the rest of its words. An item
+ * with no link, or no linked run, has every element inside.
+ * @internal
+ */
+export function linkParts(
+  item: Pick<SceneItem, 'href' | 'elements'>
+): [inside: SceneElement[], outside: SceneElement[]] {
+  if (itemLink(item) === undefined) return [item.elements, []];
+  const inside: SceneElement[] = [];
+  const outside: SceneElement[] = [];
+  for (const el of item.elements)
+    (el.type === 'text' && el.runs?.some(r => runLink(r) !== undefined)
+      ? outside
+      : inside
+    ).push(el);
+  return [inside, outside];
 }

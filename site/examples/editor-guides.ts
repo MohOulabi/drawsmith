@@ -107,6 +107,17 @@ export const EDITOR_GUIDE_EXAMPLES: Record<string, ExampleEntry> = {
     runs: 'in the browser',
     try: 'Select Card payment for the bar above it, with Review at its end. Rest the pointer on Order placed for half a second and its card names it.',
   },
+  'rich-text-editor': {
+    title: 'Labels in several looks, edited in the ready-made editor',
+    live: true,
+    folder: true,
+    files: [
+      { path: 'app/editor/diagram-editor.tsx', tag: 'changed' },
+      { path: 'lib/order-flow.json', tag: 'changed' },
+    ],
+    runs: 'in the browser',
+    try: 'Double-click Card payment and select the word payment. Press B in the bar above it, then the link button, type an address and press Enter. Press Enter again to save.',
+  },
   'extensions-guide': {
     title: 'An extension that adds a stage on Alt and a click',
     live: true,

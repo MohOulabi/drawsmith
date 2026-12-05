@@ -18,6 +18,7 @@ import {
   GroupSection,
   LinkSection,
 } from '@/components/editor/inspector-group';
+import { KindSection } from '@/components/editor/inspector-kind';
 import {
   AngleSection,
   Heading,
@@ -34,9 +35,9 @@ import {
   ColourSection,
   EndsSection,
   LineSection,
-  MessageSection,
   TextSection,
 } from '@/components/editor/inspector-style';
+import { RowsSection } from '@/components/editor/rows-panel';
 import { cn } from '@/lib/utils';
 
 /** What `Inspector` takes. */
@@ -54,7 +55,7 @@ export interface InspectorProps
  * the canvas, or for the diagram when nothing is. What is selected and
  * its kind are its heading; then each section and field shows only when
  * the selection has it: the label, the shape drawn from its own node, the
- * place and size, the colours (each a row that opens swatches and a
+ * rows of a table or a class as a grid, the place and size, the colours (each a row that opens swatches and a
  * picker) with how opaque it is drawn and the shadow it casts under
  * them, a node's link, the
  * text, the line with its arrowheads drawn, the corner radius where the
@@ -134,6 +135,9 @@ export function InspectorSections({
       ) : (
         <SharedShape colorPicker={colorPicker} />
       )}
+      {/* What a kind of the app's own adds comes after the label. */}
+      <KindSection />
+      {one ? <RowsSection key={`rows:${one}`} /> : null}
       {/* What a group is comes first: drawn as a frame or not. */}
       {one ? <GroupSection id={one} /> : null}
       {one ? <RegionSection key={`region:${one}`} id={one} /> : null}
@@ -143,7 +147,6 @@ export function InspectorSections({
       <ColourSection colorPicker={colorPicker} />
       {one ? <LinkSection key={`link:${one}`} /> : null}
       <TextSection />
-      {one ? <MessageSection key={`message:${one}`} id={one} /> : null}
       <LineSection />
       {one ? <EndsSection /> : null}
       <ArrangeSection count={ids.length} />

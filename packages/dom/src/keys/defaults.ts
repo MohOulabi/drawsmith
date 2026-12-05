@@ -5,8 +5,10 @@
 // W, T, N, R or Q, Cmd or Ctrl with L but no Shift, Cmd with H or M on
 // macOS).
 
+import type { Kind } from '@drawsmith/core';
+import { mindMap } from '@drawsmith/core/kinds';
 import { NUDGE, NUDGE_FAR } from '../session/keymap';
-import type { KeyBinding } from './keymap';
+import { type KeyBinding, kindBindings } from './keymap';
 
 /** The host action the default keys bind to Mod+K, for a host's command
  *  palette. */
@@ -198,41 +200,40 @@ export const DEFAULT_BINDINGS: readonly KeyBinding[] = [
   { keys: 'Alt+Enter', action: { type: 'selectInside' } },
   { keys: 'Alt+Shift+Enter', action: { type: 'selectOutside' } },
   { keys: 'Alt+E', action: { type: 'followEdge' }, repeat: true },
+  // From a selected thing to the handles its diagram kind shows by it,
+  // going round: Enter or Space presses one, Escape goes back.
+  { keys: 'Alt+K', action: { type: 'nextHandle' } },
 
-  // A mind map's own keys, as mind-mapping tools have them; they win over
-  // the keys above there and nowhere else. Tab adds a child and Enter a
-  // sibling, each with its text open (F2 and a double click edit text in
-  // a mind map); Shift+Tab takes a topic up a level; Alt with Up or Down
-  // moves it among its siblings, as drawn; Space folds a branch; and the
-  // arrows move the selection to the parent, a child or a sibling. Tab is
-  // bound only here, so in every other diagram the canvas stays one tab
-  // stop; in a mind map Escape then Tab leaves it.
-  { keys: 'Tab', command: 'addChild', diagram: 'mindmap' },
-  { keys: 'Enter', command: 'addSibling', diagram: 'mindmap' },
-  { keys: 'Shift+Tab', command: 'outdent', diagram: 'mindmap' },
-  {
-    keys: 'Alt+ArrowUp',
-    command: 'moveSibling',
-    args: { dir: 'before' },
-    diagram: 'mindmap',
-  },
-  {
-    keys: 'Alt+ArrowDown',
-    command: 'moveSibling',
-    args: { dir: 'after' },
-    diagram: 'mindmap',
-  },
-  { keys: 'Space', command: 'setCollapsed', diagram: 'mindmap' },
-  ...ARROWS.map(
-    ([key], i): KeyBinding => ({
-      keys: key,
-      action: {
-        type: (
-          ['selectLeft', 'selectRight', 'selectUp', 'selectDown'] as const
-        )[i] as 'selectLeft',
-      },
-      repeat: true,
-      diagram: 'mindmap',
-    })
-  ),
+  // A mind map's own keys, as mind-mapping tools have them, which its
+  // kind brings (`mindMap.keys`); they win over the keys above there and
+  // nowhere else. Tab adds a child and Enter a sibling, each with its
+  // text open (F2 and a double click edit text in a mind map); Shift+Tab
+  // takes a topic up a level; Alt with Up or Down moves it among its
+  // siblings, as drawn; Space folds a branch; and the arrows move the
+  // selection to the parent, a child or a sibling. Tab is bound only
+  // here, so in every other diagram the canvas stays one tab stop; in a
+  // mind map Escape then Tab leaves it.
+  ...kindBindings([mindMap]),
 ];
+
+/**
+ * The keys an editor given `kinds` starts from: `DEFAULT_BINDINGS`, then
+ * the keys the kinds bring (`kindBindings`). A kind that takes the place
+ * of one of the library's own (one named `mindmap`) brings all of that
+ * kind's keys, so the default keys of that name are left out first and a
+ * chord it took out is bound to nothing.
+ */
+export function defaultBindings(
+  kinds: readonly Kind[] | undefined
+): readonly KeyBinding[] {
+  const own = kindBindings(kinds);
+  const names = new Set<string | undefined>(
+    Array.isArray(kinds) ? kinds.map((k: Kind) => k?.name) : []
+  );
+  const kept = DEFAULT_BINDINGS.filter(
+    b => b.kind === undefined || !names.has(b.kind)
+  );
+  if (own.length === 0 && kept.length === DEFAULT_BINDINGS.length)
+    return DEFAULT_BINDINGS;
+  return [...kept, ...own];
+}

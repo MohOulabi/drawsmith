@@ -61,13 +61,27 @@ describe('a turned node in the editor', () => {
   });
 
   it('is selected by the selection rectangle by its bounds', async () => {
-    const { store, editor } = await s.open(DOC);
+    const { store, editor } = await s.open(DOC, {
+      feel: { marquee: { rule: 'inside' } },
+    });
     // Round its own box but not its drawn one: not selected.
     s.drag(editor, { x: -10, y: -10 }, { x: 110, y: 50 });
     s.runFrames();
     expect(store.getState().selection).not.toContain('a');
     // Round its drawn box.
     s.drag(editor, { x: 20, y: -40 }, { x: 80, y: 80 });
+    s.runFrames();
+    expect(store.getState().selection).toEqual(['a']);
+  });
+
+  it('is touched by the selection rectangle where it is drawn', async () => {
+    const { store, editor } = await s.open(DOC);
+    // Over a corner of its own box, where nothing of it is drawn.
+    s.drag(editor, { x: -10, y: -10 }, { x: 20, y: 30 });
+    s.runFrames();
+    expect(store.getState().selection).toEqual([]);
+    // Over the end of its drawn box.
+    s.drag(editor, { x: 20, y: -40 }, { x: 80, y: -20 });
     s.runFrames();
     expect(store.getState().selection).toEqual(['a']);
   });

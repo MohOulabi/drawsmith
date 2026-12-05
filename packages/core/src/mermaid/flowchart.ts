@@ -23,6 +23,7 @@ import type {
   Span,
 } from '../mermaid-parser';
 import { LIMITS } from '../model/constants';
+import { wholeRunsToStyle } from '../model/runs';
 import type {
   ArrowHead,
   DiagramDoc,
@@ -494,11 +495,12 @@ export function flowchartToDoc(d: FlowchartDiagram, w: Warnings): DiagramDoc {
     if (lab) {
       const t = labelText(lab);
       node.label = t.text;
-      if (t.formatting)
+      if (t.runs) node.labelRuns = t.runs;
+      if (t.lost)
         note(
           'formatting-dropped',
           'info',
-          'Formatting was taken out of the label; labels are plain text.',
+          'Formatting a label cannot hold was taken out: only bold, italic, underline and lines through are kept.',
           lab.span
         );
       if (t.unknownEntity)
@@ -602,6 +604,7 @@ export function flowchartToDoc(d: FlowchartDiagram, w: Warnings): DiagramDoc {
     if (Object.keys(style).length) node.style = style as NodeStyle;
     const link = links.get(id);
     if (link !== undefined) node.link = link;
+    wholeRunsToStyle(node);
     outNodes.push(node);
   }
 
@@ -612,11 +615,12 @@ export function flowchartToDoc(d: FlowchartDiagram, w: Warnings): DiagramDoc {
     if (g.title) {
       const t = labelText(g.title);
       group.label = t.text;
-      if (t.formatting)
+      if (t.runs) group.labelRuns = t.runs;
+      if (t.lost)
         note(
           'formatting-dropped',
           'info',
-          'Formatting was taken out of the title; titles are plain text.',
+          'Formatting a title cannot hold was taken out: only bold, italic, underline and lines through are kept.',
           g.title.span
         );
       if (t.unknownEntity)
@@ -630,6 +634,7 @@ export function flowchartToDoc(d: FlowchartDiagram, w: Warnings): DiagramDoc {
     if (g.parent !== undefined) group.group = docId(g.parent, g.span);
     const { style } = styleFor(g.id, 'group');
     if (Object.keys(style).length) group.style = style as GroupStyle;
+    wholeRunsToStyle(group);
     outGroups.push(group);
   }
 
@@ -679,11 +684,12 @@ export function flowchartToDoc(d: FlowchartDiagram, w: Warnings): DiagramDoc {
     if (link.label) {
       const t = labelText(link.label);
       edge.label = t.text;
-      if (t.formatting)
+      if (t.runs) edge.labelRuns = t.runs;
+      if (t.lost)
         note(
           'formatting-dropped',
           'info',
-          'Formatting was taken out of the label; labels are plain text.',
+          'Formatting a label cannot hold was taken out: only bold, italic, underline and lines through are kept.',
           link.label.span
         );
       if (t.unknownEntity)

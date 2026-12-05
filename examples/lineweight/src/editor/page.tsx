@@ -16,6 +16,7 @@ import {
 import { builtinIconSet } from '@drawsmith/icons/all';
 import { svgIconSet } from '@drawsmith/icons/svg';
 import {
+  Canvas,
   connectedCopy,
   type EditorExtension,
   type KeyBinding,
@@ -57,6 +58,7 @@ import type { Lang } from '../copy';
 import { Logo } from '../logo';
 import { EDITOR_FONTS } from './fonts/set';
 import { largeDoc, sampleDoc } from './sample';
+import { TIMELINE, TIMELINE_DOC } from './timeline';
 
 /** With `?icons=sets`, the built-in icons and a set of the host's own with
  *  three thousand icons, each a square at a place of its own, so the icon
@@ -509,6 +511,40 @@ const HOOKS = {
   ),
 };
 
+/** The kinds `?kind` gives the editor. */
+const TIMELINE_KINDS = [TIMELINE];
+
+/** The timeline's plus drawn the page's own way, for `?kind=own`: a
+ *  square with a cross, where the library draws a disc, in the group
+ *  the library places and keeps the same size on screen. It is pressed
+ *  as the library's is. Every other handle keeps its look. */
+const OWN_HANDLES = (
+  <Canvas.KindHandles>
+    {handle =>
+      handle.name === 'addEvent' ? (
+        <g data-own-plus=''>
+          <rect
+            x={-9}
+            y={-9}
+            width={18}
+            height={18}
+            rx={3}
+            fill='var(--primary)'
+          />
+          <path
+            d='M-4.5 0H4.5M0 -4.5V4.5'
+            stroke='var(--primary-foreground)'
+            strokeWidth={1.75}
+            strokeLinecap='round'
+          />
+        </g>
+      ) : (
+        handle.default
+      )
+    }
+  </Canvas.KindHandles>
+);
+
 /** The editor page: the whole editor round the sample, in the theme and
  *  language the address asks for, with the host's PNG exporter beside the
  *  editor's own; `?bare` is the shell with no slot filled, `?hooks` the
@@ -522,7 +558,8 @@ const HOOKS = {
  *  drawn, and `?templates=host` or `?templates=none` with a host's own
  *  templates or none, `?nolists` and `?nopanels` without the lists
  *  column or the inspector, and `?plain` with a bar of only the name and
- *  state the host gives. */
+ *  state the host gives, and `?kind` with a kind of the page's own, a
+ *  timeline, whose plus `?kind=own` draws the page's own way. */
 export function EditorPage(): React.JSX.Element {
   const lang = React.useMemo(langOf, []);
   const w = WORDS[lang];
@@ -562,6 +599,8 @@ export function EditorPage(): React.JSX.Element {
       nofind: q.has('nofind'),
       two: q.has('two'),
       controlled: q.has('controlled'),
+      kind: q.has('kind'),
+      ownHandles: q.get('kind') === 'own',
     };
   }, []);
   const readOnly = React.useMemo(
@@ -584,11 +623,19 @@ export function EditorPage(): React.JSX.Element {
     const q = new URLSearchParams(location.search);
     return q.has('nodouble') ? false : q.has('doubletext') ? 'text' : true;
   }, []);
-  // `?bar` turns on the bar that floats by the selection, `?cards` the
-  // card beside the element under the pointer.
+  // `?bar` turns on the bars that float by the selection and by an open
+  // text field, `?cards` the card beside the element under the pointer,
+  // `?nomarks` draws no hairline and chip round a region, and
+  // `?nosequencebuttons` shows no plus buttons by a lifeline or message.
   const floating = React.useMemo(() => {
     const q = new URLSearchParams(location.search);
-    return { selectionBar: q.has('bar'), hoverCard: q.has('cards') };
+    return {
+      selectionBar: q.has('bar'),
+      textBar: q.has('bar'),
+      hoverCard: q.has('cards'),
+      ...(q.has('nosequencebuttons') ? { sequenceButtons: false } : {}),
+      ...(q.has('nomarks') ? { overlays: { regions: false } } : {}),
+    };
   }, []);
   // `?nolists` and `?nopanels` leave out the lists column and the
   // inspector, and `?plain` the host's header, logo, text view and main
@@ -675,6 +722,21 @@ export function EditorPage(): React.JSX.Element {
         >
           <ForChecks />
         </Controlled>
+      </main>
+    );
+  if (host.kind)
+    return (
+      <main className='flex h-dvh flex-col'>
+        <h1 className='sr-only'>{w.title}</h1>
+        <Editor
+          defaultDoc={TIMELINE_DOC}
+          dir={rtl ? 'rtl' : 'ltr'}
+          kinds={TIMELINE_KINDS}
+          {...(host.ownHandles ? { canvasChildren: OWN_HANDLES } : {})}
+          {...words}
+        >
+          <ForChecks />
+        </Editor>
       </main>
     );
   if (host.picker || host.keys || host.nofind)

@@ -6,12 +6,35 @@ import type {
   CanConnect,
   DiagramStore,
   EditPolicy,
+  OnExport,
+  OnImport,
 } from '@drawsmith/core/edit';
 import { useLayoutEffect, useMemo, useRef } from 'react';
 
-/** The policy in `given`, with one `canConnect` for as long as one is
- *  given, which asks the latest: a new function each render is fine. */
+/** `fn` as one function for as long as one is given, which calls the
+ *  latest: a new function each render is then no change. */
+function useLatest<F extends (...args: never[]) => unknown>(
+  fn: F | undefined
+): F | undefined {
+  const latest = useRef(fn);
+  latest.current = fn;
+  const given = fn !== undefined;
+  return useMemo(
+    () =>
+      given
+        ? (((...args: Parameters<F>) =>
+            (latest.current as F)(...args)) as unknown as F)
+        : undefined,
+    [given]
+  );
+}
+
+/** The policy in `given`, with one `canConnect`, `onImport` and
+ *  `onExport` for as long as each is given, which asks the latest: a new
+ *  function each render is fine. */
 export function usePolicy(given: EditPolicy): EditPolicy {
+  const onImport = useLatest<OnImport>(given.onImport);
+  const onExport = useLatest<OnExport>(given.onExport);
   const latest = useRef(given.canConnect);
   latest.current = given.canConnect;
   const asking = given.canConnect !== undefined;
@@ -32,8 +55,21 @@ export function usePolicy(given: EditPolicy): EditPolicy {
       abilities: { move, resize, rotate, connect, editText, delete: remove },
       readOnly,
       canConnect,
+      onImport,
+      onExport,
     }),
-    [move, resize, rotate, connect, editText, remove, readOnly, canConnect]
+    [
+      move,
+      resize,
+      rotate,
+      connect,
+      editText,
+      remove,
+      readOnly,
+      canConnect,
+      onImport,
+      onExport,
+    ]
   );
 }
 
@@ -42,7 +78,9 @@ export function givesPolicy(given: EditPolicy): boolean {
   return (
     given.abilities !== undefined ||
     given.readOnly !== undefined ||
-    given.canConnect !== undefined
+    given.canConnect !== undefined ||
+    given.onImport !== undefined ||
+    given.onExport !== undefined
   );
 }
 

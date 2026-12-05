@@ -92,7 +92,6 @@ import {
   newEdgeDrop,
   previewLine,
 } from './connect-drop';
-import { HANDLE_HIT } from './handles';
 import {
   type LineEnd,
   type MergePoint,
@@ -101,13 +100,7 @@ import {
   mergeResult,
   mergeWrite,
 } from './merge-point';
-import {
-  connectable,
-  PORT_HIT,
-  PORT_OFFSET,
-  type PortPlace,
-  portPlaces,
-} from './ports';
+import { connectable, type PortPlace, portPlaces } from './ports';
 import type { GestureFactory, Target } from './types';
 
 /** The tool that draws one edge and then gives the pointer back to
@@ -116,13 +109,6 @@ export const CONNECT_TOOL = 'connect';
 /** The tool that keeps drawing edges until another tool is chosen. */
 export const CONNECT_MANY_TOOL = 'connectMany';
 
-/** How near a dragged end must come to a connection point to snap to it,
- *  in screen pixels. */
-const SNAP_REACH = 12;
-/** How near the side of its own node, in screen pixels, an end handle
- *  slides along it: outside the side, and inside it up to a quarter of
- *  the node. The connection points, 20 pixels out, are beyond it. */
-const SLIDE_REACH = 12;
 /** How far, in screen pixels, an end handle slid along its side must go
  *  from where it was pressed before its drop changes anything. */
 const STILL = 4;
@@ -319,15 +305,27 @@ export const createConnect: GestureFactory = ctx => {
     return st.doc.nodes.some(n => n.id === only) ? only : null;
   }
 
-  /** Nodes whose points are shown while nothing is dragged. */
+  /** Nodes whose points are shown while nothing is dragged: the one
+   *  selected node and the hovered one, as `feel.connect.show` says. */
   function shownNodes(): Id[] {
     const picture = ctx.picture();
     const d = doc();
     const out: Id[] = [];
+    if (!ctx.shows('connectPoints')) return out;
+    const show = ctx.feel().connect.show;
     const sel = ctx.store.getState().selection;
-    if (sel.length === 1 && gives(picture, d, sel[0] as Id))
+    if (
+      (show === 'selected' || show === 'hover-and-selected') &&
+      sel.length === 1 &&
+      gives(picture, d, sel[0] as Id)
+    )
       out.push(sel[0] as Id);
-    if (hovered && !out.includes(hovered) && gives(picture, d, hovered))
+    if (
+      (show === 'hover' || show === 'hover-and-selected') &&
+      hovered &&
+      !out.includes(hovered) &&
+      gives(picture, d, hovered)
+    )
       out.push(hovered);
     return out;
   }
@@ -336,7 +334,7 @@ export const createConnect: GestureFactory = ctx => {
     const picture = ctx.picture();
     if (!picture) return [];
     const d = doc();
-    const offset = PORT_OFFSET / ctx.view.zoom();
+    const offset = ctx.feel().connect.offset / ctx.view.zoom();
     const out: PortPlace[] = [];
     for (const id of ids) {
       const found = lookup(d, id);
@@ -352,7 +350,8 @@ export const createConnect: GestureFactory = ctx => {
   function near(id: Id, at: Point): boolean {
     const b = ctx.picture()?.bounds(id);
     if (!b) return false;
-    const r = (PORT_OFFSET + PORT_HIT) / ctx.view.zoom();
+    const { offset, hit } = ctx.feel().connect;
+    const r = (offset + hit) / ctx.view.zoom();
     return (
       at.x >= b.x - r &&
       at.x <= b.x + b.w + r &&
@@ -418,7 +417,8 @@ export const createConnect: GestureFactory = ctx => {
       can(picture, d, id) &&
       (gives(picture, d, id) || gives(picture, d, r.fixed)) &&
       (r.kind === 'move' || id !== r.fixed || r.left);
-    const reach = (PORT_OFFSET + PORT_HIT) / zoom;
+    const feel = ctx.feel().connect;
+    const reach = (feel.offset + feel.hit) / zoom;
     const shown: Id[] = [];
     for (const el of index.inRect({
       x: at.x - reach,
@@ -437,7 +437,7 @@ export const createConnect: GestureFactory = ctx => {
     }));
     const snap = r.exact
       ? { port: null }
-      : snapPort(at, ports, { zoom, distance: SNAP_REACH });
+      : snapPort(at, ports, { zoom, distance: feel.reach });
     // The end of other lines in reach: the nearer of it and a point wins,
     // a tie or a finger going to the point.
     const merged =
@@ -661,7 +661,7 @@ export const createConnect: GestureFactory = ctx => {
     const picture = ctx.picture();
     if (!picture) return null;
     const zoom = ctx.view.zoom();
-    const reach = SNAP_REACH / zoom;
+    const reach = ctx.feel().connect.reach / zoom;
     let best: (Planned & { far: number }) | null = null;
     for (const m of mergePoints(
       doc(),
@@ -708,7 +708,7 @@ export const createConnect: GestureFactory = ctx => {
     if (!box || found?.kind !== 'node' || own === undefined) return null;
     const node = found.el;
     const zoom = ctx.view.zoom();
-    const reach = SLIDE_REACH / zoom;
+    const reach = ctx.feel().connect.slide / zoom;
     const near = fixedEndNear(ctx.shapes, node, box, p, reach);
     if (!near) return null;
     // Deep inside a small node, the pointer means its body. A turned
@@ -756,7 +756,7 @@ export const createConnect: GestureFactory = ctx => {
     const drawn = marks.map(placed);
     let snapped = -1;
     if (!r.exact) {
-      let best = SNAP_REACH / zoom;
+      let best = ctx.feel().connect.reach / zoom;
       drawn.forEach((m, i) => {
         const d = Math.hypot(m.x - near.x, m.y - near.y);
         if (d <= best) {
@@ -1174,7 +1174,7 @@ export const createConnect: GestureFactory = ctx => {
   }
 
   function portHit(at: Point, ids: readonly Id[]): Target | null {
-    const reach = PORT_HIT / 2 / ctx.view.zoom();
+    const reach = ctx.feel().connect.hit / 2 / ctx.view.zoom();
     let best: Target | null = null;
     let far = Number.POSITIVE_INFINITY;
     for (const p of placesOf(ids)) {
@@ -1292,9 +1292,11 @@ export const createConnect: GestureFactory = ctx => {
       const picture = ctx.picture();
       if (!picture || run) return null;
       const st = ctx.store.getState();
-      const e = endsNow(picture, st.doc, st.selection);
+      const e = ctx.shows('lineHandles')
+        ? endsNow(picture, st.doc, st.selection)
+        : null;
       if (e) {
-        const reach = HANDLE_HIT / 2 / ctx.view.zoom();
+        const reach = ctx.feel().connect.hit / 2 / ctx.view.zoom();
         const ends = [
           ['to', e.points.at(-1)],
           ['from', e.points[0]],
@@ -1495,15 +1497,16 @@ export const createConnect: GestureFactory = ctx => {
       };
     },
     cursor(t) {
-      if (run) return 'crosshair';
-      if (t?.kind === 'port' || t?.kind === 'end') return 'crosshair';
+      const aim = ctx.feel().cursors.connect;
+      if (run) return aim;
+      if (t?.kind === 'port' || t?.kind === 'end') return aim;
       if (
         t?.kind === 'element' &&
         t.hit.kind === 'node' &&
         isConnectTool(ctx.tool()) &&
         gives(ctx.picture(), doc(), t.hit.id)
       )
-        return 'crosshair';
+        return aim;
       return null;
     },
   };

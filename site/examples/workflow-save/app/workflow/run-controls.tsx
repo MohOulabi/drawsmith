@@ -12,8 +12,8 @@ import {
 import { useRef, useState } from 'react';
 import { Button } from '@/components/lineweight/ui/button';
 import { handlers } from '../../workflow/handlers';
-import { kinds, RULES } from '../../workflow/kinds';
 import { skippedMarks, waitingMarks } from '../../workflow/run-look';
+import { RULES, stepTypes } from '../../workflow/step-types';
 
 function nameOf(doc: DiagramDoc, id: Id): string {
   return doc.nodes.find(node => node.id === id)?.label || id;
@@ -42,9 +42,11 @@ export function RunControls() {
   const [running, setRunning] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
 
-  // [!mark ready:6] [!note A step whose kind has no ins starts the run.]
+  // [!mark ready:8] [!note A step whose type has no ins starts the run.]
   const starts = doc.nodes.filter(
-    node => kinds.kindOf(node) !== undefined && !kinds.portsOf(node).ins.length
+    node =>
+      stepTypes.typeOf(node) !== undefined &&
+      !stepTypes.portsOf(node).ins.length
   );
   const ready = starts.length
     ? `Ready to run from ${starts.map(node => node.label).join(' and ')}.`
@@ -63,7 +65,7 @@ export function RunControls() {
     marks.set(waitingMarks(drawn));
     const started = new Set<Id>();
     setRunning(true);
-    const mine = runWorkflow(kinds, drawn, handlers, {
+    const mine = runWorkflow(stepTypes, drawn, handlers, {
       initial: { order: 'A-1024' },
       onEvent: event => {
         if (event.type === 'step-started') started.add(event.step);

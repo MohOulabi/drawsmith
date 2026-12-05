@@ -24,6 +24,8 @@ export type * from '@drawsmith/dom/edit';
 export {
   addBeside,
   addBinding,
+  admitExport,
+  admitImport,
   ariaKeys,
   attachClipboard,
   bindingName,
@@ -36,7 +38,9 @@ export {
   createKeymap,
   createSnap,
   DEFAULT_BINDINGS,
+  DEFAULT_FEEL,
   DEFAULT_LABELS,
+  defaultBindings,
   describeSelection,
   detectPlatform,
   EMPTY_OVERLAY,
@@ -45,10 +49,14 @@ export {
   findConflicts,
   findElements,
   formatKeys,
+  kindBindings,
+  kindCommandWord,
+  kindWord,
   MAX_PASTE_CHARS,
   mergeLabels,
   NUDGE,
   NUDGE_FAR,
+  OVERLAY_NAMES,
   PAN_TOOL,
   PLACE_TOOL,
   parseKeys,
@@ -62,12 +70,26 @@ export {
   TEXT_TOOL,
   toolActionName,
   unbindKeys,
+  withKinds,
   wordsOf,
 } from '@drawsmith/dom/edit';
 /* Making room below a node that grew is an entry of its own there, so an
    editor that does not turn it on never loads it; it is passed on here
    beside the other extensions. */
 export { makeRoom } from '@drawsmith/dom/make-room';
+/* What a writing of text that arrives reports, as `useStreaming` gives
+   it. The writing itself is the root's, through its props, so
+   `createStream` is not passed on. */
+export type {
+  StreamEnded,
+  StreamExtend,
+  StreamExtendWarning,
+  StreamFrameBeside,
+  StreamOpDropped,
+  StreamState,
+  StreamStatus,
+  StreamWarning,
+} from '@drawsmith/dom/stream';
 export * from './canvas';
 export * from './hooks';
 export * from './parts';

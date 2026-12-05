@@ -69,6 +69,9 @@ export const COERCE_CODES = [
   /** Part of a `meta` value or of a kept value was not plain JSON, nested too
    *  deep, or too large, and was replaced or left out. */
   'repaired-meta',
+  /** A label's runs did not spell the label: they were fitted to it by the
+   *  text the two still share, or left out when they share none. */
+  'refitted-runs',
   /** A `__proto__` key was left out. */
   'dropped-forbidden-key',
   /** More notes were produced than are reported. */

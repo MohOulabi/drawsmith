@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { DiagramDoc, Id, Point } from '@drawsmith/core';
+import { mindMap } from '@drawsmith/core/kinds';
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_LABELS } from '../labels';
 import type { FieldEvent } from './field';
 import type { EditorSession } from './session';
 import { setUpSessions } from './test-session';
@@ -115,6 +115,42 @@ describe("a mind map's keys", () => {
     store.select(['a2']);
     keyDown('F2');
     expect(editor.getOverlay().field?.id).toBe('a2');
+  });
+
+  it('Enter opens the new sibling in the look of its place, its source kept', async () => {
+    const { store, editor } = await s.open(MAP);
+    store.select(['a1']);
+    const drawn = editor
+      .getScene()
+      ?.items.find(i => i.id === 'a1' && i.part === 'node')
+      ?.elements.find(e => e.type === 'text');
+    keyDown('F2');
+    const own = editor.getOverlay().field;
+    expect(own?.id).toBe('a1');
+    // The field over a topic is in the text the topic is drawn in.
+    expect(drawn && 'fontWeight' in drawn ? drawn.fontWeight : 0).toBe(
+      own?.fontWeight
+    );
+    editor.field(press('Escape'));
+    store.select(['a1']);
+    keyDown('Enter');
+    const made = await fieldOpens(editor);
+    expect(made).not.toBe('a1');
+    expect(kids(editor, store.getState().doc, 'a')).toEqual(['a1', made, 'a2']);
+    expect(store.getState().doc.nodes.find(n => n.id === 'a1')?.label).toBe(
+      'One'
+    );
+    // A leaf as its siblings are, never the root's bolder text.
+    const field = editor.getOverlay().field;
+    expect(field?.fontWeight).toBe(own?.fontWeight);
+    expect(field?.fontSize).toBe(own?.fontSize);
+    // Enter in the field keeps what was typed and adds nothing.
+    editor.field(input('Three'));
+    expect(editor.field(press('Enter'))).toBe('handled');
+    const doc = store.getState().doc;
+    expect(doc.nodes.find(n => n.id === made)?.label).toBe('Three');
+    expect(doc.nodes.length).toBe(MAP.nodes.length + 1);
+    expect(editor.getOverlay().field).toBeNull();
   });
 
   it('Shift+Tab outdents, Alt with Up and Down reorder, Space folds', async () => {
@@ -260,7 +296,7 @@ describe("a mind map's keys", () => {
   it('says once how its keys go when it takes the keyboard', async () => {
     const { editor } = await s.open(MAP);
     s.svg().dispatchEvent(new FocusEvent('focus'));
-    expect(editor.getAnnouncement()).toBe(DEFAULT_LABELS.mindMapKeys);
+    expect(editor.getAnnouncement()).toBe(mindMap.words?.keysHelp);
   });
 
   it('takes Tab again once a topic is chosen after Escape', async () => {
@@ -306,7 +342,7 @@ describe('dragging a topic', () => {
       });
     s.runFrames();
     const o = editor.getOverlay();
-    expect(o.drop).toMatchObject({ kind: 'node', id: 'a' });
+    expect(o.drop).toMatchObject({ type: 'node', id: 'a' });
     expect(o.insert).not.toBeNull();
     expect(o.ghost).not.toBeNull();
     // Escape takes it back.

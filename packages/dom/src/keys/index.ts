@@ -11,6 +11,7 @@ export {
 export {
   COMMAND_PALETTE_ACTION,
   DEFAULT_BINDINGS,
+  defaultBindings,
   FIND_ACTION,
 } from './defaults';
 export {
@@ -26,6 +27,7 @@ export {
   type Keymap,
   type KeymapOptions,
   type KeyResult,
+  kindBindings,
   rebind,
   removeBinding,
   toolActionName,

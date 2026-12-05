@@ -6,6 +6,13 @@ import type {
   NodeBox,
   Sizes,
 } from '../geometry/types';
+import {
+  kindBuiltinLayout,
+  kindEngine,
+  kindNamed,
+  kindOf,
+} from '../kinds/find';
+import type { Kind } from '../kinds/kind';
 import { placesOwnNodes } from '../model/angle';
 import { backdropIds } from '../model/backdrop';
 import { laidOutAs, layoutOf } from '../model/layout-of';
@@ -37,6 +44,7 @@ import {
 } from './notes';
 import { ownRoutes } from './own-routes';
 import { allPlaced, placeAsGiven } from './positioned';
+import type { RegionDrawing } from './regions';
 
 /** Options for `layoutDoc`. All optional. */
 export interface LayoutDocOptions {
@@ -52,6 +60,11 @@ export interface LayoutDocOptions {
    *  `DrawingOptions.defaultLayout`. Absent: the engine's choice by
    *  kind. */
   defaultLayout?: DefaultLayout | undefined;
+  /** The host's own kinds; see `DrawingOptions.kinds`. Absent: none, so a
+   *  document of a host's kind is laid out as a plain one, with a note.
+   *  The list is read as given: `registriesOf` and `kindProblems` say
+   *  what is wrong with one. */
+  kinds?: readonly Kind[] | undefined;
   /** Cancels the call. A newer layout of the same diagram passes a fresh
    *  signal and aborts the older one's. */
   signal?: LayoutSignal;
@@ -67,21 +80,24 @@ export interface LayoutDocOptions {
    *  layout engine's own routes; `router`, the orthogonal edge router over
    *  ELK's boxes; or `auto`, both, keeping whichever reads better, and
    *  ELK's alone above 300 edges.
-   *  Absent: `auto`. Documents whose nodes all have positions are always
-   *  routed by the router, except with `none`: such a drawing then leaves
-   *  out every line no region's rule draws itself (the canvas's lines and
-   *  those that cross a region's edge), for an editor that routes them
-   *  from what it already shows; a fresh layered layout draws ELK's. */
+   *  Absent: `auto`. Documents whose nodes all have positions, or that the
+   *  layout keeper places, are always routed by the router, except with
+   *  `none`: such a drawing then leaves out every line no region's rule
+   *  draws itself (the canvas's lines and those that cross a region's
+   *  edge), for an editor that routes them from what it already shows; a
+   *  fresh layered layout draws ELK's. */
   routes?: EdgeRoutes;
   /** What to do with a graph document where only some visible nodes have
    *  positions (or a place in `previous`). `keep`: those nodes stay where
    *  they are and the others are placed beside their neighbours (method
    *  `arranged`). `fresh`: every position is ignored and the document is
    *  laid out afresh. Absent: `keep`. A document whose visible nodes all
-   *  have positions is always drawn as given; sequence documents, radial
-   *  documents and custom layouts do not read this (a custom layout is
-   *  given the document with whatever positions it holds), and tree
-   *  documents only when some of their nodes have positions. */
+   *  have positions is always drawn as given. A sequence document with
+   *  `fresh` leaves out the `room` and `drop` of its lifelines and
+   *  messages, and keeps every `stem`. Radial documents and custom
+   *  layouts do not read this (a custom layout is given the document
+   *  with whatever positions it holds), and tree documents only when some
+   *  of their nodes have positions. */
   positions?: 'keep' | 'fresh';
   /** The geometry of an earlier version of this diagram, for a diagram
    *  that grows (one edited, or arriving line by line in a model's reply).
@@ -95,6 +111,19 @@ export interface LayoutDocOptions {
    *  row pushes them on. A custom layout is given it as
    *  `LayoutOptions.previous` and grows from it or not as it chooses. */
   previous?: Geometry;
+  /** Nodes whose place in the document is where they start and not a
+   *  pin, each with the size it was drawn at: the layout keeper moves
+   *  them only to make room, for a box that grew or one put between two
+   *  others. A graph document laid out layered or as a tree that holds
+   *  one of them goes to the keeper even when every node has a place.
+   *  Absent: every place is a pin.
+   *  @internal */
+  mayMove?: ReadonlyMap<Id, { w: number; h: number }>;
+  /** A region grown from `previous` while text arrived is laid out
+   *  afresh, as at the end of the text, even when nothing in it changed.
+   *  Absent: such a region keeps its last layout until it changes.
+   *  @internal */
+  freshRegions?: boolean;
   /** Tree layouts only: a parent with more leaf children than this sets
    *  them in a column under it, each joined to a trunk, instead of in its
    *  children's row, which keeps wide org charts and work breakdowns
@@ -187,6 +216,14 @@ function notLoaded(name: string, error: unknown): string {
  *   used as they are, and every other line is routed by the edge router.
  * - A document that names no layout gets `options.defaultLayout`, when
  *   the host gives one for its kind, before the engine's own choice.
+ * - A document of a host's kind (`kind: 'custom:<name>'`) is laid out by
+ *   the layout of that kind from `options.kinds`: a built-in the kind
+ *   names, or the kind's own, run as a host's layout is. The kind's
+ *   layout wins over the document's `layout`, with a `layout-ignored`
+ *   note when the two differ. A kind not given, or one with no layout, is
+ *   laid out as a plain document is, by its `layout`; a kind not given
+ *   gets a `kind-not-known` note. A group whose rule is a kind's name is
+ *   a region laid out by that kind's layout.
  * - Sequence diagrams (lifelines, or message edges, or `kind: 'sequence'`)
  *   are laid out as a grid of lifelines and message rows, with no engine;
  *   when every lifeline has a position and every message a `y`, those are
@@ -226,6 +263,7 @@ export async function layoutDoc(
 ): Promise<LayoutDocResult> {
   const notes: LayoutNote[] = [];
   try {
+    kindNotes(doc, options, notes);
     const read = laidOutAs(doc, options);
     let out: LayoutDocResult;
     const plan = regionsOf(read);
@@ -284,12 +322,30 @@ async function run(
     if (o.signal?.aborted) return aborted(notes);
     const p = prepare(doc, sizes, shapes, notes);
     const geometry = finish(
-      sequence.layoutSequence(doc, p, sizes, shapes, notes, o.previous)
+      sequence.layoutSequence(
+        doc,
+        p,
+        sizes,
+        shapes,
+        notes,
+        o.previous,
+        o.positions === 'fresh'
+      )
     );
     return { ok: true, method: 'sequence', geometry, notes };
   }
 
-  if (allPlaced(doc)) {
+  // A node that may make room sends a document whose every node has a
+  // place to the keeper, laid out layered or as a tree.
+  const named = layoutOf(doc);
+  const kind = kindNamed(o.kinds, named);
+  const asked = (kind && kindBuiltinLayout(kind)) ?? named;
+  const movable =
+    !!o.mayMove &&
+    o.positions !== 'fresh' &&
+    (asked === 'layered' || asked === 'tree') &&
+    doc.nodes.some(n => o.mayMove?.has(n.id));
+  if (allPlaced(doc) && !movable) {
     const p = prepare(doc, sizes, shapes, notes, o);
     const placed = placeAsGiven(p, notes, doc);
     const edges =
@@ -319,10 +375,12 @@ async function run(
       o
     );
 
-  const asked = layoutOf(doc);
+  // A name a kind has goes to the kind first: the built-in layout it
+  // names, or its own engine. So a region's rule goes from the rule to
+  // the kind to the engine, as a document's kind does.
   if (
     o.positions !== 'fresh' &&
-    ((asked === 'layered' && o.previous) ||
+    ((asked === 'layered' && (o.previous || movable)) ||
       ((asked === 'layered' || asked === 'tree') &&
         doc.nodes.some(n => n.x !== undefined)))
   ) {
@@ -337,7 +395,8 @@ async function run(
     if (out) return out;
   }
   if (asked.startsWith('custom:')) {
-    const engine = layoutRegistry(o.layouts).get(asked);
+    const engine =
+      (kind && kindEngine(kind)) ?? layoutRegistry(o.layouts).get(asked);
     if (engine) {
       hostAngleNote(doc, o, notes);
       const custom = await runEngine(doc, sizes, o, shapes, engine, notes);
@@ -414,6 +473,32 @@ async function routed(
     'the edge router'
   );
   return routeDoc(doc, { nodes, groups }, sizes, { shapes });
+}
+
+/** The notes for a document of a host's kind: one when the kind was not
+ *  given, and one when the kind's layout was used over the layout the
+ *  document names. */
+function kindNotes(
+  doc: DiagramDoc,
+  o: LayoutDocOptions,
+  notes: LayoutNote[]
+): void {
+  if (!doc.kind?.startsWith('custom:')) return;
+  const kind = kindOf(doc, o.kinds);
+  if (!kind)
+    notes.push(
+      layoutNote(
+        'kind-not-known',
+        `No kind named ${JSON.stringify(doc.kind)} was given here; the diagram was drawn as a plain one.`
+      )
+    );
+  else if (doc.layout && layoutOf(doc, o) !== doc.layout)
+    notes.push(
+      layoutNote(
+        'layout-ignored',
+        `The kind ${JSON.stringify(doc.kind)} has a layout of its own, so the document's layout ${JSON.stringify(doc.layout)} was not used.`
+      )
+    );
 }
 
 /** Whether a layout engine is one of the engine's own, which fails the
@@ -512,6 +597,21 @@ async function runEngine(
     );
     return undefined;
   }
+  // A size the engine gave a node, other than the one it was given, is
+  // the node's box: a column as tall as what stands on it.
+  const before = new Map(doc.nodes.map(n => [n.id, n]));
+  const after = new Map(laid.nodes.map(n => [n.id, n]));
+  const sized: Sizes = {
+    ...sizes,
+    nodes: sizes.nodes.map(s => {
+      const n = after.get(s.id);
+      const was = before.get(s.id);
+      const w = n && n.w !== was?.w && Number(n.w) > 0 ? (n.w as number) : s.w;
+      const h = n && n.h !== was?.h && Number(n.h) > 0 ? (n.h as number) : s.h;
+      return w === s.w && h === s.h ? s : { ...s, w, h };
+    }),
+  };
+  sizes = sized;
   const p = prepare(laid, sizes, shapes, notes, o);
   for (const note of Array.isArray(result?.notes) ? result.notes : []) {
     if (!note || typeof note.message !== 'string') continue;
@@ -566,4 +666,38 @@ async function runEngine(
     edges,
   });
   return { ok: true, method: name as LayoutMethod, geometry, notes };
+}
+
+/** A sequence region laid out at once where it stands; see
+ *  `loadSequenceRegion`. @internal */
+export type SequenceRegionLayout = (
+  doc: DiagramDoc,
+  region: Id,
+  sizes: Sizes,
+  options?: { shapes?: ShapeRegistry; fresh?: boolean; inner?: DiagramDoc }
+) => RegionDrawing | undefined;
+
+/**
+ * Loads the region and sequence layouts and gives a function that lays one
+ * sequence region out at once, by its stored origin, as `layoutDoc` lays
+ * it out: for an editor that draws that region again each frame of a drag
+ * without laying out the rest. Rejects when the parts do not arrive.
+ * @internal
+ */
+export async function loadSequenceRegion(): Promise<SequenceRegionLayout> {
+  const [part, sequence] = await Promise.all([
+    withinLoadLimit(import('./regions'), 'it'),
+    withinLoadLimit(import('./sequence'), 'it'),
+  ]);
+  return (doc, region, sizes, options = {}) =>
+    part.sequenceRegionNow(
+      sequence.layoutSequence,
+      prepare,
+      doc,
+      region,
+      sizes,
+      options.shapes ?? shapeRegistry(),
+      options.fresh === true,
+      options.inner
+    );
 }

@@ -4,15 +4,18 @@
 // overshoot; lines drawn along a new route fade in meanwhile. Only
 // transform and opacity change, through the browser's own animations, so
 // nothing runs once it is over; nothing moves for a reader who prefers
-// reduced motion.
+// reduced motion. Items a growth of arriving text added fade in to their
+// own opacity over `FADE`.
 
 import type { Geometry, Rect } from '@drawsmith/core';
 import type { Glide } from '@drawsmith/dom/edit';
 
-/** How long a glide runs, in milliseconds, and how it eases: what a part
- *  that follows an element glides with too. */
-export const DURATION = 320;
+/** How a glide eases: what a part that follows an element glides with
+ *  too. How long it runs is the editor's `feel.motion.settle`. */
 export const EASE = 'cubic-bezier(0.2, 0, 0, 1)';
+
+/** How long an item that arrived takes to fade in, in ms: the viewer's. */
+export const FADE = 240;
 
 function reduced(view: Window | null): boolean {
   return view?.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? true;
@@ -31,9 +34,10 @@ function back(from: Rect, to: Rect, scale: boolean): string {
 export function startGlide(
   layer: Element,
   glide: Glide,
-  geometry: Geometry
+  geometry: Geometry,
+  duration: number
 ): void {
-  if (reduced(layer.ownerDocument.defaultView)) return;
+  if (duration <= 0 || reduced(layer.ownerDocument.defaultView)) return;
   const boxes = new Map<string, Rect>();
   for (const b of [...geometry.nodes, ...geometry.groups]) boxes.set(b.id, b);
   for (const el of layer.children) {
@@ -41,11 +45,19 @@ export function startGlide(
     const kind = el.getAttribute('data-drawsmith-kind');
     const id = el.getAttribute('data-drawsmith-id');
     if (kind === null || id === null) continue;
+    if (glide.added.has(id)) {
+      // To the item's own opacity, which need not be 1.
+      el.animate([{ opacity: 0, offset: 0 }], {
+        duration: FADE,
+        easing: 'ease-out',
+      });
+      continue;
+    }
     if (kind === 'edge') {
       if (glide.redrawn.has(id))
         // To the item's own opacity, which need not be 1.
         el.animate([{ opacity: 0, offset: 0 }], {
-          duration: DURATION,
+          duration,
           easing: 'ease-in',
         });
       continue;
@@ -57,7 +69,7 @@ export function startGlide(
     // only travel.
     const frame = el.getAttribute('class') === 'drawsmith-frame';
     el.animate([{ transform: back(from, to, frame) }, { transform: 'none' }], {
-      duration: DURATION,
+      duration,
       easing: EASE,
     });
   }

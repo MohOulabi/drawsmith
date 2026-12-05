@@ -1,7 +1,9 @@
 // The router's timings, written so the same code runs in Bun and, bundled,
-// in a browser page: it uses only the router and `performance.now`.
+// in a browser page: it uses only the router, the border cost the editing
+// router gives it and `performance.now`.
 import { createRouter, routeEdges } from '../../../src/router/index.ts';
 import type { Obstacle, RouteInput } from '../../../src/router/types.ts';
+import { FRAME_BORDER_COST } from '../../../src/routing/frames.ts';
 
 /** Routing time each drag frame gets; spreading and settling what was
  *  rerouted come after it, within the same frame. */
@@ -38,7 +40,12 @@ function drag(
   id: string,
   budget: number | undefined
 ): { frames: Spread; drop: number } {
-  const router = createRouter(input);
+  // As the editing router does: with frames, a search pays for running
+  // beside a border.
+  const router = createRouter(
+    input,
+    (input.frames?.length ?? 0) > 0 ? { borderCost: FRAME_BORDER_COST } : {}
+  );
   const { outline: _, ...o } = input.obstacles.find(
     x => x.id === id
   ) as Obstacle;

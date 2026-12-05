@@ -6,10 +6,19 @@
  */
 
 const PLURAL = new Intl.PluralRules('ar');
+
+/** How the Arabic words write a number. This line alone decides which
+ *  digits they use: every number in the Arabic dictionaries goes through
+ *  `arabicNumber`. */
 const NUMBER = new Intl.NumberFormat('ar');
 
-/** The forms of a counted noun, `#` standing for the number in Arabic
- *  digits: one, two, three to ten (`few`, the plural), eleven to
+/** `n` as the Arabic words write it. */
+export function arabicNumber(n: number): string {
+  return NUMBER.format(n);
+}
+
+/** The forms of a counted noun, `#` standing for the number as
+ *  `arabicNumber` writes it: one, two, three to ten (`few`, the plural), eleven to
  *  ninety-nine (`many`, the singular in the accusative), and the rest
  *  (`other`, the singular after a hundred). `zero` is used for nought
  *  when given; otherwise nought takes `other`. */
@@ -26,7 +35,7 @@ export interface ArabicForms {
 export function arabicCount(n: number, forms: ArabicForms): string {
   const form = PLURAL.select(n) as keyof ArabicForms;
   const text = forms[form] ?? forms.other;
-  return text.replace('#', NUMBER.format(n));
+  return text.replace('#', arabicNumber(n));
 }
 
 /** Nodes, as the subject of a sentence. */

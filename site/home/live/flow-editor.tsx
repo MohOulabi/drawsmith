@@ -22,11 +22,11 @@ import { LINEWEIGHT_THEME } from '@/lib/lineweight-theme';
 import { COPY, type Copy, type Lang } from '../copy';
 import {
   flowCanConnect,
-  kindOf,
   RUN,
   RUN_MARKS,
   sampleFlow,
   stepShapes,
+  typeOf,
 } from '../flow-steps';
 
 /** Lineweight with the run's states as marks. */
@@ -93,16 +93,16 @@ export default function FlowEditor({
 
   const renderNode = React.useCallback<RenderNode>(
     (node, state) => {
-      const kind = kindOf(node);
-      if (!kind) return undefined;
+      const stepType = typeOf(node);
+      if (!stepType) return undefined;
       const mark = state.mark?.split(' ')[0];
       const chip =
         mark === 'running' || mark === 'done' || mark === 'skipped'
           ? t.flow.states[mark]
           : '';
       return (
-        <div className='step-card' data-kind={kind} data-mark={mark}>
-          <span className='step-kind'>{t.flow.kinds[kind]}</span>
+        <div className='step-card' data-step-type={stepType} data-mark={mark}>
+          <span className='step-type'>{t.flow.stepTypes[stepType]}</span>
           <span className='step-name'>{node.label}</span>
           {chip ? <span className='step-chip'>{chip}</span> : null}
         </div>

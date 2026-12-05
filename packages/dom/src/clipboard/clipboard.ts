@@ -7,14 +7,18 @@
 // lands at the copied elements' own places, without the offset.
 //
 // Pasted text is untrusted: it only ever goes through `coerceDoc` (inside
-// `readElements`), `loadMermaid`, `loadPlantUML` or `fromDrawio`, and never
-// into the page.
+// `readElements`), a kind's own `read` (through `readKindText`),
+// `loadMermaid`, `loadPlantUML` or `fromDrawio`, and never into the page.
+//
+// The store's `onImport` is asked about what a paste brings once it is
+// read, and its `onExport` about what a copy or a cut writes.
 
 import {
   coerceDoc,
   type DiagramDoc,
   type Point,
   type Rect,
+  readKindText,
 } from '@drawsmith/core';
 import {
   contextFor,
@@ -25,13 +29,16 @@ import {
   policyRefusal,
 } from '@drawsmith/core/edit';
 import { DEFAULT_LABELS } from '../labels';
+import { admitImport } from './admit';
 import {
   CLIPBOARD_TYPE,
-  copyFragment,
+  elementsOf,
+  leavingFragment,
   MAX_PASTE_CHARS,
   placedBounds,
   placeFragment,
   readElements,
+  seatedOnLanding,
 } from './fragment';
 import { addBeside, addedCounts } from './insert';
 import { type LayoutContext, mermaidKind } from './mermaid';
@@ -65,16 +72,19 @@ export interface ClipboardResult {
   readonly operation: 'copy' | 'cut' | 'paste';
   /** `ok`; `unsupported`, a Mermaid type that cannot be drawn yet;
    *  `too-large`, text over `MAX_PASTE_CHARS`; `error`, the import or its
-   *  layout gave nothing. Nothing changed unless it is `ok`. */
-  readonly status: 'ok' | 'unsupported' | 'too-large' | 'error';
+   *  layout gave nothing; `refused`, the store's `onImport` or `onExport`
+   *  said no. Nothing changed unless it is `ok`. */
+  readonly status: 'ok' | 'unsupported' | 'too-large' | 'error' | 'refused';
   /** What the clipboard held: our own form, a document or fragment as JSON
-   *  text, Mermaid, a draw.io diagram, PlantUML, or something else. */
+   *  text, Mermaid, a draw.io diagram, PlantUML, text a kind given read
+   *  (`kind`), or something else. */
   readonly format:
     | 'drawsmith'
     | 'json'
     | 'mermaid'
     | 'drawio'
     | 'plantuml'
+    | 'kind'
     | 'other';
   /** Elements copied, removed by a cut, or added by a paste. */
   readonly nodes: number;
@@ -147,8 +157,9 @@ function result(
 /**
  * Gives `element` the clipboard of the document in `store`: copy and cut
  * write the selection, and paste adds what the clipboard holds (our own
- * form, a Drawsmith document or fragment as JSON text, a draw.io diagram,
- * PlantUML, or Mermaid text) as one undo step and selects it. A paste of anything else is left alone, and
+ * form, a Drawsmith document or fragment as JSON text, text a kind in the
+ * store reads, a draw.io diagram, PlantUML, or Mermaid text) as one undo
+ * step and selects it. A paste of anything else is left alone, and
  * an event's default is prevented only when it was handled. Returns a
  * function that removes every listener.
  */
@@ -182,16 +193,24 @@ export function attachClipboard(
    *  editor, change nothing and leave the event alone. */
   function allowed(command: typeof deleteElements | typeof paste): boolean {
     const s = store.getState();
-    const ctx = contextFor(s.doc, { selection: s.selection, policy: s.policy });
+    const ctx = contextFor(s.doc, {
+      selection: s.selection,
+      policy: s.policy,
+      kinds: s.kinds,
+    });
     return policyRefusal(ctx, command, {}) === null;
   }
 
   function write(event: ClipboardEvent, operation: 'copy' | 'cut'): void {
     if (operation === 'cut' && !allowed(deleteElements)) return;
     const data = event.clipboardData;
-    const { doc, selection } = store.getState();
-    const fragment = copyFragment(doc, selection);
-    if (!data || !fragment) return;
+    const { doc, selection, policy } = store.getState();
+    const fragment = leavingFragment(doc, selection, policy);
+    if (!data || fragment === null) return;
+    if (!fragment) {
+      report(result(operation, 'refused', 'drawsmith'));
+      return;
+    }
     const text = JSON.stringify(fragment);
     data.setData(CLIPBOARD_TYPE, text);
     data.setData('text/plain', text);
@@ -207,11 +226,23 @@ export function attachClipboard(
   }
 
   function add(
-    elements: Elements,
+    given: Elements,
     offset: Point,
     source: Source,
     warnings: readonly ClipboardWarning[]
   ): void {
+    // The lists are read, never changed.
+    const coming = { version: 1, ...given } as DiagramDoc;
+    const doc = admitImport(store.getState().policy, {
+      doc: coming,
+      format: source === 'json' ? 'json' : 'drawsmith',
+      warnings,
+    });
+    if (!doc) {
+      report(result('paste', 'refused', source));
+      return;
+    }
+    const elements = doc === coming ? given : elementsOf(doc, given);
     const before = store.getState().doc;
     store.run(paste, { elements, offset, keepIds: true });
     report(
@@ -232,15 +263,19 @@ export function attachClipboard(
     source: Source,
     warnings: readonly ClipboardWarning[]
   ): Promise<void> {
-    const out = await addBeside(store, doc, {
-      ...context,
-      live: () => !detached,
-    });
+    const out = await addBeside(
+      store,
+      doc,
+      { ...context, live: () => !detached },
+      { format: source === 'other' ? 'drawsmith' : source, warnings }
+    );
     if (!out) return;
     report(
       out.status === 'ok'
         ? result('paste', 'ok', source, out, warnings)
-        : result('paste', 'error', source, undefined, [], out.message)
+        : out.message === 'refused'
+          ? result('paste', 'refused', source)
+          : result('paste', 'error', source, undefined, [], out.message)
     );
   }
 
@@ -269,7 +304,11 @@ export function attachClipboard(
       if (!elements) continue;
       event.preventDefault();
       const notes = read?.notes ?? [];
-      if (elements.nodes.some(n => n.x === undefined || n.y === undefined)) {
+      const st = store.getState();
+      if (
+        elements.nodes.some(n => n.x === undefined || n.y === undefined) &&
+        !seatedOnLanding(st.doc, elements, st)
+      ) {
         // Laid out on their own, so references to what was not copied go.
         later(
           beside(coerceDoc({ version: 1, ...elements }).doc, source, notes),
@@ -301,6 +340,13 @@ export function attachClipboard(
         source,
         notes
       );
+      return;
+    }
+    // A kind's own text, before every reader of ours that is not JSON.
+    const kindText = readKindText(plain, store.getState().kinds);
+    if (kindText) {
+      event.preventDefault();
+      later(beside(kindText.doc, 'kind', kindText.warnings), 'kind');
       return;
     }
     if (DRAWIO.test(plain)) {

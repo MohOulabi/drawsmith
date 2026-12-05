@@ -430,12 +430,12 @@ describe('the words of a locked element', () => {
     [
       'setRow',
       setRow as Command<never>,
-      id => ({ id, section: 0, row: 0, text: 'New' }),
+      id => ({ id, compartment: 0, row: 0, text: 'New' }),
     ],
     [
       'addRow',
       addRow as Command<never>,
-      id => ({ id, section: 0, row: 0, text: 'New' }),
+      id => ({ id, compartment: 0, row: 0, text: 'New' }),
     ],
     [
       'patch label',

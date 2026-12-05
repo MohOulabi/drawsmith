@@ -236,6 +236,47 @@ describe('check-size', () => {
     expect(code).toBe(1);
   });
 
+  /* A tool that stands on the same shared code as the entry, which may
+     load that code and never the tool's own file. */
+  function toolRepo(index: string): Fixture {
+    return makeFixture({
+      'package.json': ROOT_MANIFEST,
+      'scripts/size-budgets.json': {
+        budgets: [
+          {
+            entry: '@drawsmith/text',
+            limitKb: 3,
+            mustNotLoadOwn: ['@drawsmith/text/tool'],
+            source: 'test',
+          },
+        ],
+      },
+      'packages/text/package.json': workspacePackage('@drawsmith/text', {
+        exports: { '.': './dist/index.js', './tool': './dist/tool.js' },
+      }),
+      'packages/text/dist/index.js': index,
+      'packages/text/dist/tool.js':
+        "export { BASE } from './shared/base.js';\nexport const TOOL = 'tool';\n",
+      'packages/text/dist/shared/base.js': "export const BASE = 'base';\n",
+    });
+  }
+
+  it('lets an entry load the shared code of an entry named by mustNotLoadOwn', () => {
+    fixture = toolRepo("export { BASE } from './shared/base.js';\n");
+    const { code, output } = run(fixture.root);
+    expect(output).toContain('Size check passed: 2 entries measured.');
+    expect(code).toBe(0);
+  });
+
+  it('fails an entry that loads the own file of an entry named by mustNotLoadOwn', () => {
+    fixture = toolRepo("export { TOOL } from './tool.js';\n");
+    const { code, output } = run(fixture.root);
+    expect(output).toMatch(
+      /@drawsmith\/text: loads \S*dist\/tool\.js, which @drawsmith\/text\/tool loads too/
+    );
+    expect(code).toBe(1);
+  });
+
   /* A front end and two readers it loads on demand: both readers load the
      base, and only the first loads the part it shares with nothing. */
   function readersRepo(front: string): Fixture {

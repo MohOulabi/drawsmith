@@ -21,6 +21,18 @@ export default defineConfig({
       },
       { find: '@drawsmith/core/edit', replacement: core('edit.ts') },
       {
+        find: '@drawsmith/core/kind-kit/test',
+        replacement: core('kind-kit/test.ts'),
+      },
+      {
+        find: '@drawsmith/core/kind-kit',
+        replacement: core('kind-kit/index.ts'),
+      },
+      {
+        find: '@drawsmith/core/kinds',
+        replacement: core('kinds/own/index.ts'),
+      },
+      {
         find: '@drawsmith/core/make-room',
         replacement: core('make-room/index.ts'),
       },
@@ -56,6 +68,12 @@ export default defineConfig({
       },
       { find: '@drawsmith/core/svg', replacement: core('svg/index.ts') },
       {
+        find: '@drawsmith/core/stream/extend',
+        replacement: core('stream/extend.ts'),
+      },
+      { find: '@drawsmith/core/json', replacement: core('json/index.ts') },
+      { find: '@drawsmith/core/stream', replacement: core('stream/index.ts') },
+      {
         find: '@drawsmith/core/text/build',
         replacement: core('text/build/index.ts'),
       },
@@ -69,6 +87,11 @@ export default defineConfig({
         replacement: core('schema/index.ts'),
       },
       { find: /^@drawsmith\/core$/, replacement: core('index.ts') },
+      // The overlay's drawer reaches its looks by the package's name.
+      {
+        find: '@drawsmith/dom/looks',
+        replacement: fileURLToPath(new URL('./src/looks.ts', import.meta.url)),
+      },
       // The editing entry reaches the main one by the package's name.
       {
         find: /^@drawsmith\/dom$/,

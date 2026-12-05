@@ -6,6 +6,7 @@ import {
   type AddConnectedNodeArgs,
   connectedNodePlan,
 } from '../commands/add-connected';
+import { connectRuleOf } from '../commands/connect-rule';
 import type { TargetArgs } from '../commands/elements';
 import { type MergeEndsArgs, mergeable, reversible } from '../commands/ends';
 import { contextFor, lookup, targets } from '../commands/model';
@@ -21,7 +22,7 @@ import {
 } from '../commands/policy';
 import type { Command, CommandContext, CommandResult } from '../commands/types';
 import type { Id } from '../model/types';
-import { BUILTIN_COMMANDS } from '../parts/commands';
+import { BUILTIN_COMMANDS, kindFormOf } from '../parts/commands';
 
 /** Why the policy keeps a command from running. */
 export type PolicyRefusal =
@@ -29,7 +30,7 @@ export type PolicyRefusal =
   | { readonly by: 'readOnly' }
   /** A switch the command needs is off. */
   | { readonly by: 'ability'; readonly ability: Ability }
-  /** The host's `canConnect` said no to this connection. */
+  /** The host's `canConnect`, or a kind's, said no to this connection. */
   | {
       readonly by: 'canConnect';
       readonly from: ConnectionEnd;
@@ -99,6 +100,7 @@ function connections(
           policy: ctx.policy,
           layouts: ctx.layouts,
           defaultLayout: ctx.defaultLayout,
+          kinds: ctx.kinds,
         }),
         args as AddConnectedNodeArgs
       );
@@ -252,8 +254,30 @@ function connections(
 }
 
 /** What the gate says of one run: refused, or allowed with the arguments
- *  to run it with (narrowed when only some of its lines may be turned). */
-type Gate = { refusal: PolicyRefusal } | { args: unknown };
+ *  to run it with (narrowed when only some of its lines may be turned)
+ *  and, when a kind gives its own form of the command for what it acts
+ *  on, that form to run in its place. */
+type Gate =
+  | { refusal: PolicyRefusal }
+  | { args: unknown; run?: Command<never> | undefined };
+
+/** A kind's own form of the built-in command `name` for this run: the
+ *  one of the kind in a unit of which everything the command acts on
+ *  lies. `paste` acts where the selection is; the others on their
+ *  targets, and on nothing when there are none. */
+function kindForm(
+  ctx: CommandContext,
+  name: string | undefined,
+  args: unknown
+): ReturnType<typeof kindFormOf> {
+  if (name === undefined || !ctx.kinds?.length) return undefined;
+  const ids =
+    name === 'paste'
+      ? ctx.selection
+      : targets(ctx, (record(args) as TargetArgs).ids);
+  if (name !== 'paste' && ids.length === 0) return undefined;
+  return kindFormOf(ctx.kinds, name, ctx.doc, ids);
+}
 
 /** The policy's answer for `command` run with `args` in `ctx`, `needs`
  *  being the switches its entry says it needs; see `policyRefusal`. */
@@ -263,16 +287,32 @@ function gate(
   args: unknown,
   needs: readonly Ability[] | undefined
 ): Gate {
+  const name = builtinName(command);
+  const form = kindForm(ctx, name, args);
+  const g = policyGate(ctx, name, args, [
+    ...(needs ?? []),
+    ...(form?.needs ?? []),
+  ]);
+  return 'refusal' in g ? g : { args: g.args, run: form?.run };
+}
+
+/** The policy's answer alone, for the built-in command named `name` (or
+ *  a command that is none) and the switches `needs`. */
+function policyGate(
+  ctx: CommandContext,
+  name: string | undefined,
+  args: unknown,
+  needs: readonly Ability[]
+): { refusal: PolicyRefusal } | { args: unknown } {
   if (ctx.ignorePolicy) return { args };
   const policy = ctx.policy;
   if (policy.readOnly === true) return { refusal: { by: 'readOnly' } };
   // What the command's entry says it needs, in the order of the switches,
   // so the reason is the same whatever order the entry names them in.
-  if (needs?.length)
+  if (needs.length)
     for (const a of ABILITIES)
       if (needs.includes(a) && !policyAllows(policy, a))
         return { refusal: { by: 'ability', ability: a } };
-  const name = builtinName(command);
   if (name === undefined) return { args };
   if (name === 'patch') {
     const set = record(record(args).set);
@@ -288,12 +328,14 @@ function gate(
   if (ability === undefined) return { args };
   if (!policyAllows(policy, ability))
     return { refusal: { by: 'ability', ability } };
-  if (ability !== 'connect' || !policy.canConnect) return { args };
+  // The editor's own rule, then the rules of the kinds the line is in.
+  const rule = connectRuleOf(policy.canConnect, ctx.kinds);
+  if (ability !== 'connect' || !rule) return { args };
   const asked = connections(ctx, name, args);
   let refusal: PolicyRefusal | undefined;
   const refused = new Set<Id>();
   for (const { question, line } of asked) {
-    const said = askCanConnect(policy.canConnect, question);
+    const said = askCanConnect(rule, question);
     if (said === true) continue;
     refusal ??= {
       by: 'canConnect',
@@ -323,7 +365,9 @@ function gate(
  * refused only when every line is; `runUnderPolicy` runs it on the lines
  * allowed. A host's command is refused the same way while a switch it
  * says it needs (`needs`, its entry's) is off, and by nothing but
- * read-only when it says none. Locks are the commands' own business.
+ * read-only when it says none. A kind's own form of a built-in command
+ * (`KindCommands`) is refused as the built-in is, and also while a switch
+ * it says it needs is off. Locks are the commands' own business.
  * @internal
  */
 export function policyRefusal(
@@ -339,7 +383,8 @@ export function policyRefusal(
 const NOTHING: CommandResult = { ops: [] };
 
 /** Runs `command` in `ctx` as `store.run` does: nothing when the policy
- *  refuses it (see `policyRefusal`), else what the command gives.
+ *  refuses it (see `policyRefusal`), else what the command gives, or
+ *  what a kind's own form of it gives where one applies (`KindCommands`).
  *  @internal */
 export function runUnderPolicy<A>(
   ctx: CommandContext,
@@ -348,5 +393,6 @@ export function runUnderPolicy<A>(
   needs?: readonly Ability[]
 ): CommandResult {
   const g = gate(ctx, command, args, needs);
-  return 'refusal' in g ? NOTHING : command(ctx, g.args as A);
+  if ('refusal' in g) return NOTHING;
+  return ((g.run as Command<A> | undefined) ?? command)(ctx, g.args as A);
 }

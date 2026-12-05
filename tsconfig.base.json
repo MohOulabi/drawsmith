@@ -45,7 +45,13 @@
         "./packages/core/src/geometry/query.ts"
       ],
       "@drawsmith/core/graph": ["./packages/core/src/graph/index.ts"],
+      "@drawsmith/core/kind-kit": ["./packages/core/src/kind-kit/index.ts"],
+      "@drawsmith/core/kind-kit/test": ["./packages/core/src/kind-kit/test.ts"],
+      "@drawsmith/core/kinds": ["./packages/core/src/kinds/own/index.ts"],
       "@drawsmith/core/make-room": ["./packages/core/src/make-room/index.ts"],
+      "@drawsmith/core/stream": ["./packages/core/src/stream/index.ts"],
+      "@drawsmith/core/stream/extend": ["./packages/core/src/stream/extend.ts"],
+      "@drawsmith/core/json": ["./packages/core/src/json/index.ts"],
       "@drawsmith/core/layout": ["./packages/core/src/layout/index.ts"],
       "@drawsmith/core/internal/layout/arranged": [
         "./packages/core/src/layout/arranged.ts"
@@ -93,7 +99,10 @@
       "@drawsmith/core/validate": ["./packages/core/src/schema/index.ts"],
       "@drawsmith/core/text/faces/*": ["./packages/core/src/text/faces/*.ts"],
       "@drawsmith/dom/edit": ["./packages/dom/src/edit.ts"],
+      "@drawsmith/dom/looks": ["./packages/dom/src/looks.ts"],
       "@drawsmith/dom/make-room": ["./packages/dom/src/make-room.ts"],
+      "@drawsmith/dom/overlay": ["./packages/dom/src/overlay.ts"],
+      "@drawsmith/dom/stream": ["./packages/dom/src/stream.ts"],
       "@drawsmith/react/edit": ["./packages/react/src/edit.ts"],
       "@drawsmith/react/internal/content": ["./packages/react/src/content.ts"],
       "@drawsmith/workflow/run": ["./packages/workflow/src/run/index.ts"],

@@ -92,18 +92,20 @@ async function checkOne(
   return failed(input, problems);
 }
 
-/** What the host's rules find in a document, as errors placed where each
- *  finding's path is, the rule named after the message. None without
- *  rules, and the engine's rules code is loaded only with some. */
+/** What the host's rules and its kinds' rules find in a document, as
+ *  errors placed where each finding's path is, the rule named after the
+ *  message. None without rules, and the engine's rules code is loaded
+ *  only with some. */
 async function ruleProblems(
   doc: DiagramDoc,
   ctx: Context,
   locate: Parameters<typeof atPath>[2]
 ): Promise<Problem[]> {
-  const rules = ctx.options.rules;
-  if (!rules?.length) return [];
+  const rules = ctx.options.rules ?? [];
+  const kinds = ctx.options.kinds;
+  if (!rules.length && !kinds?.some(k => k.rules)) return [];
   const { runRules } = await import('@drawsmith/core');
-  return runRules(doc, rules).map(f =>
+  return runRules(doc, rules, kinds ? { kinds } : {}).map(f =>
     atPath(
       {
         severity: 'error',

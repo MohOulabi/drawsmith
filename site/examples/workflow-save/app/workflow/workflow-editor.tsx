@@ -13,11 +13,11 @@ import { Editor } from '@/components/lineweight/editor/editor';
 import '@drawsmith/workflow/run.css'; // [!mark motion]
 import { NextStep } from '@/components/lineweight/workflow/next-step';
 import { NameNewSteps } from '@/components/lineweight/workflow/step-inspector';
-import { kinds } from '../../workflow/kinds';
 import { WORKFLOW_THEME } from '../../workflow/run-look';
+import { stepTypes } from '../../workflow/step-types';
 import { Problems } from './problems';
 import { RunControls } from './run-controls';
-import { kindIcon, renderStep, StepRail, StepSettings } from './step-parts';
+import { renderStep, StepRail, StepSettings, stepTypeIcon } from './step-parts';
 
 // [!mark delete:16]
 const COMMANDS: readonly CommandEntry[] = [
@@ -72,9 +72,9 @@ export function WorkflowEditor({ initialDoc }: { initialDoc: DiagramDoc }) {
           // [!note The editor placing steps that have no places yet is not an edit, so it is not saved.]
           if (source !== 'layout') save(doc);
         }}
-        shapes={kinds.pack.shapes}
+        shapes={stepTypes.pack.shapes}
         theme={WORKFLOW_THEME}
-        canConnect={kinds.canConnect}
+        canConnect={stepTypes.canConnect}
         renderNode={renderStep}
         railItems={<StepRail />}
         commands={COMMANDS}
@@ -90,10 +90,10 @@ export function WorkflowEditor({ initialDoc }: { initialDoc: DiagramDoc }) {
         importButton={false}
         pressToPan
       >
-        <NameNewSteps kinds={kinds} />
+        <NameNewSteps stepTypes={stepTypes} />
         <NextStep
-          kinds={kinds}
-          icon={kindIcon}
+          stepTypes={stepTypes}
+          icon={stepTypeIcon}
           words={{
             nextStep: 'Add the next step',
             full: 'Every out of this step has its line',

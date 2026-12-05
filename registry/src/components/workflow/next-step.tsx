@@ -1,9 +1,9 @@
 // "Add next step": a button that floats below the one selected step and
-// adds a step of the kind chosen after it, from the step's first out with
+// adds a step of the type chosen after it, from the step's first out with
 // room to the new step's first in. It is the connected-node command, so
-// the kinds' connection rule (canConnect) still decides, and it is one
+// the types' connection rule (canConnect) still decides, and it is one
 // undo step. It sits by the step through useAnchor, as the registry's
-// selection bar does, and reads everything through `kinds`.
+// selection bar does, and reads everything through `stepTypes`.
 
 import type { Side } from '@drawsmith/core';
 import {
@@ -15,7 +15,7 @@ import {
   useNode,
   useSelection,
 } from '@drawsmith/react/edit';
-import type { StepKinds } from '@drawsmith/workflow';
+import type { StepTypes } from '@drawsmith/workflow';
 import * as React from 'react';
 import { createPortal } from 'react-dom';
 import { BarButton } from '@/components/editor/bar-button';
@@ -50,19 +50,19 @@ export interface NextStepWords {
   full: string;
 }
 
-/** The button beside the selected step, and the kinds it offers. */
+/** The button beside the selected step, and the types it offers. */
 export function NextStep({
-  kinds,
+  stepTypes,
   offers,
   icon,
   words,
 }: {
-  kinds: StepKinds;
-  /** The kinds offered after a step of `kind`. Absent: every kind a line
+  stepTypes: StepTypes;
+  /** The types offered after a step of `type`. Absent: every type a line
    *  may arrive at. */
-  offers?: (kind: string) => readonly string[];
-  /** A kind's icon in the menu. Absent: none. */
-  icon?: (kind: string) => React.ReactNode;
+  offers?: (stepType: string) => readonly string[];
+  /** A type's icon in the menu. Absent: none. */
+  icon?: (stepType: string) => React.ReactNode;
   words: NextStepWords;
 }): React.JSX.Element {
   const { ids } = useSelection();
@@ -70,27 +70,30 @@ export function NextStep({
   const { doc } = useDoc();
   const { readOnly } = useAbilities();
   const container = usePortalContainer();
-  const kind = kinds.kindOf(node ?? undefined);
-  const outs = node && kind !== undefined ? kinds.portsOf(node).outs : [];
+  const stepType = stepTypes.typeOf(node ?? undefined);
+  const outs =
+    node && stepType !== undefined ? stepTypes.portsOf(node).outs : [];
   const free =
-    node && kind !== undefined
-      ? kinds.freePorts(doc, node.id).outs[0]?.name
+    node && stepType !== undefined
+      ? stepTypes.freePorts(doc, node.id).outs[0]?.name
       : undefined;
-  const side = AHEAD[kinds.direction] ?? 'right';
+  const side = AHEAD[stepTypes.direction] ?? 'right';
   const offered = React.useMemo(
     () =>
-      kind === undefined
+      stepType === undefined
         ? []
-        : (offers?.(kind) ??
-          Object.keys(kinds.byName).filter(
-            k => kinds.portsOf({ id: '', ...kinds.newStep(k) }).ins.length > 0
+        : (offers?.(stepType) ??
+          Object.keys(stepTypes.byName).filter(
+            k =>
+              stepTypes.portsOf({ id: '', ...stepTypes.newStep(k) }).ins
+                .length > 0
           )),
-    [kinds, kind, offers]
+    [stepTypes, stepType, offers]
   );
   const calls = React.useMemo(
     (): CommandCall[] =>
       offered.map(k => {
-        const made = kinds.newStep(k);
+        const made = stepTypes.newStep(k);
         return {
           name: 'addConnectedNode',
           args: {
@@ -98,11 +101,11 @@ export function NextStep({
             side,
             node: made,
             fromPort: free,
-            toPort: kinds.portsOf({ id: '', ...made }).ins[0]?.name,
+            toPort: stepTypes.portsOf({ id: '', ...made }).ins[0]?.name,
           },
         };
       }),
-    [kinds, offered, node?.id, side, free]
+    [stepTypes, offered, node?.id, side, free]
   );
   const values = useCommands(calls);
   const anchor = useAnchor({
@@ -178,12 +181,12 @@ export function NextStep({
                 return (
                   <DropdownMenuItem
                     key={k}
-                    data-step-kind={k}
+                    data-step-type={k}
                     disabled={!value?.enabled}
                     onSelect={() => value?.run()}
                   >
                     {icon?.(k)}
-                    {kinds.labelOf(k)}
+                    {stepTypes.labelOf(k)}
                   </DropdownMenuItem>
                 );
               })}

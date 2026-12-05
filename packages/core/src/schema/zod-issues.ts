@@ -31,6 +31,7 @@ const CODE_MESSAGES: Partial<Record<IssueCode, string>> = {
   'invalid-color': 'Expected a palette key or a hex colour such as #0ea5e9.',
   'invalid-shape': 'Expected a built-in shape or custom:<name>.',
   'invalid-layout': 'Expected "layered", "radial", "tree" or custom:<name>.',
+  'invalid-kind': 'Expected a built-in kind or custom:<name>.',
   'invalid-font': 'Expected a font key or a plain font family name.',
   'invalid-icon': 'Expected an icon key such as "server" or "aws:lambda".',
   'invalid-link':

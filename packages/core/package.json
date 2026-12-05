@@ -77,6 +77,36 @@
         "default": "./dist/graph/index.cjs"
       }
     },
+    "./kind-kit": {
+      "import": {
+        "types": "./dist/kind-kit/index.d.ts",
+        "default": "./dist/kind-kit/index.js"
+      },
+      "require": {
+        "types": "./dist/kind-kit/index.d.cts",
+        "default": "./dist/kind-kit/index.cjs"
+      }
+    },
+    "./kind-kit/test": {
+      "import": {
+        "types": "./dist/kind-kit/test.d.ts",
+        "default": "./dist/kind-kit/test.js"
+      },
+      "require": {
+        "types": "./dist/kind-kit/test.d.cts",
+        "default": "./dist/kind-kit/test.cjs"
+      }
+    },
+    "./kinds": {
+      "import": {
+        "types": "./dist/kinds/own/index.d.ts",
+        "default": "./dist/kinds/own/index.js"
+      },
+      "require": {
+        "types": "./dist/kinds/own/index.d.cts",
+        "default": "./dist/kinds/own/index.cjs"
+      }
+    },
     "./make-room": {
       "import": {
         "types": "./dist/make-room/index.d.ts",
@@ -85,6 +115,26 @@
       "require": {
         "types": "./dist/make-room/index.d.cts",
         "default": "./dist/make-room/index.cjs"
+      }
+    },
+    "./stream": {
+      "import": {
+        "types": "./dist/stream/index.d.ts",
+        "default": "./dist/stream/index.js"
+      },
+      "require": {
+        "types": "./dist/stream/index.d.cts",
+        "default": "./dist/stream/index.cjs"
+      }
+    },
+    "./stream/extend": {
+      "import": {
+        "types": "./dist/stream/extend.d.ts",
+        "default": "./dist/stream/extend.js"
+      },
+      "require": {
+        "types": "./dist/stream/extend.d.cts",
+        "default": "./dist/stream/extend.cjs"
       }
     },
     "./layout": {
@@ -185,6 +235,16 @@
       "require": {
         "types": "./dist/drawio/write/index.d.cts",
         "default": "./dist/drawio/write/index.cjs"
+      }
+    },
+    "./json": {
+      "import": {
+        "types": "./dist/json/index.d.ts",
+        "default": "./dist/json/index.js"
+      },
+      "require": {
+        "types": "./dist/json/index.d.cts",
+        "default": "./dist/json/index.cjs"
       }
     },
     "./mermaid": {

@@ -12,6 +12,7 @@ import type { DiagramDoc, Id } from '../model/types';
 import { busesOf } from '../routing/bus';
 import { type OutlineOf, outlinesFor } from '../routing/clip-ends';
 import { type BarEnds, barEnds, endSpec } from '../routing/end-point';
+import { FRAME_BORDER_COST } from '../routing/frames';
 import { placeLabels } from '../routing/labels';
 import { plainEdge } from '../routing/plain-route';
 import { routingOf } from '../routing/routing-of';
@@ -32,11 +33,6 @@ import { aborted, failed, type LayoutNote } from './notes';
  *  service map just under this limit, then 0.5 s at 700 edges and 1.9 s at
  *  760. Above it ELK's routes are kept and the router is never loaded. */
 export const AUTO_ROUTE_LIMIT = 300;
-
-/** What a unit of length run alongside a frame border costs the router on
- *  top of its length, when a fresh layout asks it to keep off borders: a
- *  tenth, enough to choose between routes that are otherwise alike. */
-const BORDER_COST = 0.1;
 
 /** Lays a document out afresh with ELK's layered layout. */
 export async function layoutLayered(
@@ -146,7 +142,7 @@ export async function layoutLayered(
     // keeping off a border can send a route round the other side of what
     // it would have passed, across another edge.
     if (read.groups.length > 0) {
-      const off = route(BORDER_COST);
+      const off = route(FRAME_BORDER_COST);
       if (
         routing.compareScores(
           routing.scoreRoutes(fresh, off),

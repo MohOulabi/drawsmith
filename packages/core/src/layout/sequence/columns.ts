@@ -9,7 +9,11 @@
    `ARRIVING_GAP` away, and what a message still lacks is added to the
    last gap it spans and taken back from the nearest gaps after it that no
    message spans yet, as far as they are wider than they must be: so only
-   the lifelines between the two move, and those beyond stay. */
+   the lifelines between the two move, and those beyond stay.
+
+   A lifeline a person spaced by hand (`room`) stands that much further
+   from the one before it than these rules put it, and every lifeline
+   after it moves along. */
 
 import type { Id } from '../../model/types';
 import { FRAME_PADDING } from '../graph';
@@ -17,11 +21,12 @@ import {
   ARRIVING_GAP,
   HEADER_GAP,
   LABEL_MARGIN,
+  LEAST_STEM_GAP,
   LOOP_W,
   MIN_LINE,
   SELF_LABEL_DX,
 } from './metrics';
-import { barsAt, endOffset, type SequenceModel } from './model';
+import { barsAt, endOffset, lifelineRoom, type SequenceModel } from './model';
 
 /** At least `need` between the stems of lifelines `a` and `b` (a < b). */
 interface Need {
@@ -192,6 +197,20 @@ export function spaceColumns(
     }
     const more = (need - have) / (b - a);
     for (let i = a; i < b; i++) gaps[i] = (gaps[i] as number) + more;
+  }
+
+  /* The room a person gave a lifeline widens or narrows the gap before
+     it, never below an activation bar's width, so tails never meet or
+     pass. Two neighbours kept from the drawing on screen already stand as
+     far apart as their room made them. */
+  for (let i = 0; i < n; i++) {
+    const room = lifelineRoom(m, i);
+    const gap = m.doc.direction === 'RL' ? i : i - 1;
+    if (room === 0 || gap < 0 || gap + 1 >= n) continue;
+    const a = kept?.get((m.lifelines[gap] as { id: Id }).id);
+    const b = kept?.get((m.lifelines[gap + 1] as { id: Id }).id);
+    if (a !== undefined && b !== undefined) continue;
+    gaps[gap] = Math.max(LEAST_STEM_GAP, (gaps[gap] as number) + room);
   }
 
   const xs = [width(0) / 2];

@@ -14,9 +14,8 @@ import {
   AR_NODES,
   type ArabicForms,
   arabicCount,
+  arabicNumber,
 } from '@/lib/arabic-count';
-
-const NUMBER = new Intl.NumberFormat('ar');
 
 /** Lines, after «مع». */
 const LINES_AFTER: ArabicForms = {
@@ -165,7 +164,7 @@ const IMPORT_NOTES_AR: EditorLabels['importWarningCodes'] = {
     `فيه من ${formatName(n.format)} ما لا يحمله المستند، فلم يُنقل كما هو`,
   'value-clamped': () => 'موضع أو حجم يتجاوز حدود المستند، فأُعيد إلى داخلها',
   'too-many-warnings': n =>
-    `لم تُعرض بقية التنبيهات، وعددها ${NUMBER.format(n.count ?? 0)}`,
+    `لم تُعرض بقية التنبيهات، وعددها ${arabicNumber(n.count ?? 0)}`,
   'internal-error': () => 'تعثّر القارئ في شيء كان عليه أن يقرأه',
   // Mermaid and PlantUML.
   'empty-input': () => 'لا يوجد نص',
@@ -225,9 +224,11 @@ const IMPORT_NOTES_AR: EditorLabels['importWarningCodes'] = {
   'dropped-range': n => `تُرك مدى لا يصلح${at(n)}`,
   'minted-id': n => `أُعطي عنصر بلا معرّف معرّفًا${at(n)}`,
   'repaired-meta': n => `أُصلحت بيانات تحت meta لا تُحفظ كما هي${at(n)}`,
+  'refitted-runs': n =>
+    `لم يطابق تنسيق النص نصَّه، فضُبط على ما بقي منه أو تُرك${at(n)}`,
   'dropped-forbidden-key': n => `تُرك مفتاح لا يُسمح به${at(n)}`,
   'too-many-notes': n =>
-    `لم تُعرض بقية الملاحظات${n.count === undefined ? '' : `، وعددها ${NUMBER.format(n.count)}`}`,
+    `لم تُعرض بقية الملاحظات${n.count === undefined ? '' : `، وعددها ${arabicNumber(n.count)}`}`,
 };
 
 /** The element a writer's warning is about, after its sentence. */
@@ -285,6 +286,7 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   matchWidth: 'مطابقة العرض',
   matchHeight: 'مطابقة الارتفاع',
   grid: 'الالتقاط إلى الشبكة',
+  snap: 'الالتقاط',
   textView: 'Mermaid',
   commands: 'الأوامر',
   export: 'تصدير',
@@ -381,7 +383,7 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   autoLayoutRight: 'ترتيب تلقائي إلى اليمين',
   autoLayoutLeft: 'ترتيب تلقائي إلى اليسار',
   escapeKey: 'esc',
-  count: n => n.toLocaleString('ar'),
+  count: n => arabicNumber(n),
   mixed: 'مختلطة',
   byDefault: 'افتراضي',
   inspector: 'المفتّش',
@@ -410,6 +412,39 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   shape: 'الشكل',
   otherShapes: 'أشكال أخرى',
   placeAndSize: 'الموضع والحجم',
+  rows: 'الصفوف',
+  stereotype: 'القالب النمطي',
+  rowPart: n => `الجزء ${arabicNumber(n)}`,
+  attributes: 'السمات',
+  methods: 'الدوال',
+  rowColumn: (role, n) =>
+    role === 'text'
+      ? `العمود ${arabicNumber(n)}`
+      : {
+          key: 'المفتاح',
+          name: 'الاسم',
+          type: 'النوع',
+          comment: 'التعليق',
+        }[role],
+  rowLine: (row, count) =>
+    `الصف ${arabicNumber(row)} من ${arabicNumber(count)}`,
+  rowCell: (column, row, count) =>
+    `${column}، الصف ${arabicNumber(row)} من ${arabicNumber(count)}`,
+  noKey: 'بلا مفتاح',
+  visibility: 'الظهور',
+  visibilities: {
+    none: 'بلا علامة',
+    public: 'عام',
+    private: 'خاص',
+    protected: 'محمي',
+    package: 'ضمن الحزمة',
+  },
+  member: 'العضو',
+  moveRowUp: 'نقل الصف لأعلى',
+  moveRowDown: 'نقل الصف لأسفل',
+  deleteRow: 'حذف الصف',
+  addRow: 'إضافة صف',
+  addPart: 'إضافة جزء',
   cannotTurn: {
     off: 'تدوير العقد مُعطَّل في هذا المحرر.',
     sequence: 'عقد مخطط التسلسل يضعها المخطط، فلا يمكن تدويرها.',
@@ -440,10 +475,6 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   axisY: 'Y',
   axisW: 'W',
   axisH: 'H',
-  headerSize: 'حجم الرأس',
-  resetHeaderSize: 'إعادة حجم الرأس التلقائي',
-  tail: 'الذيل',
-  resetTail: 'إعادة طول الذيل التلقائي',
   outline: 'الحدّ الخارجي',
   fill: 'التعبئة',
   textColour: 'لون النص',
@@ -464,6 +495,10 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   fontInDefault: name => `${name} (يُرسم بالخط الافتراضي)`,
   fontSize: 'الحجم',
   fontWeight: 'السماكة',
+  italic: 'مائل',
+  underline: 'تسطير',
+  strikethrough: 'يتوسطه خط',
+  textLines: 'الميل والخطوط',
   fontWeights: { 400: 'عادي', 500: 'متوسط', 600: 'شبه عريض', 700: 'عريض' },
   textAlign: 'المحاذاة',
   textAligns: {
@@ -480,8 +515,6 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   lineWeight: 'السماكة',
   routing: 'المسار',
   routings: { straight: 'مستقيم', orthogonal: 'بزوايا قائمة', curved: 'منحنٍ' },
-  messageKind: 'الرسالة',
-  messageKinds: { sync: 'استدعاء', async: 'غير متزامنة', return: 'رد' },
   dashed: 'متقطّع',
   startHead: 'البداية',
   endHead: 'النهاية',
@@ -537,8 +570,8 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   iconPicker: {
     search: 'ابحث عن أيقونة',
     sets: 'مجموعات الأيقونات',
-    unnamedSet: n => `المجموعة ${NUMBER.format(n)}`,
-    count: n => NUMBER.format(n),
+    unnamedSet: n => `المجموعة ${arabicNumber(n)}`,
+    count: n => arabicNumber(n),
     custom: 'مخصصة',
     grid: 'الأيقونات',
     none: 'لا توجد أيقونة بهذا الاسم.',
@@ -554,7 +587,7 @@ export const EDITOR_LABELS_AR: EditorLabels = {
     noIcon: 'بلا أيقونة',
     remove: 'إزالة الأيقونة',
     inDocument: 'في هذا المخطط',
-    customName: n => `أيقونة مخصصة ${NUMBER.format(n)}`,
+    customName: n => `أيقونة مخصصة ${arabicNumber(n)}`,
     source: 'شيفرة SVG أو اسم أيقونة',
     sourceHint: 'الصق شيفرة SVG أو اكتب اسمًا مثل lucide:home',
     chooseFile: 'اختر ملف SVG',
@@ -639,6 +672,11 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   historyDropped: n =>
     `حُذف من السجل ${arabicCount(n, { one: 'خطوة قديمة واحدة', two: 'خطوتان قديمتان', few: '# خطوات قديمة', many: '# خطوة قديمة', other: '# خطوة قديمة' })} لإبقائه قصيرًا`,
   historyWent: title => `الآن عند: ${title}`,
+  writing: n =>
+    n === 0 ? 'جارٍ الكتابة' : `جارٍ الكتابة: ${arabicCount(n, AR_ELEMENTS)}`,
+  stopWriting: 'إيقاف',
+  showWriting: 'إظهار',
+  showWritingLabel: 'إظهار ما يُكتب',
   minimap: 'الخريطة المصغّرة',
   minimapRole: 'خريطة مصغّرة',
   minimapHint:
@@ -676,6 +714,7 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   exportFile: 'هذه الصيغة ملف بلا نص يُعرض. نزّله لتفتحه.',
   exportBusy: 'يُجهَّز الملف…',
   exportFailed: reason => `تعذّر تجهيزه: ${reason}`,
+  exportRefused: 'هذا التطبيق لا يسمح بإخراجه.',
   exportWarnings: 'ما لا تحفظه هذه الصيغة',
   exportWarningCodes: EXPORT_NOTES_AR,
   exportNotes: 'ملاحظات',
@@ -703,17 +742,15 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   colorsLight: 'فاتحة',
   colorsDark: 'داكنة',
   exportScale: 'الحجم',
-  scaleLabel: n => `${n.toLocaleString('ar')}×`,
+  scaleLabel: n => `${arabicNumber(n)}×`,
   exportMarks: 'الحالات الحيّة',
   marksDrawn: 'تُرسم',
   marksLeftOut: 'لا تُرسم',
   exportPreview: 'معاينة الصورة',
-  exportPixels: (w, h) =>
-    `${w.toLocaleString('ar')} × ${h.toLocaleString('ar')} بكسل`,
-  exportUnits: (w, h) =>
-    `${w.toLocaleString('ar')} × ${h.toLocaleString('ar')} وحدة`,
+  exportPixels: (w, h) => `${arabicNumber(w)} × ${arabicNumber(h)} بكسل`,
+  exportUnits: (w, h) => `${arabicNumber(w)} × ${arabicNumber(h)} وحدة`,
   exportTooLarge: t =>
-    `بحجم ${t.scale.toLocaleString('ar')}× تكون الصورة ${t.width.toLocaleString('ar')} × ${t.height.toLocaleString('ar')} بكسل، أكثر مما تقبله هذه الصيغة (${t.side !== undefined ? `${t.side.toLocaleString('ar')} بكسل للضلع` : `${t.limit.toLocaleString('ar')} بكسل`}). ${t.fits !== null ? `تتسع بحجم ${t.fits.toLocaleString('ar')}×.` : 'لا تتسع بأي حجم: صدّر جزءًا محدَّدًا، أو SVG.'}`,
+    `بحجم ${arabicNumber(t.scale)}× تكون الصورة ${arabicNumber(t.width)} × ${arabicNumber(t.height)} بكسل، أكثر مما تقبله هذه الصيغة (${t.side !== undefined ? `${arabicNumber(t.side)} بكسل للضلع` : `${arabicNumber(t.limit)} بكسل`}). ${t.fits !== null ? `تتسع بحجم ${arabicNumber(t.fits)}×.` : 'لا تتسع بأي حجم: صدّر جزءًا محدَّدًا، أو SVG.'}`,
   close: 'إغلاق',
   import: 'استيراد',
   importTitle: 'استيراد مخطط',
@@ -723,7 +760,7 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   importFile: 'اختر ملفًا',
   importDrop: 'أفلت الملف لقراءته',
   importFound: f =>
-    `${f.format === 'json' ? 'Drawsmith JSON' : f.format === 'drawio' ? 'draw.io' : f.format === 'plantuml' ? 'PlantUML' : 'Mermaid'}: ${f.kind} فيه ${arabicCount(f.nodes, AR_NODES)} و${arabicCount(f.edges, AR_EDGES)}.`,
+    `${f.format === 'json' ? 'Drawsmith JSON' : f.format === 'drawio' ? 'draw.io' : f.format === 'plantuml' ? 'PlantUML' : f.format === 'kind' ? 'نصه الخاص' : 'Mermaid'}: ${f.kind} فيه ${arabicCount(f.nodes, AR_NODES)} و${arabicCount(f.edges, AR_EDGES)}.`,
   diagramKind: kind =>
     ({
       flowchart: 'مخطط انسيابي',
@@ -758,9 +795,9 @@ export const EDITOR_LABELS_AR: EditorLabels = {
         ? s.name
         : 'cell' in s
           ? `الخلية ${s.cell}`
-          : NUMBER.format(s.line)
+          : arabicNumber(s.line)
     );
-    if (r.more > 0) names.push(`${NUMBER.format(r.more)} غيرها`);
+    if (r.more > 0) names.push(`${arabicNumber(r.more)} غيرها`);
     const head = arabicCount(
       r.count,
       r.of === 'text'
@@ -786,11 +823,12 @@ export const EDITOR_LABELS_AR: EditorLabels = {
         ? `يستعمل هذا الملف الخطين ${listAr(families)}، ولم تحمّلهما هذه الصفحة.`
         : `يستعمل هذا الملف الخطوط ${listAr(families)}، ولم تحمّلها هذه الصفحة.`,
   importWarningAbout: (subject, text) =>
-    `${'name' in subject ? quoted(subject.name) : 'cell' in subject ? `الخلية ${subject.cell}` : `السطر ${NUMBER.format(subject.line)}`}: ${text}.`,
+    `${'name' in subject ? quoted(subject.name) : 'cell' in subject ? `الخلية ${subject.cell}` : `السطر ${arabicNumber(subject.line)}`}: ${text}.`,
   importReplace: 'استبدال المخطط',
   importBeside: 'إضافة بجانبه',
   importBusy: 'يُضاف المخطط…',
   importFailed: reason => `تعذّرت الإضافة: ${reason}`,
+  importRefused: 'هذا التطبيق لا يقبله.',
   templates: 'جديد من قالب',
   templatesTitle: 'ابدأ من قالب',
   templatesDescription:
@@ -830,10 +868,13 @@ export const EDITOR_LABELS_AR: EditorLabels = {
           many: '# عنصرًا',
           other: '# عنصر',
         })}`,
-  foundAt: (at, n) => `${at.toLocaleString('ar')} من ${n.toLocaleString('ar')}`,
+  foundAt: (at, n) => `${arabicNumber(at)} من ${arabicNumber(n)}`,
   foundNothing: query => `لا يحتوي أي عنصر على «${query}».`,
   selectionBar: 'إجراءات التحديد',
   moreActions: 'إجراءات أخرى',
+  textBar: 'تنسيق النص',
+  bold: 'عريض',
+  removeLink: 'إزالة الرابط',
   align: 'محاذاة',
   elementCard: name => `عن ${name}`,
   nothingToArrange:

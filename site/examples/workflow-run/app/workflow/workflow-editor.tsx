@@ -6,8 +6,8 @@ import { RailItem } from '@/components/lineweight/editor/tool-rail';
 import { CodeIcon } from '@/components/lineweight/icons/code';
 import { PlayIcon } from '@/components/lineweight/icons/play';
 import { StopIcon } from '@/components/lineweight/icons/stop';
-import { kinds } from '../../workflow/kinds';
 import { WORKFLOW_THEME } from '../../workflow/run-look';
+import { stepTypes } from '../../workflow/step-types';
 import { RunControls } from './run-controls';
 
 function StepRail() {
@@ -15,15 +15,19 @@ function StepRail() {
     <>
       <RailItem
         label='Trigger'
-        spec={kinds.newStep('trigger')}
+        spec={stepTypes.newStep('trigger')}
         icon={<PlayIcon />}
       />
       <RailItem
         label='Action'
-        spec={kinds.newStep('action')}
+        spec={stepTypes.newStep('action')}
         icon={<CodeIcon />}
       />
-      <RailItem label='End' spec={kinds.newStep('end')} icon={<StopIcon />} />
+      <RailItem
+        label='End'
+        spec={stepTypes.newStep('end')}
+        icon={<StopIcon />}
+      />
     </>
   );
 }
@@ -33,9 +37,9 @@ export function WorkflowEditor({ initialDoc }: { initialDoc: DiagramDoc }) {
     <div style={{ height: 600 }}>
       <Editor
         defaultDoc={initialDoc}
-        shapes={kinds.pack.shapes}
+        shapes={stepTypes.pack.shapes}
         theme={WORKFLOW_THEME} // [!code highlight] [!note How each state of a run looks.]
-        canConnect={kinds.canConnect}
+        canConnect={stepTypes.canConnect}
         railItems={<StepRail />}
         templates={null}
         lists={false}

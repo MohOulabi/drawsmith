@@ -1,7 +1,14 @@
 // @vitest-environment happy-dom
 
+import type { DiagramStore } from '@drawsmith/core/edit';
 import type { ElementListItem } from '@drawsmith/dom/edit';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
 import { useRef } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { EditorRoot } from '../parts';
@@ -260,6 +267,13 @@ function SelectA() {
   );
 }
 
+/** Keeps the root's store where a test can reach it. */
+const kept: { store?: DiagramStore } = {};
+function Keep() {
+  kept.store = useDiagramStore();
+  return null;
+}
+
 describe('a slider built from the hooks', () => {
   const said = () => screen.getByText(/^width/).textContent;
 
@@ -296,6 +310,36 @@ describe('a slider built from the hooks', () => {
     click('Undo');
     click('Undo');
     expect(said()).toBe('width none, steps 0');
+  });
+
+  it('keeps a drag one step while text arrives into the document', () => {
+    render(
+      <EditorRoot defaultDoc={doc({ nodes: [{ id: 'a', label: 'Alpha' }] })}>
+        <Keep />
+        <SelectA />
+        <WidthSlider />
+        <Width />
+        <UndoButtons />
+      </EditorRoot>
+    );
+    const store = kept.store as DiagramStore;
+    click('Select Alpha');
+    const writing = store.stream();
+    writing.apply([{ op: 'add', node: { id: 'w0', label: 'Arriving' } }]);
+    const slider = screen.getByRole('slider');
+    fireEvent.pointerDown(slider, { clientX: 2 });
+    for (const x of [3, 4, 5, 6]) {
+      act(() => {
+        writing.apply([{ op: 'add', node: { id: `w${x}`, label: 'More' } }]);
+      });
+      fireEvent.pointerMove(slider, { clientX: x });
+    }
+    fireEvent.pointerUp(slider, { clientX: 6 });
+    // The writing is open: the person's one step is all that can be undone.
+    expect(said()).toBe('width 6, steps 1');
+    click('Undo');
+    expect(said()).toBe('width none, steps 0');
+    expect(store.getState().doc.nodes).toHaveLength(6);
   });
 
   it('makes a step of its own when something else changed in between', () => {

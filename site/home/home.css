@@ -988,7 +988,7 @@
   .flow-status[data-refused] {
     color: var(--lw-ink);
   }
-  /* A step's card, drawn over its shape: its kind, its name and, while a
+  /* A step's card, drawn over its shape: its type, its name and, while a
      run passes, its state in a word on a quiet tint of its state's pigment,
      so the state is plain at a glance and never rests on colour alone. The
      card stands a little inside the outline, which the run's marks draw. */
@@ -1008,14 +1008,14 @@
     text-align: start;
     transition: background-color 400ms var(--lw-ease);
   }
-  .step-kind {
+  .step-type {
     font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
     color: var(--lw-ink-soft);
   }
-  :lang(ar) .step-kind {
+  :lang(ar) .step-type {
     letter-spacing: 0;
   }
   .step-name {

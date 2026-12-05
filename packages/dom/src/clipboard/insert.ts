@@ -6,11 +6,13 @@ import type { DiagramDoc, Point, Rect } from '@drawsmith/core';
 import {
   type ApplyResult,
   type DiagramStore,
+  type ImportEvent,
   type Op,
   paste,
   type StepOptions,
 } from '@drawsmith/core/edit';
 import { asEdited } from '../session/as-region';
+import { admitImport } from './admit';
 import { placeBeside } from './fragment';
 import { type LayoutContext, layOut } from './mermaid';
 
@@ -35,12 +37,34 @@ export type InsertResult =
       readonly frames: number;
     }
   | {
-      /** Layout gave nothing, or the store refused the change; nothing
-       *  changed. */
+      /** Layout gave nothing, the store refused the change, or the
+       *  store's `onImport` refused the document; nothing changed. */
       readonly status: 'error';
-      /** Why, in words. */
+      /** Why, in words, or `refused` when `onImport` said no (and
+       *  `read-only` from `replaceDoc` in a read-only editor). */
       readonly message: string;
     };
+
+/** What an import says of the document it brings in, for the host's
+ *  `onImport` (`ImportEvent`): what it was read from and what the reader
+ *  said. Absent: `drawsmith`, with nothing said. */
+export type ImportFrom = Partial<Pick<ImportEvent, 'format' | 'warnings'>>;
+
+/** The document the store's `onImport` lets in for `doc`, or false. */
+function admitted(
+  store: DiagramStore,
+  doc: DiagramDoc,
+  from: ImportFrom
+): DiagramDoc | false {
+  return admitImport(store.getState().policy, {
+    doc,
+    format: from.format ?? 'drawsmith',
+    warnings: from.warnings ?? [],
+  });
+}
+
+/** What a refused import answers. */
+const REFUSED: InsertResult = { status: 'error', message: 'refused' };
 
 /** Elements of `after` whose ids `before` does not have, by kind. */
 export function addedCounts(
@@ -73,15 +97,20 @@ export function addedCounts(
  * does changes. `options.step` names the undo step; absent, it is named as
  * the paste it is ("Pasted 4 elements"). `options.at`, a point on the
  * canvas, puts the top left of what is added there instead, as a drop
- * does.
+ * does. The store's `onImport` is asked first, told `options.format` and
+ * `options.warnings`, and a refusal resolves to an error whose message
+ * is `refused`, with nothing changed.
  */
 export async function addBeside(
   store: DiagramStore,
   doc: DiagramDoc,
   context: InsertContext = {},
-  options: StepOptions & { readonly at?: Point } = {}
+  options: StepOptions & { readonly at?: Point } & ImportFrom = {}
 ): Promise<InsertResult | null> {
   if (readOnly(store)) return null;
+  const given = admitted(store, doc, options);
+  if (!given) return REFUSED;
+  doc = given;
   // A mind map or a sequence diagram arrives as one region, so it goes
   // beside anything and the canvas round it stays free.
   const laid = await layOut(asEdited(doc, store.getState()).doc, context);
@@ -150,18 +179,21 @@ const DOC_FIELDS = [
  * and a document whose nodes are not all placed is laid out first. While the store's policy is read-only it
  * changes nothing and resolves to an error whose message is `read-only`.
  * `options.step` names the undo step; absent, it is named as the paste
- * that adds the elements.
+ * that adds the elements. The store's `onImport` is asked first, as by
+ * `addBeside`.
  */
 export async function replaceDoc(
   store: DiagramStore,
   doc: DiagramDoc,
   context: InsertContext = {},
-  options: StepOptions = {}
+  options: StepOptions & ImportFrom = {}
 ): Promise<InsertResult> {
   if (readOnly(store)) return READ_ONLY;
+  const given = admitted(store, doc, options);
+  if (!given) return REFUSED;
   // A mind map or a sequence diagram arrives as one region, as the editor
   // would make it, so its members are never given places of their own.
-  let next = asEdited(doc, store.getState()).doc;
+  let next = asEdited(given, store.getState()).doc;
   if (next.nodes.some(n => n.x === undefined || n.y === undefined)) {
     const laid = await layOut(next, context);
     if (typeof laid === 'string') return { status: 'error', message: laid };
@@ -169,38 +201,41 @@ export async function replaceDoc(
   }
   if (readOnly(store)) return READ_ONLY;
   let failed = '';
-  store.transact(() => {
-    const has = (id: string) => {
-      const d = store.getState().doc;
-      return [d.nodes, d.edges, d.groups ?? []].some(list =>
-        list.some(e => e.id === id)
-      );
-    };
-    const now = store.getState().doc;
-    // One at a time, since removing a node takes its edges and the nodes
-    // pinned to it.
-    for (const el of [...now.edges, ...now.nodes, ...(now.groups ?? [])])
-      if (has(el.id)) store.apply([{ op: 'remove', id: el.id }]);
-    const was = now as unknown as Record<string, unknown>;
-    const given = next as unknown as Record<string, unknown>;
-    const set: Record<string, unknown> = {};
-    const unset: string[] = [];
-    for (const key of DOC_FIELDS)
-      if (given[key] !== undefined) set[key] = given[key];
-      else if (was[key] !== undefined) unset.push(key);
-    if (Object.keys(set).length + unset.length > 0) {
-      const op: Op = { op: 'document', set, unset };
-      store.apply([op]);
-    }
-    const { nodes, edges, groups = [] } = next;
-    const out = store.run(paste, {
-      elements: { nodes, edges, groups },
-      offset: { x: 0, y: 0 },
-      keepIds: true,
-    });
-    if (!out.ok) failed = refusal(out);
-    store.clearSelection();
-  }, options);
+  store.transact(
+    () => {
+      const has = (id: string) => {
+        const d = store.getState().doc;
+        return [d.nodes, d.edges, d.groups ?? []].some(list =>
+          list.some(e => e.id === id)
+        );
+      };
+      const now = store.getState().doc;
+      // One at a time, since removing a node takes its edges and the nodes
+      // pinned to it.
+      for (const el of [...now.edges, ...now.nodes, ...(now.groups ?? [])])
+        if (has(el.id)) store.apply([{ op: 'remove', id: el.id }]);
+      const was = now as unknown as Record<string, unknown>;
+      const given = next as unknown as Record<string, unknown>;
+      const set: Record<string, unknown> = {};
+      const unset: string[] = [];
+      for (const key of DOC_FIELDS)
+        if (given[key] !== undefined) set[key] = given[key];
+        else if (was[key] !== undefined) unset.push(key);
+      if (Object.keys(set).length + unset.length > 0) {
+        const op: Op = { op: 'document', set, unset };
+        store.apply([op]);
+      }
+      const { nodes, edges, groups = [] } = next;
+      const out = store.run(paste, {
+        elements: { nodes, edges, groups },
+        offset: { x: 0, y: 0 },
+        keepIds: true,
+      });
+      if (!out.ok) failed = refusal(out);
+      store.clearSelection();
+    },
+    options.step ? { step: options.step } : {}
+  );
   if (failed) return { status: 'error', message: failed };
   const after = store.getState().doc;
   return {

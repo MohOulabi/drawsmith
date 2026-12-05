@@ -254,7 +254,7 @@ describe('--pack', () => {
       const io = world(dir);
       expect(await run(['render', 'col.json', '--pack', module], io)).toBe(2);
       expect(io.err()).toBe(
-        `drawsmith: The module ${module} exports no pack: export an object with any of shapes, layouts, rules, commands and icons, as its default or as pack.\n`
+        `drawsmith: The module ${module} exports no pack: export an object with any of shapes, layouts, kinds, rules, commands and icons, as its default or as pack.\n`
       );
       expect(io.out()).toBe('');
     }

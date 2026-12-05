@@ -166,4 +166,27 @@ describe('a region in the overlay', () => {
     expect(store.getState().doc.nodes).toEqual([]);
     expect(store.getState().doc.groups ?? []).toEqual([]);
   });
+
+  it('is not marked in a session with the regions overlay off, and is still reached by Escape', async () => {
+    const { store, editor } = await s.open(MAP, {
+      overlays: { regions: false },
+    });
+    const region = regionOf(editor);
+    s.pointer(editor, s.svg(), 'pointermove', middle(boxOf(editor, 'a')));
+    s.runFrames();
+    expect(marks(editor)).toEqual([]);
+    store.select(['a']);
+    s.runFrames();
+    expect(marks(editor)).toEqual([]);
+    s.key('Escape');
+    s.runFrames();
+    expect(store.getState().selection).toEqual([region.id]);
+    expect(marks(editor)).toEqual([]);
+    // Nothing stands where the chip would: a press there selects nothing.
+    const at = { x: region.x + 10, y: region.y - 12 };
+    s.pointer(editor, s.svg(), 'pointerdown', at);
+    s.pointer(editor, window, 'pointerup', at);
+    s.runFrames();
+    expect(store.getState().selection).toEqual([]);
+  });
 });

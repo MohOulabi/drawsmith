@@ -46,17 +46,14 @@ import {
   type Snapper,
 } from '../../snap';
 import { labeled, throughPath } from '../carry';
+import { DEFAULT_FEEL } from '../feel';
 import type { BendHandle } from '../overlay';
 import type { Picture } from '../picture';
 import { holdsNear } from '../rects';
 import { sideOf } from '../sides';
-import { HANDLE_HIT } from './handles';
 import { guideList, shownGuides, snapOptions, stillBoxes } from './snapping';
 import type { GestureFactory, LiveEdit, PointerInput, Target } from './types';
 
-/** Side of the square round a bend handle that a press finds it in, in
- *  screen pixels. */
-export const BEND_HIT = 24;
 /** A segment shorter than this on screen, in pixels, shows no handle at
  *  its middle. */
 const SHORT_SEGMENT = 32;
@@ -139,7 +136,8 @@ export function bendHandles(
   routing: Routing,
   zoom: number,
   label?: Rect,
-  waypoints: readonly Point[] = []
+  waypoints: readonly Point[] = [],
+  hit: number = DEFAULT_FEEL.bend.hit
 ): BendHandle[] {
   const out: BendHandle[] = [];
   for (let i = 1; i < points.length - 1; i++) {
@@ -150,7 +148,7 @@ export function bendHandles(
     );
     out.push({ index: i, middle: false, x: p.x, y: p.y, set });
   }
-  const pad = BEND_HIT / 2 / zoom;
+  const pad = hit / 2 / zoom;
   for (let i = 0; i + 1 < points.length; i++) {
     const a = points[i] as Point;
     const b = points[i + 1] as Point;
@@ -441,7 +439,7 @@ export const createWaypoints: GestureFactory = ctx => {
       : null;
 
   function computeHandles(): BendHandle[] {
-    const e = current();
+    const e = ctx.shows('lineHandles') ? current() : null;
     if (!e) return [];
     const label = ctx.picture()?.edge(e.edge.id)?.label;
     return bendHandles(
@@ -449,8 +447,32 @@ export const createWaypoints: GestureFactory = ctx => {
       routingOf(doc(), e.edge),
       ctx.view.zoom(),
       label ?? undefined,
-      e.edge.waypoints
+      e.edge.waypoints,
+      ctx.feel().bend.hit
     );
+  }
+
+  /** Snapping over the boxes of `picture` and the ends of line `id`
+   *  drawn through `points`. */
+  function snapping(
+    picture: Picture,
+    id: Id,
+    points: readonly Point[]
+  ): Snapper {
+    const first = points[0] as Point;
+    const end = points[points.length - 1] as Point;
+    // Lining up with the edge's own ends is what makes it straight again.
+    const still: SnapBox[] = [
+      ...stillBoxes(picture, doc(), [], ctx.store.getState()),
+      { id: `${id}\nfrom`, x: first.x, y: first.y, w: 0, h: 0 },
+      { id: `${id}\nto`, x: end.x, y: end.y, w: 0, h: 0 },
+    ];
+    return createSnap(still, {
+      ...snapOptions(doc()),
+      spacing: false,
+      zoom: ctx.view.zoom(),
+      view: ctx.view.visible(),
+    });
   }
 
   function start(edit: LiveEdit): Drag | null {
@@ -460,18 +482,16 @@ export const createWaypoints: GestureFactory = ctx => {
     const routing = routingOf(doc(), e.edge);
     const at = press.at;
     const from = at.middle
-      ? (bendHandles(e.points, routing, ctx.view.zoom()).find(
-          m => m.middle && m.index === at.index
-        ) ?? middleOf(e.points, at.index, routing))
+      ? (bendHandles(
+          e.points,
+          routing,
+          ctx.view.zoom(),
+          undefined,
+          undefined,
+          ctx.feel().bend.hit
+        ).find(m => m.middle && m.index === at.index) ??
+        middleOf(e.points, at.index, routing))
       : (e.points[at.index] as Point);
-    const first = e.points[0] as Point;
-    const end = e.points[e.points.length - 1] as Point;
-    // Lining up with the edge's own ends is what makes it straight again.
-    const still: SnapBox[] = [
-      ...stillBoxes(picture, doc(), [], ctx.store.getState()),
-      { id: `${e.edge.id}\nfrom`, x: first.x, y: first.y, w: 0, h: 0 },
-      { id: `${e.edge.id}\nto`, x: end.x, y: end.y, w: 0, h: 0 },
-    ];
     return {
       id: e.edge.id,
       at,
@@ -484,12 +504,7 @@ export const createWaypoints: GestureFactory = ctx => {
       from: { x: from.x, y: from.y },
       ends: [picture.box(e.edge.from), picture.box(e.edge.to)],
       edit,
-      snap: createSnap(still, {
-        ...snapOptions(doc()),
-        spacing: false,
-        zoom: ctx.view.zoom(),
-        view: ctx.view.visible(),
-      }),
+      snap: snapping(picture, e.edge.id, e.points),
       origin: press.origin,
       pending: null,
       last: press.origin,
@@ -653,10 +668,10 @@ export const createWaypoints: GestureFactory = ctx => {
 
   function hitAt(at: Point): Target | null {
     const e = current();
-    if (!e || drag) return null;
+    if (!e || drag || !ctx.shows('lineHandles')) return null;
     const zoom = ctx.view.zoom();
     // The end handles, which move the edge's ends, come first.
-    const endReach = HANDLE_HIT / 2 / zoom;
+    const endReach = ctx.feel().connect.hit / 2 / zoom;
     for (const p of [e.points[0], e.points[e.points.length - 1]])
       if (
         p &&
@@ -664,7 +679,7 @@ export const createWaypoints: GestureFactory = ctx => {
         Math.abs(at.y - p.y) <= endReach
       )
         return null;
-    const reach = BEND_HIT / 2 / zoom;
+    const reach = ctx.feel().bend.hit / 2 / zoom;
     let best: Target | null = null;
     let far = Number.POSITIVE_INFINITY;
     for (const m of computeHandles()) {
@@ -688,12 +703,13 @@ export const createWaypoints: GestureFactory = ctx => {
 
   function cursorFor(id: Id, at: BendAt): string {
     const e = current();
-    if (!at.middle || !e || e.edge.id !== id) return 'move';
-    if (routingOf(doc(), e.edge) !== 'orthogonal') return 'copy';
+    if (!at.middle || !e || e.edge.id !== id) return ctx.feel().cursors.move;
+    if (routingOf(doc(), e.edge) !== 'orthogonal')
+      return ctx.feel().cursors.addBend;
     const points = drag ? drag.base : e.points;
     const a = points[at.index];
     const b = points[at.index + 1];
-    if (!a || !b) return 'move';
+    if (!a || !b) return ctx.feel().cursors.move;
     return across(a, b) ? 'ns-resize' : 'ew-resize';
   }
 
@@ -750,6 +766,13 @@ export const createWaypoints: GestureFactory = ctx => {
       guides.show(NO_GUIDES);
       d?.edit.cancel();
       ctx.changed();
+    },
+    shown() {
+      // A new picture, drawn with text that arrived meanwhile: snap to the
+      // boxes it holds.
+      const d = drag;
+      const picture = ctx.picture();
+      if (d && picture) d.snap = snapping(picture, d.id, d.base);
     },
     doubleClick(input) {
       const t = input.target;

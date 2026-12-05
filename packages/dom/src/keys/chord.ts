@@ -24,11 +24,11 @@ export interface KeyEventFields {
    *  `target`. */
   readonly editable?: boolean;
   readonly target?: unknown;
-  /** The model of editing of the diagram the key went to, as `editingOf`
-   *  names it (`mindmap` for a mind map), whose own bindings then apply
-   *  (`KeyBinding.diagram`). Absent: only the bindings for every
-   *  diagram. */
-  readonly diagram?: EditingModel;
+  /** The kind of the diagram the key went to, as `editingOf` names its
+   *  model of editing (`mindmap` for a mind map, a host kind's name),
+   *  whose own bindings then apply (`KeyBinding.kind`). Absent: only the
+   *  bindings for every diagram. */
+  readonly kind?: EditingModel;
 }
 
 /** A chord read for one platform, with `Mod` turned into Ctrl or Meta. */

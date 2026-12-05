@@ -1,9 +1,11 @@
-// A sequence diagram's lifelines sized by hand: a tail dragged longer by
-// the handle at its end and shorter until it stops at the last thing on
-// its lifeline, a header made wider and taller by its handles, each one
-// undo step, a locked lifeline that says so, and no handles where the
-// host turns resizing off, in a whole sequence document and in a sequence
-// region beside a box.
+// A sequence diagram's lifelines sized and placed by hand: a tail dragged
+// longer by the handle at its end and shorter until it stops at the last
+// thing on its lifeline, a header made wider from one side and taller by
+// its handles, a header dragged across and down with the others staying
+// where they are, each one undo step, a locked lifeline that says so, no
+// handles where the host turns resizing off and a click where it turns
+// moving off, in a whole sequence document and in a sequence region
+// beside a box.
 //
 // One part of the editing page's check, run in order with the others by
 // check-edit.ts, or on its own:
@@ -223,12 +225,14 @@ export async function run(page: EditPage): Promise<void> {
       g = await geometry();
       const drawn = box(g, 'c');
       check(
-        'the header grows about its middle and keeps no place of its own',
-        Math.abs((c1?.w ?? 0) - (c0.w + 60)) <= 1 &&
+        'the header grows from the side dragged and keeps no place of its own',
+        Math.abs((c1?.w ?? 0) - (c0.w + 30)) <= 1 &&
           Math.abs((c1?.h ?? 0) - (c0.h + 24)) <= 1 &&
+          !!drawn &&
+          Math.abs(drawn.x - c0.x) <= 1 &&
           c1?.x === undefined &&
           c1?.y === undefined,
-        JSON.stringify(c1)
+        JSON.stringify({ c1, drawn, c0 })
       );
       check(
         'its tail hangs from the new bottom',
@@ -242,6 +246,90 @@ export async function run(page: EditPage): Promise<void> {
         'each handle drag is one undo step',
         (await node('c'))?.w === undefined
       );
+    }
+
+    // A header dragged across and down: it follows the pointer, and the
+    // others stay where they are drawn.
+    await select('c');
+    g = await geometry();
+    const h0 = box(g, 'c');
+    const others0 = ['a', 'b'].map(id => box(g, id));
+    const box0 = box(g, 'box');
+    if (h0) {
+      const undo1 = await steps();
+      const from = await toScreen({ x: h0.x + h0.w / 2, y: h0.y + h0.h / 2 });
+      let mid: Geometry | null = null;
+      await drag(from, { x: from.x + 120, y: from.y + 80 }, 12, {
+        modifiers: EXACT,
+        each: async i => {
+          if (i === 6) mid = await geometry();
+        },
+      });
+      await need(
+        `${STORE()}.getState().doc.nodes.find(n => n.id === 'c')?.room !== undefined`
+      );
+      await settle();
+      await shot(`sequence-free-${tag}-4-header-dragged`);
+      g = await geometry();
+      const h1 = box(g, 'c');
+      const midBox = mid ? box(mid, 'c') : undefined;
+      check(
+        'the lifeline is drawn under the pointer while it is dragged',
+        !!midBox && Math.abs(midBox.x - (h0.x + 60)) <= 2,
+        JSON.stringify(midBox)
+      );
+      const stopped = (await said()).startsWith('Stops at');
+      check(
+        'dragged by 120 across and 80 down, its header lands there, or above its first message',
+        !!h1 &&
+          Math.abs(h1.x - (h0.x + 120)) <= 1 &&
+          (Math.abs(h1.y - (h0.y + 80)) <= 1 ||
+            (stopped && h1.y > h0.y && h1.y < h0.y + 80)),
+        `${JSON.stringify({ h0, h1 })} ${await said()}`
+      );
+      check(
+        'its neighbours and the shapes beside the diagram did not move',
+        ['a', 'b'].every((id, i) => {
+          const now = box(g, id);
+          const was = others0[i];
+          return !!now && !!was && now.x === was.x && now.y === was.y;
+        }) &&
+          (box0 === undefined ||
+            (box(g, 'box')?.x === box0.x && box(g, 'box')?.y === box0.y)),
+        JSON.stringify({ others0, now: ['a', 'b'].map(id => box(g, id)) })
+      );
+      check(
+        'the drag is one undo step, and one undo puts it back',
+        (await steps()) === undo1 + 1,
+        String(await steps())
+      );
+      await evaluate(`${STORE()}.undo()`);
+      await need(
+        `${STORE()}.getState().doc.nodes.find(n => n.id === 'c')?.room === undefined`
+      );
+      await settle();
+      const back = box(await geometry(), 'c');
+      check(
+        'after the undo the header is where it was',
+        !!back && back.x === h0.x && back.y === h0.y,
+        JSON.stringify(back)
+      );
+
+      // With moving off, the press is a click.
+      await evaluate(`${STORE()}.setPolicy({ abilities: { move: false } })`);
+      await evaluate(`${STORE()}.select([])`);
+      await settle();
+      const undo2 = await steps();
+      await drag(from, { x: from.x + 120, y: from.y + 80 }, 8);
+      await settle();
+      check(
+        'with moving off, a drag on a header changes nothing and selects it',
+        (await steps()) === undo2 &&
+          (await node('c'))?.room === undefined &&
+          JSON.stringify((await state()).selection) === '["c"]',
+        JSON.stringify((await state()).selection)
+      );
+      await evaluate(`${STORE()}.setPolicy({})`);
     }
 
     // A locked lifeline says so and changes nothing.

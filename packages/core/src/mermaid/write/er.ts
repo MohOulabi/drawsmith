@@ -3,9 +3,8 @@
  *
  * Entities are declared in document order with their attribute blocks;
  * relationships follow in document order with the crow's foot written next
- * to each entity at its end. An entity's rows are the aligned columns the
- * import writes (keys, name, type, comment); they are read back into
- * Mermaid's `type name KEYS "comment"`.
+ * to each entity at its end. An entity's rows are read as cells (key, name,
+ * type, comment) and written as Mermaid's `type name KEYS "comment"`.
  */
 import type { ArrowHead, DiagramDoc, DiagramNode } from '../../model/types';
 import {
@@ -18,6 +17,7 @@ import {
   type Notes,
   nodeFields,
 } from './common';
+import { KEY_CELL, readRows } from './rows';
 
 const LEFT: Partial<Record<ArrowHead, string>> = {
   one: '||',
@@ -32,8 +32,6 @@ const RIGHT: Partial<Record<ArrowHead, string>> = {
   zeroOrMany: 'o{',
 };
 
-const KEYS = /^((PK|FK|UK)(\s*,\s*(PK|FK|UK))*)?$/;
-
 /** An entity name as the text writes it: bare, or in double quotes. */
 export function entityName(id: string, notes: Notes): string {
   if (
@@ -45,12 +43,14 @@ export function entityName(id: string, notes: Notes): string {
   )
     return id;
   const inner = id.replace(/["\n\r]/g, "'");
-  if (inner !== id || inner.includes(':') || !inner)
+  if (inner !== id || inner.includes(':') || !inner) {
     notes.add(
       'not-reimported',
       `Entity "${id.slice(0, 60)}" is read back as ${inner.includes(':') ? 'wrapped in double quotes' : `"${inner}"`}.`,
       id
     );
+    notes.names.set(id, inner.includes(':') ? `"${inner}"` : inner || 'entity');
+  }
   return `"${inner || 'entity'}"`;
 }
 
@@ -67,39 +67,27 @@ interface Attribute {
 const NO_TYPE = 'unknown';
 
 /**
- * Reads rows back into attributes. Rows written as aligned columns are cut
- * where any row has text after a run of two or more blanks, as the drawing
- * code does, so an empty cell keeps its column. When such a cut would fall
- * inside a word, the rows are not aligned, and each is cut by its own runs.
- * A row may lack its name or its type.
+ * Reads rows back into attributes, through the one reading of rows. Rows in
+ * tab form are key, name, type and comment by place. Rows in the older
+ * padded form have their first column read as keys when at least half its
+ * filled cells are, so one cell that is not a key does not turn the table
+ * one column over. A row may lack its name or its type.
  */
 function attributes(rows: readonly string[]): Attribute[] {
-  const plain = rows.map(r => r.replace(/\t/g, '  ').trimEnd());
-  const cuts = new Set<number>([0]);
-  for (const r of plain)
-    for (const m of r.matchAll(/ {2,}(?=\S)/g))
-      cuts.add((m.index ?? 0) + m[0].length);
-  const at = [...cuts].sort((a, b) => a - b);
-  const aligned = plain.every(r =>
-    at.every(c => c === 0 || c >= r.length || r[c - 1] === ' ')
-  );
-  const cells = plain.map(r =>
-    aligned
-      ? at.map((c, i) => r.slice(c, at[i + 1] ?? r.length).trim())
-      : r.split(/ {2,}/)
-  );
-  // The first column holds keys when at least half its filled cells are.
+  const tabbed = rows.some(r => r.includes('\t'));
+  const cells = readRows(rows, tabbed ? 'er' : undefined).cells;
   const firsts = cells.map(r => r[0] as string).filter(Boolean);
   const keyed =
-    firsts.length > 0 &&
-    firsts.filter(c => KEYS.test(c)).length * 2 >= firsts.length;
+    tabbed ||
+    (firsts.length > 0 &&
+      firsts.filter(c => KEY_CELL.test(c)).length * 2 >= firsts.length);
   const out: Attribute[] = [];
   for (const r of cells) {
-    const [keys, name, type, ...comment] = keyed ? r : ['', ...r];
-    const valid = KEYS.test(keys as string);
+    const [keys = '', name, type, ...comment] = keyed ? r : ['', ...r];
+    const valid = !keys || KEY_CELL.test(keys);
     out.push({
       ...(valid ? {} : { notKeys: keys }),
-      keys: valid ? (keys as string).replace(/\s*,\s*/g, ', ') : '',
+      keys: valid ? keys.replace(/\s*,\s*/g, ', ') : '',
       name: name ?? '',
       type: type ?? '',
       comment: comment.filter(Boolean).join(' '),

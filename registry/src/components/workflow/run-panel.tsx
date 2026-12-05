@@ -3,7 +3,7 @@
 // button (Stop while a run is going), the list of what the rules find
 // before a run, and the run's log, in words with times. The runner holds
 // the run for the editor's life, with no React, and the parts subscribe
-// to it. It names no step kind: what a run says comes from `lines`. The
+// to it. It names no step type: what a run says comes from `lines`. The
 // log's lines as plain data are in run-log.ts beside it, which a script
 // with no page can import.
 
@@ -18,9 +18,9 @@ import {
 } from '@drawsmith/react/edit';
 import {
   runStepRules,
-  type StepKindMap,
-  type StepKinds,
   type StepReport,
+  type StepTypeMap,
+  type StepTypes,
 } from '@drawsmith/workflow';
 import {
   eventMarks,
@@ -41,7 +41,7 @@ import {
 } from '@/components/workflow/run-log';
 
 /** What one run is given: its handlers, and the clock it is timed by. */
-export interface RunSetup<T extends StepKindMap> {
+export interface RunSetup<T extends StepTypeMap> {
   handlers: StepHandlers<T>;
   /** Milliseconds. Absent: the wall clock. */
   now?: () => number;
@@ -65,8 +65,8 @@ export interface Runner {
   stop(): void;
 }
 
-export interface RunnerOptions<T extends StepKindMap> {
-  kinds: StepKinds<T>;
+export interface RunnerOptions<T extends StepTypeMap> {
+  stepTypes: StepTypes<T>;
   /** The rules a run is refused by. */
   rules: readonly Rule[];
   /** The handlers, or a setup made afresh for each run. */
@@ -88,7 +88,7 @@ export interface RunnerOptions<T extends StepKindMap> {
 }
 
 /** A runner for one editor's workflow. */
-export function createRunner<T extends StepKindMap>(
+export function createRunner<T extends StepTypeMap>(
   options: RunnerOptions<T>
 ): Runner {
   let state: RunState = { running: false, log: [] };
@@ -122,7 +122,7 @@ export function createRunner<T extends StepKindMap>(
           : { handlers: options.handlers };
       marks.set(options.startMarks?.(doc) ?? {});
       set({ running: true, log: head });
-      const mine = runWorkflow(options.kinds, doc, setup.handlers, {
+      const mine = runWorkflow(options.stepTypes, doc, setup.handlers, {
         ...(options.initial === undefined ? {} : { initial: options.initial }),
         ...(options.maxStepRuns === undefined
           ? {}

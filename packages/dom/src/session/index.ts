@@ -17,7 +17,19 @@ export type {
   ExtensionContext,
   ShownPicture,
 } from './extension';
-export type { FieldEvent, FieldReply, TextField } from './field';
+export {
+  type ConnectPointsShown,
+  DEFAULT_FEEL,
+  type Feel,
+  type FeelOptions,
+  type MarqueeRule,
+} from './feel';
+export type {
+  FieldEvent,
+  FieldReply,
+  FieldRun,
+  TextField,
+} from './field';
 export type { Target } from './gestures';
 export { CONNECT_MANY_TOOL, CONNECT_TOOL } from './gestures/connect';
 export { PAN_TOOL } from './gestures/pan';
@@ -42,9 +54,11 @@ export {
   type EndHandle,
   type EndSlide,
   type GestureOverlay,
+  type HandleTarget,
   type MergeRing,
   type Outline,
   type Overlay,
+  type PointedHandle,
   type PointerHint,
   type PortHandle,
   REGION_CHIP,
@@ -54,6 +68,11 @@ export {
   type RotateHandle,
   type SlideTick,
 } from './overlay';
+export {
+  OVERLAY_NAMES,
+  type OverlayName,
+  type OverlayOptions,
+} from './overlays';
 export type {
   EditorBaseOptions,
   SessionDefinitions,
@@ -73,4 +92,9 @@ export {
   type EditorSession,
   type EditorStatus,
 } from './session';
+export type {
+  BeginAction,
+  BeginItems,
+  LiveCommand,
+} from './takeover';
 export type { PointerKind } from './touch';

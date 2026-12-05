@@ -12,11 +12,11 @@ import { Editor } from '@/components/lineweight/editor/editor';
 import '@drawsmith/workflow/run.css'; // [!mark motion] [!note Moves a flowing line, and holds it still for readers who ask for less motion.]
 import { NextStep } from '@/components/lineweight/workflow/next-step';
 import { NameNewSteps } from '@/components/lineweight/workflow/step-inspector';
-import { kinds } from '../../workflow/kinds';
 import { WORKFLOW_THEME } from '../../workflow/run-look';
+import { stepTypes } from '../../workflow/step-types';
 import { Problems } from './problems';
 import { RunControls } from './run-controls';
-import { kindIcon, renderStep, StepRail, StepSettings } from './step-parts';
+import { renderStep, StepRail, StepSettings, stepTypeIcon } from './step-parts';
 
 // [!mark delete:16]
 const COMMANDS: readonly CommandEntry[] = [
@@ -36,7 +36,7 @@ function bindings(defaults: readonly KeyBinding[]): readonly KeyBinding[] {
   );
 }
 
-// [!note A click on a step's connection point adds a step of the same kind there, joined to it.]
+// [!note A click on a step's connection point adds a step of the same type there, joined to it.]
 const EXTENSIONS: readonly EditorExtension[] = [connectedCopy];
 
 export function WorkflowEditor({ initialDoc }: { initialDoc: DiagramDoc }) {
@@ -45,9 +45,9 @@ export function WorkflowEditor({ initialDoc }: { initialDoc: DiagramDoc }) {
       {/* [!mark editor:35] */}
       <Editor
         defaultDoc={initialDoc}
-        shapes={kinds.pack.shapes}
+        shapes={stepTypes.pack.shapes}
         theme={WORKFLOW_THEME}
-        canConnect={kinds.canConnect}
+        canConnect={stepTypes.canConnect}
         renderNode={renderStep}
         railItems={<StepRail />}
         commands={COMMANDS}
@@ -61,10 +61,10 @@ export function WorkflowEditor({ initialDoc }: { initialDoc: DiagramDoc }) {
         fileName='Order workflow'
         pressToPan
       >
-        <NameNewSteps kinds={kinds} />
+        <NameNewSteps stepTypes={stepTypes} />
         <NextStep
-          kinds={kinds}
-          icon={kindIcon}
+          stepTypes={stepTypes}
+          icon={stepTypeIcon}
           words={{
             nextStep: 'Add the next step',
             full: 'Every out of this step has its line',

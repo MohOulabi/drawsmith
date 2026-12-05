@@ -99,8 +99,9 @@ const Elements = memo(function Elements(props: {
   return (
     <>
       {props.elements.map((el, i) => (
+        // An editor never follows a link, a run's either.
         // biome-ignore lint/suspicious/noArrayIndexKey: records never reorder
-        <SceneNode key={i} el={el} />
+        <SceneNode key={i} el={el} links={false} />
       ))}
     </>
   );

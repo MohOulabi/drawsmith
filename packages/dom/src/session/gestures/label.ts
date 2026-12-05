@@ -4,7 +4,7 @@
 // line does; once the pointer passes the drag threshold the label follows
 // it: its centre goes to the point of the line nearest the pointer (for
 // `labelAt`) and as far to the side as the pointer is (for `labelOffset`),
-// no further than `OFF_LINE_LIMIT` times its own height. It snaps onto the
+// no further than `feel.label.limit` times its own height. It snaps onto the
 // line, and onto its automatic spot (where the placer would put it now,
 // marked while dragging), within the snap reach; Cmd or Ctrl held turns
 // both off. Each frame the label is drawn where the drop will put it, by
@@ -28,14 +28,6 @@ import { lockedBy, round2 } from '@drawsmith/core/svg';
 import type { LabelPlaceMark } from '../overlay';
 import { type Press, pressClick, pressDown } from '../selection';
 import type { GestureContext, GestureFactory, PointerInput } from './types';
-
-/** How far from its line a dragged label's centre may go, in heights of
- *  the label: enough to stand clear beside a crowded line, never so far
- *  that the label is lost from it. */
-export const OFF_LINE_LIMIT = 3;
-/** How near, in screen pixels, a dragged label must come to its line or
- *  to its automatic spot to snap there. */
-export const LABEL_SNAP = 8;
 
 /** A line whose middle label a press may drag, with its label's box. */
 interface Draggable {
@@ -130,7 +122,8 @@ export const createLabelDrag: GestureFactory = ctx => {
     const routing = routingOf(doc, e.el);
     const points = target.path.points;
     const zoom = ctx.view.zoom();
-    const reach = LABEL_SNAP / zoom;
+    const feel = ctx.feel().label;
+    const reach = feel.snap / zoom;
     const want = {
       x: input.at.x + pressed.grab.x,
       y: input.at.y + pressed.grab.y,
@@ -147,7 +140,7 @@ export const createLabelDrag: GestureFactory = ctx => {
       }
     }
     const raw = labelPlaceAt(points, routing, want);
-    const limit = OFF_LINE_LIMIT * size.h;
+    const limit = feel.limit * size.h;
     let offset = Math.max(-limit, Math.min(limit, raw.offset ?? 0));
     if (!input.mod && Math.abs(offset) <= reach) offset = 0;
     const place: LabelPlace = {
@@ -277,10 +270,12 @@ export const createLabelDrag: GestureFactory = ctx => {
       hoverAt = at;
     },
     cursor(t) {
-      if (drag) return 'move';
+      if (drag) return ctx.feel().cursors.move;
       if (t?.kind !== 'element' || t.hit.part !== 'edge-label' || !hoverAt)
         return null;
-      return draggableAt(ctx, t.hit.id, hoverAt) ? 'move' : null;
+      return draggableAt(ctx, t.hit.id, hoverAt)
+        ? ctx.feel().cursors.move
+        : null;
     },
   };
 };

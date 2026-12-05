@@ -61,6 +61,15 @@ export async function run(page: EditPage): Promise<void> {
       evaluate<string>(
         "document.querySelector('.edit-canvas [role=status]')?.textContent ?? ''"
       );
+    // A page no input has reached yet does not have the window's focus,
+    // and its elements get no focus events: a press on the page's title
+    // gives it that focus, as a person's first click would, when this
+    // file is the first to run on a freshly loaded page.
+    await click(
+      await evaluate<{ x: number; y: number }>(
+        "(() => { const r = document.querySelector('.edit-page h1').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"
+      )
+    );
     await evaluate('(document.activeElement)?.blur?.()');
     await svgFocus();
     await settle();

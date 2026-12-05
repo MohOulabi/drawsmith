@@ -97,7 +97,50 @@ export interface SceneText {
   /** How opaque this part is drawn, from 0 to 1. Absent: 1. An element's
    *  own opacity is on its item, not here. */
   opacity?: number;
+  /** A line under the words, through them, or both, drawn by the engine
+   *  that sets the text. Absent: none. A line with `runs` carries its
+   *  lines on its runs, since a run cannot take away a line its `<text>`
+   *  draws. */
+  textDecoration?: SceneTextDecoration;
+  /** The whole line, in the order it is typed. With `runs` it is the line
+   *  as read, and the runs are what is drawn. */
   text: string;
+  /** The line cut into runs that look their own way, in the order the
+   *  text is typed; the engine that sets the text puts them in reading
+   *  order. Each field a run leaves out is the line's. Absent: the line is
+   *  drawn in one look. A writer that does not know runs draws `text`. */
+  runs?: SceneTextRun[];
+}
+
+/** Lines drawn with text: under it, through it, or both. */
+export type SceneTextDecoration =
+  | 'underline'
+  | 'line-through'
+  | 'underline line-through';
+
+/**
+ * A stretch of a line of text with a look of its own, as an SVG `<tspan>`
+ * draws it. Its text may begin or end with a zero width joiner, written
+ * where an Arabic letter joins across a change of face.
+ */
+export interface SceneTextRun {
+  text: string;
+  /** Its colour. Absent: the line's. */
+  fill?: string;
+  /** A CSS font stack. Absent: the line's. */
+  fontFamily?: string;
+  /** Absent: the line's. */
+  fontSize?: number;
+  /** Absent: the line's. */
+  fontWeight?: number;
+  /** `italic` in an upright line, `normal` in an italic one. Absent: the
+   *  line's. */
+  fontStyle?: 'italic' | 'normal';
+  /** Its lines. Absent: none. */
+  textDecoration?: SceneTextDecoration;
+  /** A link its characters open, held to the one link guard by every
+   *  writer, as an item's `href` is. Absent: none. */
+  href?: string;
 }
 
 /** A group of elements, optionally translated. */

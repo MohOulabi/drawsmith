@@ -112,7 +112,7 @@ describe('makeRoom', () => {
       edges: [],
     };
     const { store } = await s.open(doc, { extensions: ON });
-    store.run(addRow, { id: 't', section: 0, row: 0 });
+    store.run(addRow, { id: 't', compartment: 0, row: 0 });
     await settled(s, store);
     expect(nodeOf(store, 't').compartments?.[0]).toHaveLength(2);
     expect(nodeOf(store, 'b').y).toBeGreaterThan(200);

@@ -1,0 +1,6 @@
+---
+'@drawsmith/dom': minor
+'@drawsmith/react': minor
+---
+
+Everything the canvas draws over the diagram can be restyled, replaced or removed. Each overlay has a component that goes inside `<Canvas>`, as `Canvas.Selection`, `Canvas.ResizeHandles` and `Canvas.ConnectPoints`. Give one `show={false}` to remove its overlay, which then takes no press. Give it a `className` to style it. Give it a function as its child to draw each item yourself, and the canvas still places it, finds the press on it and keeps the keys and what a screen reader hears. A canvas with none of them looks as it did. `createEditor` takes the same switches as `overlays`, and a session changes them with `setOverlays`. `<Canvas.Regions show={false} />`, or `overlays: { regions: false }`, draws no hairline and no chip round a region on a free canvas, and the region is still selected with Escape from something in it or from the element list. The registry's `EditorShell` and `Editor` take the same `overlays` and pass them to their canvas. Every item drawn now carries `data-drawsmith-overlay` with its overlay's name and `data-drawsmith-state` with words such as `hovered` and `pressed`, so a stylesheet can reach it. An outline and a snap guide now name what they are in `type`, where they had `kind`.

@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "kind": "sequence",
+  "nodes": [
+    {
+      "id": "client",
+      "label": "Client",
+      "shape": "lifeline",
+      "x": 0,
+      "y": 40
+    },
+    {
+      "id": "server",
+      "label": "Server",
+      "shape": "lifeline",
+      "x": 196,
+      "y": 40
+    },
+    {
+      "id": "job",
+      "label": "Export job",
+      "shape": "lifeline",
+      "createAt": 1,
+      "destroyAt": 4,
+      "x": 392,
+      "y": 179
+    },
+    {
+      "id": "work",
+      "label": "",
+      "shape": "rect",
+      "lifeline": "job",
+      "messageRange": {
+        "from": 2,
+        "to": 3
+      }
+    },
+    {
+      "id": "wait",
+      "label": "opt",
+      "shape": "fragment",
+      "guard": "large file",
+      "messageRange": {
+        "from": 1,
+        "to": 3
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "m0",
+      "from": "client",
+      "to": "server",
+      "variant": "message",
+      "label": "Ask for an export",
+      "y": 126
+    },
+    {
+      "id": "m1",
+      "from": "server",
+      "to": "job",
+      "variant": "message",
+      "label": "Start",
+      "y": 214
+    },
+    {
+      "id": "m2",
+      "from": "job",
+      "to": "job",
+      "variant": "message",
+      "label": "write the file",
+      "y": 289
+    },
+    {
+      "id": "m3",
+      "from": "job",
+      "to": "server",
+      "variant": "message",
+      "label": "Done",
+      "messageType": "return",
+      "y": 363
+    },
+    {
+      "id": "m4",
+      "from": "server",
+      "to": "job",
+      "variant": "message",
+      "label": "Stop",
+      "toHead": "cross",
+      "y": 427
+    },
+    {
+      "id": "m5",
+      "from": "server",
+      "to": "client",
+      "variant": "message",
+      "label": "Here is the file",
+      "messageType": "return",
+      "y": 479
+    }
+  ]
+}

@@ -16,15 +16,6 @@ import { lockedBy, type Rotated, toPage, turnedWay } from '@drawsmith/core/svg';
 import type { Picture } from '../picture';
 import { ownFrame, SIDE_OUT } from '../sides';
 
-/** Side of a connection point as drawn, in screen pixels. */
-export const PORT_SIZE = 8;
-/** Side of the square round a connection point that a press finds it in,
- *  in screen pixels. */
-export const PORT_HIT = 16;
-/** How far outside the node's box a connection point sits, in screen
- *  pixels: beyond the reach of the resize handles, which end 12 pixels
- *  out. */
-export const PORT_OFFSET = 20;
 /** Whether node `id` can take an edge drawn with the pointer: a drawn
  *  node, not locked and not hidden. Whether one may start there, and the
  *  policy's switch, are the gesture's business. */

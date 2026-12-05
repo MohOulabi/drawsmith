@@ -15,9 +15,18 @@ export {
   holds,
   unionAll,
 } from './geometry/rect';
+/** What a change would leave lacking something a kind says it needs,
+ *  for an editor's writing of arriving text. @internal */
+/** One unit of a kind as the kind's own functions read it, for an editor
+ *  that asks a kind where its things land. @internal */
+export { kindUnit, unitsOf, unmetAfter } from './kinds/unit';
 /** A whole-document mind map or sequence diagram as one region on a free
  *  canvas, so anything can be added beside it. */
-export { asRegion } from './model/as-region';
+export {
+  asRegion,
+  /** The next free region id of a document. @internal */
+  nextRegionId,
+} from './model/as-region';
 /** Whether a port names one of the four sides. @internal */
 export { isSide } from './model/constants';
 /** How a document is edited: whether places count, which diagram's own
@@ -39,6 +48,12 @@ export {
  *  for it, or the engine's choice. A layout picker shows this. */
 /** Whether two default layouts say the same. @internal */
 export { layoutOf, sameDefaultLayout } from './model/layout-of';
+/** A row of a node, or one cell of it: what the store's `row` holds and
+ *  the row commands act on. */
+export type { RowRef } from './model/rows';
+/** Runs fitted to a new text of their label, as an update that sets only
+ *  the label fits them: the looks stay on the text the two share. */
+export { refitRuns } from './model/runs';
 export * from './ops';
 export * from './parts/commands';
 export type { EditingOptions } from './parts/editing-options';

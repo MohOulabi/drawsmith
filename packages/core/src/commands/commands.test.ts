@@ -45,7 +45,6 @@ import {
   setHidden,
   setLabelAt,
   setLayout,
-  setMessageY,
   setRow,
   setWaypoints,
   styleSelection,
@@ -934,15 +933,6 @@ describe('waypoints', () => {
   });
 });
 
-describe('setMessageY', () => {
-  it('moves a message line, and only a message', () => {
-    const r = pure(SEQ, setMessageY, { id: 'm1', y: 120 });
-    expect(edge(r.doc, 'm1')?.y).toBe(120);
-    expect(pure(FLOW, setMessageY, { id: 'ab', y: 1 }).ops).toEqual([]);
-    undoable(SEQ, setMessageY, { id: 'm2', y: 260 });
-  });
-});
-
 describe('align', () => {
   it('lines up sides and centres, rounding centres', () => {
     const left = pure(FLOW, align, { ids: ['a', 'c'], edge: 'left' });
@@ -1262,10 +1252,25 @@ describe('paste and duplicate', () => {
       nodes: [...collectElements(SEQ, ['p1']).nodes].reverse(),
     };
     const r = pure(SEQ, paste, { elements });
-    expect(r.doc.nodes.slice(4)).toEqual([
-      { id: 'n1', x: 223, y: 128, w: 10, h: 60, lifeline: 'n2' },
-      { id: 'n2', shape: 'lifeline', label: 'P1', x: 228, y: 28 },
-    ]);
+    const pasted = (id: string) => r.doc.nodes.find(n => n.id === id);
+    expect(pasted('n1')).toEqual({
+      id: 'n1',
+      x: 223,
+      y: 128,
+      w: 10,
+      h: 60,
+      lifeline: 'n2',
+    });
+    expect(pasted('n2')).toEqual({
+      id: 'n2',
+      shape: 'lifeline',
+      label: 'P1',
+      x: 228,
+      y: 28,
+    });
+    // The copied lifeline is the next one after its source.
+    const order = r.doc.nodes.map(n => n.id);
+    expect(order.indexOf('n2')).toBe(order.indexOf('p1') + 1);
   });
 
   it('pins a pasted note to both pasted lifelines, or to the ones it had', () => {
@@ -1399,11 +1404,16 @@ describe('rows', () => {
   });
 
   it('edits, adds and removes rows', () => {
-    const set = pure(cls, setRow, { id: 'k', section: 0, row: 0, text: 'key' });
+    const set = pure(cls, setRow, {
+      id: 'k',
+      compartment: 0,
+      row: 0,
+      text: 'key',
+    });
     expect(set.doc.nodes[0]?.compartments).toEqual([['key'], ['save()']]);
     const add = pure(cls, addRow, {
       id: 'k',
-      section: 1,
+      compartment: 1,
       row: 0,
       rowHeight: 20,
     });
@@ -1411,12 +1421,17 @@ describe('rows', () => {
       h: 120,
       compartments: [['id'], ['save()', '']],
     });
-    const gone = pure(cls, removeRow, { id: 'k', section: 0, row: 0 });
+    const gone = pure(cls, removeRow, { id: 'k', compartment: 0, row: 0 });
     expect(gone.doc.nodes[0]?.compartments).toEqual([['save()']]);
-    const single = pure(gone.doc, removeRow, { id: 'k', section: 0, row: 0 });
-    expect(single.ops).toEqual([]);
-    undoable(cls, addRow, { id: 'k', section: 2, row: -1, text: 'new' });
-    undoable(cls, removeRow, { id: 'k', section: 1, row: 0, rowHeight: 20 });
+    const last = pure(gone.doc, removeRow, { id: 'k', compartment: 0, row: 0 });
+    expect(last.doc.nodes[0]?.compartments).toEqual([[]]);
+    undoable(cls, addRow, { id: 'k', compartment: 2, row: -1, text: 'new' });
+    undoable(cls, removeRow, {
+      id: 'k',
+      compartment: 1,
+      row: 0,
+      rowHeight: 20,
+    });
   });
 });
 

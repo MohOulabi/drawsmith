@@ -44,7 +44,9 @@
 // English and Arabic. A sequence message's label and kind in the
 // inspector, the kind changed by a button, in English and Arabic.
 // Fit to contents on a frame resized by a handle, in
-// English and Arabic.
+// English and Arabic. The rows of a table and a class in the inspector by
+// keys only and by a finger, each change named in the history list as
+// the built-in command it ran, in English and Arabic.
 // Pictures of the four states go to the folder given with --pictures.
 //
 //   bun scripts/check-panels.ts                      (from examples/lineweight)
@@ -95,7 +97,7 @@ import { frameInterval, percentile } from '@drawsmith/checks/timing';
 import type { DiagramDoc } from '@drawsmith/core';
 import { fromMermaid } from '@drawsmith/core/mermaid';
 import { toMermaid } from '@drawsmith/core/mermaid/write';
-import { DEFAULT_LABELS } from '@drawsmith/react/edit';
+import { DEFAULT_LABELS, stepLabel } from '@drawsmith/react/edit';
 import { EDITOR_AR } from '@drawsmith/registry/src/components/editor/engine-labels-ar.ts';
 import { EDITOR_LABELS } from '@drawsmith/registry/src/components/editor/labels.tsx';
 import { EDITOR_LABELS_AR } from '@drawsmith/registry/src/components/editor/labels-ar.ts';
@@ -2307,7 +2309,9 @@ try {
     );
     check(
       `${tag}: warnings of one kind about several shapes are one line, counted, with the first names`,
-      repeated.length === 3 &&
+      // The gradients of three shapes as one line, and the shadow of a
+      // line; the aside's italic is carried since labels hold it.
+      repeated.length === 2 &&
         repeated.filter(l => l.startsWith(repeatedWanted)).length === 1 &&
         (!state.rtl ||
           !repeated.some(l => /not carried|is drawn|was read/.test(l))) &&
@@ -3080,6 +3084,7 @@ try {
         kinds.label,
       JSON.stringify(kinds)
     );
+    await picture(`sequence-${lang}-message-inspector`);
     // A message always ends on its lifelines: no side to set.
     check(
       `${tag}: a message's inspector offers no start or end side`,
@@ -3835,9 +3840,10 @@ try {
         `document.querySelector(${js(field(name))})?.textContent ?? ''`
       );
     const RESET_TAIL = `${field('tail')} [data-action=reset-tail]`;
+    const TAIL = `${field('tail')} input`;
     check(
       `${tag}: a selected lifeline shows its header size and its tail, both Automatic`,
-      (await exists(field('stem'))) &&
+      (await exists(TAIL)) &&
         (await exists(field('w'))) &&
         (await rowText('tail')).includes(dictionary.labelPlaceAutomatic) &&
         (await rowText('header-size')).includes(
@@ -3846,7 +3852,7 @@ try {
         !(await exists(RESET_TAIL)),
       `${await rowText('tail')} | ${await rowText('header-size')}`
     );
-    await typeInto(field('stem'), '240');
+    await typeInto(TAIL, '240');
     await press(KEYS.Enter);
     await Bun.sleep(300);
     check(
@@ -3882,7 +3888,7 @@ try {
       (await nodeOf('api', 'stem')) === undefined &&
         (await nodeOf('api', 'w')) === undefined
     );
-    await typeInto(field('stem'), '1');
+    await typeInto(TAIL, '1');
     await press(KEYS.Enter);
     await Bun.sleep(300);
     const least = await nodeOf('api', 'stem');
@@ -3898,6 +3904,267 @@ try {
         Math.abs(head.y + head.h + least - lastLine) < 2,
       `${least} ${lastLine}`
     );
+    check(
+      `${tag}: no console errors`,
+      browser.errors.length === 0,
+      browser.errors.slice(0, 3).join(' | ')
+    );
+  }
+
+  // The rows of a table in the inspector, by keys only: a cell typed and
+  // kept by Enter, which moves to the same column of the next row and on
+  // the last row adds one; Escape putting the old words back; Tab walking
+  // the fields and the line's buttons, which move and delete rows by key;
+  // a key chosen by key; the stereotype; each change one undo step; a
+  // class's parts named and its visibility chosen; axe with the grid
+  // shown; then on a coarse pointer the buttons a finger's size and Add
+  // row tapped. In English and Arabic, with pictures.
+  for (const state of [
+    { name: 'light', query: '', lang: 'en' },
+    { name: 'ar', query: '?lang=ar', lang: 'ar' },
+  ] as const) {
+    const tag = `rows (${state.name})`;
+    console.log(`\n-- ${tag}`);
+    const dictionary = state.lang === 'ar' ? EDITOR_LABELS_AR : EDITOR_LABELS;
+    check(`${tag}: the editor is drawn`, await load(state.query));
+    const ROWS = ['PK\tid\tbigint', '\tuser_id\tbigint', '\tnote\ttext'];
+    const ER: DiagramDoc = {
+      version: 1,
+      kind: 'er',
+      nodes: [
+        {
+          id: 'orders',
+          label: 'Orders',
+          compartments: [ROWS],
+        },
+      ],
+      edges: [],
+    };
+    await evaluate(`${STORE}.load(${js(ER)})`);
+    await need(`(${SESSION}?.getGeometry()?.nodes.length ?? 0) === 1`);
+    await select('orders');
+    const SECTION = `${INSPECTOR} [data-section=rows]`;
+    const cell = (row: number, column: number) =>
+      `${SECTION} [data-cell="0:${row}:${column}"]`;
+    const line = (row: number, action: string) =>
+      `${SECTION} li[data-row="${row}"] [data-action=${action}]`;
+    const rowsNow = () =>
+      evaluate<string[]>(`${STORE}.getState().doc.nodes[0].compartments[0]`);
+    const active = () =>
+      evaluate<string>(
+        "document.activeElement?.getAttribute('data-cell') ?? document.activeElement?.getAttribute('data-action') ?? ''"
+      );
+    const lines = await evaluate<number>(
+      `document.querySelectorAll(${js(`${SECTION} li[data-row]`)}).length`
+    );
+    const typeName = await evaluate<string>(
+      `document.querySelector(${js(cell(1, 2))})?.getAttribute('aria-label') ?? ''`
+    );
+    check(
+      `${tag}: a selected table shows its rows as a grid, each field named by its column and row`,
+      lines === 3 &&
+        typeName === dictionary.rowCell(dictionary.rowColumn('type', 3), 2, 3),
+      `${lines} lines, ${typeName}`
+    );
+
+    await typeInto(cell(1, 2), 'int');
+    await press(KEYS.Enter);
+    await Bun.sleep(200);
+    const afterEnter = await rowsNow();
+    const current = await evaluate<string | null>(
+      `document.querySelector(${js(`${SECTION} li[data-current]`)})?.getAttribute('data-row') ?? null`
+    );
+    check(
+      `${tag}: Enter keeps a typed cell and moves to the same column of the next row, which is current`,
+      afterEnter[1] === '\tuser_id\tint' &&
+        (await active()) === '0:2:2' &&
+        current === '2',
+      `${JSON.stringify(afterEnter)} ${await active()} ${current}`
+    );
+    await typeInto(cell(2, 2), 'zzz');
+    await press(KEYS.Escape);
+    await Bun.sleep(100);
+    check(
+      `${tag}: Escape puts a cell's words back`,
+      (await evaluate<string>(
+        `document.querySelector(${js(cell(2, 2))}).value`
+      )) === 'text' && (await rowsNow())[2] === '\tnote\ttext'
+    );
+    await typeInto(cell(2, 2), 'varchar');
+    await press(KEYS.Enter);
+    await Bun.sleep(300);
+    const added = await rowsNow();
+    check(
+      `${tag}: Enter on the last row keeps it, adds a row and opens the same column there`,
+      added.length === 4 &&
+        added[2] === '\tnote\tvarchar' &&
+        (await active()) === '0:3:2',
+      `${JSON.stringify(added)} ${await active()}`
+    );
+
+    // A line's buttons, from its last field; the last line's Move row
+    // down is off, so the walk starts on the line above.
+    await focus(cell(2, 3));
+    const walked: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      await press(KEYS.Tab, TAB_WALK[ENGINE]);
+      walked.push(await active());
+    }
+    check(
+      `${tag}: Tab walks from the last field of a line to its three buttons`,
+      walked.join() === 'move-row-up,move-row-down,delete-row',
+      walked.join()
+    );
+    await focus(line(3, 'delete-row'));
+    await press(KEYS.Enter);
+    await Bun.sleep(300);
+    check(
+      `${tag}: Delete row by key takes the row away`,
+      (await rowsNow()).length === 3,
+      JSON.stringify(await rowsNow())
+    );
+    await focus(line(1, 'move-row-up'));
+    await press(KEYS.Enter);
+    await Bun.sleep(300);
+    const moved = await rowsNow();
+    check(
+      `${tag}: Move row up by key moves it one place`,
+      moved[0] === '\tuser_id\tint' && moved[1] === 'PK\tid\tbigint',
+      JSON.stringify(moved)
+    );
+
+    await focus(`${SECTION} li[data-row="2"] [data-field=key]`);
+    await press(KEYS.Enter);
+    await need("!!document.querySelector('[data-slot=select-content]')");
+    await press(KEYS.ArrowDown);
+    await press(KEYS.ArrowDown);
+    await press(KEYS.Enter);
+    await Bun.sleep(300);
+    check(
+      `${tag}: a key chosen by key is written in the key cell`,
+      (await rowsNow())[2] === 'FK\tnote\tvarchar',
+      JSON.stringify(await rowsNow())
+    );
+    await typeInto(field('stereotype'), 'table');
+    await press(KEYS.Enter);
+    await Bun.sleep(200);
+    check(
+      `${tag}: the stereotype typed is the node's`,
+      (await nodeOf('orders', 'stereotype')) === 'table'
+    );
+    const violations = (await axeViolations(browser)).map(describeViolation);
+    check(
+      `${tag}: axe finds no violations with the rows shown`,
+      violations.length === 0,
+      violations.join('; ')
+    );
+    await picture(`rows-${state.name}`);
+    // The history list names each change as the built-in command it ran,
+    // newest first.
+    const engine = state.lang === 'ar' ? EDITOR_AR : DEFAULT_LABELS;
+    const step = (command: string, value?: string): string =>
+      stepLabel(
+        {
+          command,
+          ids: ['orders'],
+          names: ['Orders'],
+          ...(value !== undefined ? { value } : {}),
+        },
+        engine
+      );
+    const steps = [
+      step('patch'),
+      step('setRow'),
+      step('moveRow', 'before'),
+      step('removeRow'),
+      step('addRow'),
+      step('setRow'),
+      step('setRow'),
+    ];
+    const named = await evaluate<string[]>(
+      "[...document.querySelectorAll('[data-slot=history-list] [role=option]')].sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top)).map(r => r.querySelector('[data-slot=history-title]').textContent).slice(0, 7)"
+    );
+    check(
+      `${tag}: the history list names each row change by its command, in ${state.lang === 'ar' ? 'Arabic' : 'English'}`,
+      JSON.stringify(named) === JSON.stringify(steps),
+      JSON.stringify(named)
+    );
+    // Seven changes: a cell, a cell and a row by Enter, a row deleted, a
+    // row moved, a key and the stereotype.
+    const first = `JSON.stringify(doc.nodes[0].compartments[0]) === ${js(JSON.stringify(ROWS))} && doc.nodes[0].stereotype === undefined`;
+    let back = -1;
+    for (let n = 0; n <= 9; n++) {
+      if (await docValue<boolean>(first)) {
+        back = n;
+        break;
+      }
+      await evaluate(`${STORE}.undo()`);
+      await Bun.sleep(30);
+    }
+    check(
+      `${tag}: each change is one undo step (seven in all)`,
+      back === 7,
+      String(back)
+    );
+
+    const CLASS: DiagramDoc = {
+      version: 1,
+      kind: 'class',
+      nodes: [
+        {
+          id: 'User',
+          label: 'User',
+          compartments: [['-name: String', '+age: int'], ['+login(): void']],
+        },
+      ],
+      edges: [],
+    };
+    await evaluate(`${STORE}.load(${js(CLASS)})`);
+    await need(`(${SESSION}?.getGeometry()?.nodes.length ?? 0) === 1`);
+    await select('User');
+    const legends = await evaluate<string[]>(
+      `[...document.querySelectorAll(${js(`${SECTION} legend`)})].map(l => l.textContent)`
+    );
+    await focus(
+      `${SECTION} [data-part="0"] li[data-row="1"] [data-field=visibility]`
+    );
+    await press(KEYS.Enter);
+    await need("!!document.querySelector('[data-slot=select-content]')");
+    await press(KEYS.ArrowDown);
+    await press(KEYS.Enter);
+    await Bun.sleep(300);
+    check(
+      `${tag}: a class names its two parts and a member's visibility is chosen by key`,
+      legends.join() === `${dictionary.attributes},${dictionary.methods}` &&
+        (await nodeOf('User', 'compartments[0][1]')) === '-age: int',
+      `${legends.join()} ${await nodeOf('User', 'compartments[0][1]')}`
+    );
+    await picture(`rows-class-${state.name}`);
+
+    if (browser.touch) {
+      const heading = await centreOf(`${SECTION} legend`);
+      await browser.touch('start', [{ ...heading, id: 1 }]);
+      await browser.touch('end', []);
+      await Bun.sleep(200);
+      const size = await evaluate<{ coarse: boolean; w: number; h: number }>(
+        `(() => { const b = document.querySelector(${js(`${SECTION} li[data-row="0"] [data-action=delete-row]`)}).getBoundingClientRect(); return { coarse: matchMedia('(pointer: coarse)').matches, w: b.width, h: b.height }; })()`
+      );
+      const at = await centreOf(
+        `${SECTION} [data-part="1"] [data-action=add-row]`
+      );
+      await browser.touch('start', [{ ...at, id: 1 }]);
+      await browser.touch('end', []);
+      await Bun.sleep(300);
+      check(
+        `${tag}: on a coarse pointer a line's buttons are 44 px and Add row takes a finger`,
+        size.coarse &&
+          size.w >= 44 &&
+          size.h >= 44 &&
+          ((await nodeOf('User', 'compartments[1].length')) as number) === 2,
+        JSON.stringify(size)
+      );
+      await browser.stopTouch?.();
+    } else console.log(`     ${tag}: a finger is not driven in this engine`);
     check(
       `${tag}: no console errors`,
       browser.errors.length === 0,

@@ -54,6 +54,12 @@
   background: color-mix(in oklab, var(--drawsmith-ink) 12%, transparent);
 }
 
+.edit-canvas-wrap {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
 .edit-canvas {
   min-width: 0;
   min-height: 0;
@@ -148,4 +154,47 @@
 
 .edit-choices button {
   width: auto;
+}
+
+/* `?points=arrow`: the page's own connection points. The canvas says
+   which one the pointer rests on, and which a line would land on. */
+.arrow-point path {
+  fill: var(--drawsmith-selection);
+  stroke: var(--drawsmith-surface);
+  stroke-width: 1.5;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: scale 120ms ease-out;
+}
+.arrow-point[data-drawsmith-state~='hovered'] path,
+.arrow-point[data-drawsmith-state~='active'] path {
+  scale: 1.6;
+}
+@media (prefers-reduced-motion: reduce) {
+  .arrow-point path {
+    transition: none;
+  }
+}
+
+/* The page's own resize knob (?knob): an HTML button by the selected
+   node. A finger drags it rather than scrolling the page. */
+.resize-knob {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1.5px solid var(--drawsmith-surface);
+  border-radius: 6px 6px 11px 6px;
+  background: var(--drawsmith-selection);
+  cursor: nwse-resize;
+  touch-action: none;
+  z-index: 1;
+}
+.resize-knob::after {
+  content: '';
+  display: block;
+  width: 8px;
+  height: 8px;
+  margin: 5px 0 0 5px;
+  border-right: 2px solid var(--drawsmith-surface);
+  border-bottom: 2px solid var(--drawsmith-surface);
 }

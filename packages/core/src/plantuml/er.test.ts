@@ -27,10 +27,10 @@ describe('PlantUML entity relationship diagrams', () => {
           'Customer',
           [
             [
-              'PK  *id       int',
-              'UK  *email    text',
-              'FK  referrer  int',
-              '    created   timestamp  generated',
+              'PK\t*id\tint',
+              'UK\t*email\ttext',
+              'FK\treferrer\tint',
+              '\tcreated\ttimestamp\tgenerated',
             ],
           ],
         ],

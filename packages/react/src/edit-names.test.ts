@@ -23,6 +23,7 @@ const WORKING_PARTS: string[] = [
   'drawnBoxes',
   'endFields',
   'endSetting',
+  'leavingFragment',
   'pointsBox',
   'withDrawnBoxes',
 ];

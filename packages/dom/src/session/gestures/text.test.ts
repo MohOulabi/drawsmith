@@ -185,7 +185,7 @@ describe('the rules', () => {
     const key = (k: string, more = {}) =>
       fieldKey(press(k, more) as Extract<FieldEvent, { type: 'key' }>);
     expect(key('Enter')).toBe('commit');
-    expect(key('Enter', { mod: true })).toBe('commit');
+    expect(key('Enter', { mod: true })).toBe('newline');
     expect(key('Tab')).toBe('commit');
     expect(key('Tab', { shift: true })).toBe('commit');
     expect(key('Escape')).toBe('cancel');
@@ -273,6 +273,12 @@ describe('the rules', () => {
       initial: 'Orders',
       select: 'all' as const,
       name: 'Edit label of Orders',
+      runs: null,
+      value: 'Orders',
+      looks: null,
+      selection: { from: 0, to: 6 },
+      over: { style: {}, mixed: [] },
+      revision: 0,
       pad: 2,
       fontSize: 0,
       fontWeight: 500,

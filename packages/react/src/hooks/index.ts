@@ -45,6 +45,7 @@ export {
 } from './use-edge-ends';
 export {
   type ContextMenuValue,
+  type EditorValue,
   type NewNodeRequestValue,
   type PlaceValue,
   type ToolInfo,
@@ -53,6 +54,7 @@ export {
   useConnectionRefusal,
   useContextMenu,
   useDoubleClick,
+  useEditor,
   useEditorSession,
   useLabels,
   useMark,
@@ -78,8 +80,23 @@ export {
   useIcons,
 } from './use-icons';
 export { type ImportDocValue, useImportDoc } from './use-import';
+export {
+  type KindMenuItem,
+  type KindNodeOption,
+  type KindPanelField,
+  useKindMenu,
+  useKindNodes,
+  useKindPanel,
+} from './use-kind-rows';
+export {
+  type RowsCompartment,
+  type RowsValue,
+  type RowTarget,
+  useRows,
+} from './use-rows';
 export { type SelectionValue, useSelection } from './use-selection';
 export { type ShapeOption, useShapes } from './use-shapes';
+export { useStreaming } from './use-streaming';
 export {
   MIXED,
   type Mixed,

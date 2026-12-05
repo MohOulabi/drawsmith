@@ -11,11 +11,11 @@
 // running side by side in the same order everywhere.
 
 import type { StepHandlers } from '@drawsmith/workflow/run';
-import type { Kind, OrderKinds } from './kinds';
+import type { OrderStepTypes, StepTypeName } from './step-types';
 
-/** How long each kind takes, in milliseconds; a wait takes half a second
+/** How long each type takes, in milliseconds; a wait takes half a second
  *  for each second it is set to. */
-const TAKES: Record<Kind, number> = {
+const TAKES: Record<StepTypeName, number> = {
   trigger: 500,
   action: 900,
   condition: 600,
@@ -108,8 +108,8 @@ function chance(seed: number, id: string): number {
   return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
 }
 
-/** The handlers of the order kinds. */
-export type OrderHandlers = StepHandlers<OrderKinds['byName']>;
+/** The handlers of the order types. */
+export type OrderHandlers = StepHandlers<OrderStepTypes['byName']>;
 
 /**
  * The simulated handlers for one run with `seed`, timed by `clock`. Each
@@ -164,15 +164,17 @@ export function simulatedHandlers(
  * handler is not called.
  */
 export function withOffSwitch(
-  kinds: OrderKinds,
+  stepTypes: OrderStepTypes,
   handlers: OrderHandlers
 ): OrderHandlers {
   const out: Record<string, unknown> = {};
-  for (const [kind, handler] of Object.entries(handlers))
-    out[kind] = (call: Parameters<NonNullable<OrderHandlers['action']>>[0]) => {
+  for (const [stepType, handler] of Object.entries(handlers))
+    out[stepType] = (
+      call: Parameters<NonNullable<OrderHandlers['action']>>[0]
+    ) => {
       if (call.step.meta?.off !== true)
         return (handler as (c: typeof call) => unknown)(call);
-      const first = kinds.portsOf(call.step).outs[0];
+      const first = stepTypes.portsOf(call.step).outs[0];
       return first
         ? {
             [first.name]:

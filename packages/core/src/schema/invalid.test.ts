@@ -74,7 +74,7 @@ const CASES: [string, unknown, string, IssueCode][] = [
     'kind not in the list',
     make(d => (d.kind = 'gantt')),
     'kind',
-    'invalid-value',
+    'invalid-kind',
   ],
   [
     'direction TD',

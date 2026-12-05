@@ -2,9 +2,8 @@
  * A parsed ER diagram to a document.
  *
  * An entity is a node titled with its alias (or its name) and, when it has
- * attributes, one compartment of rows. A row is written as aligned columns,
- * the way the drawing code reads tables: keys, name, type, comment, each
- * padded to the widest in its entity, and a column no row uses left out.
+ * attributes, one compartment of rows. A row is written in tab form, its
+ * cells key, name, type and comment by place, parted by tabs (`writeRows`).
  * Relationships are flow edges, `from` the entity written on the left, with
  * the crow's foot written next to each entity at its end, dashed when
  * non-identifying, and labelled with the relationship's text. They are
@@ -18,6 +17,7 @@ import type {
   Span,
 } from '../mermaid-parser';
 import { LIMITS } from '../model/constants';
+import { writeRows } from '../model/rows';
 import type {
   DiagramDoc,
   DiagramEdge,
@@ -42,25 +42,12 @@ interface EntityAcc {
   attributes: ErAttribute[];
 }
 
-/** Rows as aligned columns: keys, name, type, comment. Runs of blanks in a
- *  cell become one space, so only the padding separates columns. */
+/** Rows in tab form: key, name, type and comment, by place. */
 function rows(attributes: ErAttribute[]): string[] {
-  const cells = attributes.map(a =>
-    [a.keys.join(', '), a.name, a.type, a.comment ?? ''].map(c =>
-      c.replace(/\s+/g, ' ').trim()
-    )
-  );
-  const used = [0, 1, 2, 3].filter(i => cells.some(r => r[i]));
-  const width = used.map(i =>
-    Math.max(...cells.map(r => (r[i] as string).length))
-  );
-  return cells.map(r =>
-    used
-      .map((i, k) => (r[i] as string).padEnd((width[k] as number) + 2))
-      .join('')
-      .trimEnd()
-      .slice(0, LIMITS.textLength)
-  );
+  return writeRows(
+    attributes.map(a => [a.keys.join(', '), a.name, a.type, a.comment ?? '']),
+    'table'
+  ).map(r => r.slice(0, LIMITS.textLength));
 }
 
 export function erToDoc(d: ErDiagram, w: Warnings): DiagramDoc {

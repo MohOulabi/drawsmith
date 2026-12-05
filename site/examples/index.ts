@@ -14,6 +14,7 @@ import { MarkdownInNextShown } from './markdown-in-next-shown';
 import { MermaidRoundTrip } from './mermaid-round-trip';
 import { ModelOutput } from './model-output';
 import { PreparedExample } from './prepared-diagram';
+import { ReadRows } from './read-rows';
 import { ServerDrawn } from './server-diagram';
 import ShowADiagram from './show-a-diagram/app/page';
 import ShowInReact from './show-in-react/app/page';
@@ -436,7 +437,7 @@ export const EXAMPLES: Record<string, ExampleEntry> = {
     folder: true,
     files: [
       { path: 'app/workflow/workflow-editor.tsx', tag: 'new' },
-      { path: 'workflow/kinds.ts', tag: 'new' },
+      { path: 'workflow/step-types.ts', tag: 'new' },
       { path: 'workflow/order-flow.json', tag: 'new' },
       { path: 'app/workflow/page.tsx', tag: 'new' },
     ],
@@ -452,7 +453,7 @@ export const EXAMPLES: Record<string, ExampleEntry> = {
       { path: 'workflow/run-look.ts', tag: 'new' },
       { path: 'app/workflow/workflow-editor.tsx', tag: 'changed' },
       { path: 'workflow/to-engine.ts', tag: 'new' },
-      'workflow/kinds.ts',
+      'workflow/step-types.ts',
       'workflow/order-flow.json',
       'app/workflow/page.tsx',
       { path: 'workflow/handlers.ts', standIn: 'your services' },
@@ -467,7 +468,7 @@ export const EXAMPLES: Record<string, ExampleEntry> = {
     files: [
       { path: 'app/workflow/step-parts.tsx', tag: 'new' },
       { path: 'app/workflow/workflow-editor.tsx', tag: 'changed' },
-      { path: 'workflow/kinds.ts', tag: 'changed' },
+      { path: 'workflow/step-types.ts', tag: 'changed' },
       { path: 'workflow/order-flow.json', tag: 'changed' },
       'app/workflow/run-controls.tsx',
       'workflow/run-look.ts',
@@ -483,7 +484,7 @@ export const EXAMPLES: Record<string, ExampleEntry> = {
     live: true,
     folder: true,
     files: [
-      { path: 'workflow/kinds.ts', tag: 'changed' },
+      { path: 'workflow/step-types.ts', tag: 'changed' },
       { path: 'app/workflow/problems.tsx', tag: 'new' },
       { path: 'app/workflow/run-controls.tsx', tag: 'changed' },
       { path: 'app/workflow/workflow-editor.tsx', tag: 'changed' },
@@ -507,7 +508,7 @@ export const EXAMPLES: Record<string, ExampleEntry> = {
       { path: 'app/workflow/step-parts.tsx', tag: 'changed' },
       { path: 'app/workflow/workflow-editor.tsx', tag: 'changed' },
       'app/workflow/problems.tsx',
-      'workflow/kinds.ts',
+      'workflow/step-types.ts',
       'workflow/to-engine.ts',
       'workflow/order-flow.json',
       'app/workflow/page.tsx',
@@ -528,7 +529,7 @@ export const EXAMPLES: Record<string, ExampleEntry> = {
       'app/workflow/step-parts.tsx',
       'app/workflow/problems.tsx',
       'workflow/run-look.ts',
-      'workflow/kinds.ts',
+      'workflow/step-types.ts',
       'workflow/to-engine.ts',
       'workflow/order-flow.json',
       { path: 'workflow/handlers.ts', standIn: 'your services' },
@@ -559,6 +560,12 @@ export const EXAMPLES: Record<string, ExampleEntry> = {
     title: 'A model’s document, checked and repaired',
     component: ModelOutput,
     files: ['model-output.tsx'],
+    runs: 'when the page is built',
+  },
+  'read-rows': {
+    title: 'The rows of a table, read as cells and written back',
+    component: ReadRows,
+    files: ['read-rows.tsx'],
     runs: 'when the page is built',
   },
   'mermaid-round-trip': {

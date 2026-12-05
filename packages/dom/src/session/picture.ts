@@ -144,6 +144,11 @@ function turnedInPlace(
   return { x: at.x - p.x, y: at.y - p.y };
 }
 
+/** Whether two plain records of the geometry say the same. */
+function sameJson(a: unknown, b: unknown): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
+}
+
 function sameRect(a: Rect, b: Rect): boolean {
   return a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 }
@@ -430,6 +435,7 @@ export class Picture {
     // place.
     const angles = anglesOf(doc, doc.nodes, {
       defaultLayout: this.options.defaultLayout,
+      kinds: this.options.kinds,
     });
     for (const [k, n] of doc.nodes.entries()) {
       const i = this.nodeAt.get(n.id);
@@ -825,6 +831,65 @@ export class Picture {
       nodes: this.measured.nodes.map(t => (t.id === node.id ? m.text : t)),
     };
     return m.size;
+  }
+
+  /** Takes node `node`'s size and text from `remeasure`, as a resized
+   *  node is measured again, for a region its rule lays out again: its box
+   *  is the layout's. */
+  remeasure(node: DiagramNode, remeasure: MeasureNode): void {
+    this.remeasured(node, remeasure);
+  }
+
+  /**
+   * Takes what a region whose rule places its members draws now, laid out
+   * again on its own (`sequenceRegionNow`): its members' boxes, its own
+   * lines, the frames inside it and its box. Gives the elements whose
+   * drawing changed, and the boxes that changed, for the router.
+   */
+  placeRegion(drawn: {
+    geometry: Pick<Geometry, 'nodes' | 'groups' | 'edges'>;
+    region: RegionBox;
+  }): { ids: Id[]; changes: BoxChange[] } {
+    const ids: Id[] = [];
+    const changes: BoxChange[] = [];
+    const g = this.geometry;
+    for (const b of drawn.geometry.nodes) {
+      const i = this.nodeAt.get(b.id);
+      if (i === undefined || sameJson(g.nodes[i], b)) continue;
+      g.nodes[i] = b;
+      this.boxes.set(b.id, b);
+      ids.push(b.id);
+      changes.push({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h });
+    }
+    for (const f of drawn.geometry.groups) {
+      const i = this.groupAt.get(f.id);
+      if (i === undefined || sameJson(g.groups[i], f)) continue;
+      g.groups[i] = f;
+      this.boxes.set(f.id, f);
+      ids.push(f.id);
+      changes.push({ id: f.id, x: f.x, y: f.y, w: f.w, h: f.h });
+    }
+    for (const p of drawn.geometry.edges) {
+      const i = this.edgeAt.get(p.id);
+      if (i === undefined || sameJson(g.edges[i], p)) continue;
+      g.edges[i] = p;
+      ids.push(p.id);
+    }
+    const r = drawn.region;
+    const at = this.regionAt.get(r.id);
+    if (g.regions && at !== undefined && !sameJson(g.regions[at], r)) {
+      g.regions[at] = r;
+      const box = { x: r.x, y: r.y, w: r.w, h: r.h };
+      this.boxes.set(r.id, box);
+      const i = this.groupAt.get(r.id);
+      if (i !== undefined) {
+        g.groups[i] = { id: r.id, ...box };
+        ids.push(r.id);
+        changes.push({ id: r.id, ...box });
+      }
+    }
+    this.version++;
+    return { ids, changes };
   }
 
   /** Replaces the paths of some edges. */

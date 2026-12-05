@@ -365,10 +365,12 @@ describe('dragging', () => {
     drag(editor, c, { x: c.x + 50, y: c.y + 50 }, { release: false });
     expect(editor.getOverlay().marquee).toBeDefined();
     pointer(window, 'pointerup', screen(editor, { x: c.x + 50, y: c.y + 50 }));
-    expect(store.getState().selection).toEqual([]);
+    // The rectangle touches it, so it is selected, and nothing moved.
+    expect(store.getState().selection).toEqual(['lock']);
     expect(nodeAt(store, 'lock')).toEqual({ x: 600, y: 0 });
     expect(store.getState().canUndo).toBe(false);
     // A click still selects it, so it can be unlocked.
+    store.clearSelection();
     pointer(svg, 'pointerdown', screen(editor, c));
     pointer(window, 'pointerup', screen(editor, c));
     expect(store.getState().selection).toEqual(['lock']);
@@ -394,9 +396,9 @@ describe('snapping while moving', () => {
     expect(nodeAt(store, 'b')).toEqual({ x: 340, y: 0 });
     // a is as tall as b, so its top, middle and bottom all line up.
     expect(editor.getOverlay().guides).toMatchObject([
-      { kind: 'align', axis: 'y', side: 'start' },
-      { kind: 'align', axis: 'y', side: 'center' },
-      { kind: 'align', axis: 'y', side: 'end' },
+      { type: 'align', axis: 'y', side: 'start' },
+      { type: 'align', axis: 'y', side: 'center' },
+      { type: 'align', axis: 'y', side: 'end' },
     ]);
     pointer(window, 'pointerup', screen(editor, { x: c.x + 40, y: c.y + 3 }));
     expect(nodeAt(store, 'b')).toEqual({ x: 340, y: 0 });
@@ -594,7 +596,7 @@ describe('resizing', () => {
     drag(editor, e, { x: e.x + target, y: e.y }, { release: false });
     expect(sizeOf(store, 'a').w).toBe(b.x - a.x);
     expect(
-      editor.getOverlay().guides.some(g => g.kind === 'align' && g.axis === 'x')
+      editor.getOverlay().guides.some(g => g.type === 'align' && g.axis === 'x')
     ).toBe(true);
     key(window, 'Escape');
   });

@@ -8,10 +8,13 @@ import {
   itemAttributes,
   itemLink,
   itemRotation,
+  linkParts,
+  runLink,
   type Scene,
   type SceneElement,
   type SceneItem,
   type SceneKind,
+  type SceneTextRun,
 } from '@drawsmith/core/svg';
 import {
   type ComponentType,
@@ -56,6 +59,34 @@ export function groupProps(
   return out;
 }
 
+/** Lines under or through words are drawn solid across the letters, as
+ *  the SVG string, the PDF and the PNG draw them. */
+const SKIP_INK: CSSProperties = { textDecorationSkipInk: 'none' };
+
+/** One run of a line as a `<tspan>`, in its link when it has one and
+ *  links are drawn; a run with no look of its own is its bare text. */
+function runNode(run: SceneTextRun, i: number, links: boolean): ReactNode {
+  const { text, href: _, ...props } = run;
+  const linked = runLink(run);
+  const href = links ? linked : undefined;
+  // A linked run is a tspan of its own whether its link is drawn or not,
+  // so a view without links draws the same text elements.
+  const styled = Object.keys(props).length > 0 || linked !== undefined;
+  if (href === undefined)
+    return styled ? (
+      <tspan key={i} {...props}>
+        {text}
+      </tspan>
+    ) : (
+      text
+    );
+  return (
+    <a key={i} href={href}>
+      <tspan {...props}>{text}</tspan>
+    </a>
+  );
+}
+
 /** One element record drawn as the SVG element it names, with its
  *  children. A record of a type not known here draws nothing. Each
  *  `<text>` record in `spaced` has a space before it, outside it, which
@@ -65,9 +96,12 @@ export function groupProps(
 export function SceneNode({
   el,
   spaced,
+  links = true,
 }: {
   el: SceneElement;
   spaced?: ReadonlySet<SceneElement> | undefined;
+  /** Whether a run's link is drawn as one. Default true. */
+  links?: boolean;
 }): ReactElement | null {
   switch (el.type) {
     case 'g': {
@@ -77,14 +111,19 @@ export function SceneNode({
           {children.map((child, i) => (
             // Children never reorder: a scene is rebuilt, not edited.
             // biome-ignore lint/suspicious/noArrayIndexKey: see above
-            <SceneNode key={i} el={child} spaced={spaced} />
+            <SceneNode key={i} el={child} spaced={spaced} links={links} />
           ))}
         </g>
       );
     }
     case 'text': {
-      const { type: _, text, ...props } = el;
-      const line = <text {...props}>{text}</text>;
+      const { type: _, text, runs, ...props } = el;
+      const lined = el.textDecoration || runs?.some(r => r.textDecoration);
+      const line = (
+        <text {...props} style={lined ? SKIP_INK : undefined}>
+          {runs ? runs.map((r, i) => runNode(r, i, links)) : text}
+        </text>
+      );
       return spaced?.has(el) ? <> {line}</> : line;
     }
     case 'path': {
@@ -178,23 +217,33 @@ interface ItemProps {
   /** Hidden from assistive technology. */
   hidden: boolean;
   group: ItemGroup | undefined;
+  /** Whether the links of runs of text are drawn as links. */
+  links: boolean;
 }
 
 /** One item. Memoised, so a view that draws again when the set of items in
  *  sight changes only creates the items that came into it. */
 const Item = memo(
   function Item(props: ItemProps): ReactElement {
-    const { item, href, pointer, reach, hidden, group: Group } = props;
+    const { item, href, pointer, reach, hidden, group: Group, links } = props;
     // A node a keyboard reaches is named by its words: its lines are kept
     // apart in what it shows, so that name holds them as they read.
     const spaced = reach ? linesAfterFirst(item.elements) : undefined;
-    const elements: ReactNode = item.elements.map((el, i) => (
-      // biome-ignore lint/suspicious/noArrayIndexKey: records never reorder
-      <SceneNode key={i} el={el} spaced={spaced} />
-    ));
+    const [inside, outside] =
+      href !== undefined ? linkParts(item) : [item.elements, []];
     const turn = itemRotation(item);
-    const children: ReactNode =
-      turn === undefined ? elements : <g transform={turn}>{elements}</g>;
+    const drawn = (els: readonly SceneElement[]): ReactNode => {
+      const nodes = els.map((el, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: records never reorder
+        <SceneNode key={i} el={el} spaced={spaced} links={links} />
+      ));
+      return turn === undefined || els.length === 0 ? (
+        nodes
+      ) : (
+        <g transform={turn}>{nodes}</g>
+      );
+    };
+    const children = drawn(inside);
     const safe = href !== undefined;
     // The focusable element carries the name; its drawing is not read.
     // The viewer draws its own ring, which a browser's outline around an
@@ -218,9 +267,12 @@ const Item = memo(
           : undefined,
     };
     const inner = safe ? (
-      <a href={href} {...(target ?? {})}>
-        {children}
-      </a>
+      <>
+        <a href={href} {...(target ?? {})}>
+          {children}
+        </a>
+        {drawn(outside)}
+      </>
     ) : (
       children
     );
@@ -238,6 +290,7 @@ const Item = memo(
     a.pointer === b.pointer &&
     a.hidden === b.hidden &&
     a.group === b.group &&
+    a.links === b.links &&
     a.reach?.label === b.reach?.label &&
     a.reach?.tabIndex === b.reach?.tabIndex &&
     a.reach?.role === b.reach?.role
@@ -276,6 +329,7 @@ export function SceneItems(props: SceneItemsProps): ReactElement {
         reach={reach}
         hidden={focus !== undefined && reach === undefined}
         group={props.group}
+        links={props.withLinks !== false}
       />
     );
   });

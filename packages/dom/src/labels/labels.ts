@@ -4,7 +4,7 @@
 // whose plurals have more forms than English writes each one: Arabic has
 // six, which `Intl.PluralRules('ar')` tells apart.
 
-import type { DiagramGroup } from '@drawsmith/core';
+import { type DiagramGroup, type Kind, kindLabel } from '@drawsmith/core';
 import type { StepName } from '@drawsmith/core/edit';
 import type { MergeRefusal } from '@drawsmith/core/routing/edit';
 
@@ -21,7 +21,8 @@ export interface ElementCounts {
 /** What a copy, cut or paste did, as the clipboard tells it. */
 export interface ClipboardSummary extends ElementCounts {
   readonly operation: 'copy' | 'cut' | 'paste';
-  readonly status: 'ok' | 'unsupported' | 'too-large' | 'error';
+  /** `refused`: the host's `onImport` or `onExport` said no. */
+  readonly status: 'ok' | 'unsupported' | 'too-large' | 'error' | 'refused';
   /** For `unsupported`, the Mermaid keyword; for `error`, why. */
   readonly detail?: string | undefined;
 }
@@ -55,6 +56,7 @@ export type BuiltinCommandName =
   | 'moveGroup'
   | 'moveLane'
   | 'moveLifeline'
+  | 'moveRow'
   | 'moveMessage'
   | 'reorderByOne'
   | 'moveSibling'
@@ -91,7 +93,6 @@ export type BuiltinCommandName =
   | 'setLabelAt'
   | 'setLayout'
   | 'setLocked'
-  | 'setMessageY'
   | 'setRow'
   | 'setStack'
   | 'setWaypoints'
@@ -99,7 +100,25 @@ export type BuiltinCommandName =
   | 'tidy'
   | 'tidySelection'
   | 'toggleGrid'
-  | 'ungroup';
+  | 'ungroup'
+  | 'addActivation'
+  | 'moveActivation'
+  | 'resizeActivation'
+  | 'addNote'
+  | 'moveNote'
+  | 'addFragment'
+  | 'setFragmentRange'
+  | 'moveFragment'
+  | 'addSection'
+  | 'moveSection'
+  | 'removeSection'
+  | 'relabelSection'
+  | 'spaceLifelines'
+  | 'alignLifelineTops'
+  | 'setCreatedBy'
+  | 'setDestroyedBy'
+  | 'tidySequence'
+  | 'keepDrawnSpacing';
 
 /** What the label of an undo step is made from, as `stepLabel` reads it
  *  from the step's name. */
@@ -122,12 +141,23 @@ export interface StepWords {
   readonly places: number;
 }
 
+/** What text that arrived added and kept on the canvas, as the words
+ *  said at its end count it. */
+type StreamAdded = Readonly<{ nodes: number; edges: number; groups: number }>;
+
 /** The label of a step, from what it recorded. */
 export type StepLabel = (step: StepWords) => string;
 
 /** The session's own actions a control can offer: what Undo, Redo,
- *  Select all and Escape do. Delete is the `deleteElements` command. */
-export type SessionActionName = 'undo' | 'redo' | 'selectAll' | 'escape';
+ *  Select all and Escape do, and `stopStreaming`, which ends the writing
+ *  that text arriving into the editor makes, where it is. Delete is the
+ *  `deleteElements` command. */
+export type SessionActionName =
+  | 'undo'
+  | 'redo'
+  | 'selectAll'
+  | 'escape'
+  | 'stopStreaming';
 
 /** The session's own actions that only keys and `EditorSession.perform` reach:
  *  growing the selection along its edges, selecting what a frame or a
@@ -136,12 +166,14 @@ export type SessionActionName = 'undo' | 'redo' | 'selectAll' | 'escape';
 export type SessionKeyActionName =
   | 'selectConnected'
   | 'selectReachable'
+  | 'selectFollowing'
   | 'copyStyle'
   | 'pasteStyle'
   | 'selectContents'
   | 'fitSelection'
   | 'selectNodes'
   | 'selectEdges'
+  | 'nextHandle'
   | WalkActionName;
 
 /** The actions that move the selection from element to element. */
@@ -178,6 +210,9 @@ export interface Labels {
   readonly canvas: string;
   /** What kind of thing the canvas is, for `aria-roledescription`. */
   readonly canvasRole: string;
+  /** A number as this language writes it, which a kind's words are
+   *  filled with (`KindContext.number`). */
+  number(n: number): string;
   /** The selection in words, said whenever it changes. */
   selection(counts: ElementCounts): string;
   /** The selection in words when it is one group that is not drawn,
@@ -218,6 +253,11 @@ export interface Labels {
   readonly fieldUnchanged: string;
   /** Said when a field is cancelled. */
   readonly fieldCanceled: string;
+  /** The name of the small field that asks for a link's address over the
+   *  text selected in a text field (Mod+K). */
+  readonly fieldLink: string;
+  /** Said when the address typed there is not one a diagram keeps. */
+  readonly fieldLinkRefused: string;
   /** What a copy, cut or paste did, for a host to say. */
   clipboard(result: ClipboardSummary): string;
   /** Why a paste of Mermaid text gave nothing. */
@@ -269,8 +309,11 @@ export interface Labels {
    *  `setWaypoints`, a placed node `addNode`, a drawn line `connect` or
    *  `reconnect`, a run of arrow keys one `moveBy`. A host command's step
    *  is titled by an entry under its own name when the host gives one,
-   *  else by the words of its name. */
-  readonly steps: Readonly<Record<BuiltinCommandName, StepLabel>>;
+   *  else by the words of its name. `stream` titles the step of text that
+   *  arrives while a person edits: with no `value` while it is still
+   *  being written, and with the number of elements it added as `value`
+   *  once it has ended. */
+  readonly steps: Readonly<Record<BuiltinCommandName | 'stream', StepLabel>>;
   /** The label of a step nothing named, such as plain ops a host applied. */
   readonly stepUnnamed: string;
   /** Said when a connection is dropped where `canConnect`
@@ -279,26 +322,39 @@ export interface Labels {
   /** Said when Merge lines or Separate lines changes nothing, with the
    *  reason's clause from `mergeReasons` when one is known. */
   mergeRefused(reason: string | undefined): string;
-  /** Said when a message or a lifeline is dragged where something locked
-   *  keeps the sequence diagram as it is. */
-  readonly sequenceLocked: string;
-  /** Said when a key moved one end of a message to another lifeline:
-   *  the message's words, the lifeline's, and which end, `to` for the end
-   *  with the arrowhead and `from` for the end it starts from. */
-  messageEndMoved(
-    message: string,
-    lifeline: string,
-    end: 'from' | 'to'
-  ): string;
+  /** Said when something locked is dragged by a move of its diagram
+   *  kind, which changes nothing, where the kind has no word `locked` of
+   *  its own to say. */
+  readonly moveLocked: string;
   /** The words shown near the pointer over a line's end and bend
    *  handles, naming how each is held and how to give it back. */
   readonly hints: HintWords;
   /** Why lines do not merge, or an end cannot be separated: one short
    *  clause for each code, as `hints.samePoint` takes it. */
   readonly mergeReasons: Readonly<Record<MergeRefusal, string>>;
-  /** Said once, when a mind map's canvas first takes the keyboard: Tab
-   *  is the mind map's, so how to leave the canvas. */
-  readonly mindMapKeys: string;
+  /** Said when text starts to arrive into the editor. */
+  readonly streamStarted: string;
+  /** Said when the text that arrived is all there, with what it added. */
+  streamComplete(added: StreamAdded): string;
+  /** Said when the text that was arriving is stopped where it is, with
+   *  what it added. */
+  streamStopped(added: StreamAdded): string;
+  /** The words of kinds, by the kind's name (`custom:timeline` for a
+   *  host's, `mindmap` for the library's mind map, whose word `keysHelp`
+   *  is said once when a mind map's canvas first takes the keyboard):
+   *  its name in words and its own words (`Kind.words`) in the editor's
+   *  language, which the menu, the inspector, the tool rail, the history,
+   *  the dialogs and the region's chip show. A kind given to the editor
+   *  has its own label and words wherever this gives none. */
+  readonly kinds: Readonly<Record<string, KindLabels>>;
+}
+
+/** A kind's words in one language, as `labels.kinds` holds them. */
+export interface KindLabels {
+  /** Its name in words (`Kind.label`). */
+  readonly label?: string;
+  /** Its own words, by the keys of `Kind.words`. */
+  readonly words?: Readonly<Record<string, string>>;
 }
 
 /** What the hint near the pointer says over a selected line's handles:
@@ -334,18 +390,15 @@ export interface HintWords {
    *  merging, given the reason's clause when one is known: "Same point.
    *  Not merged: the dash differs." */
   samePoint(reason: string | undefined): string;
-  /** A lifeline's tail while its handle is dragged, given its length in
-   *  canvas units: "Tail 120". */
-  tail(length: number): string;
-  /** Where a dragged tail stops, at the last thing on its lifeline,
-   *  given that message's words: "Stops at Order placed". */
-  stopsAt(name: string): string;
 }
 
 /** A part of a dictionary, as `EditorRoot` and `Canvas` take it. */
 export type LabelsInput = Partial<
-  Omit<Labels, 'tools' | 'commands' | 'actions' | 'steps' | 'hints'>
+  Omit<Labels, 'tools' | 'commands' | 'actions' | 'steps' | 'hints' | 'kinds'>
 > & {
+  /** The words of a host's kinds, by the kind's name; each kind's words
+   *  are merged key by key over those already there. */
+  readonly kinds?: Readonly<Record<string, KindLabels>>;
   readonly hints?: Partial<Labels['hints']>;
   readonly tools?: Partial<Labels['tools']>;
   readonly commands?: Partial<Labels['commands']>;
@@ -356,6 +409,21 @@ export type LabelsInput = Partial<
 
 function many(n: number, one: string, more: string): string {
   return `${n} ${n === 1 ? one : more}`;
+}
+
+/** "14 elements added: 9 shapes and 5 lines.", with the parts only
+ *  when `parts` is not false. */
+function added(a: StreamAdded, parts = true): string {
+  const n = a.nodes + a.edges + a.groups;
+  if (n === 0) return 'Nothing was added.';
+  const out: string[] = [];
+  if (a.nodes) out.push(many(a.nodes, 'shape', 'shapes'));
+  if (a.edges) out.push(many(a.edges, 'line', 'lines'));
+  if (a.groups) out.push(many(a.groups, 'group', 'groups'));
+  const last = out.pop() ?? '';
+  const list = out.length ? `${out.join(', ')} and ${last}` : last;
+  const head = `${many(n, 'element', 'elements')} added`;
+  return parts ? `${head}: ${list}.` : `${head}.`;
 }
 
 /** "2 nodes and 1 edge", or empty for nothing. */
@@ -422,6 +490,7 @@ const SHAPE_NAMES: Readonly<Record<string, string>> = {
 export const DEFAULT_LABELS: Labels = {
   canvas: 'Diagram editor',
   canvasRole: 'diagram editor',
+  number: n => String(n),
   selection: c => {
     const text = counted(c);
     return text ? `${text} selected` : 'Nothing selected';
@@ -442,14 +511,18 @@ export const DEFAULT_LABELS: Labels = {
   fieldSaved: 'Saved.',
   fieldUnchanged: 'Nothing changed.',
   fieldCanceled: 'Editing cancelled.',
+  fieldLink: 'Link address',
+  fieldLinkRefused:
+    'Not a link a diagram keeps: use http, https or mailto, or a path.',
   clipboard: r => {
     if (r.status === 'too-large') return 'Too much text to paste.';
     if (r.status === 'unsupported')
       return `${r.detail ?? 'This'} diagrams cannot be pasted yet.`;
     if (r.status === 'error')
       return `Nothing was pasted${r.detail ? `: ${r.detail}` : '.'}`;
-    const what = counted(r) || 'nothing';
     const done = { copy: 'copied', cut: 'cut', paste: 'pasted' }[r.operation];
+    if (r.status === 'refused') return `Nothing was ${done}.`;
+    const what = counted(r) || 'nothing';
     return `${what.charAt(0).toUpperCase()}${what.slice(1)} ${done}.`;
   },
   pasteNoDiagram: 'No diagram.',
@@ -494,6 +567,7 @@ export const DEFAULT_LABELS: Labels = {
     moveLifeline: 'Move lifeline',
     moveMessage: 'Move message in time',
     reorderByOne: 'Reorder by one place',
+    moveRow: 'Move row',
     moveSibling: 'Move among siblings',
     moveUnder: 'Move under another node',
     moveWaypoint: 'Move bend',
@@ -502,7 +576,7 @@ export const DEFAULT_LABELS: Labels = {
     patch: 'Change',
     reconnect: 'Reconnect',
     relabel: 'Rename',
-    removeRow: 'Remove row',
+    removeRow: 'Delete row',
     removeWaypoint: 'Remove bend',
     renameGroup: 'Rename group',
     reorderElement: 'Reorder element',
@@ -528,7 +602,6 @@ export const DEFAULT_LABELS: Labels = {
     setLabelAt: 'Place label',
     setLayout: 'Set layout',
     setLocked: 'Lock or unlock',
-    setMessageY: 'Move message',
     setRow: 'Edit row',
     setStack: 'Stack or stop stacking',
     setWaypoints: 'Set bends',
@@ -537,20 +610,41 @@ export const DEFAULT_LABELS: Labels = {
     tidySelection: 'Tidy up selection',
     toggleGrid: 'Show or hide grid',
     ungroup: 'Ungroup',
+    addActivation: 'Add activation bar',
+    addFragment: 'Wrap in a fragment',
+    addNote: 'Add note',
+    addSection: 'Add section',
+    alignLifelineTops: 'Align lifeline tops',
+    moveActivation: 'Move activation bar',
+    moveFragment: 'Move fragment',
+    moveNote: 'Move note',
+    moveSection: 'Move section',
+    relabelSection: 'Rename section',
+    removeSection: 'Remove section',
+    resizeActivation: 'Resize activation bar',
+    setCreatedBy: 'Set where a lifeline starts',
+    setDestroyedBy: 'Set where a lifeline ends',
+    setFragmentRange: 'Change what a fragment holds',
+    spaceLifelines: 'Space lifelines evenly',
+    tidySequence: 'Tidy up sequence diagram',
+    keepDrawnSpacing: 'Keep the spacing as drawn',
   },
   actions: {
     undo: 'Undo',
     redo: 'Redo',
     selectAll: 'Select all',
     escape: 'Clear selection',
+    stopStreaming: 'Stop writing',
     selectConnected: 'Select connected',
     selectReachable: 'Select all connected',
+    selectFollowing: 'Select this and what follows',
     copyStyle: 'Copy style',
     pasteStyle: 'Paste style',
     selectContents: 'Select contents',
     fitSelection: 'Zoom to selection',
     selectNodes: 'Select only nodes',
     selectEdges: 'Select only lines',
+    nextHandle: 'Go to the next handle',
     selectNext: 'Select next',
     selectPrevious: 'Select previous',
     extendNext: 'Add next to selection',
@@ -578,6 +672,10 @@ export const DEFAULT_LABELS: Labels = {
   bendsRemoved: (bends, lines) =>
     `${many(bends, 'bend', 'bends')} removed from ${lines === 1 ? 'a line' : `${lines} lines`}`,
   steps: {
+    stream: w =>
+      typeof w.value === 'number'
+        ? `Wrote ${many(w.value, 'element', 'elements')}`
+        : 'Writing…',
     addChild: w =>
       w.count ? `Added a child to ${or(w.name, 'a node')}` : 'Added a node',
     addSibling: w => `Added a node after ${or(w.name, 'a node')}`,
@@ -620,9 +718,24 @@ export const DEFAULT_LABELS: Labels = {
     moveGroup: w => `Moved ${els(w)} in the list`,
     moveLane: w =>
       `Moved ${or(w.name, 'a lane')} to another place among the lanes`,
-    moveLifeline: w => `Moved ${or(w.name, 'a lifeline')} to another place`,
+    moveLifeline: w =>
+      w.count > 1
+        ? `Moved ${els(w)}`
+        : w.value === 'kept'
+          ? `Moved ${or(w.name, 'a lifeline')}`
+          : `Moved ${or(w.name, 'a lifeline')} to another place`,
+    moveRow: w =>
+      w.value === 'before'
+        ? `Moved a row of ${or(w.name, 'a box')} up`
+        : w.value === 'after'
+          ? `Moved a row of ${or(w.name, 'a box')} down`
+          : `Moved a row of ${or(w.name, 'a box')}`,
     moveMessage: w =>
-      `Moved ${or(w.name, 'a message')} to another place in time`,
+      w.count > 1
+        ? `Moved ${els(w)}`
+        : w.value === 'kept'
+          ? `Moved ${or(w.name, 'a message')}`
+          : `Moved ${or(w.name, 'a message')} to another place in time`,
     reorderByOne: w => `Moved ${els(w)} ${w.value === 'up' ? 'up' : 'down'}`,
     moveWaypoint: () => 'Moved a bend',
     paste: w => `Pasted ${els(w)}`,
@@ -632,7 +745,7 @@ export const DEFAULT_LABELS: Labels = {
         ? `Moved an end of ${or(w.name, 'a line')} along its side`
         : `Reconnected ${or(w.name, 'a line')}`,
     relabel: w => (w.value ? `Renamed ${w.value}` : `Cleared ${els(w)}`),
-    removeRow: w => `Removed a row from ${or(w.name, 'a box')}`,
+    removeRow: w => `Deleted a row from ${or(w.name, 'a box')}`,
     removeWaypoint: () => 'Removed a bend',
     renameGroup: w =>
       w.value ? `Renamed ${w.value}` : `Cleared the title of ${els(w)}`,
@@ -681,7 +794,6 @@ export const DEFAULT_LABELS: Labels = {
         : `Placed the label of ${or(w.name, 'a line')}`,
     setLayout: () => 'Changed the layout',
     setLocked: w => `${w.value ? 'Locked' : 'Unlocked'} ${els(w)}`,
-    setMessageY: () => 'Moved a message',
     setRow: w => `Edited a row of ${or(w.name, 'a box')}`,
     setStack: w =>
       w.value === null
@@ -697,11 +809,30 @@ export const DEFAULT_LABELS: Labels = {
     tidySelection: w => `Tidied up ${els(w)}`,
     toggleGrid: () => 'Turned the grid on or off',
     ungroup: w => `Ungrouped ${els(w)}, keeping what it held`,
+    addActivation: () => 'Added an activation bar',
+    moveActivation: () => 'Moved an activation bar',
+    resizeActivation: () => 'Resized an activation bar',
+    addNote: () => 'Added a note',
+    moveNote: w => `Moved ${or(w.name, 'a note')}`,
+    addFragment: w => `Wrapped ${els(w)} in a fragment`,
+    setFragmentRange: w => `Changed what ${or(w.name, 'a fragment')} holds`,
+    moveFragment: w => `Moved ${or(w.name, 'a fragment')}`,
+    addSection: w => `Added a section to ${or(w.name, 'a fragment')}`,
+    moveSection: w => `Moved a section of ${or(w.name, 'a fragment')}`,
+    removeSection: w => `Removed a section from ${or(w.name, 'a fragment')}`,
+    relabelSection: w => `Renamed a section of ${or(w.name, 'a fragment')}`,
+    spaceLifelines: w => `Spaced ${els(w)} evenly`,
+    alignLifelineTops: w => `Aligned the tops of ${els(w)}`,
+    setCreatedBy: w => `Changed where ${or(w.name, 'a lifeline')} starts`,
+    setDestroyedBy: w => `Changed where ${or(w.name, 'a lifeline')} ends`,
+    tidySequence: () => 'Tidied up the sequence diagram',
+    keepDrawnSpacing: () => 'Kept the sequence diagram spaced as drawn',
   },
   stepUnnamed: 'Edited',
-  sequenceLocked: 'Locked, so the sequence diagram did not change.',
-  messageEndMoved: (message, lifeline, end) =>
-    `${message || 'The message'} now ${end === 'to' ? 'goes to' : 'comes from'} ${lifeline || 'another lifeline'}`,
+  streamStarted: 'The diagram is being written.',
+  streamComplete: a => `Diagram complete. ${added(a)}`,
+  streamStopped: a => `Writing stopped. ${added(a, false)}`,
+  moveLocked: 'Locked, so nothing moved.',
   connectionRefused: reason =>
     reason ? `Not connected: ${reason}` : 'Not connected.',
   mergeRefused: reason => (reason ? `Not merged: ${reason}.` : 'Not merged.'),
@@ -719,8 +850,6 @@ export const DEFAULT_LABELS: Labels = {
     mergesWith: n => `Merges with ${many(n, 'line', 'lines')}`,
     samePoint: reason =>
       reason ? `Same point. Not merged: ${reason}.` : 'Same point. Not merged.',
-    tail: length => `Tail ${length}`,
-    stopsAt: name => (name ? `Stops at ${name}` : 'Stops here'),
   },
   mergeReasons: {
     off: 'connecting is off',
@@ -738,8 +867,7 @@ export const DEFAULT_LABELS: Labels = {
     'named-port': 'the end is on a named point of its shape',
     'by-itself': 'these lines merge by themselves',
   },
-  mindMapKeys:
-    'Mind map. Tab adds a child, Enter a sibling, Space folds a branch. To leave the map, press Escape, then Tab.',
+  kinds: {},
 };
 
 /**
@@ -755,7 +883,7 @@ export function stepLabel(
   const command = step.command;
   if (!command) return labels.stepUnnamed;
   const label = (labels.steps as Readonly<Record<string, StepLabel>>)[command];
-  if (!label) return wordsOf(command);
+  if (!label) return kindCommandWord(labels, command) ?? wordsOf(command);
   const names = step.names ?? [];
   const line = (n: string | undefined) => (n ?? '').replace(/\s+/g, ' ').trim();
   return label({
@@ -782,7 +910,82 @@ export function mergeLabels(
     actions: { ...base.actions, ...input.actions },
     steps: { ...base.steps, ...input.steps },
     hints: { ...base.hints, ...input.hints },
+    kinds: input.kinds ? laidOver(base.kinds, input.kinds) : base.kinds,
   } as Labels;
+}
+
+/** The words of `over` laid on `base`, kind by kind and word by word. */
+function laidOver(
+  base: Labels['kinds'],
+  over: Labels['kinds']
+): Labels['kinds'] {
+  const out: Record<string, KindLabels> = { ...base };
+  for (const [name, given] of Object.entries(over)) {
+    const was = out[name];
+    out[name] = {
+      ...was,
+      ...given,
+      ...(was?.words || given?.words
+        ? { words: { ...was?.words, ...given?.words } }
+        : {}),
+    };
+  }
+  return out;
+}
+
+/** The dictionaries already given their kinds' own words, by kinds list. */
+const WITH_KINDS = new WeakMap<Labels, WeakMap<object, Labels>>();
+
+/**
+ * `labels` with the label and the words each of `kinds` brings, under
+ * those `labels` already holds for it: the words the editor shows of a
+ * kind, the host's translation first. The same dictionary for the same
+ * two arguments.
+ */
+export function withKinds(
+  labels: Labels,
+  kinds: readonly Kind[] | undefined
+): Labels {
+  if (!Array.isArray(kinds) || kinds.length === 0) return labels;
+  let byKinds = WITH_KINDS.get(labels);
+  if (!byKinds) {
+    byKinds = new WeakMap();
+    WITH_KINDS.set(labels, byKinds);
+  }
+  const known = byKinds.get(kinds);
+  if (known) return known;
+  const own: Record<string, KindLabels> = {};
+  for (const kind of kinds)
+    if (typeof kind?.name === 'string')
+      own[kind.name] = {
+        label: kindLabel(kind),
+        ...(kind.words ? { words: kind.words } : {}),
+      };
+  const out = { ...labels, kinds: laidOver(own, labels.kinds) };
+  byKinds.set(kinds, out);
+  return out;
+}
+
+/** The word of the kind named `kind` under `key` in `labels`, or
+ *  undefined when it has none. */
+export function kindWord(
+  labels: Labels,
+  kind: string,
+  key: string
+): string | undefined {
+  const words = labels.kinds[kind]?.words;
+  return words && Object.hasOwn(words, key) ? words[key] : undefined;
+}
+
+/** The kind's word for a kind's command by its full name
+ *  (`custom:timeline/addAfter`), or undefined. */
+export function kindCommandWord(
+  labels: Labels,
+  command: string
+): string | undefined {
+  const slash = command.indexOf('/');
+  if (!command.startsWith('custom:') || slash < 0) return undefined;
+  return kindWord(labels, command.slice(0, slash), command.slice(slash + 1));
 }
 
 /** Counts of each kind of element among `ids`, by `kindOf`. */
@@ -800,8 +1003,9 @@ export function countKinds(
 
 /** What a region (a group with a `layout`) is called in lists, headings
  *  and the selection's words: its `name` or its title, else the word for
- *  what its rule draws, `labels.mindMapRegion`, `sequenceRegion` or
- *  `layoutRegion` ("Mind map", "Sequence diagram", "Layout"). */
+ *  what its rule draws, `labels.mindMapRegion`, `sequenceRegion`, the
+ *  label of the kind its rule names (`labels.kinds`) or `layoutRegion`
+ *  ("Mind map", "Sequence diagram", "Timeline", "Layout"). */
 export function regionWords(
   group: Pick<DiagramGroup, 'name' | 'label' | 'layout'>,
   labels: Labels = DEFAULT_LABELS
@@ -809,6 +1013,8 @@ export function regionWords(
   const own = group.name ?? group.label;
   if (own) return own;
   const rule = group.layout?.name;
+  const kind = rule ? labels.kinds[rule]?.label : undefined;
+  if (kind) return kind;
   return rule === 'radial'
     ? labels.mindMapRegion
     : rule === 'sequence'

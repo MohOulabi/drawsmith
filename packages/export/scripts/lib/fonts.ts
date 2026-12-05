@@ -19,6 +19,7 @@ import {
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { inflateSync } from 'node:zlib';
+import { obliqueFont, obliqueName } from '../../src/fonts/oblique.ts';
 import { woffToSfnt } from '../../src/fonts/woff.ts';
 
 /** The package's own folder. */
@@ -65,6 +66,7 @@ export function writeFonts(out: string = FONTS_OUT, force = false): string {
   const emoji = emojiWoffFiles();
   const wanted = [
     ...CORE_FILES,
+    ...CORE_FILES.map(obliqueName),
     ...LICENSES,
     ...emoji.map(emojiName),
     'NotoEmoji-OFL.txt',
@@ -73,6 +75,12 @@ export function writeFonts(out: string = FONTS_OUT, force = false): string {
   mkdirSync(out, { recursive: true });
   for (const f of [...CORE_FILES, ...LICENSES])
     copyFileSync(join(CORE_FONTS, f), join(out, f));
+  // the oblique faces a run in italic is drawn with (`fonts/oblique.ts`)
+  for (const f of CORE_FILES)
+    writeFileSync(
+      join(out, obliqueName(f)),
+      obliqueFont(new Uint8Array(readFileSync(join(CORE_FONTS, f))))
+    );
   const from = emojiPackage();
   for (const f of emoji)
     writeFileSync(

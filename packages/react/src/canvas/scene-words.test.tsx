@@ -5,11 +5,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   HOST_SHAPE_WORDS,
+  RICH_TEXT_LOSSES,
   ROTATED_WORDS,
   SCENE_WORD_LOSSES,
 } from '../../../core/src/svg/scene-words.losses';
 import {
   hostShapes,
+  richText,
   rotated,
   sceneWords,
 } from '../../../core/src/svg/test-docs';
@@ -579,5 +581,50 @@ describe('the turned nodes document, in every writer of items', () => {
       });
       expect(turnsIn).toEqual([want]);
     }
+  });
+});
+
+describe('labels in several looks, in every writer of items', () => {
+  let rich: Scene;
+  let richString: El[];
+  /** The string's groups for the scene with no item carrying a link: what
+   *  a writer that draws no links writes, its words in the order drawn. */
+  let richUnlinked: El[];
+
+  beforeAll(async () => {
+    const doc = coerceDoc(richText().doc).doc;
+    const drawn = await drawDiagram({ doc }, { worker: false });
+    if (drawn?.status !== 'ok') throw new Error('not drawn');
+    rich = drawn.scene;
+    const plain = (g: El) => less(g, { attrs: LIVE_ONLY });
+    richString = itemGroups(renderSvg(rich, { colors: 'page' })).map(plain);
+    const bare: Scene = {
+      ...rich,
+      items: rich.items.map(({ href: _, ...item }) => item),
+    };
+    richUnlinked = itemGroups(renderSvg(bare, { colors: 'page' })).map(g =>
+      less(g, { attrs: LIVE_ONLY, unlink: true })
+    );
+  });
+
+  it('SceneSvg writes the runs as the string does', () => {
+    expect(RICH_TEXT_LOSSES.viewer.loses).toEqual([]);
+    const groups = groupsOf(<SceneSvg scene={rich} />);
+    expect(groups.map(g => less(g, { attrs: LIVE_ONLY }))).toEqual(richString);
+    expect(renderToStaticMarkup(<SceneSvg scene={rich} />)).toContain(
+      'text-decoration-skip-ink:none'
+    );
+  });
+
+  it('the canvas writes them less every link', () => {
+    expect(RICH_TEXT_LOSSES.canvas.loses).toEqual(['link']);
+    const small = groupsOf(
+      <SceneItems scene={rich} group={MarkedGroup} withLinks={false} />
+    );
+    expect(small.map(g => less(g, { attrs: LIVE_ONLY }))).toEqual(richUnlinked);
+    const large = groupsOf(
+      <CanvasItems scene={rich} shift={() => undefined} />
+    );
+    expect(large.map(g => less(g, { attrs: LIVE_ONLY }))).toEqual(richUnlinked);
   });
 });

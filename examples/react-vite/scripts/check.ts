@@ -880,6 +880,7 @@ try {
     ['architecture', 'Architecture'],
     ['checkout', 'Checkout flow'],
     ['payment', 'Sequence: payment'],
+    ['json', 'A document as JSON'],
   ] as const) {
     await showSample(label);
     await evaluate(`document.querySelector('.zoom .fit').click()`);

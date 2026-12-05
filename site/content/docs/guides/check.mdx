@@ -47,7 +47,7 @@ By the end of this page your editor lists what breaks your rules as people work,
 - **Refuse, or repair.** `validateDoc` refuses anything that is not exactly right and says where. `coerceDoc` repairs what it can and lists in `notes` what it changed. A route for people's own saves can repair. A route that takes a model's or another program's output usually refuses, so the sender learns what was wrong.
 - **Tell a model the format first.** `@drawsmith/core/schema.json` is the diagram's JSON Schema, every field with its default in plain words, to give a model as it is. [Draw what an AI model writes](/docs/guides/model-output) uses it.
 - **The same rules on the command line.** `run` from `@drawsmith/cli` takes `rules`, and its `check` reports their findings with the file's other problems ([Check diagrams in CI](/docs/guides/ci)).
-- **Rules for workflows.** `@drawsmith/workflow` gives each kind of step rules of its own, whose findings name the step ([Control which steps can connect](/docs/guides/workflow-connections)).
+- **Rules for workflows.** `@drawsmith/workflow` gives each step type rules of its own, whose findings name the step ([Control which steps can connect](/docs/guides/workflow-connections)).
 - **A rule that throws.** `runRules` reports it as a finding of its own and runs the others.
 
 ## What this does not do

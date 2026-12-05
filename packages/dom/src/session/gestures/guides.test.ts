@@ -73,8 +73,8 @@ function middleOf(editor: EditorSession): Point {
 function lines(editor: EditorSession, axis: 'x' | 'y') {
   return editor
     .getOverlay()
-    .guides.filter(g => g.kind === 'align' && g.axis === axis)
-    .map(g => (g.kind === 'align' ? { side: g.side, at: g.at } : null));
+    .guides.filter(g => g.type === 'align' && g.axis === axis)
+    .map(g => (g.type === 'align' ? { side: g.side, at: g.at } : null));
 }
 
 describe('the guides a move shows', () => {
@@ -174,7 +174,7 @@ describe('the guides a bend shows', () => {
     const shown = editor.getOverlay().guides;
     expect(shown.length).toBeGreaterThan(0);
     expect(shown.every(g => g.axis === 'x')).toBe(true);
-    expect(shown[0]).toMatchObject({ kind: 'align', at: 250 });
+    expect(shown[0]).toMatchObject({ type: 'align', at: 250 });
   });
 
   it('shows one line for a bend on the edge of a box', async () => {
@@ -428,7 +428,7 @@ describe("taking a neighbour's size while resizing", () => {
   }
 
   function sizes(editor: EditorSession) {
-    return editor.getOverlay().guides.filter(g => g.kind === 'size');
+    return editor.getOverlay().guides.filter(g => g.type === 'size');
   }
 
   it('takes the width of the box above, and marks both', async () => {
@@ -441,7 +441,7 @@ describe("taking a neighbour's size while resizing", () => {
     expect(nodeOf(store, 'r')).toMatchObject({ x: 20, w: 140 });
     expect(editor.getOverlay().guides).toEqual([
       {
-        kind: 'size',
+        type: 'size',
         axis: 'x',
         size: 140,
         boxes: [
@@ -498,7 +498,7 @@ describe("taking a neighbour's size while resizing", () => {
     const again = handleAt(editor, 'e');
     drag(editor, again, { x: again.x + 240, y: again.y }, { release: false });
     expect(nodeOf(store, 'r')).toMatchObject({ x: 20, w: 380 });
-    expect(editor.getOverlay().guides).toMatchObject([{ kind: 'align' }]);
+    expect(editor.getOverlay().guides).toMatchObject([{ type: 'align' }]);
   });
 
   it('places the marker by the box as applied, when narrowing wraps the text', async () => {
@@ -613,7 +613,7 @@ describe("taking a neighbour's size while resizing", () => {
 
 describe('choosing the guides to show', () => {
   const line = (axis: 'x' | 'y', at: number): SnapGuide => ({
-    kind: 'align',
+    type: 'align',
     axis,
     at,
     from: 0,
@@ -622,7 +622,7 @@ describe('choosing the guides to show', () => {
     boxes: [{ id: 'a', side: 'start' }],
   });
   const gap = (axis: 'x' | 'y'): SnapGuide => ({
-    kind: 'gap',
+    type: 'gap',
     axis,
     size: 20,
     gaps: [{ before: 'a', after: null, start: 0, end: 20, at: 5 }],

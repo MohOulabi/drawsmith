@@ -15,15 +15,15 @@ function box(id: string, x: number, y: number, w = 100, h = 50): SnapBox {
 }
 
 function aligns(guides: readonly SnapGuide[]): AlignGuide[] {
-  return guides.filter((g): g is AlignGuide => g.kind === 'align');
+  return guides.filter((g): g is AlignGuide => g.type === 'align');
 }
 
 function gapsOf(guides: readonly SnapGuide[]): GapGuide[] {
-  return guides.filter((g): g is GapGuide => g.kind === 'gap');
+  return guides.filter((g): g is GapGuide => g.type === 'gap');
 }
 
 function sizesOf(guides: readonly SnapGuide[]): SizeGuide[] {
-  return guides.filter((g): g is SizeGuide => g.kind === 'size');
+  return guides.filter((g): g is SizeGuide => g.type === 'size');
 }
 
 describe('moving', () => {
@@ -44,7 +44,7 @@ describe('moving', () => {
     expect(out.y).toBe('align');
     expect(out.guides).toEqual([
       {
-        kind: 'align',
+        type: 'align',
         axis: 'x',
         at: 300,
         from: 0,
@@ -53,7 +53,7 @@ describe('moving', () => {
         boxes: [{ id: 'b', side: 'start' }],
       },
       {
-        kind: 'align',
+        type: 'align',
         axis: 'y',
         at: 0,
         from: 0,
@@ -127,7 +127,7 @@ describe('moving', () => {
     expect(out.x).toBe('align');
     expect(out.guides).toEqual([
       {
-        kind: 'align',
+        type: 'align',
         axis: 'x',
         at: 0,
         from: 0,
@@ -136,7 +136,7 @@ describe('moving', () => {
         boxes: [{ id: 'a', side: 'start' }],
       },
       {
-        kind: 'align',
+        type: 'align',
         axis: 'x',
         at: 50,
         from: 0,
@@ -145,7 +145,7 @@ describe('moving', () => {
         boxes: [{ id: 'a', side: 'center' }],
       },
       {
-        kind: 'align',
+        type: 'align',
         axis: 'x',
         at: 100,
         from: 0,
@@ -184,7 +184,7 @@ describe('moving', () => {
       { axis: 'y', side: 'end', at: 50 },
     ]);
     // Every line across before every one down, lines before gaps.
-    expect(out.guides.map(g => `${g.axis} ${g.kind}`)).toEqual([
+    expect(out.guides.map(g => `${g.axis} ${g.type}`)).toEqual([
       'x gap',
       'y align',
       'y align',
@@ -243,7 +243,7 @@ describe('moving', () => {
     expect(out.x).toBe('spacing');
     expect(gapsOf(out.guides)).toEqual([
       {
-        kind: 'gap',
+        type: 'gap',
         axis: 'x',
         size: 50,
         gaps: [
@@ -261,7 +261,7 @@ describe('moving', () => {
     expect(out.x).toBe('spacing');
     expect(gapsOf(out.guides)).toEqual([
       {
-        kind: 'gap',
+        type: 'gap',
         axis: 'x',
         size: 50,
         gaps: [
@@ -468,7 +468,7 @@ describe('resizing', () => {
     expect(out).toMatchObject({ x: 'size', y: null });
     expect(out.guides).toEqual([
       {
-        kind: 'size',
+        type: 'size',
         axis: 'x',
         size: 140,
         boxes: [
@@ -486,7 +486,7 @@ describe('resizing', () => {
     expect(out).toMatchObject({ x: null, y: 'size' });
     expect(out.guides).toEqual([
       {
-        kind: 'size',
+        type: 'size',
         axis: 'y',
         size: 80,
         boxes: [
@@ -547,7 +547,7 @@ describe('resizing', () => {
     const out = s2.resize(box('m', 0, 200), 'e', 37, 0);
     expect(out.box.w).toBe(140);
     expect(out.x).toBe('align');
-    expect(out.guides.map(g => g.kind)).toEqual(['align', 'size']);
+    expect(out.guides.map(g => g.type)).toEqual(['align', 'size']);
   });
 
   it('takes size before spacing on a tie, and shows both', () => {
@@ -560,7 +560,7 @@ describe('resizing', () => {
     const out = s2.resize(box('m', 150, 0, 150, 50), 'e', 47, 0);
     expect(out.box.w).toBe(200);
     expect(out.x).toBe('size');
-    expect(out.guides.map(g => g.kind)).toEqual(['size', 'gap']);
+    expect(out.guides.map(g => g.type)).toEqual(['size', 'gap']);
     // The nearer of two stops wins, whichever kind it is.
     const s3 = createSnap([box('a', 0, 0), box('c', 400, 0)]);
     const near = s3.resize(box('m', 150, 0, 150, 50), 'e', 47, 0);

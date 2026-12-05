@@ -2,11 +2,11 @@
 // with one way out for each reply it offers and one for anything else, and
 // a hand-off to a person. A question waits for the person's answer: the
 // run holds there, and the next turn resumes it from that step with the
-// reply. One set of kinds is made for each language, once.
+// reply. One set of types is made for each language, once.
 
 import type { DiagramDoc, DiagramNode } from '@drawsmith/core';
 import {
-  defineStepKinds,
+  defineSteps,
   hasStart,
   runStepRules,
   type StepSettings,
@@ -23,7 +23,7 @@ type Lang = 'en' | 'ar';
 type Texts = { en: string; ar: string };
 type Reply = { id: string; text: Texts };
 
-const DIALOGUE_KINDS = {
+const DIALOGUE_STEP_TYPES = {
   greeting: {
     outs: [{ name: 'next', maxEdges: 1 }],
     settings: { texts: { en: 'Hello', ar: 'مرحبًا' } },
@@ -49,19 +49,19 @@ const DIALOGUE_KINDS = {
   handoff: { ins: [{ name: 'in' }], settings: { queue: 'support' } },
 } as const;
 
-/** The kinds in a language, made once for it. */
-function dialogueKinds(lang: Lang) {
-  return defineStepKinds(DIALOGUE_KINDS, {
+/** The types in a language, made once for it. */
+function dialogueStepTypes(lang: Lang) {
+  return defineSteps(DIALOGUE_STEP_TYPES, {
     labels: {
-      kinds:
+      stepTypes:
         lang === 'en'
           ? { question: 'Question', handoff: 'Hand-off' }
           : { question: 'سؤال', handoff: 'تحويل' },
     },
   });
 }
-const KINDS = { en: dialogueKinds('en'), ar: dialogueKinds('ar') };
-type DialogueMap = typeof DIALOGUE_KINDS;
+const STEP_TYPES = { en: dialogueStepTypes('en'), ar: dialogueStepTypes('ar') };
+type DialogueMap = typeof DIALOGUE_STEP_TYPES;
 
 /** What the bot said, as a server would send it. */
 interface Said {
@@ -90,7 +90,9 @@ function handlers(lang: Lang, said: Said[]): StepHandlers<DialogueMap> {
         return;
       }
       const reply = String(values.in);
-      const known = KINDS[lang].portsOf(step).outs.some(p => p.name === reply);
+      const known = STEP_TYPES[lang]
+        .portsOf(step)
+        .outs.some(p => p.name === reply);
       return { [known ? reply : 'fallback']: undefined };
     },
     handoff: ({ settings, runId }) => {
@@ -99,10 +101,14 @@ function handlers(lang: Lang, said: Said[]): StepHandlers<DialogueMap> {
   };
 }
 
-function node(id: string, kind: string, settings: StepSettings): DiagramNode {
+function node(
+  id: string,
+  stepType: string,
+  settings: StepSettings
+): DiagramNode {
   return {
     id,
-    shape: `custom:${kind}`,
+    shape: `custom:${stepType}`,
     label: id,
     meta: { settings },
   };
@@ -140,24 +146,31 @@ const DIALOGUE: DiagramDoc = {
 async function turn(lang: Lang, options: RunOptions) {
   const said: Said[] = [];
   const events: RunEvent[] = [];
-  const ended = await runWorkflow(KINDS[lang], DIALOGUE, handlers(lang, said), {
-    ...options,
-    onEvent: e => events.push(e),
-  }).ended;
+  const ended = await runWorkflow(
+    STEP_TYPES[lang],
+    DIALOGUE,
+    handlers(lang, said),
+    {
+      ...options,
+      onEvent: e => events.push(e),
+    }
+  ).ended;
   return { said, events, ended };
 }
 
 describe('a chatbot dialogue', () => {
   it('gives a question one way out per reply, from its own settings', () => {
     const ask = DIALOGUE.nodes[1] as DiagramNode;
-    expect(KINDS.en.portsOf(ask).outs.map(p => [p.name, p.required])).toEqual([
+    expect(
+      STEP_TYPES.en.portsOf(ask).outs.map(p => [p.name, p.required])
+    ).toEqual([
       ['yes', true],
       ['no', true],
       ['fallback', undefined],
     ]);
-    expect(KINDS.en.kindOf(ask)).toBe('question');
+    expect(STEP_TYPES.en.typeOf(ask)).toBe('question');
     // Every reply has its line, so the rules find nothing.
-    const rules = [...KINDS.en.pack.rules, hasStart(KINDS.en)];
+    const rules = [...STEP_TYPES.en.pack.rules, hasStart(STEP_TYPES.en)];
     expect(runStepRules(DIALOGUE, rules)).toEqual([]);
     // A reply with no line is a finding, named by the reply, and the step
     // it led to is then reached by nothing.
@@ -219,8 +232,8 @@ describe('a chatbot dialogue', () => {
     expect(limited.ended).toMatchObject({ outcome: 'limit', limit: 2 });
   });
 
-  it('keeps the words of each language in its own kinds', () => {
-    expect(KINDS.en.labelOf('question')).toBe('Question');
-    expect(KINDS.ar.labelOf('question')).toBe('سؤال');
+  it('keeps the words of each language in its own step types', () => {
+    expect(STEP_TYPES.en.labelOf('question')).toBe('Question');
+    expect(STEP_TYPES.ar.labelOf('question')).toBe('سؤال');
   });
 });

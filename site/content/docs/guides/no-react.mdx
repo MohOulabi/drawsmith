@@ -35,9 +35,9 @@ npm install @drawsmith/dom @drawsmith/core
 
 **3. Draw the picture.** `session.getScene()` is the picture as plain records, a new object only when something in it changed. `renderSvg` writes it as SVG, in <Lines example='no-react' file='src/editor.ts' mark='paint' />. Writing the whole picture again on each change is fine for a small diagram.
 
-**4. Draw what goes over it.** `session.getOverlay()` is the outlines of what is selected, the resize handles and the rectangle a drag draws, in <Lines example='no-react' file='src/editor.ts' mark='overlay' />. Their sizes are divided by the zoom, so they look the same at every zoom.
+**4. Draw what goes over it.** `drawOverlays` from `@drawsmith/dom/overlay` draws the outlines of what is selected, the handles, the connection points, the rectangle a drag draws and the rest into the same group, in <Lines example='no-react' file='src/editor.ts' mark='overlay' />. It draws what the React canvas draws, keeps it in step with the session, and changes only the elements that changed. Their sizes are divided by the zoom, so they look the same at every zoom.
 
-**5. Draw again on each change, and stop.** `session.subscribe(paint)` calls `paint` whenever the scene or the overlay changes, in <Lines example='no-react' file='src/editor.ts' mark='stop' />. `stop` releases every listener and ends the session with `session.destroy()`. Call it when the element leaves the page.
+**5. Draw again on each change, and stop.** `session.subscribe(paint)` calls `paint` whenever the scene changes, in <Lines example='no-react' file='src/editor.ts' mark='stop' />. `stop` releases every listener, takes the overlay away and ends the session with `session.destroy()`. Call it when the element leaves the page.
 
 **6. Wire your own buttons.** `src/main.ts` starts the editor on the page's `<svg>`, in <Lines example='no-react' file='src/main.ts' mark='start' />. The store has `undo` and `redo`, and `store.subscribe` says when to turn the buttons on or off, in <Lines example='no-react' file='src/main.ts' mark='buttons' />.
 
@@ -54,7 +54,7 @@ npm install @drawsmith/dom @drawsmith/core
 ## Options
 
 - **Keep the diagram.** `store.getState().doc` is the diagram to save, and `store.subscribe` tells you when it changes ([Change a diagram from code](/docs/guides/change-in-code)).
-- **More of the overlay.** `field` is the text field over a stage being renamed. Without it, a double click opens nothing. `connect` is the connection points and the line being drawn from one. `guides` are what to draw where a dragged box snapped, each with a `kind`: draw nothing for a kind you do not know, since more may come. `hover`, `drop`, `ghost`, `bends` and `hint` are smaller helps.
+- **A look of your own.** `drawOverlays(session, stage, looks)` takes a function per overlay that returns plain records (`{ type: 'path', d: 'M0 -7L6 5H-6Z' }`) for each item, in place of the library's look. Return `item.default` to keep the library's. What you return is put at the item's place with its name and state, so it still takes the press. To leave an overlay out, name the others in `createEditor`'s `overlays`, which also stops it taking a press.
 - **Change a running session in place.** `setTheme`, `setFontSet`, `setLabels`, `setMarks`, `setCanConnect`, `setSnapping` and `setDefinitions` (your shapes, layouts, rules, commands and extensions) keep the selection, the history and the view. The rest of what people may do is held by the store, which `store.setPolicy` changes.
 - **Keys and words.** `keymap: createKeymap(bindings, { platform })` gives your own keys, and `labels: mergeLabels(words)` your own words ([Keyboard shortcuts](/docs/guides/shortcuts), [Translate the editor](/docs/guides/translate)).
 - **The clipboard.** Copy, cut and paste work on the element, and a paste takes Drawsmith JSON, Mermaid, PlantUML or draw.io. `onClipboard` is told what each did. `clipboard: false` turns it off for an app with its own. `attachClipboard`, `addBeside` and `replaceDoc` are the parts to build one from.
@@ -64,6 +64,7 @@ npm install @drawsmith/dom @drawsmith/core
 
 ## What this does not do
 
+- It does not draw the text field over a stage being renamed. That is `field` in `session.getOverlay()`, a field of your page's own, and without it a double click opens nothing.
 - It does not draw the scene item by item. A binding for a framework draws each item and keeps the ones that did not change, as the React canvas does.
 - The `@drawsmith/dom` main entry, with the viewport and the marks, ships no editing code. Editing is `@drawsmith/dom/edit` only.
 

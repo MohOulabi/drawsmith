@@ -36,6 +36,21 @@
         "typescript": "^5.9.3",
       },
     },
+    "examples/kinds": {
+      "name": "@drawsmith/example-kinds",
+      "version": "0.0.0",
+      "dependencies": {
+        "@drawsmith/core": "workspace:*",
+        "@drawsmith/dom": "workspace:*",
+      },
+      "devDependencies": {
+        "@drawsmith/checks": "workspace:*",
+        "@types/bun": "^1.4.4",
+        "typescript": "^5.9.3",
+        "vite": "^8.3.8",
+        "vitest": "^4.1.10",
+      },
+    },
     "examples/lineweight": {
       "name": "@drawsmith/example-lineweight",
       "version": "0.0.0",
@@ -103,6 +118,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@drawsmith/core": "workspace:*",
+        "@drawsmith/dom": "workspace:*",
         "@drawsmith/export": "workspace:*",
         "@drawsmith/icons": "workspace:*",
         "@drawsmith/react": "workspace:*",
@@ -518,6 +534,8 @@
     "@drawsmith/core": ["@drawsmith/core@workspace:packages/core"],
 
     "@drawsmith/dom": ["@drawsmith/dom@workspace:packages/dom"],
+
+    "@drawsmith/example-kinds": ["@drawsmith/example-kinds@workspace:examples/kinds"],
 
     "@drawsmith/example-lineweight": ["@drawsmith/example-lineweight@workspace:examples/lineweight"],
 

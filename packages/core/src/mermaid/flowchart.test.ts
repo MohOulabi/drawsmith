@@ -655,7 +655,7 @@ describe('labels', () => {
     expect(r.warnings.map(w => w.code)).toEqual(['unknown-entity']);
   });
 
-  it('takes Markdown and HTML formatting out, with a note', () => {
+  it('reads Markdown and HTML formatting as runs, with no note', () => {
     const r = read(
       flow(
         'A["`**Bold** and _italic_ and snake_case`"] --> B["<b>strong</b> text"]'
@@ -665,10 +665,13 @@ describe('labels', () => {
       'Bold and italic and snake_case',
       'strong text',
     ]);
-    expect(r.warnings.map(w => w.code)).toEqual([
-      'formatting-dropped',
-      'formatting-dropped',
+    expect(r.doc.nodes[0]?.labelRuns).toEqual([
+      { text: 'Bold', fontWeight: 700 },
+      { text: ' and ' },
+      { text: 'italic', italic: true },
+      { text: ' and snake_case' },
     ]);
+    expect(r.warnings.map(w => w.code)).toEqual([]);
   });
 
   it('reads a quoted label over several lines, without its indent', () => {

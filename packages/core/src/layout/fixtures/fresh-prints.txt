@@ -22,7 +22,7 @@ mermaid/flowchart/document-approval-shapes.mmd 2e0e603e6407452a
 mermaid/flowchart/edge-ids-and-invisible-links.mmd 91d2c6aeb0e91f8b
 mermaid/flowchart/k8s-cluster.mmd 5b1dd935107b9278
 mermaid/flowchart/long-labels-incident.mmd 9e6fc241f6d3bae9
-mermaid/flowchart/markdown-strings.mmd e103ea34dc19d10c
+mermaid/flowchart/markdown-strings.mmd 88ed44e334e886f8
 mermaid/flowchart/mermaid11-shape-syntax.mmd 3e9447c2ca57956c
 mermaid/flowchart/microservices-mesh.mmd c0a7cd74b9b22964
 mermaid/flowchart/mixed-ar-en-release.mmd 2622b7e000fc7c8e

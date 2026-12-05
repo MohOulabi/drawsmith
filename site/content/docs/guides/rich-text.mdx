@@ -1,0 +1,93 @@
+---
+title: Write rich text in labels
+description: Make part of a label bold, italic, underlined, struck through, coloured, larger, in another font or linked, and know what each export and each file format keeps of it.
+---
+
+By the end of this page a label in your diagram has a bold word, an italic word and a link inside it, and you know how a person makes the same in the editor.
+
+## Is this the one you want?
+
+- **Use this** for a look on part of a label: one bold word, a coloured warning, a link in a sentence.
+- **Want the whole label in one look?** Set it in the element's `style`: `fontWeight`, `italic`, `underline`, `strikethrough`, `textColor`, `fontSize` and `font`. See [Style the diagram](/docs/guides/theme).
+
+## What you need
+
+- A document you write as JSON, as in [Use a document](/docs/learn/use-a-document).
+- Nothing new to install.
+
+## Steps
+
+**1. Keep the whole text in `label`.** The label always holds every character. A reader that knows nothing of runs draws it in one look, so nothing is ever lost.
+
+**2. Cut the same text into runs in `labelRuns`.** Each run has its `text` and, beside it, only what looks different from the rest of the label:
+
+```json title="app/order-flow.json"
+{
+  "id": "api",
+  "label": "Orders API, see the runbook",
+  "labelRuns": [
+    { "text": "Orders API", "fontWeight": 700 },
+    { "text": ", see the " },
+    { "text": "runbook", "underline": true, "link": "https://example.com/runbook" }
+  ]
+}
+```
+
+The runs' texts joined are exactly the label. A run may set `fontWeight`, `italic`, `underline`, `strikethrough`, `textColor` (a palette key or a hex colour), `fontScale` (a share of the label's size, from 0.25 to 4), `font` and `link`. `false` takes away a slant or a line the element's style draws, for that run only.
+
+**3. Do the same on frames and lines.** A group's title takes `labelRuns`. A line takes `labelRuns` for its middle label, and `fromLabelRuns` and `toLabelRuns` for the labels at its ends.
+
+## Check it works
+
+1. Draw the document. "Orders API" is bold and "runbook" is underlined.
+2. Open it in the viewer and click "runbook". The link opens. A node with a link of its own still opens its own link everywhere else on it.
+3. Change the label to `Orders service, see the runbook` and draw it again. "Orders" stays bold: runs are fitted to a changed label by the text the two share.
+
+## In the editor
+
+A person makes the same looks in the ready-made editor. Below it runs with the text bar on, over a document whose labels already hold runs.
+
+<Example name='rich-text-editor' />
+
+The one changed prop is <Lines example='rich-text-editor' file='app/editor/diagram-editor.tsx' mark='bar' />. Without it the chords below still work, only the bar is not shown.
+
+Double-click a label and select some of its words. The field shows each look as you type, so the words keep the width and the line breaks they are drawn with. The text is saved with its looks when the field closes.
+
+| Chord | What it does |
+| --- | --- |
+| Mod+B | Bold, or regular again where all of it is bold |
+| Mod+I | Italic, or upright again |
+| Mod+U | Underline, or none |
+| Mod+Shift+X | A line through, or none |
+| Mod+K | Asks for a link's address. An empty address takes the link off |
+| Mod+\\ | Clears every look over the selection |
+| Mod+Z | Takes back the last change in the field, once a look has changed |
+
+Text pasted from a page or a document keeps its bold, italic, underline, lines through and links. A link the document would refuse, such as one that runs a script, is left out and its words are kept.
+
+The text bar does the same with the pointer: B, I, U and S, a palette colour for the words, and a link with a button that takes it off. The inspector's Text section has Italic, Underline and Strikethrough buttons for the whole label.
+
+From code, `setRunStyle`, `clearRunStyle`, `replaceText` and `runStyleOver` in `@drawsmith/core/edit` change a label's runs, and `relabel` takes `runs` beside `label`.
+
+## What each output keeps
+
+- **SVG, the viewer and Markdown** keep everything.
+- **The editor's canvas** keeps everything but links: a press selects.
+- **PNG** keeps everything but links. A run in italic is drawn with an oblique face the package ships.
+- **PDF** keeps everything, a run's link as a link of its own.
+- **Far away** no text is drawn at all.
+- **Mermaid** flowcharts keep bold, italic, underline and lines through as `<b>`, `<i>`, `<u>` and `<s>`, and say what else they left out. Other Mermaid types keep none and say so.
+- **draw.io** keeps every look as an HTML label, except a run that takes away its label's slant or line, which it says.
+- **PlantUML** is read as plain text, with a note that formatting was left out.
+
+## What this does not do
+
+- Looks on part of a label are set in one label at a time, while its field is open.
+- Safari draws an Arabic word whose letters change look in the middle a little wider than it is measured, so such a word may touch its node's edge there and wrap in the field. Chrome draws it at the measured width.
+
+## If it does not work
+
+- **The label is drawn in one look, with a note that the runs were fitted or left out.** The runs did not spell the label. `coerceDoc` fits them to the label by the text the two share, and leaves them out when they share none. Write the runs from the label you keep.
+- **`validateDoc` says `invalid-runs`.** Two neighbouring runs look the same, a run starts on a combining mark, no run looks different, or one run covers a whole node label with a look its style can say. `coerceDoc` puts them in their one form for you.
+
+[Troubleshooting](/docs/learn/troubleshooting) gathers what can go wrong on every step.

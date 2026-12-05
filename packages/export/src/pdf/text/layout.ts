@@ -31,6 +31,42 @@ import { type HarfBuzz, type ShapedGlyph, shaperOf } from './shape';
 
 const bidi = bidiFactory();
 
+/** How far an italic run is leant where its face has no italic: as the
+ *  flattener leans a line and a browser leans an upright face. */
+const SLANT = 0.25;
+
+/** Where a face draws a line under and through its text and how thick,
+ *  in font units above the baseline: from `post` and `OS/2`, else a
+ *  twentieth of the em under and a third of it through. */
+function decorationOf(face: Sfnt): {
+  underline: number;
+  underlineSize: number;
+  strike: number;
+  strikeSize: number;
+} {
+  const view = new DataView(
+    face.file.buffer,
+    face.file.byteOffset,
+    face.file.byteLength
+  );
+  const post = face.tables.get('post');
+  const os2 = face.tables.get('OS/2');
+  const em = face.upem;
+  const underlineSize =
+    (post && view.getInt16(post.offset + 10)) || Math.round(em / 20);
+  const strikeSize =
+    (os2 && os2.length >= 30 && view.getInt16(os2.offset + 26)) ||
+    underlineSize;
+  return {
+    underline: (post && view.getInt16(post.offset + 8)) || -Math.round(em / 10),
+    underlineSize,
+    strike:
+      (os2 && os2.length >= 30 && view.getInt16(os2.offset + 28)) ||
+      Math.round(em / 3.5),
+    strikeSize,
+  };
+}
+
 /** Characters that steer bidi and draw nothing. */
 const BIDI_CONTROLS = /[؜‎‏‪-‮⁦-⁩]/;
 /** Characters that join a cluster to the one before it: marks, joiners
@@ -64,14 +100,63 @@ interface Char {
   /** Its index in the line's text, in UTF-16 units. */
   at: number;
   family: string;
+  look: Look;
   level: number;
   script: string;
   face?: Sfnt;
 }
 
-/** A shaped run: its face and glyphs in drawing order. */
+/** How a stretch of a line is set beyond its family: what its `tspan`
+ *  and its `a` say, over the line's own. */
+interface Look {
+  weight: number;
+  italic: boolean;
+  size: number;
+  /** Its own colour, as written; absent: the line's. */
+  fill?: string;
+  under: boolean;
+  strike: boolean;
+  href?: string;
+}
+
+function sameLook(a: Look, b: Look): boolean {
+  return (
+    a.weight === b.weight &&
+    a.italic === b.italic &&
+    a.size === b.size &&
+    a.fill === b.fill &&
+    a.under === b.under &&
+    a.strike === b.strike &&
+    a.href === b.href
+  );
+}
+
+/** A look with what `el` says over it. */
+function lookOf(el: XmlElement, over: Look): Look {
+  const out = { ...over };
+  const weight = attr(el, 'font-weight');
+  if (weight !== undefined) out.weight = weightOf(weight);
+  const style = attr(el, 'font-style');
+  if (style !== undefined)
+    out.italic = style === 'italic' || style === 'oblique';
+  const size = Number.parseFloat(attr(el, 'font-size') ?? '');
+  if (size > 0) out.size = size;
+  const fill = attr(el, 'fill');
+  if (fill !== undefined) out.fill = fill;
+  const lines = attr(el, 'text-decoration');
+  if (lines !== undefined) {
+    out.under = lines.includes('underline');
+    out.strike = lines.includes('line-through');
+  }
+  const href = attr(el, 'href') ?? attr(el, 'xlink:href');
+  if (el.name === 'a' && href !== undefined) out.href = href;
+  return out;
+}
+
+/** A shaped run: its face, its look and glyphs in drawing order. */
 interface Run {
   face: Sfnt;
+  look: Look;
   level: number;
   glyphs: ShapedGlyph[];
 }
@@ -99,31 +184,37 @@ export function familyList(value: string): string[] {
     .filter(f => f.length > 0);
 }
 
-/** The characters of a text element and the family each is set in, white
- *  space collapsed as SVG does without `xml:space`. */
+/** The characters of a text element, with the family and the look each
+ *  is set in, white space collapsed as SVG does without `xml:space`. */
 function charactersOf(
   el: XmlElement,
-  family: string
-): { text: string; families: string[] } {
+  family: string,
+  base: Look
+): { text: string; families: string[]; looks: Look[] } {
   let text = '';
   const families: string[] = [];
-  const walk = (node: XmlElement, fam: string): void => {
+  const looks: Look[] = [];
+  const walk = (node: XmlElement, fam: string, look: Look): void => {
     for (const c of node.children)
       if (c.kind === 'text') {
         for (const u of c.text.replace(/[\n\r\t]/g, ' ')) {
           if (u === ' ' && (text === '' || text.endsWith(' '))) continue;
           text += u;
-          for (let i = 0; i < u.length; i++) families.push(fam);
+          for (let i = 0; i < u.length; i++) {
+            families.push(fam);
+            looks.push(look);
+          }
         }
-      } else if (c.kind === 'element' && c.name === 'tspan')
-        walk(c, attr(c, 'font-family') ?? fam);
+      } else if (c.kind === 'element' && (c.name === 'tspan' || c.name === 'a'))
+        walk(c, attr(c, 'font-family') ?? fam, lookOf(c, look));
   };
-  walk(el, family);
+  walk(el, family, lookOf(el, base));
   while (text.endsWith(' ')) {
     text = text.slice(0, -1);
     families.pop();
+    looks.pop();
   }
-  return { text, families };
+  return { text, families, looks };
 }
 
 /** The weight a `font-weight` names. */
@@ -181,11 +272,16 @@ export async function layoutLine(
 ): Promise<PlacedText | undefined> {
   const size = style.size;
   if (!(size > 0)) return undefined;
-  const { text, families } = charactersOf(el, style.family);
+  const lineLook: Look = {
+    weight: weightOf(style.weight),
+    italic: style.style === 'italic' || style.style === 'oblique',
+    size,
+    under: false,
+    strike: false,
+  };
+  const { text, families, looks } = charactersOf(el, style.family, lineLook);
   if (!text.trim()) return undefined;
   const { levels } = bidi.getEmbeddingLevels(text, 'ltr');
-  const weight = weightOf(style.weight);
-  const italic = style.style === 'italic' || style.style === 'oblique';
   const chars: Char[] = [];
   let at = 0;
   for (const ch of text) {
@@ -197,6 +293,7 @@ export async function layoutLine(
       cp: ch.codePointAt(0) as number,
       at: here,
       family: families[here] as string,
+      look: looks[here] as Look,
       level: levels[here] ?? 0,
       script: scriptOf(ch),
     });
@@ -204,7 +301,8 @@ export async function layoutLine(
   if (chars.length === 0) return undefined;
   // a face for each character
   const firstFace = async (
-    stack: readonly string[]
+    stack: readonly string[],
+    { weight, italic }: Look
   ): Promise<Sfnt | undefined> => {
     for (const f of stack)
       for (const s of book.facesFor(f, weight, italic)) {
@@ -217,6 +315,7 @@ export async function layoutLine(
     c: Char,
     stack: readonly string[]
   ): Promise<Sfnt | undefined> => {
+    const { weight, italic } = c.look;
     for (const f of [...stack, ...fallbacks])
       for (const s of book.facesFor(f, weight, italic)) {
         const face = await book.covers(s, c.cp);
@@ -227,16 +326,24 @@ export async function layoutLine(
   let previous: Char | undefined;
   for (const c of chars) {
     const stack = familyList(c.family);
-    if (previous?.face && JOINS_BEFORE.test(c.ch)) c.face = previous.face;
+    /* A mark or joiner goes with the character before it, in its face,
+       unless it begins a stretch of another look: a joiner written at the
+       edge of a run joins the letters of that run's own face. */
+    if (
+      previous?.face &&
+      JOINS_BEFORE.test(c.ch) &&
+      sameLook(previous.look, c.look)
+    )
+      c.face = previous.face;
     else {
       const face = await faceFor(c, stack);
       if (face) c.face = face;
       else if (c.ch !== ' ') {
-        const first = await firstFace([...stack, ...fallbacks]);
+        const first = await firstFace([...stack, ...fallbacks], c.look);
         if (!first) return undefined;
         c.face = first;
         missing.push({ ch: c.ch, family: stack[0] ?? '' });
-      } else c.face = await firstFace([...stack, ...fallbacks]);
+      } else c.face = await firstFace([...stack, ...fallbacks], c.look);
     }
     if (!c.face) return undefined;
     previous = c;
@@ -257,13 +364,20 @@ export async function layoutLine(
   for (let i = 1; i <= chars.length; i++) {
     const a = chars[start] as Char;
     const b = chars[i];
-    if (b && b.face === a.face && b.level === a.level && b.script === a.script)
+    if (
+      b &&
+      b.face === a.face &&
+      b.level === a.level &&
+      b.script === a.script &&
+      sameLook(b.look, a.look)
+    )
       continue;
     const slice = chars.slice(start, i);
     const face = a.face as Sfnt;
     const script = a.script === 'Zzzz' ? '' : a.script;
     runs.push({
       face,
+      look: a.look,
       level: a.level,
       glyphs: shaperOf(harfbuzz, face).shape(
         slice.map(c => ({ cp: c.cp, at: c.at })),
@@ -307,7 +421,7 @@ export async function layoutLine(
   });
   let width = 0;
   for (const r of visual)
-    for (const g of r.glyphs) width += (g.advance * size) / r.face.upem;
+    for (const g of r.glyphs) width += (g.advance * r.look.size) / r.face.upem;
   const x = Number.parseFloat(attr(el, 'x') ?? '0') || 0;
   const y = Number.parseFloat(attr(el, 'y') ?? '0') || 0;
   const left =
@@ -319,9 +433,34 @@ export async function layoutLine(
   let ascent = 0;
   let descent = 0;
   for (const r of visual) {
-    ascent = Math.max(ascent, (r.face.ascent * size) / r.face.upem);
-    descent = Math.max(descent, (-r.face.descent * size) / r.face.upem);
+    ascent = Math.max(ascent, (r.face.ascent * r.look.size) / r.face.upem);
+    descent = Math.max(descent, (-r.face.descent * r.look.size) / r.face.upem);
   }
+  /* Where each run starts and ends along the line, for its lines and its
+     link. */
+  const spans: { run: Run; from: number; to: number }[] = [];
+  let along = left;
+  for (const r of visual) {
+    const from = along;
+    for (const g of r.glyphs) along += (g.advance * r.look.size) / r.face.upem;
+    spans.push({ run: r, from, to: along });
+  }
+  const links = spans
+    .filter(p => p.run.look.href !== undefined && p.to > p.from)
+    .map(({ run, from, to }) => {
+      const k = run.look.size / run.face.upem;
+      const top = y - run.face.ascent * k;
+      const bottom = y - run.face.descent * k;
+      return {
+        href: run.look.href as string,
+        corners: [
+          [from, top],
+          [to, top],
+          [from, bottom],
+          [to, bottom],
+        ] as [number, number][],
+      };
+    });
   const actual = readsInOrder(visual, chars)
     ? undefined
     : chars.map(c => c.ch).join('');
@@ -351,7 +490,8 @@ export async function layoutLine(
       [left, y + descent],
       [left + width, y + descent],
     ],
-    draw(out: Content, resources: Resources) {
+    ...(links.length > 0 ? { links } : {}),
+    draw(out: Content, resources: Resources, color: (css?: string) => string) {
       if (actual !== undefined)
         out.op(`/Span <</ActualText ${pdfText(actual)}>> BDC`);
       out.op('BT');
@@ -360,40 +500,72 @@ export async function layoutLine(
       let cursor = Number.NaN;
       let lineY = Number.NaN;
       let current = '';
+      let paint = color();
+      let lean = 0;
       let items: string[] = [];
       const flush = (): void => {
         if (items.length) out.op(`[${items.join(' ')}] TJ`);
         items = [];
       };
       for (const { run, font, key, codes } of placed) {
-        const k = size / run.face.upem;
-        const name = resources.font(key);
+        const runSize = run.look.size;
+        const k = runSize / run.face.upem;
+        const name = `${resources.font(key)} ${num(runSize)}`;
         if (name !== current) {
           flush();
-          out.op(`/${name} ${num(size)} Tf`);
+          out.op(`/${name} Tf`);
           current = name;
+        }
+        const ink = color(run.look.fill);
+        if (ink !== paint) {
+          flush();
+          out.op(ink);
+          paint = ink;
+        }
+        /* An italic run with no italic face is leant as a browser leans
+           the upright face, a quarter of the height above the baseline. */
+        const slant = run.look.italic && !run.face.italic ? SLANT : 0;
+        if (slant !== lean) {
+          flush();
+          lean = slant;
+          lineY = Number.NaN;
         }
         run.glyphs.forEach((g, i) => {
           const gx = pen + g.dx * k;
           const gy = y - g.dy * k;
-          if (gy !== lineY || !(Math.abs(gx - cursor) < 50 * size)) {
+          if (gy !== lineY || !(Math.abs(gx - cursor) < 50 * runSize)) {
             flush();
-            out.op(`1 0 0 -1 ${num(gx)} ${num(gy)} Tm`);
+            out.op(`1 0 ${num(lean)} -1 ${num(gx)} ${num(gy)} Tm`);
             cursor = gx;
             lineY = gy;
           } else if (Math.abs(gx - cursor) > 1e-9) {
-            items.push(num((-(gx - cursor) * 1000) / size));
+            items.push(num((-(gx - cursor) * 1000) / runSize));
             cursor = gx;
           }
           const code = codes[i] as number;
           items.push(`<${code.toString(16).padStart(4, '0')}>`);
-          cursor += (font.width(g.glyph) * size) / 1000;
+          cursor += (font.width(g.glyph) * runSize) / 1000;
           pen += g.advance * k;
         });
       }
       flush();
       out.op('ET');
       if (actual !== undefined) out.op('EMC');
+      // lines under and through runs, from each face's own measures
+      for (const { run, from, to } of spans) {
+        if (!(run.look.under || run.look.strike) || to <= from) continue;
+        const k = run.look.size / run.face.upem;
+        const m = decorationOf(run.face);
+        out.op(color(run.look.fill));
+        for (const [on, at, thick] of [
+          [run.look.under, m.underline, m.underlineSize],
+          [run.look.strike, m.strike, m.strikeSize],
+        ] as const)
+          if (on)
+            out.op(
+              `${num(from)} ${num(y - at * k - (thick * k) / 2)} ${num(to - from)} ${num(thick * k)} re f`
+            );
+      }
     },
   };
 }

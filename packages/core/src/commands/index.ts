@@ -1,6 +1,15 @@
 export { keptBends, type MovedBox } from '../geometry/bends';
 export type { MergeRefusal } from '../model/ends';
 export type {
+  HeaderAsk,
+  HeaderSnapResult,
+  SequenceDrawn,
+  SequenceSnapResult,
+  SequenceStop,
+  TailAsk,
+} from '../model/sequence-snap';
+export { sequenceSnap } from '../model/sequence-snap';
+export type {
   AddConnectedNodeArgs,
   ConnectedNodePlan,
 } from './add-connected';
@@ -17,6 +26,7 @@ export {
 } from './auto-layout';
 export { type BendChangeOptions, bendChangeOps } from './bends';
 export type { Box } from './boxes';
+export { connectRuleOf } from './connect-rule';
 export type { ConnectSelectedArgs } from './connect-selected';
 export { connectSelected } from './connect-selected';
 export { connectedSelection, kindSelection } from './connected';
@@ -30,6 +40,7 @@ export type {
   GridSizeArgs,
   GridStyle,
   LayoutArgs,
+  MoveRowArgs,
   RowArgs,
 } from './document';
 export {
@@ -38,6 +49,7 @@ export {
   GRID_SIZE,
   GRID_SIZE_MAX,
   GRID_SIZE_MIN,
+  moveRow,
   removeRow,
   setBackground,
   setDirection,
@@ -103,7 +115,6 @@ export type {
   DistributeArgs,
   LabelAtArgs,
   MatchSizeArgs,
-  MessageYArgs,
   MoveArgs,
   ResizeArgs,
   ResizeByArgs,
@@ -124,7 +135,6 @@ export {
   resizeBy,
   rotate,
   setLabelAt,
-  setMessageY,
   setWaypoints,
 } from './geometry';
 export type { DocIconContent, SetDocIconArgs } from './icons';
@@ -165,6 +175,11 @@ export type {
   CanConnectQuestion,
   ConnectionEnd,
   EditPolicy,
+  ExportEvent,
+  ImportEvent,
+  ImportFormat,
+  OnExport,
+  OnImport,
 } from './policy';
 export {
   ABILITIES,
@@ -182,23 +197,70 @@ export type { ResizeParts, ResizeSelectionArgs } from './resize-selection';
 export { resizeParts, resizeSelection } from './resize-selection';
 export type {
   AddMessageArgs,
+  FragmentEdge,
+  HeldRange,
+  LifelineTurn,
+  MessageTurn,
   MoveLifelineArgs,
   MoveMessageArgs,
   SequenceParts,
 } from './sequence';
 export {
   addMessage,
+  followingSelection,
   moveLifeline,
   moveMessage,
   sequenceOf,
 } from './sequence';
 export type {
-  SequenceDrawn,
-  SequenceSnapResult,
-  SequenceStop,
-  TailAsk,
-} from './sequence-snap';
-export { sequenceSnap } from './sequence-snap';
+  AddFragmentArgs,
+  AddSectionArgs,
+  MoveFragmentArgs,
+  MoveSectionArgs,
+  RelabelSectionArgs,
+  SectionArgs,
+  SetFragmentRangeArgs,
+} from './sequence-fragment';
+export {
+  addFragment,
+  addSection,
+  messagesWithin,
+  moveFragment,
+  moveSection,
+  relabelSection,
+  removeSection,
+  setFragmentRange,
+} from './sequence-fragment';
+export type {
+  LifelineMessageArgs,
+  SpaceLifelinesArgs,
+} from './sequence-lifeline';
+export {
+  alignLifelineTops,
+  setCreatedBy,
+  setDestroyedBy,
+  spaceLifelines,
+} from './sequence-lifeline';
+export type {
+  AddActivationArgs,
+  AddNoteArgs,
+  MoveActivationArgs,
+  MoveNoteArgs,
+  ResizeActivationArgs,
+} from './sequence-parts';
+export {
+  addActivation,
+  addNote,
+  moveActivation,
+  moveNote,
+  resizeActivation,
+} from './sequence-parts';
+export type { KeepDrawnSpacingArgs } from './sequence-room';
+export { keepDrawnSpacing } from './sequence-room';
+export type { SpacedPart } from './sequence-space';
+export { respace, rowRooms } from './sequence-space';
+export type { TidySequenceArgs } from './sequence-tidy';
+export { tidySequence } from './sequence-tidy';
 export type {
   GroupArgs,
   RenameGroupArgs,
@@ -223,6 +285,13 @@ export {
 } from './structure';
 export type { StyleArgs, StylePatch } from './style';
 export { elementStyle, styleReach, styleSelection } from './style';
+export type { RichText, RunStyleOver } from './text-runs';
+export {
+  clearRunStyle,
+  replaceText,
+  runStyleOver,
+  setRunStyle,
+} from './text-runs';
 export type { TidyArgs, TidySelectionArgs } from './tidy';
 export { canTidy, tidy, tidySelection } from './tidy';
 export type {

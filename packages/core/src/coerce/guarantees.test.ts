@@ -16,6 +16,7 @@ import {
   NODE,
   NODE_STYLE,
   NOTATION,
+  TEXT_RUN,
 } from './fields';
 import { mulberry32, validDoc } from './test-docs';
 
@@ -31,6 +32,7 @@ const rand = mulberry32(20261112);
 const GENERATED = Array.from({ length: 1_500 }, () =>
   validDoc(rand, 12, {
     angles: true,
+    spacing: true,
     backdrops: true,
     folds: true,
     icons: true,
@@ -39,6 +41,7 @@ const GENERATED = Array.from({ length: 1_500 }, () =>
     regions: true,
     shadows: true,
     stacks: true,
+    runs: true,
   })
 );
 
@@ -83,7 +86,11 @@ describe('a valid document comes back unchanged', { timeout: 60_000 }, () => {
         note('DocIcon', icon);
         for (const p of icon.paths) note('IconPath', p);
       }
+      const runs = (list: readonly object[] | undefined) => {
+        for (const r of list ?? []) note('TextRun', r);
+      };
       for (const n of doc.nodes) {
+        runs(n.labelRuns);
         note('DiagramNode', n);
         note('NodeStyle', n.style);
         note('Padding', n.style?.padding);
@@ -91,11 +98,15 @@ describe('a valid document comes back unchanged', { timeout: 60_000 }, () => {
         for (const b of n.branches ?? []) note('FragmentBranch', b);
       }
       for (const e of doc.edges) {
+        runs(e.labelRuns);
+        runs(e.fromLabelRuns);
+        runs(e.toLabelRuns);
         note('DiagramEdge', e);
         note('EdgeStyle', e.style);
         for (const p of e.waypoints ?? []) note('Point', p);
       }
       for (const g of doc.groups ?? []) {
+        runs(g.labelRuns);
         note('DiagramGroup', g);
         note('GroupStyle', g.style);
         note('GroupLayout', g.layout);
@@ -144,6 +155,7 @@ describe('the field specs match the schema', () => {
     DocIcon: DOC_ICON,
     Notation: NOTATION,
     IconPath: ICON_PATH,
+    TextRun: TEXT_RUN,
   };
   it.each(Object.entries(SPECS))('%s', (type, spec) => {
     const keys = OBJECT_TYPES.find(([t]) => t === type)?.[1] ?? [];

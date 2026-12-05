@@ -37,6 +37,7 @@ import {
   PointSchema,
   PortSchema,
   ShapeSchema,
+  TextRunSchema,
 } from './schemas';
 
 /** Each named schema becomes a `$defs` entry named after its TypeScript
@@ -65,6 +66,7 @@ export const DEFS: readonly [z.ZodMiniType, string][] = [
   [PointSchema, 'Point'],
   [PortSchema, 'PortName'],
   [ShapeSchema, 'ShapeName'],
+  [TextRunSchema, 'TextRun'],
 ];
 
 /** Doc comments of a type and of its properties. */

@@ -40,6 +40,7 @@ import type {
   Size,
   Sizes,
 } from '../geometry/types';
+import type { Kind } from '../kinds/kind';
 import { backdropIds } from '../model/backdrop';
 import { END_FIELDS, ENDS, type EndName, endOf } from '../model/ends';
 import { laidOutAs } from '../model/layout-of';
@@ -71,7 +72,7 @@ import { type ShapeRegistry, shapeRegistry } from '../shapes/registry';
 import { roundPx } from '../text/rules';
 import { type Branch, branchBetween, trimInside } from './branch';
 import { busesOf, busRuns, type EdgeBuses } from './bus';
-import { clearDocOfFrames, type Slide } from './clear-frames';
+import { type Cleared, clearDocOfFrames, type Slide } from './clear-frames';
 import { clipEnds, type OutlineOf, outlinesFor } from './clip-ends';
 import { placeEndLabels } from './end-labels';
 import {
@@ -121,6 +122,9 @@ export interface RoutingOptions {
   /** The layout of a document that names none; see
    *  `DrawingOptions.defaultLayout`. Give every step the same. */
   defaultLayout?: DefaultLayout | undefined;
+  /** The host's own kinds; see `DrawingOptions.kinds`. Give every step
+   *  the same. */
+  kinds?: readonly Kind[] | undefined;
 }
 
 /** How far off its outline an end may come back before it is moved. */
@@ -741,20 +745,7 @@ export class DocRouting {
       if (plain) paths.push(plain);
     }
     if (this.clearFrames) {
-      const groups: GroupBox[] = [];
-      for (const [id, b] of this.boxes)
-        if (!this.nodeById.has(id)) groups.push({ id, ...b });
-      const slid = clearDocOfFrames(
-        this.doc,
-        { nodes: this.nodes, groups: this.frames, edges: paths },
-        groups,
-        this.shapes,
-        (id, p) => {
-          const box = this.boxes.get(id);
-          const polys = box && this.outlineOf(id, box);
-          return !!polys && distanceToOutline(polys, p) <= OUTLINE_SLACK;
-        }
-      );
+      const slid = this.keepOffFrames(paths);
       // A label slot on a stretch that was slid goes with it; a route that
       // lost a step has none left.
       for (const id of slid.reshaped) slots.delete(id);
@@ -769,6 +760,28 @@ export class DocRouting {
     }
     this.placeLabels(paths, slots);
     return paths;
+  }
+
+  /** Slides the stretches of `paths` that run beside a drawn frame's
+   *  border off it where nothing else changes (`clearDocOfFrames`), in
+   *  place; with `only`, the stretches of those edges alone, every other
+   *  path left as it is. Labels are not placed again. */
+  keepOffFrames(paths: EdgePath[], only?: ReadonlySet<Id>): Cleared {
+    const groups: GroupBox[] = [];
+    for (const [id, b] of this.boxes)
+      if (!this.nodeById.has(id)) groups.push({ id, ...b });
+    return clearDocOfFrames(
+      this.doc,
+      { nodes: this.nodes, groups: this.frames, edges: paths },
+      groups,
+      this.shapes,
+      (id, p) => {
+        const box = this.boxes.get(id);
+        const polys = box && this.outlineOf(id, box);
+        return !!polys && distanceToOutline(polys, p) <= OUTLINE_SLACK;
+      },
+      only
+    );
   }
 }
 

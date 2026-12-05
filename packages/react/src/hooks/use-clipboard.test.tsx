@@ -98,3 +98,15 @@ describe('useClipboard', () => {
     expect(result.current.canCut).toBe(false);
   });
 });
+
+describe('useClipboard under an onExport', () => {
+  it("writes nothing and cuts nothing when the root's onExport refuses", async () => {
+    const { store, wrapper } = withStore(row(2), { onExport: () => false });
+    const { result } = renderHook(() => useClipboard(), { wrapper });
+    act(() => store.select(['n0']));
+    expect(await result.current.copy()).toBe(false);
+    expect(await result.current.cut()).toBe(false);
+    expect(written).toEqual([]);
+    expect(store.getState().doc.nodes).toHaveLength(2);
+  });
+});

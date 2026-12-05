@@ -16,9 +16,18 @@
 
 import { isSequenceDoc } from '../model/backdrop';
 import { placingRegion } from '../model/region';
-import type { DiagramDoc, DiagramEdge, DiagramNode, Id } from '../model/types';
+import type {
+  DiagramDoc,
+  DiagramEdge,
+  DiagramNode,
+  Id,
+  MessageRange,
+  Point,
+} from '../model/types';
+import { type Shift, shiftAt, shiftRange } from '../ops/messages';
 import type { EdgeContent, Op } from '../ops/types';
 import { isLocked, lookup } from './model';
+import { dropOp, originOp, roomOps } from './sequence-space';
 import type { Command, CommandResult } from './types';
 
 const NOTHING: CommandResult = { ops: [] };
@@ -103,14 +112,19 @@ export interface AddMessageArgs {
   /** Its place in time among the messages of its diagram, from 0 (before
    *  the first) to their number (after the last). Absent: after the last. */
   index?: number;
-  /** The edge's other fields (label, `messageType`, style). Absent
-   *  `messageType`: the format's default, a synchronous call. */
+  /** The edge's other fields (label, `messageType`, `loopSide`, style).
+   *  Absent `messageType`: the format's default, a synchronous call. */
   edge?: Omit<EdgeContent, 'from' | 'to' | 'variant'>;
+  /** The room above messages of its diagram, by id, as `moveMessage`
+   *  takes it, the new message named by its `edge.id`: so it lands at a
+   *  height of its own and those after it stay where they are. Absent:
+   *  it takes the next row, and those after it move down. */
+  rooms?: Readonly<Record<Id, number | null>>;
 }
 
 /**
  * Adds a message between two lifelines of one sequence diagram, at a
- * place in time, and selects it. A bar, a note or a fragment takes it in
+ * place in time and with the room it is given, and selects it. A bar, a note or a fragment takes it in
  * when it lands after the range's first message and no later than its
  * last. Nothing happens unless both are lifelines of the same diagram
  * (the whole document, or one sequence region), or when either is locked
@@ -132,41 +146,267 @@ export const addMessage: Command<AddMessageArgs> = (ctx, args) => {
     seq.messages,
     turn(args.index, seq.messages.length)
   );
+  const own = args.rooms?.[edge.id];
+  if (typeof own === 'number' && Number.isFinite(own))
+    edge.room = Math.round(own);
   const op: Op = { op: 'connect', from, to, edge };
   if (at !== undefined) op.at = at;
-  return { ops: [op], select: [edge.id] };
+  return {
+    ops: [op, ...roomOps(seq.messages, args.rooms)],
+    select: [edge.id],
+  };
 };
+
+/** What a message moved in time does at the edge of a fragment it lands
+ *  on: `in` takes it into the fragment, `out` lets it go. */
+export type FragmentEdge = 'in' | 'out';
+
+/** Another message moved in the same step as the one `moveMessage` names,
+ *  to its own place in time. */
+export interface MessageTurn {
+  /** The message. */
+  id: Id;
+  /** Its new place in time, counted as `MoveMessageArgs.index` is, among
+   *  the messages as they stand once those before it have moved. */
+  index: number;
+}
 
 /** Arguments of `moveMessage`. */
 export interface MoveMessageArgs {
   /** The message. */
   id: Id;
   /** Its new place in time among the messages of its diagram, counted
-   *  without it: 0 is first, their number less one is last. */
-  index: number;
+   *  without it: 0 is first, their number less one is last. Absent: it
+   *  keeps its place. */
+  index?: number;
+  /** Other messages of its diagram moved in the same step, each to its own
+   *  place in time, in this order after it. Absent: none. */
+  others?: readonly MessageTurn[];
+  /** The room above messages of its diagram, by id, as the document's
+   *  `room` holds it: a number sets it, null gives it back. A message not
+   *  named keeps its own (see `respace`). Absent: none changes. */
+  rooms?: Readonly<Record<Id, number | null>>;
+  /** Fragments whose edge the message lands on, by id: `in` takes it in
+   *  when the fragment ends just before it or starts just after it, `out`
+   *  lets it go when it is the fragment's first or last message and the
+   *  fragment holds another. Any other is left as it is. Absent: the
+   *  fragments it lands in are those its place in time puts it in. */
+  fragments?: Readonly<Record<Id, FragmentEdge>>;
+  /** Bars, notes and fragments, by id, with the messages each runs from
+   *  and to once the messages have moved: for a hand move of several
+   *  messages, which says here what covered only those messages when
+   *  they were taken hold of, so it goes with them however the drag
+   *  went. Absent: what covers only messages moved in this step goes
+   *  with them. */
+  ranges?: Readonly<Record<Id, HeldRange>>;
+  /** Where the sequence region round it is drawn from (the group's `x`
+   *  and `y`), so what the move did not name stays where it is on the
+   *  canvas. Absent, or in a whole sequence document: it stays. */
+  origin?: Point;
+}
+
+/** The messages a bar, a note or a fragment runs from and to. */
+export interface HeldRange {
+  /** Its first message. */
+  from: Id;
+  /** Its last message. */
+  to: Id;
+  /** For a fragment, the message each of its later sections starts at, in
+   *  order. Absent: its sections stay as the turns leave them. */
+  sections?: readonly Id[];
+}
+
+/** The message index of edge `id` in `edges`, counted over every message
+ *  of the document as the ops count them. */
+function messageIndexOf(edges: readonly DiagramEdge[], id: Id): number {
+  let k = 0;
+  for (const e of edges) {
+    if (e.id === id) return k;
+    if (e.variant === 'message') k++;
+  }
+  return -1;
+}
+
+/** The reorder op that puts message `el` at turn `index` among the other
+ *  messages of `seq` in `edges`, and `edges` after it; null when it is
+ *  there already. */
+function reorderMessage(
+  edges: readonly DiagramEdge[],
+  seq: SequenceParts,
+  el: DiagramEdge,
+  index: number
+): { op: Op; edges: DiagramEdge[]; shift: Shift } | null {
+  const order = edges.filter(
+    e => e.variant === 'message' && seq.messages.some(m => m.id === e.id)
+  );
+  const now = order.findIndex(e => e.id === el.id);
+  const others = order.filter(e => e.id !== el.id);
+  const want = turn(index, others.length);
+  if (now < 0 || want === now) return null;
+  const rest = edges.filter(e => e.id !== el.id);
+  const at = edgeSlot(rest, others, want) ?? rest.length;
+  const next = [...rest];
+  next.splice(at, 0, el);
+  const shift: Shift = {
+    t: 'move',
+    i: messageIndexOf(edges, el.id),
+    j: messageIndexOf(next, el.id),
+  };
+  return { op: { op: 'reorder', id: el.id, to: at }, edges: next, shift };
+}
+
+/** The ranges of the fragments `asked` names once the messages have
+ *  moved by `shifts` and message `id` stands at `t`: taken in at an edge
+ *  it lands on, or let go at one. */
+function fragmentOps(
+  doc: DiagramDoc,
+  shifts: readonly Shift[],
+  t: number,
+  asked: Readonly<Record<Id, FragmentEdge>> | undefined
+): Op[] {
+  if (!asked) return [];
+  const ops: Op[] = [];
+  for (const [fid, edge] of Object.entries(asked)) {
+    const f = doc.nodes.find(n => n.id === fid);
+    const r = f?.messageRange;
+    if (f?.shape !== 'fragment' || !r) continue;
+    // Where its range and sections stand once the messages have moved.
+    let [from, to] = [r.from, r.to];
+    let ats = (f.branches ?? []).map(b => b.at);
+    for (const sh of shifts) {
+      [from, to] = shiftRange(sh, from, to);
+      ats = ats.map(a => shiftAt(sh, a));
+    }
+    let range: MessageRange | null = null;
+    if (edge === 'in') {
+      if (to === t - 1) range = { from, to: t };
+      else if (from === t + 1) range = { from: t, to };
+    } else if (from < to) {
+      if (to === t) range = { from, to: t - 1 };
+      // Its first section keeps a message of its own.
+      else if (from === t && ats.every(a => a > t + 1))
+        range = { from: t + 1, to };
+    }
+    if (range)
+      ops.push({ op: 'update', id: fid, set: { messageRange: range } });
+  }
+  return ops;
+}
+
+/** The ranges of bars, notes and fragments of `doc` that go with the
+ *  messages moved, once the messages stand as in `after`, where the
+ *  turns (`shifts`) leave them otherwise: each that covered two messages
+ *  or more, every one of them in `moved`, runs from the first it covered
+ *  to the last, with a fragment's sections starting at the messages they
+ *  started at; and each named in `given` runs from and to the messages
+ *  given for it. */
+function heldTogether(
+  doc: DiagramDoc,
+  after: readonly DiagramEdge[],
+  shifts: readonly Shift[],
+  moved: ReadonlySet<Id>,
+  given: Readonly<Record<Id, HeldRange>> | undefined
+): Op[] {
+  const ids = (edges: readonly DiagramEdge[]) =>
+    edges.filter(e => e.variant === 'message').map(e => e.id);
+  const before = ids(doc.edges);
+  const now = ids(after);
+  const ops: Op[] = [];
+  for (const n of doc.nodes) {
+    const r = n.messageRange;
+    if (!r) continue;
+    let held: HeldRange | undefined;
+    if (given && Object.hasOwn(given, n.id)) held = given[n.id];
+    else if (
+      r.to > r.from &&
+      r.to < before.length &&
+      before.slice(r.from, r.to + 1).every(id => moved.has(id))
+    )
+      held = {
+        from: before[r.from] as Id,
+        to: before[r.to] as Id,
+        sections: (n.branches ?? []).map(b => before[b.at] as Id),
+      };
+    if (!held) continue;
+    const from = now.indexOf(held.from);
+    const to = now.indexOf(held.to);
+    if (from < 0 || to < from) continue;
+    // Where the turns alone leave it.
+    let [f, t] = [r.from, r.to];
+    let ats = (n.branches ?? []).map(b => b.at);
+    for (const sh of shifts) {
+      [f, t] = shiftRange(sh, f, t);
+      ats = ats.map(a => shiftAt(sh, a));
+    }
+    const set: Record<string, unknown> = {};
+    if (from !== f || to !== t) set.messageRange = { from, to };
+    const sections = held.sections;
+    if (n.branches && sections && sections.length === n.branches.length) {
+      const at = sections.map(id => now.indexOf(id));
+      if (at.every(k => k > from && k <= to) && at.some((k, i) => k !== ats[i]))
+        set.branches = n.branches.map((x, i) => ({ ...x, at: at[i] }));
+    }
+    if (Object.keys(set).length > 0) ops.push({ op: 'update', id: n.id, set });
+  }
+  return ops;
 }
 
 /**
- * Moves a message to another place in time within its diagram, as one
- * step. Bars, notes and fragments keep the messages they covered, so the
- * message is inside a range exactly when it lands after the range's
- * first message and no later than its last; one that covered only this
- * message goes with it. Nothing happens for a locked message or one at
- * that place already.
+ * Moves a message to another place in time within its diagram, or by the
+ * room it and the messages round it are given, or both, as one step;
+ * `others` move other messages of the diagram with it. Bars, notes and
+ * fragments keep the messages they covered, so a message is inside a
+ * range exactly when it lands after the range's first message and no
+ * later than its last; one that covered only this message goes with it,
+ * one that covered only messages moved in this step goes with them and
+ * covers them as before (or what `ranges` says for it), and `fragments`
+ * takes it into a fragment it lands at the edge of, or lets it go. Nothing happens for a locked message, or when nothing it is
+ * given changes.
  */
-export const moveMessage: Command<MoveMessageArgs> = (ctx, { id, index }) => {
-  const found = lookup(ctx.doc, id);
+export const moveMessage: Command<MoveMessageArgs> = (ctx, args) => {
+  const found = lookup(ctx.doc, args.id);
   if (found?.kind !== 'edge' || found.el.variant !== 'message') return NOTHING;
-  const seq = sequenceOf(ctx.doc, id);
-  if (!seq || isLocked(ctx, id)) return NOTHING;
-  const now = seq.messages.indexOf(found.el);
-  if (now < 0) return NOTHING;
-  const others = seq.messages.filter(e => e !== found.el);
-  const want = turn(index, others.length);
-  if (want === now) return NOTHING;
-  const rest = ctx.doc.edges.filter(e => e !== found.el);
-  const at = edgeSlot(rest, others, want) ?? rest.length;
-  return { ops: [{ op: 'reorder', id, to: at }] };
+  const seq = sequenceOf(ctx.doc, args.id);
+  if (!seq || isLocked(ctx, args.id)) return NOTHING;
+  if (!seq.messages.includes(found.el)) return NOTHING;
+  const ops: Op[] = [];
+  let edges: readonly DiagramEdge[] = ctx.doc.edges;
+  const shifts: Shift[] = [];
+  const turns: MessageTurn[] = [
+    ...(args.index !== undefined ? [{ id: args.id, index: args.index }] : []),
+    ...(args.others ?? []),
+  ];
+  for (const t of turns) {
+    const el = seq.messages.find(m => m.id === t.id);
+    if (!el || (t.id !== args.id && isLocked(ctx, t.id))) continue;
+    const moved = reorderMessage(edges, seq, el, t.index);
+    if (!moved) continue;
+    ops.push(moved.op);
+    shifts.push(moved.shift);
+    edges = moved.edges;
+  }
+  if (shifts.length > 0 && (turns.length > 1 || args.ranges))
+    ops.push(
+      ...heldTogether(
+        ctx.doc,
+        edges,
+        shifts,
+        new Set(turns.map(t => t.id)),
+        args.ranges
+      )
+    );
+  ops.push(
+    ...fragmentOps(
+      ctx.doc,
+      shifts,
+      messageIndexOf(edges, args.id),
+      args.fragments
+    )
+  );
+  ops.push(...roomOps(seq.messages, args.rooms));
+  const moved = originOp(ctx.doc, seq.region, args.origin);
+  if (moved) ops.push(moved);
+  return { ops };
 };
 
 /** Arguments of `moveLifeline`. */
@@ -175,32 +415,140 @@ export interface MoveLifelineArgs {
   id: Id;
   /** Its new place among the lifelines of its diagram in `nodes` order,
    *  counted without it: left to right as drawn, or right to left for a
-   *  diagram drawn `RL`. */
-  index: number;
+   *  diagram drawn `RL`. Absent: it keeps its place. */
+  index?: number;
+  /** The room of lifelines of its diagram, by id, as the document's
+   *  `room` holds it: a number sets it, null gives it back. A lifeline
+   *  not named keeps its own (see `respace`). */
+  rooms?: Readonly<Record<Id, number | null>>;
+  /** How far its header drops below the top row (the document's `drop`);
+   *  null or 0 puts it on the row. Absent: it stays. */
+  drop?: number | null;
+  /** Other lifelines of its diagram moved in the same step, each to its
+   *  own place and drop, in this order after it. Absent: none. */
+  others?: readonly LifelineTurn[];
+  /** Where the sequence region round it is drawn from (the group's `x`
+   *  and `y`), so what the move did not name stays where it is on the
+   *  canvas. Absent, or in a whole sequence document: it stays. */
+  origin?: Point;
+  /** The frame these lifelines are moved as, when they are moved as what
+   *  a frame holds: the step is named for it. It changes nothing else. */
+  frame?: Id;
+}
+
+/** Another lifeline moved in the same step as the one `moveLifeline`
+ *  names. */
+export interface LifelineTurn {
+  /** The lifeline. */
+  id: Id;
+  /** Its new place, counted as `MoveLifelineArgs.index` is, among the
+   *  lifelines as they stand once those before it have moved. Absent: it
+   *  keeps its place. */
+  index?: number;
+  /** How far its header drops below the top row, as
+   *  `MoveLifelineArgs.drop`. Absent: it stays. */
+  drop?: number | null;
 }
 
 /**
  * Moves a lifeline to another place among the lifelines of its diagram,
- * as one step. Its messages, bars and notes go with it, and nothing else
- * changes. Nothing happens for a locked lifeline or one at that place
- * already.
+ * or by the room and drop it is given, or both, as one step; `others`
+ * move other lifelines of the diagram with it. Their messages, bars and
+ * notes go with them. Nothing happens for a locked lifeline (a locked one
+ * among `others` keeps its place and drop), or when nothing it is given
+ * changes.
  */
-export const moveLifeline: Command<MoveLifelineArgs> = (ctx, { id, index }) => {
-  const found = lookup(ctx.doc, id);
+export const moveLifeline: Command<MoveLifelineArgs> = (ctx, args) => {
+  const found = lookup(ctx.doc, args.id);
   if (found?.kind !== 'node' || found.el.shape !== 'lifeline') return NOTHING;
-  const seq = sequenceOf(ctx.doc, id);
-  if (!seq || isLocked(ctx, id)) return NOTHING;
-  const now = seq.lifelines.indexOf(found.el);
-  const others = seq.lifelines.filter(n => n !== found.el);
-  const want = turn(index, others.length);
-  if (now < 0 || want === now) return NOTHING;
-  const rest = ctx.doc.nodes.filter(n => n !== found.el);
-  const next = others[want];
-  const last = others.at(-1);
-  const at = next
-    ? rest.indexOf(next)
-    : last
-      ? rest.indexOf(last) + 1
-      : rest.length;
-  return { ops: [{ op: 'reorder', id, to: at }] };
+  const seq = sequenceOf(ctx.doc, args.id);
+  if (!seq || isLocked(ctx, args.id)) return NOTHING;
+  const ops: Op[] = [];
+  const turns: LifelineTurn[] = [
+    { id: args.id, index: args.index, drop: args.drop },
+    ...(args.others ?? []).filter(
+      t => t.id !== args.id && !isLocked(ctx, t.id)
+    ),
+  ];
+  let nodes = ctx.doc.nodes;
+  for (const t of turns) {
+    const el = seq.lifelines.find(n => n.id === t.id);
+    if (!el) continue;
+    if (t.index !== undefined) {
+      const order = nodes.filter(n => seq.lifelines.includes(n));
+      const others = order.filter(n => n !== el);
+      const want = turn(t.index, others.length);
+      if (want !== order.indexOf(el)) {
+        const rest = nodes.filter(n => n !== el);
+        const next = others[want];
+        const last = others.at(-1);
+        const at = next
+          ? rest.indexOf(next)
+          : last
+            ? rest.indexOf(last) + 1
+            : rest.length;
+        ops.push({ op: 'reorder', id: t.id, to: at });
+        nodes = [...rest];
+        nodes.splice(at, 0, el);
+      }
+    }
+  }
+  ops.push(...roomOps(seq.lifelines, args.rooms));
+  for (const t of turns) {
+    const el = seq.lifelines.find(n => n.id === t.id);
+    const dropped = el && dropOp(el, t.drop);
+    if (dropped) ops.push(dropped);
+  }
+  const moved = originOp(ctx.doc, seq.region, args.origin);
+  if (moved) ops.push(moved);
+  return { ops };
 };
+
+/**
+ * The selection grown by what follows the messages in it, in time: in
+ * each sequence diagram where it holds a message, every message from the
+ * first selected one on, and every fragment, bar and note whose range
+ * starts there or later. Hidden elements are passed over. The selection
+ * comes first, in its order, then what was added, in document order.
+ * Null when it holds no message or nothing would be added.
+ */
+export function followingSelection(
+  doc: DiagramDoc,
+  selection: readonly Id[]
+): Id[] | null {
+  /** The first selected message's index, and its diagram, by diagram. */
+  const from = new Map<Id | null, { k: number; seq: SequenceParts }>();
+  for (const id of selection) {
+    const found = lookup(doc, id);
+    if (found?.kind !== 'edge' || found.el.variant !== 'message') continue;
+    const seq = sequenceOf(doc, id);
+    if (!seq?.messages.includes(found.el)) continue;
+    const k = messageIndexOf(doc.edges, id);
+    const was = from.get(seq.region);
+    if (was === undefined || k < was.k) from.set(seq.region, { k, seq });
+  }
+  if (from.size === 0) return null;
+  const chosen = new Set(selection);
+  const out = [...selection];
+  const add = (id: Id) => {
+    if (chosen.has(id)) return;
+    chosen.add(id);
+    out.push(id);
+  };
+  for (const [region, { k, seq }] of from) {
+    for (const n of doc.nodes) {
+      if (n.hidden || !n.messageRange || n.messageRange.from < k) continue;
+      if (diagramKey(doc, n.id) === region) add(n.id);
+    }
+    for (const m of seq.messages)
+      if (!m.hidden && messageIndexOf(doc.edges, m.id) >= k) add(m.id);
+  }
+  // Nodes before edges, each in document order, after the selection.
+  const added = out.slice(selection.length);
+  const rank = new Map<Id, number>();
+  for (const [i, n] of doc.nodes.entries()) rank.set(n.id, i);
+  for (const [i, e] of doc.edges.entries())
+    rank.set(e.id, doc.nodes.length + i);
+  added.sort((a, b) => (rank.get(a) ?? 0) - (rank.get(b) ?? 0));
+  return added.length > 0 ? [...selection, ...added] : null;
+}

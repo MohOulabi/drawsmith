@@ -13,7 +13,7 @@
 import type { DiagramDoc, Id } from '@drawsmith/core';
 import type { MarkStyle, Marks } from '@drawsmith/core/svg';
 import { eventMarks, RUN_MARKS, type RunEvent } from '@drawsmith/workflow/run';
-import { isOff, type OrderKinds } from './kinds';
+import { isOff, type OrderStepTypes } from './step-types';
 
 /** The run's states, by the mark the page sets. */
 export const ORDER_MARKS: Readonly<Record<string, MarkStyle>> = {
@@ -28,10 +28,13 @@ export const ORDER_MARKS: Readonly<Record<string, MarkStyle>> = {
 };
 
 /** The marks a run starts with: every step waiting. */
-export function waitingMarks(kinds: OrderKinds, doc: DiagramDoc): Marks {
+export function waitingMarks(
+  stepTypes: OrderStepTypes,
+  doc: DiagramDoc
+): Marks {
   const marks: Record<Id, string> = {};
   for (const n of doc.nodes)
-    if (kinds.kindOf(n) !== undefined) marks[n.id] = 'waiting';
+    if (stepTypes.typeOf(n) !== undefined) marks[n.id] = 'waiting';
   return marks;
 }
 
@@ -42,7 +45,7 @@ export function waitingMarks(kinds: OrderKinds, doc: DiagramDoc): Marks {
  * the steps started so far, which the page keeps for the run.
  */
 export function orderMarks(
-  kinds: OrderKinds,
+  stepTypes: OrderStepTypes,
   doc: DiagramDoc,
   event: RunEvent,
   started: Set<Id>
@@ -56,7 +59,7 @@ export function orderMarks(
   }
   if (event.type === 'ended' && event.outcome === 'completed')
     for (const n of doc.nodes)
-      if (kinds.kindOf(n) !== undefined && !started.has(n.id))
+      if (stepTypes.typeOf(n) !== undefined && !started.has(n.id))
         marks[n.id] = 'skipped';
   return marks;
 }

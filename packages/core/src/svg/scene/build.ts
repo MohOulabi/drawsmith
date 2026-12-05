@@ -7,6 +7,7 @@ import {
 } from '../../geometry/angle';
 import { boundsOf, holds } from '../../geometry/rect';
 import type { EdgePath, Geometry, Rect } from '../../geometry/types';
+import type { Kind } from '../../kinds/kind';
 import { backdropIds } from '../../model/backdrop';
 import { isActivationBar } from '../../model/bar';
 import { laidOutAs, layoutOf } from '../../model/layout-of';
@@ -51,7 +52,12 @@ import {
   type NodeIcon,
   type NodeText,
 } from '../measure/measure';
-import type { TextBlock, TextFont } from '../measure/text-block';
+import { type BlockRun, joinedText } from '../measure/rich';
+import {
+  lineBaseline,
+  type TextBlock,
+  type TextFont,
+} from '../measure/text-block';
 import { shapeElements } from '../shapes/elements';
 import { beneathEdges, visibility } from '../visibility';
 import { headInset, headPaths } from './arrows';
@@ -82,6 +88,8 @@ import type {
   SceneItem,
   SceneShadow,
   SceneText,
+  SceneTextDecoration,
+  SceneTextRun,
 } from './types';
 
 /** What the scene reads besides the document, its sizes and its geometry. */
@@ -97,6 +105,9 @@ export interface BuildSceneOptions {
   /** The layout of a document that names none; see
    *  `DrawingOptions.defaultLayout`. Give every step the same. */
   defaultLayout?: DefaultLayout | undefined;
+  /** The host's own kinds; see `DrawingOptions.kinds`. Give every step
+   *  the same. */
+  kinds?: readonly Kind[] | undefined;
 }
 
 const KIND_TITLES: Record<string, string> = {
@@ -118,9 +129,6 @@ function titleKind(doc: DiagramDoc): string {
   const sole = soleRegion(doc)?.rule;
   return sole ? kindOfRule(sole) : (doc.kind ?? 'free');
 }
-
-/** Tabulated key columns (`PK`, `FK`, `UK`, `PK, FK`) are drawn muted. */
-const KEY_CELL = /^([A-Z]{1,3}(\s*,\s*[A-Z]{1,3})*)?$/;
 
 interface Extent {
   x0: number;
@@ -210,20 +218,38 @@ const BRANCH_COLORS: readonly Color[] = [
  * with regions each mind map is coloured on its own, as if it were the
  * whole document.
  */
-function branchColors(doc: DiagramDoc): {
+function branchColors(
+  doc: DiagramDoc,
+  kinds: Kinds
+): {
   colors: Map<Id, Color>;
   lines: Set<Id> | undefined;
 } {
   const plan = regionsOf(doc);
   if (plan.regions.length === 0)
-    return { colors: branchesIn(doc), lines: undefined };
+    return {
+      colors: branchesIn(doc, branching(kinds, doc.kind)),
+      lines: undefined,
+    };
   const colors = new Map<Id, Color>();
   const lines = new Set<Id>();
-  for (const r of mapsOf(doc)) {
-    for (const [id, c] of lookOf(doc, r).colors) colors.set(id, c);
+  for (const r of mapsOf(doc, kinds)) {
+    for (const [id, c] of lookOf(doc, r, kinds).colors) colors.set(id, c);
     for (const e of r.lines) lines.add(e.id);
   }
   return { colors, lines };
+}
+
+/** The host's kinds, as the scene is given them. */
+type Kinds = readonly Kind[] | undefined;
+
+/** Whether the host's kind named `name` says its lines are drawn as
+ *  branches (`Kind.lines`). */
+function branching(kinds: Kinds, name: string | undefined): boolean {
+  return (
+    name?.startsWith('custom:') === true &&
+    kinds?.some(k => k?.name === name && k.lines === 'branches') === true
+  );
 }
 
 /** A mind map region's branch colours and tree, as `branchesIn` and
@@ -240,14 +266,20 @@ interface Look {
 const LOOKS = new WeakMap<DiagramGroup, Look>();
 
 /** The look of the region `r` of `doc`, or of the canvas. */
-function lookOf(doc: DiagramDoc, r: Region): Look {
+function lookOf(doc: DiagramDoc, r: Region, kinds: Kinds): Look {
+  const said = branching(kinds, r.group ? r.rule : doc.kind);
   const read = (): Look => {
     const inner = innerDoc(doc, r.group?.id ?? null) as DiagramDoc;
-    return { parts: [], colors: branchesIn(inner), mind: mindIn(inner) };
+    return {
+      parts: [],
+      colors: branchesIn(inner, said),
+      mind: mindIn(inner, said),
+    };
   };
   const g = r.group;
   if (!g) return read();
   const parts: unknown[] = [
+    said,
     doc.direction,
     ...r.nodes,
     ...r.lines,
@@ -266,19 +298,24 @@ function lookOf(doc: DiagramDoc, r: Region): Look {
 }
 
 /** The regions of `doc` a mind map's look is drawn in: those whose rule
- *  is `radial`, and the canvas when it is drawn round its root. */
-function mapsOf(doc: DiagramDoc) {
+ *  is `radial` or a kind that draws its lines as branches, and the
+ *  canvas when it is drawn round its root or is of such a kind. */
+function mapsOf(doc: DiagramDoc, kinds: Kinds) {
   const plan = regionsOf(doc);
   return [plan.root, ...plan.regions].filter(r =>
     r.group
-      ? r.rule === 'radial'
-      : doc.kind === 'mindmap' || layoutOf(doc) === 'radial'
+      ? r.rule === 'radial' || branching(kinds, r.rule)
+      : doc.kind === 'mindmap' ||
+        layoutOf(doc) === 'radial' ||
+        branching(kinds, doc.kind)
   );
 }
 
-function branchesIn(doc: DiagramDoc): Map<Id, Color> {
+/** `said`: the document is a unit of a kind that draws its lines as
+ *  branches, whatever lays it out. */
+function branchesIn(doc: DiagramDoc, said: boolean): Map<Id, Color> {
   const out = new Map<Id, Color>();
-  if (doc.kind !== 'mindmap' && layoutOf(doc) !== 'radial') return out;
+  if (!said && doc.kind !== 'mindmap' && layoutOf(doc) !== 'radial') return out;
   const parent = new Map<Id, Id>();
   for (const e of doc.edges)
     if (e.variant !== 'message' && e.from !== e.to && !parent.has(e.to))
@@ -325,16 +362,16 @@ function branchesIn(doc: DiagramDoc): Map<Id, Color> {
 /** What the scene reads of a mind map's tree; undefined for any other
  *  document. In a document with regions, each radial region's tree, and
  *  the canvas's when it is laid out round its root. */
-function mindDrawing(doc: DiagramDoc): Ctx['mind'] {
+function mindDrawing(doc: DiagramDoc, kinds: Kinds): Ctx['mind'] {
   const plan = regionsOf(doc);
-  if (plan.regions.length === 0) return mindIn(doc);
+  if (plan.regions.length === 0) return mindIn(doc, branching(kinds, doc.kind));
   const depth = new Map<Id, number>();
   const lines = new Set<Id>();
   const nodes = new Set<Id>();
   let any = false;
   for (const r of [plan.root, ...plan.regions]) {
-    if (r.group && r.rule !== 'radial') continue;
-    const one = lookOf(doc, r).mind;
+    if (r.group && r.rule !== 'radial' && !branching(kinds, r.rule)) continue;
+    const one = lookOf(doc, r, kinds).mind;
     if (!one) continue;
     any = true;
     const held = new Set(r.children.map(c => c.group?.id));
@@ -348,8 +385,8 @@ function mindDrawing(doc: DiagramDoc): Ctx['mind'] {
   return any ? { depth, lines, nodes } : undefined;
 }
 
-function mindIn(doc: DiagramDoc): Ctx['mind'] {
-  if (layoutOf(doc) !== 'radial') return undefined;
+function mindIn(doc: DiagramDoc, said: boolean): Ctx['mind'] {
+  if (!said && layoutOf(doc) !== 'radial') return undefined;
   const tree = docTree(doc);
   const lines = new Set<Id>();
   for (const e of tree.line.values()) lines.add(e.id);
@@ -370,17 +407,107 @@ function fontFamily(font: TextFont): string | undefined {
   return `${quotedFamily(firstFamily(family))}, var(--drawsmith-font)`;
 }
 
-/** Text lines of `block`, the first line's box top at `top`. */
 /** What an edge's label lines carry for a mark's `textColor`. */
 const LABEL: Partial<SceneText> = { 'data-drawsmith-piece': 'caption' };
 
+/** An element's own label as its style draws it beyond its font: the
+ *  colours its runs name are resolved as its text colour is, and its own
+ *  lines are drawn under or through the words. */
+interface LabelLook {
+  colors: ColorResolver;
+  underline?: boolean | undefined;
+  strikethrough?: boolean | undefined;
+}
+
+/** The lines a look draws, as SVG names them. */
+function decoration(
+  underline: boolean | undefined,
+  strikethrough: boolean | undefined
+): SceneTextDecoration | undefined {
+  return underline
+    ? strikethrough
+      ? 'underline line-through'
+      : 'underline'
+    : strikethrough
+      ? 'line-through'
+      : undefined;
+}
+
+/** A line's runs as the scene draws them: each field only where it
+ *  differs from the line. Undefined when no run looks other than the
+ *  line, which then draws in one look. */
+function sceneRuns(
+  runs: readonly BlockRun[],
+  font: TextFont,
+  look: LabelLook
+): SceneTextRun[] | undefined {
+  const own = decoration(look.underline, look.strikethrough);
+  let differs = false;
+  const out = runs.map(r => {
+    const run: SceneTextRun = { text: joinedText(r) };
+    const l = r.look;
+    if (l?.textColor !== undefined) run.fill = look.colors.solid(l.textColor);
+    const family = fontFamily(r.font);
+    if (family !== fontFamily(font))
+      run.fontFamily = family ?? 'var(--drawsmith-font)';
+    if (r.font.size !== font.size) run.fontSize = r.font.size;
+    if (r.font.weight !== font.weight) run.fontWeight = r.font.weight;
+    if (!r.font.italic !== !font.italic)
+      run.fontStyle = r.font.italic ? 'italic' : 'normal';
+    const lines = decoration(
+      l?.underline ?? look.underline,
+      l?.strikethrough ?? look.strikethrough
+    );
+    if (lines) run.textDecoration = lines;
+    if (l?.link !== undefined) run.href = l.link;
+    if (Object.keys(run).length > 1 || lines !== own || r.join) differs = true;
+    return run;
+  });
+  if (!differs) return undefined;
+  // Neighbours that come out the same are one run.
+  const merged: SceneTextRun[] = [];
+  for (const run of out) {
+    const last = merged[merged.length - 1];
+    if (last && sameRunLook(last, run)) last.text += run.text;
+    else merged.push(run);
+  }
+  return merged;
+}
+
+/** Whether two scene runs are drawn alike but for their text. */
+function sameRunLook(a: SceneTextRun, b: SceneTextRun): boolean {
+  return (
+    a.fill === b.fill &&
+    a.fontFamily === b.fontFamily &&
+    a.fontSize === b.fontSize &&
+    a.fontWeight === b.fontWeight &&
+    a.fontStyle === b.fontStyle &&
+    a.textDecoration === b.textDecoration &&
+    a.href === b.href
+  );
+}
+
+/** An element's label look from its colours and its style. */
+function textLook(
+  colors: ColorResolver,
+  style: { underline?: boolean; strikethrough?: boolean }
+): LabelLook {
+  return {
+    colors,
+    underline: style.underline,
+    strikethrough: style.strikethrough,
+  };
+}
+
+/** Text lines of `block`, the first line's box top at `top`. */
 function lines(
   block: TextBlock,
   x: number,
   top: number,
   anchor: SceneText['textAnchor'],
   fill: string,
-  extra?: Partial<SceneText>
+  extra?: Partial<SceneText>,
+  look?: LabelLook
 ): SceneText[] {
   const out: SceneText[] = [];
   block.lines.forEach((line, i) => {
@@ -388,7 +515,11 @@ function lines(
     const t: SceneText = {
       type: 'text',
       x: round2(x),
-      y: round2(top + i * block.lineHeight + block.baseline),
+      y: round2(
+        block.tops
+          ? top + lineBaseline(block, i)
+          : top + i * block.lineHeight + block.baseline
+      ),
       fill,
       fontSize: block.font.size,
       fontWeight: block.font.weight,
@@ -399,6 +530,13 @@ function lines(
     if (family !== undefined) t.fontFamily = family;
     if (block.font.italic) t.fontStyle = 'italic';
     if (block.rtl) t.direction = 'rtl';
+    const runs =
+      look && block.runs?.[i]
+        ? sceneRuns(block.runs[i] as BlockRun[], block.font, look)
+        : undefined;
+    const lines = look && decoration(look.underline, look.strikethrough);
+    if (runs) t.runs = runs;
+    else if (lines) t.textDecoration = lines;
     out.push({ ...t, ...extra });
   });
   return out;
@@ -544,7 +682,7 @@ function backdropSurfaces(
   const def = ctx.shapes.get(
     node.compartments !== undefined ? 'rect' : (text?.shape ?? node.shape)
   );
-  const style = node.style ?? {};
+  const style = text?.styled ?? node.style ?? {};
   const color: Color =
     style.color ?? ctx.branch.get(node.id) ?? ctx.theme.node.color;
   // A turned backdrop covers its turned outline, inside its bounds.
@@ -691,14 +829,19 @@ function frameItem(
       const cuts = text?.cuts ?? [];
       let cut = cuts[0];
       for (const c of cuts) if (c.w <= room + 0.01) cut = c;
-      if (cut)
-        title = {
+      if (cut) {
+        const one: TextBlock = {
           ...title,
           lines: [cut.text],
           widths: [cut.w],
           w: cut.w,
-          h: title.lineHeight,
+          h: title.tops ? (title.tops[1] ?? title.h) : title.lineHeight,
         };
+        if (cut.runs) one.runs = [cut.runs];
+        if (title.tops) one.tops = title.tops.slice(0, 1);
+        if (title.baselines) one.baselines = title.baselines.slice(0, 1);
+        title = one;
+      }
     }
     const x = title.rtl ? box.x + box.w - inset : box.x + inset;
     const top = box.y + Math.round(inset * 0.6);
@@ -741,7 +884,8 @@ function frameItem(
           faded && !style.textColor && style.fill
             ? inkBehind(ctx, backing, INK)
             : titleColor(ctx, style, color),
-          faded
+          faded,
+          textLook(ctx.frame, style)
         ),
       ],
     };
@@ -803,7 +947,9 @@ function collapsedItem(
         box.x + box.w / 2,
         box.y + (box.h - title.h) / 2,
         'middle',
-        titleColor(ctx, style, color)
+        titleColor(ctx, style, color),
+        undefined,
+        textLook(ctx.frame, style)
       )
     );
   return {
@@ -1065,7 +1211,8 @@ function labelItems(
           : inkBehind(ctx, backing, INK),
         /* The words fade with the line; the backing does not, or the line
            would show through them. */
-        { ...LABEL, ...atOpacity(style.opacity) }
+        { ...LABEL, ...atOpacity(style.opacity) },
+        textLook(ctx.edge, style)
       )
     );
   }
@@ -1131,12 +1278,15 @@ type NodeBoxDrawn = Rect & {
  */
 function nodeItem(
   ctx: Ctx,
-  node: DiagramNode,
+  given: DiagramNode,
   box: NodeBoxDrawn,
   text: NodeText | undefined,
   messageY: (index: number) => number | undefined,
   bottom: number
 ): NodeDrawing {
+  // A node its kind's look styles is drawn in the style it was measured
+  // in.
+  const node = text?.styled ? { ...given, style: text.styled } : given;
   const angle = box.angle === undefined ? 0 : normalAngle(box.angle);
   if (angle === 0) return nodeDrawing(ctx, node, box, text, messageY, bottom);
   const outer = ctx.extent;
@@ -1300,7 +1450,17 @@ function nodeDrawing(
       elements.push(...lines(text.stereotype, cx, top, 'middle', muted));
       top += text.stereotype.h;
     }
-    elements.push(...lines(text.label, cx, top, 'middle', ink));
+    elements.push(
+      ...lines(
+        text.label,
+        cx,
+        top,
+        'middle',
+        ink,
+        undefined,
+        textLook(ctx.node, style)
+      )
+    );
     const left = box.x + pad.l;
     const right = box.x + box.w - pad.r;
     for (const comp of text.compartments) {
@@ -1316,14 +1476,11 @@ function nodeDrawing(
         strokeWidth: 1,
         'data-drawsmith-piece': 'stroke',
       });
-      const keys = comp.rows.every(r =>
-        KEY_CELL.test(r[0]?.lines.join(' ') ?? '')
-      );
       let rowTop = y + tc.padY;
       for (const row of comp.rows) {
         if (rowTop >= box.y + box.h) break;
         row.forEach((cell, i) => {
-          const key = keys && i === 0 && comp.rows.some(r => r.length > 1);
+          const key = comp.key && i === 0;
           const rtl = cell.rtl && row.length === 1;
           const x = rtl ? right : left + (comp.columns[i] ?? 0);
           elements.push(
@@ -1355,7 +1512,17 @@ function nodeDrawing(
         elements.push(...lines(text.stereotype, cx, top, 'middle', MUTED));
         top += text.stereotype.h;
       }
-      elements.push(...lines(label, cx, top, 'middle', onCanvas));
+      elements.push(
+        ...lines(
+          label,
+          cx,
+          top,
+          'middle',
+          onCanvas,
+          undefined,
+          textLook(ctx.node, style)
+        )
+      );
       /* A label wider than a box the author sized stands out on both
          sides; the drawing's extent takes it in. */
       const wide = Math.max(label.w, text.stereotype?.w ?? 0);
@@ -1370,7 +1537,15 @@ function nodeDrawing(
       /* Below the figure the label sits on the canvas, not on the fill. */
       const onCanvas = style.textColor ? ink : INK;
       elements.push(
-        ...lines(label, box.x + box.w / 2, top, 'middle', onCanvas)
+        ...lines(
+          label,
+          box.x + box.w / 2,
+          top,
+          'middle',
+          onCanvas,
+          undefined,
+          textLook(ctx.node, style)
+        )
       );
       grow(ctx.extent, {
         x: box.x + box.w / 2 - label.w / 2,
@@ -1483,7 +1658,9 @@ function nodeDrawing(
           top,
           anchorFor(align, label.rtl),
           // Words with no box are on the canvas, not on a fill.
-          words && !style.textColor ? INK : ink
+          words && !style.textColor ? INK : ink,
+          undefined,
+          textLook(ctx.node, style)
         )
       );
     }
@@ -1821,7 +1998,9 @@ function fragmentDrawing(
       px((tw - cut) / 2),
       box.y + (th - label.h) / 2,
       'middle',
-      ink
+      ink,
+      undefined,
+      textLook(ctx.node, style)
     ),
   ];
   const side = right ? 'right' : 'left';
@@ -1934,9 +2113,15 @@ export function buildSceneItems(
 function lookWanted(
   doc: DiagramDoc,
   want: ReadonlySet<Id>,
-  nodes: ReadonlyMap<Id, DiagramNode>
+  nodes: ReadonlyMap<Id, DiagramNode>,
+  kinds: Kinds
 ): boolean {
-  if (doc.kind === 'mindmap' || layoutOf(doc) === 'radial') return true;
+  if (
+    doc.kind === 'mindmap' ||
+    layoutOf(doc) === 'radial' ||
+    branching(kinds, doc.kind)
+  )
+    return true;
   if (!doc.groups?.length) return false;
   const held = (id: Id): boolean => {
     const n = nodes.get(id);
@@ -1970,9 +2155,9 @@ function draw(
   // Items wanted that no group holds take nothing from a mind map's look,
   // on a canvas that is not one, so a free node moved beside many maps
   // does not read them.
-  const looks = !want || lookWanted(doc, want, nodesById);
+  const looks = !want || lookWanted(doc, want, nodesById, options.kinds);
   const branches = looks
-    ? branchColors(doc)
+    ? branchColors(doc, options.kinds)
     : { colors: new Map<Id, Color>(), lines: undefined };
   const ctx: Ctx = {
     doc,
@@ -1990,7 +2175,7 @@ function draw(
     nodes: nodesById,
     branch: branches.colors,
     branchLines: branches.lines,
-    mind: looks ? mindDrawing(doc) : undefined,
+    mind: looks ? mindDrawing(doc, options.kinds) : undefined,
     parents: doc.nodes.some(n => n.collapsed) ? docTree(doc).parent : undefined,
     boxes: new Map(geometry.nodes.map(b => [b.id, b])),
     extent: {

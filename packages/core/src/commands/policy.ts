@@ -34,7 +34,8 @@ export type AbilitiesInForce = { readonly [K in Ability]: boolean } & {
  * locked element gives none. `patch`, the field setter, is governed field
  * by field instead (see `PATCH_FIELDS`). Every other built-in command is
  * governed by none of the switches: adding (`addNode`, `addChild`,
- * `addSibling`, `paste`, `duplicate`, `insertTemplate`), reordering a
+ * `addSibling`, `paste`, `duplicate`, `insertTemplate`, and a sequence
+ * diagram's `addActivation`, `addNote`, `addFragment` and `addSection`), reordering a
  * tree's branches (`moveSibling`), structure (`group`, `ungroup`, `frameSelection`,
  * `setGroup`), paint order, style, hiding, locking, backdrops (`setBackdrop`),
  * folding a frame and the document's own settings. `readOnly` turns those off too.
@@ -50,7 +51,6 @@ export const ABILITY_COMMANDS: {
     'tidySelection',
     'autoLayout',
     'autoLayoutSelection',
-    'setMessageY',
     'moveMessage',
     'moveLifeline',
     'moveLane',
@@ -60,8 +60,23 @@ export const ABILITY_COMMANDS: {
     'setWaypoints',
     'clearWaypoints',
     'setLabelAt',
+    'moveActivation',
+    'moveNote',
+    'moveFragment',
+    'moveSection',
+    'spaceLifelines',
+    'alignLifelineTops',
+    'tidySequence',
+    'keepDrawnSpacing',
   ],
-  resize: ['resize', 'resizeSelection', 'resizeBy', 'matchSize'],
+  resize: [
+    'resize',
+    'resizeSelection',
+    'resizeBy',
+    'matchSize',
+    'resizeActivation',
+    'setFragmentRange',
+  ],
   rotate: ['rotate'],
   connect: [
     'connect',
@@ -75,9 +90,19 @@ export const ABILITY_COMMANDS: {
     'moveUnder',
     'indent',
     'outdent',
+    'setCreatedBy',
+    'setDestroyedBy',
   ],
-  editText: ['relabel', 'renameGroup', 'setRow', 'addRow', 'removeRow'],
-  delete: ['deleteElements'],
+  editText: [
+    'relabel',
+    'renameGroup',
+    'setRow',
+    'addRow',
+    'removeRow',
+    'moveRow',
+    'relabelSection',
+  ],
+  delete: ['deleteElements', 'removeSection'],
 };
 
 /** The built-in commands that may take bends off lines a person bent, as
@@ -107,7 +132,7 @@ export const PATCH_FIELDS: { readonly [K in Ability]: readonly string[] } = {
   resize: ['w', 'h', 'stem'],
   rotate: ['angle'],
   connect: ['from', 'to', 'fromPort', 'toPort', 'fromAt', 'toAt'],
-  editText: ['label', 'compartments'],
+  editText: ['label', 'compartments', 'stereotype'],
   delete: [],
 };
 
@@ -171,7 +196,69 @@ export interface EditPolicy {
    *  through the store. A function that throws counts as yes, with one
    *  warning. Absent: every connection, at no cost. */
   canConnect?: CanConnect | undefined;
+  /**
+   * Asked about every document a person brings in, once it is read and
+   * before anything changes: a paste of any form, an import added beside
+   * the diagram or put in its place (`addBeside`, `replaceDoc`,
+   * `useImportDoc`). It returns the document to bring in, the one it was
+   * given or another, or false to bring in nothing, which the clipboard
+   * reports as `refused` and says in the status region. A function that
+   * throws refuses too. Text that arrives through `createStream` is the
+   * host's own and is not asked about. Absent: everything comes in as
+   * read.
+   */
+  onImport?: OnImport | undefined;
+  /**
+   * Asked about every document that leaves: a copy or a cut, a copy from
+   * a control (`useClipboard`), and what an export dialog hands an
+   * exporter. It is given a copy and returns the document to let out, or
+   * false to let nothing out: a refused cut deletes nothing. A function
+   * that throws refuses too. Absent: everything leaves as it is.
+   */
+  onExport?: OnExport | undefined;
 }
+
+/** Where a document that comes in was read from: `drawsmith`, our own
+ *  copy or a document as it is; `json`, a document or a copy as JSON
+ *  text; `mermaid`, `drawio`, `plantuml`; or `kind`, text a kind of the
+ *  host's read with its own `read`, the kind named in the document's
+ *  `kind`. May grow. */
+export type ImportFormat =
+  | 'drawsmith'
+  | 'json'
+  | 'mermaid'
+  | 'drawio'
+  | 'plantuml'
+  | 'kind';
+
+/** What `onImport` is asked about. */
+export interface ImportEvent {
+  /** What came in, as it was read. */
+  readonly doc: DiagramDoc;
+  /** What it was read from. */
+  readonly format: ImportFormat;
+  /** What the reader said of it. */
+  readonly warnings: readonly {
+    readonly code: string;
+    readonly message: string;
+  }[];
+}
+
+/** The host's say on what comes in; see `EditPolicy.onImport`. */
+export type OnImport = (event: ImportEvent) => DiagramDoc | false;
+
+/** What `onExport` is asked about. */
+export interface ExportEvent {
+  /** A copy of what leaves: the copied elements, or what an exporter is
+   *  given. */
+  readonly doc: DiagramDoc;
+  /** Where it goes: `clipboard` for a copy or a cut, else the id of the
+   *  exporter it is handed to (`svg`, `mermaid`, a host's own). */
+  readonly format: string;
+}
+
+/** The host's say on what leaves; see `EditPolicy.onExport`. */
+export type OnExport = (event: ExportEvent) => DiagramDoc | false;
 
 /** The policy of a context or a store given none: everything allowed.
  *  @internal */
@@ -207,6 +294,7 @@ export function allows(ctx: CommandContext, ability: Ability): boolean {
 export function samePolicy(a: EditPolicy, b: EditPolicy): boolean {
   if ((a.readOnly === true) !== (b.readOnly === true)) return false;
   if (a.canConnect !== b.canConnect) return false;
+  if (a.onImport !== b.onImport || a.onExport !== b.onExport) return false;
   return ABILITIES.every(
     k => (a.abilities?.[k] !== false) === (b.abilities?.[k] !== false)
   );

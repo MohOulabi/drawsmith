@@ -192,10 +192,12 @@ export function contextFor(
     doc,
     selection: options.selection ?? [],
     entered: options.entered ?? null,
+    row: options.row ?? null,
     newId: options.newId ?? SEQUENTIAL_IDS(doc),
     policy: options.policy ?? OPEN_POLICY,
     ignorePolicy: options.ignorePolicy ?? false,
     ...(options.layouts ? { layouts: options.layouts } : {}),
+    ...(options.kinds ? { kinds: options.kinds } : {}),
     ...(options.defaultLayout ? { defaultLayout: options.defaultLayout } : {}),
   };
 }

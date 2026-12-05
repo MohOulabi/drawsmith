@@ -3,7 +3,7 @@
    label placement readers expect, and switch to cheaper strategies where
    the default ones cost ten times more. */
 
-import type { DiagramKind, Direction } from '../model/types';
+import type { DiagramKind, Direction, KindName } from '../model/types';
 import { headRun } from '../routing/ends';
 import { DEFAULT_STROKE } from '../shapes/heads';
 import type { ElkOptions } from './elk-types';
@@ -119,7 +119,7 @@ export function edgeRoom(maxStroke: number): number {
 
 /** The options for the root of the graph. */
 export function rootOptions(
-  kind: DiagramKind | undefined,
+  kind: KindName | undefined,
   direction: Direction | undefined,
   nodes: number,
   maxStroke = DEFAULT_STROKE,
@@ -128,7 +128,7 @@ export function rootOptions(
   const room = edgeRoom(maxStroke);
   return {
     ...BASE,
-    ...(kind ? BY_KIND[kind] : undefined),
+    ...(kind ? BY_KIND[kind as DiagramKind] : undefined),
     ...(nodes > LARGE_GRAPH_NODES ? LARGE : undefined),
     ...(nodes > HUGE_GRAPH_NODES ? HUGE : undefined),
     ...(edges > CROWDED_GRAPH_EDGES ? CROWDED : undefined),

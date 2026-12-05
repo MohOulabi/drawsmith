@@ -11,11 +11,14 @@ export interface HistoryValue {
   /** True when there is a step to redo. */
   readonly canRedo: boolean;
   /** The steps that can be undone, newest first. Each keeps its object
-   *  while it lives, so a row drawn from one can be memoised by it. */
+   *  while it lives, so a row drawn from one can be memoised by it. A
+   *  writing still open is among them, marked `writing: 'open'`, with
+   *  the steps beneath it after it. */
   readonly undoSteps: readonly HistoryStep[];
   /** The steps that can be redone, the next one first. */
   readonly redoSteps: readonly HistoryStep[];
-  /** How many steps can be undone. */
+  /** How many steps can be undone now: while a writing is open, those
+   *  above it. */
   readonly undoCount: number;
   /** How many steps can be redone. */
   readonly redoCount: number;
@@ -54,12 +57,13 @@ const FIELDS = [
 
 function sliceOf(s: StoreState): Slice {
   const { undo, redo, dropped } = s.history;
+  const open = undo.findIndex(step => step.writing === 'open');
   return {
     canUndo: s.canUndo,
     canRedo: s.canRedo,
     undoSteps: undo,
     redoSteps: redo,
-    undoCount: undo.length,
+    undoCount: open < 0 ? undo.length : open,
     redoCount: redo.length,
     dropped,
   };

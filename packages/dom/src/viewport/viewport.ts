@@ -47,6 +47,8 @@ export interface ViewportOptions {
   /** Animate fit and keyboard zoom steps, unless the user prefers reduced
    *  motion. Default true. */
   animate?: boolean;
+  /** How long such a glide takes, in milliseconds. Default 200. */
+  glide?: number;
   /** Arrows, + and -, 0 and 1 while the element has focus. Default true. */
   keyboard?: boolean;
   /** How far a mouse or pen moves before a press becomes a pan, in pixels;
@@ -114,13 +116,21 @@ export interface ViewportController {
   /** Follows a pointer already down whose press the viewport left alone,
    *  so that the next pointer down pinches with it. */
   adoptPointer(id: number, clientX: number, clientY: number): void;
+  /** Takes other limits, padding, drag threshold or glide in place: the
+   *  view is fitted again if it was fitted, else kept within the new
+   *  limits. */
+  setOptions(
+    options: Pick<
+      ViewportOptions,
+      'padding' | 'minZoom' | 'maxZoom' | 'dragThreshold' | 'glide'
+    >
+  ): void;
 }
 
 /** Wheel events further apart than this start a new gesture, in ms. */
 const WHEEL_GESTURE_GAP = 200;
 const KEY_PAN = 40;
 const KEY_ZOOM = 1.25;
-const ANIMATION_MS = 200;
 /** How briskly a fitted view follows bounds that change, as the angular
  *  frequency of a critically damped spring, per second: it settles in
  *  about half a second and never overshoots, and a jump of 300 pixels is
@@ -152,11 +162,12 @@ export function createViewport(
   options: ViewportOptions = {}
 ): ViewportController {
   const mode = options.mode ?? 'embedded';
-  const padding = options.padding ?? 24;
-  const minZoom = options.minZoom ?? 0.1;
-  const maxZoom = options.maxZoom ?? 8;
+  let padding = options.padding ?? 24;
+  let minZoom = options.minZoom ?? 0.1;
+  let maxZoom = options.maxZoom ?? 8;
   const fitMaxZoom = options.fitMaxZoom ?? 1;
-  const threshold = options.dragThreshold ?? 4;
+  let threshold = options.dragThreshold ?? 4;
+  let glide = options.glide ?? 200;
   const win = element.ownerDocument.defaultView ?? window;
   const listeners = new Set<(view: Viewport) => void>();
   const abort = new AbortController();
@@ -293,7 +304,13 @@ export function createViewport(
     stopAnimation();
     const there =
       target.x === view.x && target.y === view.y && target.zoom === view.zoom;
-    if (there || !animate || options.animate === false || reducedMotion()) {
+    if (
+      there ||
+      !animate ||
+      options.animate === false ||
+      glide <= 0 ||
+      reducedMotion()
+    ) {
       commit(target, keepFitted);
       return;
     }
@@ -301,7 +318,7 @@ export function createViewport(
     const t0 = win.performance.now();
     if (!keepFitted) fitted = false;
     const step = (now: number): void => {
-      const t = Math.min(1, (now - t0) / ANIMATION_MS);
+      const t = Math.min(1, (now - t0) / glide);
       const e = 1 - (1 - t) ** 3;
       if (t >= 1) {
         animationId = 0;
@@ -792,6 +809,15 @@ export function createViewport(
     },
     adoptPointer(id, clientX, clientY) {
       pointers.set(id, local(clientX, clientY));
+    },
+    setOptions(o) {
+      padding = o.padding ?? padding;
+      minZoom = o.minZoom ?? minZoom;
+      maxZoom = o.maxZoom ?? maxZoom;
+      threshold = o.dragThreshold ?? threshold;
+      glide = o.glide ?? glide;
+      if (fitted) fitNow(false);
+      else commit(clampView(view, frame()));
     },
   };
 }

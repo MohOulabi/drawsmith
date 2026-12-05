@@ -2,7 +2,17 @@
    elements come from (the system clipboard, a template file) is the
    editor's business; these commands only turn them into ops. */
 
+import { groupedOf } from '../kinds/find';
+import { unmetNeeds } from '../kinds/unit';
 import { nextRegionId } from '../model/as-region';
+import { isSequenceDoc } from '../model/backdrop';
+import { isSeated } from '../model/stack';
+import {
+  descendantsOf,
+  isRadialDoc,
+  isTreeDoc,
+  treeOf,
+} from '../model/tree-doc';
 import type {
   DiagramDoc,
   DiagramEdge,
@@ -12,12 +22,14 @@ import type {
   Id,
   Point,
 } from '../model/types';
-import type { Op } from '../ops/types';
+import { applyOps } from '../ops/apply';
+import type { EdgeContent, Op } from '../ops/types';
 import type { DrawnBoxesArgs } from './boxes';
-import type { TargetArgs } from './elements';
+import { deleteElements, type TargetArgs } from './elements';
 import { copiedIcons, pastedIcons } from './icons';
 import { lanesOf, roomForLane } from './lanes';
 import { isLocked, lookup, parentOf, targets, withDescendants } from './model';
+import { lineLike } from './tree';
 import type {
   Command,
   CommandContext,
@@ -42,10 +54,15 @@ export interface Elements {
 /**
  * The elements a copy of `ids` takes: the elements, everything in the
  * groups among them, the nodes pinned to a copied node, and the edges among
- * all those, with any listed edges. In document order.
+ * all those, with any listed edges. In a tree (a mind map, an org chart, a
+ * document laid out as a tree) a node below a root also takes the nodes
+ * under it, and the line from its parent when the parent is not copied, so
+ * a pasted branch hangs where it was copied from when its parent is there.
+ * A root is copied alone. In document order.
  */
 export function collectElements(doc: DiagramDoc, ids: readonly Id[]): Elements {
-  const chosen = new Set(withDescendants(doc, ids));
+  const { take, joins } = treeCopies(doc, ids);
+  const chosen = new Set(withDescendants(doc, take));
   for (let grew = true; grew; ) {
     grew = false;
     for (const n of doc.nodes)
@@ -60,10 +77,39 @@ export function collectElements(doc: DiagramDoc, ids: readonly Id[]): Elements {
     nodes,
     groups: (doc.groups ?? []).filter(g => chosen.has(g.id)),
     edges: doc.edges.filter(
-      e => chosen.has(e.id) || (chosen.has(e.from) && chosen.has(e.to))
+      e =>
+        chosen.has(e.id) ||
+        (chosen.has(e.from) && chosen.has(e.to)) ||
+        (joins.has(e.id) && !chosen.has(e.from))
     ),
     ...(icons.length > 0 ? { icons } : {}),
   };
+}
+
+/** `ids` with the nodes under each tree node below a root, and the lines
+ *  into those nodes from their parents. */
+function treeCopies(
+  doc: DiagramDoc,
+  ids: readonly Id[]
+): { take: Id[]; joins: Set<Id> } {
+  const take = [...ids];
+  const joins = new Set<Id>();
+  for (const id of ids) {
+    if (lookup(doc, id)?.kind !== 'node' || !isTreeDoc(doc, id)) continue;
+    const tree = treeOf(doc, id);
+    const line = tree.line.get(id);
+    if (!line) continue;
+    joins.add(line.id);
+    take.push(...descendantsOf(tree, id));
+  }
+  return { take, joins };
+}
+
+/** The ids of `list` with `id` put in at `at`, for working out where the
+ *  next element added after it goes. */
+function inserted(list: Id[], id: Id, at: number | undefined): void {
+  if (at === undefined) list.push(id);
+  else list.splice(at, 0, id);
 }
 
 /** Arguments of `paste`. */
@@ -86,6 +132,33 @@ type Shifted = { x?: number; y?: number };
  *  a sequence diagram, a host's layout), which is named `region:<n>`. */
 function isRegion(g: DiagramGroup): boolean {
   return g.layout !== undefined && g.layout.name !== 'stack';
+}
+
+/** `args` without the regions whose rule names a kind of the host's that
+ *  is never one unit (`Kind.grouped`), what each held moved up to the
+ *  group round it, or to the canvas. */
+function withoutLooseRegions(ctx: CommandContext, args: PasteArgs): PasteArgs {
+  const { groups } = args.elements;
+  const loose = new Map<Id, Id | undefined>();
+  for (const g of groups)
+    if (isRegion(g) && groupedOf(ctx.kinds, g.layout?.name) === 'never')
+      loose.set(g.id, g.group);
+  if (loose.size === 0) return args;
+  const lift = <T extends { group?: Id }>(el: T): T => {
+    let to = el.group;
+    while (to !== undefined && loose.has(to)) to = loose.get(to);
+    if (to === el.group) return el;
+    const { group: _g, ...rest } = el;
+    return (to === undefined ? rest : { ...rest, group: to }) as T;
+  };
+  return {
+    ...args,
+    elements: {
+      ...args.elements,
+      nodes: args.elements.nodes.map(lift),
+      groups: groups.filter(g => !loose.has(g.id)).map(lift),
+    },
+  };
 }
 
 function shift<T extends Shifted>(el: T, by: Point): T {
@@ -142,8 +215,53 @@ function pastedIndices(
  * two sequence diagrams pasted into one never point at each other's; when
  * no message is pasted they are kept as they are, so a bar, a fragment or
  * a note copied alone covers the messages it covered.
+ *
+ * A copy whose place a rule reads from an order follows what it was copied
+ * from, when that is in the document: a stack member, a lifeline or a
+ * topic of a region lands right after its source in `nodes`, in the same
+ * group; a line into a copied branch from a parent the document has goes
+ * right after the line it was copied from, so the copy is the next
+ * sibling; and a message copied alone goes right after its source in
+ * time. In a mind map a copy of a root, which has no parent to hang from,
+ * is added as the root's last child, as `addSibling` adds one. In a unit
+ * of a host's kind that says what its things need (`Kind.editing.needs`),
+ * a copy that would land needing something its unit does not hold is
+ * left out. A region of a host's kind whose things are never one unit
+ * (`Kind.grouped`) is not pasted: what it held lands where the region
+ * would have stood.
  */
-export const paste: Command<PasteArgs> = (ctx, args) => {
+export const paste: Command<PasteArgs> = (ctx, given) => {
+  const args = withoutLooseRegions(ctx, given);
+  const out = pasteAll(ctx, args);
+  if (!ctx.kinds?.some(k => k?.editing?.needs)) return out;
+  // What a kind says its things need: a copy that lands needing
+  // something its unit does not hold is taken out again in the same
+  // batch, with whatever needs it in turn.
+  const after = applyOps(ctx.doc, out.ops);
+  if (!after.ok) return out;
+  const added = new Set<Id>();
+  for (const op of out.ops)
+    if (op.op === 'add') {
+      const id = (op.node ?? op.edge ?? op.group)?.id;
+      if (id !== undefined) added.add(id);
+    }
+  const unmet = unmetNeeds(after.doc, ctx.kinds).filter(id => added.has(id));
+  if (unmet.length === 0) return out;
+  const drop = deleteElements(
+    { ...ctx, doc: after.doc, selection: [], ignorePolicy: true },
+    { ids: unmet, children: 'roots' }
+  );
+  const gone = applyOps(after.doc, drop.ops);
+  const stays = (id: Id) => !gone.ok || lookup(gone.doc, id) !== undefined;
+  return {
+    ops: [...out.ops, ...drop.ops],
+    ...(out.select ? { select: out.select.filter(stays) } : {}),
+  };
+};
+
+/* The paste as `paste` describes it, before what a kind's things need is
+   asked. */
+function pasteAll(ctx: CommandContext, args: PasteArgs): CommandResult {
   const { nodes, edges, groups } = args.elements;
   const by = args.offset ?? { x: 28, y: 28 };
   const ids = new Map<Id, Id>();
@@ -203,6 +321,11 @@ export const paste: Command<PasteArgs> = (ctx, args) => {
   const ops: Op[] = [...icons.ops];
   const later: Op[] = [];
   const added = new Set<Id>();
+  // The lists as they will stand, for placing a copy after its source.
+  const nodeList = ctx.doc.nodes.map(n => n.id);
+  const edgeList = ctx.doc.edges.map(e => e.id);
+  // Copies of roots of a mind map, by the root they were copied from.
+  const rootCopies: [Id, Id][] = [];
   // Parents before the groups nested in them.
   const pending = [...groups];
   while (pending.length > 0) {
@@ -256,7 +379,24 @@ export const paste: Command<PasteArgs> = (ctx, args) => {
     const indices = withMessages ? pastedIndices(node, messages) : undefined;
     if (indices) later.push({ op: 'update', id: node.id, set: indices });
     added.add(n.id);
-    ops.push({ op: 'add', node });
+    const source = lookup(ctx.doc, n.id);
+    const follows =
+      source?.kind === 'node' &&
+      source.el.group === node.group &&
+      (isSeated(ctx.doc, n.id) ||
+        (source.el.shape === 'lifeline' && isSequenceDoc(ctx.doc)));
+    const at = follows ? nodeList.indexOf(n.id) + 1 : undefined;
+    inserted(nodeList, node.id, at);
+    ops.push(at === undefined ? { op: 'add', node } : { op: 'add', node, at });
+    if (
+      source?.kind === 'node' &&
+      source.el.group === node.group &&
+      !n.lifeline &&
+      isRadialDoc(ctx.doc, n.id, ctx) &&
+      !edges.some(e => e.to === n.id && e.from !== n.id) &&
+      !treeOf(ctx.doc, n.id).parent.has(n.id)
+    )
+      rootCopies.push([n.id, node.id]);
   }
   for (const e of edges) {
     const from = ref(e.from, ['node', 'group']);
@@ -265,19 +405,72 @@ export const paste: Command<PasteArgs> = (ctx, args) => {
     const edge: DiagramEdge = { ...e, id: ids.get(e.id) as Id, from, to };
     if (edge.y !== undefined) edge.y += by.y;
     if (edge.waypoints) edge.waypoints = edge.waypoints.map(p => shift(p, by));
-    ops.push({ op: 'add', edge });
+    const at = followsLine(ctx, e, from, ids, nodes.length > 0)
+      ? edgeList.indexOf(e.id) + 1
+      : undefined;
+    inserted(edgeList, edge.id, at);
+    ops.push(at === undefined ? { op: 'add', edge } : { op: 'add', edge, at });
+  }
+  // A mind map's root copied has no parent: it hangs from the root.
+  for (const [root, copy] of rootCopies) {
+    const kids = ctx.doc.edges.filter(
+      e => e.from === root && treeOf(ctx.doc, root).line.get(e.to) === e
+    );
+    const model = kids.at(-1);
+    const edge: EdgeContent = {
+      ...lineLike(model, ctx, root),
+      id: ctx.newId('edge'),
+      from: root,
+      to: copy,
+    };
+    const at = model ? edgeList.indexOf(model.id) + 1 : undefined;
+    inserted(edgeList, edge.id as Id, at);
+    ops.push(at === undefined ? { op: 'add', edge } : { op: 'add', edge, at });
   }
   ops.push(...later);
+  // A copied branch is selected by its top, as its source would be.
+  const hangs = new Set(
+    edges.filter(e => ids.has(e.from) && isBranch(ctx, e)).map(e => e.to)
+  );
   const top = [
     ...groups.filter(g => !g.group || !ids.has(g.group)),
-    ...nodes.filter(n => !n.group || !ids.has(n.group)),
+    ...nodes.filter(n => (!n.group || !ids.has(n.group)) && !hangs.has(n.id)),
   ].map(el => ids.get(el.id) as Id);
   const select =
     top.length > 0
       ? top
       : ops.flatMap(op => (op.op === 'add' && op.edge?.id ? [op.edge.id] : []));
   return { ops, select };
-};
+}
+
+/** Whether line `e` of the document is the branch its end hangs from in
+ *  a tree. */
+function isBranch(ctx: CommandContext, e: DiagramEdge): boolean {
+  return (
+    lookup(ctx.doc, e.to)?.kind === 'node' &&
+    isTreeDoc(ctx.doc, e.to, ctx) &&
+    treeOf(ctx.doc, e.to).line.get(e.to)?.id === e.id
+  );
+}
+
+/** Whether the copy of line `e`, from `from`, follows its source in
+ *  `edges`: a branch into a copied node from a parent the document has,
+ *  or a message copied alone, whose source is still there between the
+ *  same ends. A message pasted with nodes keeps to the end, since the
+ *  nodes' message indices count it there. */
+function followsLine(
+  ctx: CommandContext,
+  e: DiagramEdge,
+  from: Id,
+  ids: ReadonlyMap<Id, Id>,
+  withNodes: boolean
+): boolean {
+  const source = lookup(ctx.doc, e.id);
+  if (source?.kind !== 'edge' || source.el.from !== from) return false;
+  if (e.variant === 'message')
+    return !withNodes && !ids.has(e.from) && !ids.has(e.to);
+  return !ids.has(e.from) && ids.has(e.to) && isTreeDoc(ctx.doc, from, ctx);
+}
 
 /** Arguments of `duplicate`. */
 export interface DuplicateArgs extends TargetArgs, DrawnBoxesArgs {

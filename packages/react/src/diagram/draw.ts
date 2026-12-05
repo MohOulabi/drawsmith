@@ -3,7 +3,8 @@
 //
 // Everything heavy is loaded with a dynamic import on first use, so a page
 // pays for it only when it draws: the Mermaid front end only for `source`
-// (which loads the reader for a type only once a header names it), and the
+// (which loads the reader for a type only once a header names it), the
+// JSON text reader only for a `source` that starts with `{`, and the
 // scene builder, the font tables and layout (which itself loads ELK only
 // for documents without positions) for both. Bundlers split each import
 // into its own chunk.
@@ -21,7 +22,10 @@ import type { DrawingOptions, Scene, Theme } from '@drawsmith/core/svg';
 
 /** What to draw: Mermaid text, or a document. */
 export interface DiagramInput {
-  /** Mermaid text, bare or inside a chat reply (a fence, prose around it). */
+  /** Mermaid text, bare or inside a chat reply (a fence, prose around it).
+   *  Text that starts with `{` is a document written as JSON, read by
+   *  `fromDocText` from `@drawsmith/core/json`, so it may arrive as
+   *  Mermaid does. */
   source?: string;
   /** A Drawsmith document, or any JSON value (or JSON text) that should be
    *  one: it is repaired by `coerceDoc`. Used when `source` is absent. */
@@ -190,19 +194,31 @@ function arrived<T>(load: Promise<T>): Promise<T> {
   });
 }
 
-let engine: Promise<Engine> | undefined;
+/** A part of the code loaded the first time it is asked for. A part that
+ *  failed to load (a dropped connection) is tried again next time rather
+ *  than failing every later drawing. */
+function onDemand<T>(load: () => Promise<T>): () => Promise<T> {
+  let part: Promise<T> | undefined;
+  return () => {
+    if (!part) {
+      part = arrived(load());
+      part.catch(() => {
+        part = undefined;
+      });
+    }
+    return part;
+  };
+}
 
-function loadEngine(): Promise<Engine> {
-  if (!engine) {
-    engine = arrived(
-      Promise.all([
-        import('@drawsmith/core'),
-        import('@drawsmith/core/svg'),
-        import('@drawsmith/core/layout'),
-        import('@drawsmith/core/text'),
-        import('@drawsmith/core/text/faces/default'),
-      ])
-    ).then(([core, svg, layout, text, faces]) => ({
+const loadEngine = onDemand(
+  (): Promise<Engine> =>
+    Promise.all([
+      import('@drawsmith/core'),
+      import('@drawsmith/core/svg'),
+      import('@drawsmith/core/layout'),
+      import('@drawsmith/core/text'),
+      import('@drawsmith/core/text/faces/default'),
+    ]).then(([core, svg, layout, text, faces]) => ({
       coerceDoc: core.coerceDoc,
       describeDoc: core.describeDoc,
       registriesOf: core.registriesOf,
@@ -212,29 +228,11 @@ function loadEngine(): Promise<Engine> {
       layoutDoc: layout.layoutDoc,
       measurer: text.createTableMeasurer(faces.DEFAULT_FACES),
       defaultTheme: svg.DEFAULT_THEME,
-    }));
-    // A chunk that failed to load (a dropped connection) is tried again
-    // next time rather than failing every later drawing.
-    engine.catch(() => {
-      engine = undefined;
-    });
-  }
-  return engine;
-}
-
-type FontSetModule = typeof import('@drawsmith/core/font-set');
-let fontSets: Promise<FontSetModule> | undefined;
+    }))
+);
 
 /** The font set's entry, loaded the first time a set is drawn with. */
-function loadFontSets(): Promise<FontSetModule> {
-  if (!fontSets) {
-    fontSets = arrived(import('@drawsmith/core/font-set'));
-    fontSets.catch(() => {
-      fontSets = undefined;
-    });
-  }
-  return fontSets;
-}
+const loadFontSets = onDemand(() => import('@drawsmith/core/font-set'));
 
 /** One measurer per set and base, so its widths are measured once. */
 const setMeasurers = new WeakMap<
@@ -276,19 +274,11 @@ export async function drawingFonts(
   };
 }
 
-let mermaid: Promise<typeof import('@drawsmith/core/mermaid/load')> | undefined;
+/** The Mermaid front end, loaded the first time a `source` is Mermaid. */
+const loadMermaidFront = onDemand(() => import('@drawsmith/core/mermaid/load'));
 
-function loadMermaidFront(): Promise<
-  typeof import('@drawsmith/core/mermaid/load')
-> {
-  if (!mermaid) {
-    mermaid = arrived(import('@drawsmith/core/mermaid/load'));
-    mermaid.catch(() => {
-      mermaid = undefined;
-    });
-  }
-  return mermaid;
-}
+/** The JSON text reader, loaded the first time a `source` is JSON. */
+const loadJsonReader = onDemand(() => import('@drawsmith/core/json'));
 
 /**
  * Starts loading what drawing needs, without drawing anything: call it
@@ -374,7 +364,34 @@ async function draw(
   let partial: { partial?: true } = {};
 
   onProgress?.({ step: 'reading' });
-  if (typeof input.source === 'string') {
+  // A document written as JSON text, whole or arriving: the rule
+  // `renderDiagram` reads by.
+  let docNotes: readonly CoerceNote[] = [];
+  if (typeof input.source === 'string' && /^\s*\{/.test(input.source)) {
+    const source = input.source;
+    const streaming = options.streaming === true;
+    const [read] = await Promise.all([
+      loadJsonReader().then(m => m.fromDocText(source, { streaming })),
+      loadEngine(),
+    ]);
+    if (signal?.aborted) return null;
+    const invalid = read.warnings.find(w => w.code === 'invalid-json');
+    if (invalid)
+      return { status: 'error', message: invalid.message, ...report() };
+    // Text that ends before the document does is drawn as far as it is
+    // whole: with no `streaming` flag, the first text of an answer still
+    // arriving is read as complete.
+    docNotes = read.warnings.filter((w): w is CoerceNote => !('line' in w));
+    if (read.partial) partial = { partial: true };
+    if (read.status === 'empty')
+      return {
+        status: 'empty',
+        reason: 'empty',
+        ...partial,
+        ...report({ notes: docNotes }),
+      };
+    given = read.doc;
+  } else if (typeof input.source === 'string') {
     // Both start at once, so reading (and loading the reader for the type)
     // does not wait for the engine.
     const source = input.source;
@@ -425,7 +442,9 @@ async function draw(
   if (signal?.aborted) return null;
   // A document from Mermaid is valid already, and coerceDoc returns it
   // unchanged; running it anyway keeps one path for both inputs.
-  const { doc, notes } = e.coerceDoc(given);
+  const coerced = e.coerceDoc(given);
+  const doc = coerced.doc;
+  const notes = [...docNotes, ...coerced.notes];
   if (notes.some(n => n.code === 'invalid-input'))
     return {
       status: 'error',
@@ -468,6 +487,7 @@ async function draw(
     nodeSize: options.nodeSize,
     ...(theme ? { theme } : {}),
     ...(options.defaultLayout ? { defaultLayout: options.defaultLayout } : {}),
+    ...(options.kinds ? { kinds: options.kinds } : {}),
   });
   const previous =
     options.previous && (options.streaming || sharesMost(doc, options.previous))
@@ -478,6 +498,7 @@ async function draw(
     shapes,
     ...(options.layouts ? { layouts: options.layouts } : {}),
     ...(options.defaultLayout ? { defaultLayout: options.defaultLayout } : {}),
+    ...(options.kinds ? { kinds: options.kinds } : {}),
     ...(previous ? { previous } : {}),
     ...(options.stackLeaves !== undefined
       ? { stackLeaves: options.stackLeaves }
@@ -509,7 +530,7 @@ async function draw(
     shapes,
     ...(theme ? { theme } : {}),
     ...(options.defaultLayout ? { defaultLayout: options.defaultLayout } : {}),
-
+    ...(options.kinds ? { kinds: options.kinds } : {}),
     ...(options.transformScene
       ? { transformScene: options.transformScene }
       : {}),
@@ -519,7 +540,10 @@ async function draw(
     scene,
     doc,
     geometry: laid.geometry,
-    description: e.describeDoc(doc),
+    description: e.describeDoc(
+      doc,
+      options.kinds ? { kinds: options.kinds } : {}
+    ),
     ...(previous && laid.method === 'arranged' ? { grown: true as const } : {}),
     ...report({ warnings, notes, layoutNotes }),
   };

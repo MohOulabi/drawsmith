@@ -21,7 +21,7 @@ function drawn(overlay: Overlay) {
 }
 
 const TURNED: Outline = {
-  kind: 'node',
+  type: 'node',
   id: 'a',
   box: { x: 0, y: 0, w: 120, h: 60 },
   angle: 30,
@@ -34,7 +34,7 @@ describe('a turned outline', () => {
     expect(rect?.getAttribute('transform')).toBe('rotate(30 60 30)');
     const upright = drawn({
       ...EMPTY_OVERLAY,
-      selection: [{ kind: 'node', id: 'b', box: TURNED.box }],
+      selection: [{ type: 'node', id: 'b', box: TURNED.box }],
     });
     expect(
       upright

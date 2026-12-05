@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { coerceDoc } from '../../coerce/coerce';
-import { HOST_SHAPE_WORDS, MERMAID_LOSSES } from '../../svg/scene-words.losses';
-import { hostShapes, sceneWords } from '../../svg/test-docs';
+import {
+  HOST_SHAPE_WORDS,
+  MERMAID_LOSSES,
+  RICH_TEXT_MERMAID,
+} from '../../svg/scene-words.losses';
+import {
+  hostShapes,
+  richText,
+  sceneWords,
+  sequenceFree,
+} from '../../svg/test-docs';
 import { TEST_SHAPE_SETS } from '../../svg/test-shapes';
+import { fromMermaid } from '../from-mermaid';
 import { MERMAID_WRITE_TYPES, toMermaid } from './to-mermaid';
 
 /* The document every output is held to, written as each Mermaid type.
@@ -77,6 +87,59 @@ describe('the host shapes document as Mermaid', () => {
     expect(out.text).toContain('  stray[Stray]\n');
     expect(out.text).toContain(
       '  class card,faint drawsmith-custom-fixture-card\n'
+    );
+  });
+});
+
+/* A sequence diagram spaced by hand: Mermaid has no word for the room
+   above a message, a lifeline pushed along or a header dropped, so the
+   writer says once that positions were left out, and writes the messages
+   in their order. */
+describe('the hand spaced sequence document as Mermaid', () => {
+  it('says the spacing was left out, once', () => {
+    const out = toMermaid(coerceDoc(sequenceFree().doc).doc);
+    expect(out.type).toBe('sequence');
+    const positions = out.warnings.filter(
+      w => w.code === 'dropped' && w.message.startsWith('A position')
+    );
+    expect(positions).toHaveLength(1);
+    expect(out.text).not.toMatch(/room|drop/);
+    expect(out.text.indexOf('Ask for payment')).toBeLessThan(
+      out.text.indexOf('Ask again')
+    );
+  });
+});
+
+/* Labels in several looks: the flowchart keeps what Mermaid's labels can
+   say and reads it back as runs; every other type says what it left out. */
+describe('the rich text document as Mermaid', () => {
+  const doc = coerceDoc(richText().doc).doc;
+
+  it.each(MERMAID_WRITE_TYPES)('%s says what it keeps of the runs', type => {
+    const out = toMermaid(doc, { type });
+    const keeps = RICH_TEXT_MERMAID.keeps[type] ?? [];
+    const said = out.warnings.filter(w =>
+      /inside a (label|title)/.test(w.message)
+    );
+    if (keeps.length === 0) {
+      expect(out.text).not.toContain('<b>');
+      // nothing written in a type that drops a run passes in silence
+      expect(
+        said.length + out.warnings.filter(w => w.code === 'skipped').length
+      ).toBeGreaterThan(0);
+      return;
+    }
+    expect(out.text).toContain('<b>Orders</b>');
+    expect(out.text).toContain('<i>beta</i>');
+    expect(out.text).toContain('<u>guide</u>');
+    expect(out.text).toContain('<s>old page</s>');
+    // what labels cannot hold, said once for the first element that has
+    // it, and the end labels' runs, which an end label never holds
+    expect(said.map(w => w.id).sort()).toEqual(['api', 'calls']);
+    const back = fromMermaid(out.text);
+    if (back.status !== 'ok') throw new Error(back.status);
+    expect(back.doc.nodes.find(n => n.id === 'api')?.labelRuns).toEqual(
+      RICH_TEXT_MERMAID.api
     );
   });
 });

@@ -16,6 +16,7 @@ import {
   NODE,
   NODE_STYLE,
   POINT,
+  TEXT_RUN,
   unknownValue,
 } from './fields';
 
@@ -29,6 +30,7 @@ const SPECS: Record<string, Spec> = {
   'group.style': GROUP_STYLE,
   point: POINT,
   branch: BRANCH,
+  run: TEXT_RUN,
 };
 
 /** How a reader differs from this release. Fields are named

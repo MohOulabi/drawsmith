@@ -89,7 +89,7 @@ describe('a group that is not drawn', () => {
     );
     const o = editor.getOverlay();
     expect(o.selection).toEqual([
-      { kind: 'group', id: 'g1', box: { x: 0, y: 0, w: 700, h: 300 } },
+      { type: 'group', id: 'g1', box: { x: 0, y: 0, w: 700, h: 300 } },
     ]);
     // It stands for its members, which its handles resize together.
     expect(o.handles.length).toBe(8);

@@ -167,3 +167,40 @@ describe('useImportDoc', () => {
     expect(store.getState().history.undo).toHaveLength(3);
   });
 });
+
+describe('useImportDoc under an onImport', () => {
+  it("asks the root's onImport, the latest given, before anything changes", async () => {
+    const seen: string[] = [];
+    let answer: 'refuse' | 'rename' = 'refuse';
+    const onImport = ({
+      doc: d,
+      format,
+    }: {
+      doc: DiagramDoc;
+      format: string;
+    }) => {
+      seen.push(format);
+      return answer === 'refuse'
+        ? (false as const)
+        : { ...d, nodes: d.nodes.map(n => ({ ...n, label: 'Renamed' })) };
+    };
+    const { store, wrapper } = withStore(DOC, { onImport });
+    const { result } = renderHook(() => useImportDoc(), { wrapper });
+    const incoming = doc({
+      nodes: [{ id: 'n', label: 'N', x: 0, y: 0, w: 100, h: 50 }],
+    });
+    let out: Awaited<ReturnType<typeof result.current.beside>> | undefined;
+    await act(async () => {
+      out = await result.current.beside(incoming, { format: 'mermaid' });
+    });
+    expect(out).toEqual({ status: 'error', message: 'refused' });
+    expect(store.getState().doc).toEqual(DOC);
+    answer = 'rename';
+    await act(async () => {
+      out = await result.current.replace(incoming);
+    });
+    expect(out).toMatchObject({ status: 'ok' });
+    expect(store.getState().doc.nodes.map(n => n.label)).toEqual(['Renamed']);
+    expect(seen).toEqual(['mermaid', 'drawsmith']);
+  });
+});

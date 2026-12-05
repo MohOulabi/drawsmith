@@ -23,6 +23,7 @@ import {
   type EdgePath,
   type Geometry,
   type Id,
+  type Kind,
   type NodeBox,
   type Point,
   type Rect,
@@ -50,6 +51,7 @@ import {
   type CommandRegistry,
   commandRegistry,
   connectedSelection,
+  connectRuleOf,
   contentsSelection,
   contextFor,
   type DiagramStore,
@@ -57,28 +59,22 @@ import {
   editingReader,
   editorGrid,
   elementStyle,
+  followingSelection,
   frameSelection,
   type Gesture,
   holds,
   kindSelection,
   lookup,
   type MovedBox,
-  type MoveLifelineArgs,
-  type MoveMessageArgs,
   mergeEnds,
   mergeRefusal,
   moveBy,
-  moveLifeline,
-  moveMessage,
   type Op,
   policyAllows,
   policyRefusal,
-  type ReconnectArgs,
   type ReplaceOp,
-  type ResizeArgs,
   type ResizeByArgs,
-  reconnect,
-  resize,
+  type RunOptions,
   resizeBy,
   type StylePatch,
   sameDefaultLayout,
@@ -96,6 +92,8 @@ import {
   type LayoutNote,
   type LayoutWorkerFactory,
   layoutDoc,
+  loadSequenceRegion,
+  type SequenceRegionLayout,
 } from '@drawsmith/core/layout';
 import {
   createEditRouter,
@@ -109,6 +107,7 @@ import {
   fontSetTheme,
   hasSeatingRegions,
   isSeated,
+  kindLookOf,
   kindWithin,
   lockedBy,
   type Measured,
@@ -139,8 +138,8 @@ import {
   type ViewportController,
 } from '@drawsmith/dom';
 import type { ClipboardResult } from '../clipboard';
-import { createKeymap, DEFAULT_BINDINGS, detectPlatform } from '../keys';
-import { DEFAULT_LABELS, type Labels } from '../labels';
+import { createKeymap, defaultBindings, detectPlatform } from '../keys';
+import { DEFAULT_LABELS, type Labels, withKinds } from '../labels';
 import { asEdited } from './as-region';
 import { drawnBoxes, withDrawnBoxes } from './boxes';
 import {
@@ -165,6 +164,7 @@ import type {
   ExtensionContext,
   ShownPicture,
 } from './extension';
+import { type Feel, type FeelOptions, resolveFeel, sameFeel } from './feel';
 import type { FieldEvent, FieldReply } from './field';
 import {
   createGestures,
@@ -177,12 +177,15 @@ import {
 } from './gestures';
 import { CONNECT_MANY_TOOL, CONNECT_TOOL } from './gestures/connect';
 import { frameUnder } from './gestures/drop';
+import { kindKeyStep, kindKeySteps } from './gestures/kind-move';
 import { PAN_TOOL } from './gestures/pan';
 import { PLACE_TOOL, type PlaceControls } from './gestures/place';
+import { addFirst } from './gestures/region-place';
 import { hostSnapping } from './gestures/snapping';
 import { TEXT_TOOL } from './gestures/text';
-import { type Glide, planGlide } from './glide';
+import { type Glide, type GlideOnly, planGlide } from './glide';
 import { hintAt, hintKey } from './hints';
+import { inPlace } from './in-place';
 import { createKeyDispatch } from './key-dispatch';
 import type { EditorAction, SessionKeymap } from './keymap';
 import { leastSize } from './limits';
@@ -190,11 +193,21 @@ import type { NodeSpec } from './node-spec';
 import {
   EMPTY_OVERLAY,
   type GestureOverlay,
+  type HandleTarget,
   joinConnect,
   type Overlay,
   overlayOf,
   sameOverlay,
 } from './overlay';
+import {
+  ALL_OVERLAYS,
+  type OverlayName,
+  type OverlayOptions,
+  resolveOverlays,
+  sameOverlays,
+  shownConnect,
+} from './overlays';
+import { OWN_KINDS } from './own-kinds';
 import type {
   EditorBaseOptions,
   SessionDefinitions,
@@ -222,19 +235,22 @@ import {
   pastThreshold,
   type SelectionChange,
 } from './selection';
-import { sequenceResize, sequenceStep } from './sequence-keys';
 import {
-  createFingers,
-  type PointerKind,
-  TOUCH_SLOP,
-  touchHandleAt,
-} from './touch';
+  type BeginAction,
+  type BeginItems,
+  type HandedPress,
+  handedPress,
+  type LiveCommand,
+  liveCommand,
+} from './takeover';
+import { createFingers, type PointerKind, touchHandleAt } from './touch';
 import { boxesOf, type WalkMove, walkSelection } from './walk';
 
 /** Options of `createEditor`: the options every editing consumer takes
  *  (see `EditorBaseOptions`; `theme`, `fontSet`, `transformScene` and the definitions
  *  in `SessionDefinitions` can be changed later, in place), what a person may
- *  do (see `EditPolicy`: given here, it is written into the store, which
+ *  do and what may come in and go out (see `EditPolicy`, `onImport` and
+ *  `onExport` among it: given here, it is written into the store, which
  *  holds it; absent, the store's stands), and the session's own. */
 export interface EditorOptions extends EditorBaseOptions, EditPolicy {
   /** The document and its history. */
@@ -257,7 +273,9 @@ export interface EditorOptions extends EditorBaseOptions, EditPolicy {
    *  routing it would take seconds. Default 300, where layout stops
    *  routing fresh diagrams too. */
   routeLimit?: number;
-  /** What the editor says. Absent: the English defaults. */
+  /** What the editor says. Absent: the English defaults. The label and
+   *  words each of `kinds` brings are laid under these, so a kind's own
+   *  words show where the host gives none. */
   labels?: Labels;
   /** For a canvas set in a page that scrolls, such as a column of text:
    *  the wheel and a swipe over it scroll the page until it is pressed
@@ -275,6 +293,19 @@ export interface EditorOptions extends EditorBaseOptions, EditPolicy {
    *  session starts. Default false: an end lands only on a connection
    *  point, a side of its own node or a node's body. */
   mergeOnDrop?: boolean;
+  /** Kinds of the library's own, each named by the built-in diagram its
+   *  things are edited as (`sequence`, `mindmap`): the moves one brings
+   *  are asked before that diagram's own gestures. Read when the session
+   *  starts.
+   *  @internal */
+  ownKinds?: readonly Kind[];
+  /** Which of the things drawn over the diagram are on, by name (see
+   *  `OVERLAY_NAMES`): each on unless false. One that is off is not
+   *  worked out, is not in the overlay handed out, and takes no press:
+   *  with `resizeHandles` off no handle is drawn or found under the
+   *  pointer, and the keys and commands that resize still do. A changed
+   *  value reaches a running session in place (`setOverlays`). */
+  overlays?: OverlayOptions | undefined;
   /** Whether the text of an element may be edited where it is drawn:
    *  false for an element whose label the canvas's own content layer
    *  replaced, since there is no drawn label to put a field over. It only
@@ -366,6 +397,18 @@ export interface EditorSession {
    *  next pointer move, to a drag in progress and to a shape being placed
    *  as well. */
   setSnapping(snapping: SnappingOptions | false | undefined): void;
+  /** How the editor feels in the hand now: `DEFAULT_FEEL` with what the
+   *  host gave over it. */
+  getFeel(): Feel;
+  /** Takes another feel (`EditorBaseOptions.feel`: undefined for the
+   *  default). It applies from the next press; the sizes drawn and the
+   *  view's limits change at once. */
+  setFeel(feel: FeelOptions | undefined): void;
+  /** Takes another answer to which overlays are on
+   *  (`EditorOptions.overlays`: undefined for all of them). What was
+   *  turned off leaves the overlay at once and takes no press from then
+   *  on. */
+  setOverlays(overlays: OverlayOptions | undefined): void;
   /** The lowest and highest zoom the view allows now. */
   zoomLimits(): { min: number; max: number };
   /** Shows the selected elements whole in the middle of the view, with
@@ -380,9 +423,71 @@ export interface EditorSession {
    *  does (a jump under reduced motion), keeping the zoom; what does not
    *  fit is centred. False when none of them is drawn. */
   reveal(ids: readonly Id[]): boolean;
+  /**
+   * What a person holds now: every element the open gesture has recorded
+   * (see `DiagramStore.gestureIds`), what the pointer is down on, the
+   * element whose text field is open and the box with a selected row.
+   * Text that arrives changes none of them, and removes nothing one of
+   * them refers to, until it is let go.
+   * @internal
+   */
+  held(): ReadonlySet<Id>;
+  /**
+   * Calls `listener` with each picture shown from now on, as an
+   * extension's context does; gives back the call that stops it.
+   * @internal
+   */
+  onShown(listener: (shown: ShownPicture) => void): () => void;
+  /**
+   * While text arrives, or what waited lands after it ended, gives the
+   * written nodes that may make room in a document: each growth lays them
+   * out from where they are, at the size they are drawn, and what it
+   * moved glides. Gives back the call that stops it, after which every
+   * place is a pin again.
+   * @internal
+   */
+  placing(mayMove: (doc: DiagramDoc) => ReadonlySet<Id>): () => void;
+  /**
+   * Lays the nodes among `ids` out again as a set, round everything else,
+   * and hands the places to `write`, which gives true when it wrote them;
+   * what moved glides once. Nothing happens for fewer than two nodes, or
+   * when there is no room.
+   * @internal
+   */
+  settle(
+    ids: readonly Id[],
+    write: (places: Record<Id, Point>) => boolean
+  ): Promise<void>;
+  /**
+   * Draws once more, laying out afresh the regions that grew from the
+   * picture on screen while text arrived (a mind map), what moved gliding.
+   * @internal
+   */
+  regrow(): void;
   /** Adding nodes by click, by dragging in, or in the middle of the
    *  view. */
   readonly place: PlaceControls;
+  /**
+   * Hands the press `event` on a host's own element to the gesture behind
+   * `action`, as a press on the canvas's own control for `item` would
+   * start it: the drag, its snapping, Shift and the other keys, Escape
+   * and a finger then work as they do there, and the canvas takes focus.
+   * It works whether that overlay is shown or not. Call it from the
+   * element's `pointerdown`, and give the element `touch-action: none`.
+   * False, and nothing happens, when no gesture takes the press.
+   */
+  begin<A extends BeginAction>(
+    action: A,
+    item: BeginItems[A],
+    event: PointerEvent
+  ): boolean;
+  /**
+   * Runs the command called `command` a frame at a time, as the canvas's
+   * own drags do: each `update` shows at once, and `commit` makes them
+   * one undo step. Null while a press or another live edit is open, or
+   * before the first picture, or for a command not known.
+   */
+  live<A = unknown>(command: string): LiveCommand<A> | null;
   /** The context menu asked for and not closed yet, or null. */
   getContextMenu(): ContextMenuRequest | null;
   /** Asks for a context menu over the selection, as the ContextMenu key
@@ -474,12 +579,6 @@ export interface EditorSession {
   setDefinitions(definitions: SessionDefinitions): void;
 }
 
-/** Room round the diagram when it is fitted, in pixels. */
-const FIT_PADDING = 24;
-const MIN_ZOOM = 0.1;
-const MAX_ZOOM = 8;
-/** Slack round thin lines for the pointer, in screen pixels. */
-const HIT_TOLERANCE = 5;
 /** Arrow presses closer together than this are one undo step. */
 const NUDGE_RUN_MS = 600;
 
@@ -498,15 +597,23 @@ const WALKS: Record<string, [WalkMove, boolean]> = {
   followEdge: ['edge', false],
 };
 
-/** Room kept between an element a walk reaches and the edge of the
- *  view, in screen pixels. */
-const REVEAL_MARGIN = 48;
 /** How far a second `fitSelection` may zoom in, past natural size. */
 const FIT_AGAIN_ZOOM = 4;
 const DEFAULT_ROUTE_BUDGET = 6;
 const DEFAULT_ROUTE_LIMIT = 300;
 /** The registries for a host's definitions, every list checked first: one that
  *  cannot be used throws an error naming each problem in every list. */
+/** What of `feel` the viewport works by. */
+function viewOf(feel: Feel) {
+  return {
+    padding: feel.view.fitPadding,
+    minZoom: feel.view.minZoom,
+    maxZoom: feel.view.maxZoom,
+    dragThreshold: feel.drag.after,
+    glide: feel.view.glide,
+  };
+}
+
 function usableDefinitions(definitions: SessionDefinitions): {
   shapes: ShapeRegistry;
   commands: CommandRegistry;
@@ -521,7 +628,9 @@ function usableDefinitions(definitions: SessionDefinitions): {
     }
   };
   const read = take(() => registriesOf(definitions));
-  const commands = take(() => commandRegistry(definitions.commands));
+  const commands = take(() =>
+    commandRegistry(definitions.commands, definitions.kinds)
+  );
   if (!read || !commands) throw definitionsError(problems);
   return { shapes: read.shapes, commands };
 }
@@ -612,19 +721,49 @@ function replacesPlace(op: ReplaceOp, doc: DiagramDoc): boolean {
   for (const k in was) if (!free.includes(k) && !(k in el)) return false;
   return true;
 }
-/** Whether `doc` gives a node a region seats another size or tail than
- *  `was` does, which only a layout draws. */
-function reseated(was: DiagramDoc, doc: DiagramDoc): boolean {
-  if (was.nodes === doc.nodes) return false;
-  return doc.nodes.some((n, i) => {
-    const o = was.nodes[i];
-    return (
-      o !== n &&
-      o?.id === n.id &&
-      (o.w !== n.w || o.h !== n.h || o.stem !== n.stem) &&
-      isSeated(doc, n.id)
-    );
-  });
+/** The sequence region a node or a message of `doc` is drawn in, if any. */
+function sequenceRegion(doc: DiagramDoc, id: Id): Id | undefined {
+  const g = regionOf(doc, id);
+  return g?.layout?.name === 'sequence' ? g.id : undefined;
+}
+
+/**
+ * The sequence regions whose drawing `doc` changes from `was` in a way
+ * only their rule draws: a member's size, tail, room or drop, its order,
+ * or a range it covers. Null when the change needs measuring again (a
+ * label, or something added or taken away), which only a drawing from
+ * the document does.
+ */
+function respaced(was: DiagramDoc, doc: DiagramDoc): Set<Id> | null {
+  const out = new Set<Id>();
+  let relabelled = false;
+  if (was.nodes !== doc.nodes) {
+    if (was.nodes.length !== doc.nodes.length) return null;
+    const before = new Map(was.nodes.map(n => [n.id, n]));
+    doc.nodes.forEach((n, i) => {
+      if (was.nodes[i] === n) return;
+      const region = isSeated(doc, n.id)
+        ? sequenceRegion(doc, n.id)
+        : undefined;
+      if (region === undefined) return;
+      const o = before.get(n.id);
+      if (!o || o.label !== n.label) relabelled = true;
+      out.add(region);
+    });
+  }
+  if (was.edges !== doc.edges) {
+    if (was.edges.length !== doc.edges.length) return null;
+    const before = new Map(was.edges.map(e => [e.id, e]));
+    doc.edges.forEach((e, i) => {
+      if (was.edges[i] === e || e.variant !== 'message') return;
+      const region = sequenceRegion(doc, e.from);
+      if (region === undefined) return;
+      const o = before.get(e.id);
+      if (!o || o.label !== e.label) relabelled = true;
+      out.add(region);
+    });
+  }
+  return relabelled ? null : out;
 }
 
 /** Whether `op` only moves a region whose rule places its members, by
@@ -739,10 +878,17 @@ interface OpenEdit extends LiveEdit {
 interface PressState {
   gesture: SessionGesture;
   pointerId: number;
+  /** The element the press went down on, moved or not. */
+  on: Id | null;
+  /** What the press went down on. */
+  target: Target;
   start: Point;
   moved: boolean;
   /** Ended by Escape: the release does nothing. */
   dead: boolean;
+  /** Started from a host's element for a control of this overlay, which
+   *  counts as shown until the press ends. */
+  handed?: OverlayName;
   /** A finger, with how the press went down and the selection before it,
    *  for a long press and for a pinch that takes the press over. */
   touch?: {
@@ -751,6 +897,85 @@ interface PressState {
     entered: Id | null;
   };
 }
+
+const NO_IDS: readonly Id[] = [];
+
+/** The overlay that draws each handle a press can be on. A handle a
+ *  diagram kind shows is drawn by the overlay its glyph names, which is
+ *  read where the handles are worked out. */
+const HANDLE_OVERLAY: {
+  readonly [K in Exclude<HandleTarget['kind'], 'kindHandle'>]: OverlayName;
+} & {
+  readonly [K in Target['kind']]?: OverlayName;
+} = {
+  handle: 'resizeHandles',
+  rotate: 'rotateHandle',
+  port: 'connectPoints',
+  end: 'lineHandles',
+  bend: 'lineHandles',
+};
+
+/** The handle `t` is, for the overlay; null for the diagram or nothing. */
+function handleOf(t: Target | null): HandleTarget | null {
+  return t && t.kind !== 'element' && t.kind !== 'empty' ? t : null;
+}
+
+/** The element a press on `t` is on, if any. */
+function pressedId(t: Target): Id | null {
+  if (t.kind === 'element') return t.hit.id;
+  if (t.kind === 'empty') return t.frame ?? null;
+  return t.id;
+}
+
+/** Keys a drag changes on what it holds: the places of nodes, the bends
+ *  of lines and the bounds of groups. */
+const DRAGGED = new Set(['x', 'y', 'w', 'h', 'waypoints']);
+
+/** True when `b` is `a` with only elements in `held` changed, and those
+ *  only where a drag changes them. */
+function heldMovedOnly<T extends { id: Id }>(
+  a: readonly T[],
+  b: readonly T[],
+  held: ReadonlySet<Id>
+): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i] as T;
+    const y = b[i] as T;
+    if (x === y) continue;
+    if (x.id !== y.id || !held.has(x.id)) return false;
+    const rx = x as unknown as Record<string, unknown>;
+    const ry = y as unknown as Record<string, unknown>;
+    for (const k of new Set([...Object.keys(rx), ...Object.keys(ry)]))
+      if (!DRAGGED.has(k) && rx[k] !== ry[k]) return false;
+  }
+  return true;
+}
+
+/** True when every change from `was` to `doc` only moved, resized or bent
+ *  elements in `held`, as a drag of them does. */
+function onlyHeldMoved(
+  was: DiagramDoc,
+  doc: DiagramDoc,
+  held: ReadonlySet<Id>
+): boolean {
+  if (held.size === 0) return false;
+  const a = was as unknown as Record<string, unknown>;
+  const b = doc as unknown as Record<string, unknown>;
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)]))
+    if (k !== 'nodes' && k !== 'edges' && k !== 'groups' && a[k] !== b[k])
+      return false;
+  return (
+    heldMovedOnly(was.nodes, doc.nodes, held) &&
+    heldMovedOnly(was.edges, doc.edges, held) &&
+    heldMovedOnly(was.groups ?? [], doc.groups ?? [], held)
+  );
+}
+
+/** The frame work a growth may take while a pointer moves, in ms, and
+ *  still be drawn at once. */
+const GROWTH_WHILE_MOVING_MS = 8;
 
 function inputOf(e: PointerEvent | MouseEvent, at: Point): PointerInput {
   return {
@@ -778,12 +1003,13 @@ function inputOf(e: PointerEvent | MouseEvent, at: Point): PointerInput {
  *
  * Mouse and pen: a click selects what is on top (Shift adds or takes
  * away), a click on empty canvas clears, a drag on empty canvas selects
- * what lies wholly inside the rectangle, and a drag on an element moves
- * the selection (with the element) once it has gone a few pixels, as one
- * undo step; Escape during a drag puts everything back. Space with a drag,
- * the middle button, the wheel and two fingers pan; pinch, and Ctrl or Cmd
- * with the wheel, zoom. Keys reach the session only while the element has
- * focus.
+ * by a rectangle (the nodes it touches and the lines and frames wholly
+ * inside it, unless `feel.marquee.rule` says otherwise), and a drag on an
+ * element moves the selection (with the element) once it has gone a few
+ * pixels, as one undo step; Escape during a drag puts everything back.
+ * Space with a drag, the middle button, the wheel and two fingers pan;
+ * pinch, and Ctrl or Cmd with the wheel, zoom. Keys reach the session
+ * only while the element has focus.
  *
  * Touch: a tap selects as a click does and a double tap as a double
  * click; one finger drags an element, or pans over empty canvas; a long
@@ -803,15 +1029,25 @@ export function createEditor(
     shapes: options.shapes,
     layouts: options.layouts,
     defaultLayout: options.defaultLayout,
+    kinds: options.kinds,
     icons: options.icons,
     rules: options.rules,
     commands: options.commands,
     extensions: options.extensions,
   };
   let { shapes: givenShapes, commands } = usableDefinitions(given);
+  /** The keys of an editor given no keymap: the default bindings, then
+   *  those the kinds bring, made again when the kinds change. */
+  const ownKeymap = () =>
+    createKeymap(defaultBindings(given.kinds), {
+      platform: detectPlatform(),
+    });
+  let ownKeys = options.keymap ? null : ownKeymap();
   const keymap: SessionKeymap =
     options.keymap ??
-    createKeymap(DEFAULT_BINDINGS, { platform: detectPlatform() });
+    Object.assign((e: Parameters<SessionKeymap>[0]) => ownKeys?.(e) ?? null, {
+      find: (e: Parameters<SessionKeymap>[0]) => ownKeys?.find(e),
+    });
   const budget = options.routeBudget ?? DEFAULT_ROUTE_BUDGET;
   const limit = options.routeLimit ?? DEFAULT_ROUTE_LIMIT;
   /** The theme the host gave, and the font set. */
@@ -825,23 +1061,33 @@ export function createEditor(
       : givenTheme;
   let theme = themeOf();
   let refusal: ConnectionRefusal | null = null;
-  // What a person may do is the store's; given here, it is written there.
+  // What a person may do, and what may come in and go out, is the
+  // store's; given here, it is written there.
   if (
     options.abilities !== undefined ||
     options.readOnly !== undefined ||
-    options.canConnect !== undefined
+    options.canConnect !== undefined ||
+    options.onImport !== undefined ||
+    options.onExport !== undefined
   )
     store.setPolicy({
       abilities: options.abilities,
       readOnly: options.readOnly,
       canConnect: options.canConnect,
+      onImport: options.onImport,
+      onExport: options.onExport,
     });
   // What the host says about layout is the store's too, where commands
   // read it; given here, it is written there.
-  if (options.layouts !== undefined || options.defaultLayout !== undefined)
+  if (
+    options.layouts !== undefined ||
+    options.defaultLayout !== undefined ||
+    options.kinds !== undefined
+  )
     store.setLayouts({
       layouts: options.layouts,
       defaultLayout: options.defaultLayout,
+      kinds: options.kinds,
     });
   const givenMarks = options.marks;
   const marks =
@@ -865,6 +1111,7 @@ export function createEditor(
     shapes,
     ...(theme ? { theme } : {}),
     ...(given.defaultLayout ? { defaultLayout: given.defaultLayout } : {}),
+    ...(given.kinds ? { kinds: given.kinds } : {}),
     ...(options.transformScene
       ? { transformScene: options.transformScene }
       : {}),
@@ -874,6 +1121,7 @@ export function createEditor(
   const drawnWith = () => ({
     shapes,
     ...(given.defaultLayout ? { defaultLayout: given.defaultLayout } : {}),
+    ...(given.kinds ? { kinds: given.kinds } : {}),
   });
   const win = element.ownerDocument.defaultView ?? window;
   const now = (): number => win.performance.now();
@@ -901,8 +1149,18 @@ export function createEditor(
   let tool = 'select';
   /** The measurer, once loaded. */
   let measurer: TextMeasurer | null = options.measurer ?? null;
-  let labels: Labels = options.labels ?? DEFAULT_LABELS;
+  /** The host's words, and those with the kinds' own words under them:
+   *  what the session says. */
+  let hostLabels: Labels = options.labels ?? DEFAULT_LABELS;
+  let labels: Labels = withKinds(hostLabels, given.kinds);
   let snapping = hostSnapping(options.snapping);
+  let feel = resolveFeel(options.feel);
+  /** Which overlays are on. */
+  let shown = resolveOverlays(options.overlays);
+  /** What connecting drew last, and that with the overlays that are off
+   *  left out: one object while neither changes. */
+  let connectFrom: Overlay['connect'] = null;
+  let connectShown: Overlay['connect'] = null;
   let pointerType: PointerKind = 'mouse';
 
   // Which of the store's events are the session's own.
@@ -911,6 +1169,10 @@ export function createEditor(
   let restoring = false;
 
   let press: PressState | null = null;
+  /** The overlay of a press being handed in, while gestures are asked. */
+  let handing: OverlayName | null = null;
+  /** When the pointer of a press last moved. */
+  let movedAt = 0;
   /** The live edit of the gesture running, if it opened one. */
   let current: OpenEdit | null = null;
   /** Edges are still waiting for their new routes. */
@@ -941,6 +1203,16 @@ export function createEditor(
   /** The picture a tidy or an auto layout started from, while its
    *  result is drawn. */
   let glideFrom: Picture | null = null;
+  /** What a growth of arriving text may animate, with `glideFrom`. */
+  let glideOnly: GlideOnly | undefined;
+  /** The written nodes that may make room, while text arrives. */
+  let mayMove: ((doc: DiagramDoc) => ReadonlySet<Id>) | null = null;
+  /** The settle at the end of a writing was written: a view that still
+   *  follows the writing follows it there too. */
+  let settled = false;
+  /** The next drawing lays out afresh the regions grown while text
+   *  arrived. */
+  let regrow = false;
   let glide: Glide | null = null;
   let glideCount = 0;
   /** Nodes a tidy or an auto layout moved, whose edges are routed once its picture is
@@ -965,10 +1237,34 @@ export function createEditor(
   let lastMoved = 0;
   let restTimer = 0;
 
+  /** One sequence region laid out at once, once its parts are loaded:
+   *  what a frame of a drag inside one draws again. */
+  let regionLayout: SequenceRegionLayout | null = null;
+  let regionLoading = false;
+  /** The live edit open now laid out a region on its own: the whole
+   *  picture is drawn again when it ends. */
+  let regionStepped = false;
+
+  /** Loads the layout of one sequence region, for the frames of a drag. */
+  function loadRegionLayout(): void {
+    if (regionLayout || regionLoading) return;
+    regionLoading = true;
+    loadSequenceRegion().then(
+      f => {
+        regionLayout = f;
+      },
+      () => {
+        regionLoading = false;
+      }
+    );
+  }
+
   // Redrawing from the document, one at a time.
   let wanted = false;
   let running = false;
   let fitNext = true;
+  /** What the last picture drawn as text arrived took, in ms. */
+  let growthCost = 0;
 
   function notify(): void {
     tellShown();
@@ -1025,28 +1321,81 @@ export function createEditor(
         ...(handles !== undefined ? { handles } : {}),
       };
     }
+    // A kind's handles step aside while text is typed.
+    if (parts.field && parts.kindHandles) {
+      const { kindHandles: _aside, ...rest } = parts;
+      parts = rest;
+    }
+    if (shown !== ALL_OVERLAYS) parts = shownParts(parts);
     const { selection, entered } = store.getState();
     if (walkAt !== null && !selection.includes(walkAt)) walkAt = null;
     // A gesture's own words while it runs (the angle while turning), else
     // what the handle under a resting pointer is.
     const hint =
       parts.hint ??
-      (press || !hintFor
+      (press || !hintFor || !feel.hover.hint
         ? null
         : hintAt(store.getState().doc, hoverTarget, hintPoint, labels));
     // A finger panning the view moves nothing.
     const dragging =
       press?.moved === true && !press.dead && press.gesture !== fingers.gesture;
+    // The handle held, else the one under a resting pointer.
+    const held = handleOf(press ? press.target : hoverTarget);
     const next = overlayOf(
       picture,
-      selection,
-      hover,
-      { ...parts, focus: walkAt, entered, hint, dragging },
-      viewport.get().zoom
+      shown.selection ? (parts.selecting ?? selection) : NO_IDS,
+      shown.selection ? hover : null,
+      {
+        ...parts,
+        focus: shown.selection ? walkAt : null,
+        entered: shown.selection ? entered : null,
+        hint: shown.hint ? hint : null,
+        dragging,
+        pointed: held ? { target: held, pressed: press !== null } : null,
+      },
+      viewport.get().zoom,
+      feel
     );
     if (sameOverlay(next, overlay)) return false;
     overlay = next;
     return true;
+  }
+
+  /** What gestures draw with the overlays that are off left out. */
+  function shownParts(parts: GestureOverlay): GestureOverlay {
+    const out: { -readonly [K in keyof GestureOverlay]: GestureOverlay[K] } = {
+      ...parts,
+    };
+    if (!shown.marquee) delete out.marquee;
+    if (!shown.guides) delete out.guides;
+    if (!shown.resizeHandles) {
+      delete out.handles;
+      delete out.resizeBox;
+    }
+    if (!shown.rotateHandle) delete out.rotate;
+    if (!shown.lineHandles) {
+      delete out.bends;
+      delete out.labelPlace;
+    }
+    if (!shown.dropMarks) {
+      delete out.drop;
+      delete out.insert;
+      delete out.stop;
+    }
+    if (!shown.ghost) delete out.ghost;
+    if (!shown.regions) delete out.regions;
+    if (!shown.kindHandles) delete out.kindHandles;
+    if (!shown.hint) delete out.hint;
+    if (!shown.holdRing) delete out.hold;
+    if (!shown.textField) delete out.field;
+    if (out.connect) {
+      if (out.connect !== connectFrom) {
+        connectFrom = out.connect;
+        connectShown = shownConnect(out.connect, shown);
+      }
+      out.connect = connectShown;
+    }
+    return out;
   }
 
   /** Shows the cursor the running gesture, else the first gesture with
@@ -1106,9 +1455,7 @@ export function createEditor(
   const viewport = createViewport(element, {
     mode: 'full-page',
     pressToPan: options.pressToPan === true,
-    padding: FIT_PADDING,
-    minZoom: MIN_ZOOM,
-    maxZoom: MAX_ZOOM,
+    ...viewOf(feel),
     bounds: null,
     // The viewport pans with the presses a gesture leaves to it (touch,
     // the middle button, Space held); every other press is the editor's.
@@ -1136,11 +1483,23 @@ export function createEditor(
       toCanvas: (x, y) => viewport.toCanvas(x, y),
     },
     hits: { targetAt, stackAt, index: hitIndex },
+    shows: name => shown[name] || handing === name || press?.handed === name,
     measureNode,
     get theme() {
       return theme;
     },
     edit: openEdit,
+    frames(region) {
+      // Only a region the built-in sequence layout places is laid out
+      // again frame by frame here (`relayRegions`).
+      const group =
+        region === null ? undefined : lookup(store.getState().doc, region);
+      const follows =
+        group?.kind === 'group' &&
+        group.el.layout?.name === 'sequence' &&
+        regionLayout !== null;
+      return (follows ? openEdit() : null) ?? store.gesture();
+    },
     select(change) {
       selectionChange(change);
     },
@@ -1160,6 +1519,72 @@ export function createEditor(
     setTool,
     drawNow: () => flush(),
     drawFromDocument: () => redraw(),
+    command: name => commands.get(name),
+    ownKinds: () => options.ownKinds ?? OWN_KINDS,
+    followed(name) {
+      const entry = commands.get(name);
+      if (entry) PERFORMERS.get(entry.run)?.changed?.();
+    },
+    layoutUnit(kind, region, inner) {
+      const p = picture;
+      if (!p) return undefined;
+      const sizes = p.measured.sizes;
+      // A region the built-in sequence layout places is laid out at once
+      // by that layout, once it is loaded.
+      const group = region === null ? undefined : lookup(p.doc, region);
+      if (group?.kind === 'group' && group.el.layout?.name === 'sequence') {
+        if (!regionLayout || region === null) return undefined;
+        return regionLayout(store.getState().doc, region, sizes, {
+          shapes,
+          inner,
+        })?.geometry;
+      }
+      const layout = kind.layout;
+      if (typeof layout !== 'object' || !layout.runNow) return undefined;
+      try {
+        const out = layout.runNow(inner, { shapes, sizes });
+        const origin =
+          region === null ? { x: 0, y: 0 } : p.region(region)?.origin;
+        if (!origin) return undefined;
+        const size = new Map(sizes.nodes.map(n => [n.id, n]));
+        // A size the layout changed is the box, as the layout's own run
+        // makes it; one it left is the size measured.
+        const given = new Map(inner.nodes.map(n => [n.id, n]));
+        const nodes = out.doc.nodes.flatMap(n => {
+          const sz = size.get(n.id);
+          const was = given.get(n.id);
+          return n.x === undefined || n.y === undefined || !sz
+            ? []
+            : [
+                {
+                  id: n.id,
+                  x: origin.x + n.x,
+                  y: origin.y + n.y,
+                  w: n.w !== was?.w && Number(n.w) > 0 ? (n.w as number) : sz.w,
+                  h: n.h !== was?.h && Number(n.h) > 0 ? (n.h as number) : sz.h,
+                },
+              ];
+        });
+        let x0 = 0;
+        let y0 = 0;
+        let x1 = 0;
+        let y1 = 0;
+        nodes.forEach((b, i) => {
+          x0 = i ? Math.min(x0, b.x) : b.x;
+          y0 = i ? Math.min(y0, b.y) : b.y;
+          x1 = i ? Math.max(x1, b.x + b.w) : b.x + b.w;
+          y1 = i ? Math.max(y1, b.y + b.h) : b.y + b.h;
+        });
+        return {
+          nodes,
+          groups: [],
+          edges: [...(out.edges ?? [])],
+          bounds: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 },
+        };
+      } catch {
+        return undefined;
+      }
+    },
     measurer: () => measurer,
     announce(text) {
       announcement = text;
@@ -1175,6 +1600,7 @@ export function createEditor(
     },
     labels: () => labels,
     snapping: () => snapping,
+    feel: () => feel,
     pointerType: () => pointerType,
     openContextMenu: (input, source) => reports.openMenu(input, source),
     allows: ability => policyAllows(store.getState().policy, ability),
@@ -1237,7 +1663,10 @@ export function createEditor(
       },
     },
     connecting: {
-      canConnect: () => store.getState().policy.canConnect,
+      canConnect: () => {
+        const st = store.getState();
+        return connectRuleOf(st.policy.canConnect, st.kinds);
+      },
       mergeOnDrop: options.mergeOnDrop === true,
       refuse,
       portClicked: ask =>
@@ -1253,7 +1682,7 @@ export function createEditor(
         ),
     },
     text: {
-      editable: id => options.textEditable?.(id) !== false,
+      editable: id => shown.textField && options.textEditable?.(id) !== false,
       openField: id => textGesture.open(id),
       addWithField: (node, at, index) => textGesture.add(node, at, index),
       nameAdded: id => connected.name(id),
@@ -1328,6 +1757,7 @@ export function createEditor(
         : {}),
       ...(given.layouts ? { layouts: given.layouts } : {}),
       ...(given.defaultLayout ? { defaultLayout: given.defaultLayout } : {}),
+      ...(given.kinds ? { kinds: given.kinds } : {}),
     }),
     glideFrom(p) {
       glideFrom = p;
@@ -1371,7 +1801,9 @@ export function createEditor(
   const keys = createKeyDispatch({
     store,
     keymap,
-    gestures,
+    // A kind's handle the keys are on is asked first, so Space presses it
+    // before it is the hand that pans; it takes no key otherwise.
+    gestures: [made.kindMove, ...gestures.filter(g => g !== made.kindMove)],
     text: textGesture,
     connected,
     destroyed: () => destroyed,
@@ -1386,6 +1818,8 @@ export function createEditor(
     isWalk: type => WALKS[type] !== undefined,
     commitNudge,
     tidyNow,
+    ownKinds: context.ownKinds,
+    addFirst: () => addFirst(context),
   });
   /** Fingers, read by the session itself. */
   const fingers = createFingers({
@@ -1398,6 +1832,7 @@ export function createEditor(
     destroyed: () => destroyed,
     tool: () => tool,
     pointerType: () => pointerType,
+    feel: () => feel,
     press: () => press,
     dropPress() {
       pressAbort?.abort();
@@ -1472,7 +1907,10 @@ export function createEditor(
 
   // Drawing from the document.
 
-  async function draw(source: DiagramDoc): Promise<Drawn | string | null> {
+  async function draw(
+    source: DiagramDoc,
+    growing = false
+  ): Promise<Drawn | string | null> {
     // A document whose own rule seats every node is edited as one region
     // on a free canvas, written in with the places so it is no undo step.
     const edited = asEdited(source, given);
@@ -1492,6 +1930,7 @@ export function createEditor(
     let drawn = 0;
     for (const e of doc.edges) if (vis.edges.has(e.id)) drawn++;
     const regioned = hasSeatingRegions(doc);
+    if (regioned) loadRegionLayout();
     if (drawn > limit && allPlaced(doc) && !regioned)
       return {
         measured,
@@ -1502,13 +1941,25 @@ export function createEditor(
     // With regions whose rules place their members, layout gives the boxes
     // and the lines those regions draw, and the rest are routed from the
     // picture shown: one edit inside a mind map never routes the whole
-    // canvas again. A load is routed afresh.
-    const carried = regioned && picture !== null && !fresh;
+    // canvas again. So is a picture that grows as text arrives: only new
+    // lines and those at boxes that moved are routed. A load is routed
+    // afresh.
+    const carried = (regioned || growing) && picture !== null && !fresh;
+    const movable = growing && mayMove ? drawnSizes(doc, mayMove(doc)) : null;
+    // A region whose rule is not the sequence one grows from the picture
+    // on screen while text arrives, and is laid out afresh once at the end.
+    const grown = regioned && growing && picture ? picture.geometry : null;
+    const freshRegions = regrow;
+    regrow = false;
     const laid = await layoutDoc(doc, measured.sizes, {
       ...(carried ? { routes: 'none' as const } : {}),
+      ...(grown ? { previous: grown } : {}),
+      ...(freshRegions ? { freshRegions } : {}),
+      ...(movable?.size ? { mayMove: movable } : {}),
       shapes,
       ...(given.layouts ? { layouts: given.layouts } : {}),
       ...(given.defaultLayout ? { defaultLayout: given.defaultLayout } : {}),
+      ...(given.kinds ? { kinds: given.kinds } : {}),
       ...(options.stackLeaves !== undefined
         ? { stackLeaves: options.stackLeaves }
         : {}),
@@ -1610,6 +2061,7 @@ export function createEditor(
       ...(theme ? { theme } : {}),
       nodeSize: options.nodeSize,
       ...(given.defaultLayout ? { defaultLayout: given.defaultLayout } : {}),
+      ...(given.kinds ? { kinds: given.kinds } : {}),
     };
   }
 
@@ -1621,15 +2073,26 @@ export function createEditor(
     if (!measurer) return null;
     const { group, lifeline: _l, ...alone } = node;
     const kind = picture ? kindWithin(picture.doc, group) : undefined;
+    // A mind map's topic is measured where it hangs, which sets its look.
+    const among =
+      picture && kind === 'mindmap'
+        ? inPlace(picture.doc, alone)
+        : { nodes: [alone], edges: [] };
+    // A node of a kind that says how its nodes look, as it looks where it
+    // stands in the document.
+    const look = picture
+      ? kindLookOf(picture.doc, node, given.kinds, theme)
+      : undefined;
     const one = measure(
       {
         version: 1,
         ...(kind ? { kind } : {}),
         ...(picture?.doc.icons ? { icons: picture.doc.icons } : {}),
-        nodes: [alone],
-        edges: [],
+        ...among,
       },
-      measureOptions(measurer)
+      look
+        ? { ...measureOptions(measurer), lookOf: () => look }
+        : measureOptions(measurer)
     );
     const size = one.sizes.nodes[0];
     const text = one.nodes[0];
@@ -1832,15 +2295,33 @@ export function createEditor(
     try {
       while (wanted && !destroyed) {
         wanted = false;
+        // The picture grows while text arrives, and while what waited
+        // lands into a writing that ended. While a pointer moves, a growth
+        // that cost more than a frame can spare waits until it rests, so a
+        // drag never drops frames for it.
+        const growing =
+          (store.getState().streaming || mayMove !== null) && picture !== null;
+        if (growing && press?.moved && growthCost > GROWTH_WHILE_MOVING_MS)
+          await rested();
+        if (destroyed) return;
         const { doc, version } = store.getState();
+        const began = now();
         let drawn: Drawn | string | null;
         try {
-          drawn = await draw(doc);
+          drawn = await draw(doc, growing);
         } catch (e) {
           drawn = e instanceof Error ? e.message : String(e);
         }
         if (destroyed || drawn === null) return;
-        if (wanted || store.getState().version !== version) {
+        const after = store.getState();
+        // A picture that grows as text arrives is kept when everything
+        // since it began only moved what a person holds: those take their
+        // places from the store when it is shown.
+        const hold = after.version === version ? null : heldNow();
+        if (
+          wanted ||
+          (hold !== null && !(growing && onlyHeldMoved(doc, after.doc, hold)))
+        ) {
           wanted = true;
           continue;
         }
@@ -1850,13 +2331,16 @@ export function createEditor(
           notify();
           continue;
         }
-        let shown = doc;
-        if (drawn.positions.length > 0) {
+        let shown = after.doc;
+        const positions = hold
+          ? drawn.positions.filter(op => !('id' in op) || !hold.has(op.id))
+          : drawn.positions;
+        if (positions.length > 0) {
           writing = true;
           let out: ReturnType<DiagramStore['apply']>;
           try {
-            out = store.apply(drawn.positions, {
-              ifVersion: version,
+            out = store.apply(positions, {
+              ifVersion: after.version,
               merge: true,
               source: 'layout',
             });
@@ -1876,13 +2360,29 @@ export function createEditor(
           drawn.geometry,
           sceneOptions
         );
-        if (drawn.positions.length > 0) {
+        if (positions.length > 0 || hold) {
           // The positions written are whole units, a fraction away from
-          // where layout put the nodes: bring the picture to them.
+          // where layout put the nodes, and what is held has moved on since
+          // the drawing began: bring the picture to them.
           next.carry(next.move(shown).deltas);
           next.redrawAll();
         }
+        if (growing && picture && !glideFrom) {
+          // Boxes the layout moved to make room glide, and what is new
+          // fades in.
+          const moved = new Set<Id>();
+          for (const op of positions) if ('id' in op) moved.add(op.id);
+          // So do the members of a region its rule placed again.
+          for (const n of shown.nodes)
+            if (isSeated(shown, n.id)) moved.add(n.id);
+          const lines = new Set<Id>();
+          for (const e of shown.edges)
+            if (moved.has(e.from) || moved.has(e.to)) lines.add(e.id);
+          glideFrom = picture;
+          glideOnly = { moved, lines };
+        }
         adopt(next, keepRoutes(next));
+        if (growing) growthCost = now() - began;
       }
     } finally {
       running = false;
@@ -1943,9 +2443,15 @@ export function createEditor(
   /** Shows a new picture, with the router that routed it if one did. */
   function adopt(next: Picture, kept: EditRouter | null = null): void {
     if (glideFrom) {
-      const g = planGlide(glideFrom.geometry, next.geometry, ++glideCount);
+      const g = planGlide(
+        glideFrom.geometry,
+        next.geometry,
+        ++glideCount,
+        glideOnly
+      );
       if (g) glide = g;
       glideFrom = null;
+      glideOnly = undefined;
     }
     picture = next;
     routed = routedCount(next.doc, next.geometry) <= limit;
@@ -1974,7 +2480,8 @@ export function createEditor(
 
   /** Gives the viewport the picture's bounds. Only the first picture of a
    *  document is fitted; after that the view stays where the reader put
-   *  it while the diagram changes under it. */
+   *  it while the diagram changes under it, except that a fitted view
+   *  follows what is written while text arrives, until the first press. */
   function setBounds(): void {
     if (!picture) return;
     const bounds = picture.scene.viewBox;
@@ -1982,6 +2489,12 @@ export function createEditor(
       fitNext = false;
       viewport.setBounds(bounds);
       viewport.fit();
+      return;
+    }
+    const follow = store.getState().streaming || settled;
+    settled = false;
+    if (follow && viewport.isFitted()) {
+      viewport.setBounds(bounds, { animate: true });
       return;
     }
     if (viewport.isFitted()) viewport.set(viewport.get());
@@ -2057,15 +2570,22 @@ export function createEditor(
   function gestureHit(p: Point): Target | null {
     for (const g of gestures) {
       const t = g.hit?.(p);
-      if (t) return t;
+      if (t && isOn(t)) return t;
     }
     return null;
+  }
+
+  /** Whether the overlay that draws `t` is on: a handle of one that is
+   *  off is never under the pointer. */
+  function isOn(t: Target): boolean {
+    const name = HANDLE_OVERLAY[t.kind];
+    return name === undefined || shown[name];
   }
 
   function diagramAt(p: Point): Target {
     const hit = hitIndex()?.hitTest(p, {
       zoom: viewport.get().zoom,
-      tolerance: HIT_TOLERANCE,
+      tolerance: feel.hover.reach,
     });
     if (hit) return { kind: 'element', hit };
     const frame = frameBodyAt(p);
@@ -2113,7 +2633,7 @@ export function createEditor(
     };
     for (const h of hitIndex()?.hitTestAll(p, {
       zoom: viewport.get().zoom,
-      tolerance: HIT_TOLERANCE,
+      tolerance: feel.hover.reach,
     }) ?? [])
       add(h.id);
     // The frames round the point, innermost first, below what they hold.
@@ -2133,16 +2653,57 @@ export function createEditor(
 
   // Moving: the session's own batches.
 
+  /** Lays out again each region of `regions`, which `doc` spaced, sized
+   *  or put in another order since `was`, and draws what changed; without
+   *  the region layout loaded yet, draws the whole picture again. */
+  function relayRegions(
+    p: Picture,
+    was: DiagramDoc,
+    doc: DiagramDoc,
+    regions: ReadonlySet<Id>,
+    r: EditRouter | null
+  ): void {
+    const lay = regionLayout;
+    if (!lay) {
+      redraw();
+      return;
+    }
+    // A header given another size is measured again at it.
+    const before = new Map(was.nodes.map(n => [n.id, n]));
+    for (const n of doc.nodes) {
+      const o = before.get(n.id);
+      if (o && o !== n && (o.w !== n.w || o.h !== n.h) && isSeated(doc, n.id))
+        p.remeasure(n, measureNode);
+    }
+    for (const id of regions) {
+      const drawn = lay(doc, id, p.measured.sizes, { shapes });
+      if (!drawn) {
+        redraw();
+        return;
+      }
+      const placed = p.placeRegion(drawn);
+      for (const x of placed.ids) dirty.add(x);
+      if (r && placed.changes.length > 0) r.move(placed.changes);
+    }
+    regionStepped = true;
+  }
+
   /** The document moved some nodes, or bent some edges: boxes, frames
    *  and edges follow. */
   function moved(doc: DiagramDoc): void {
     const p = picture as Picture;
     const was = p.doc;
     const m = p.move(doc, measureNode);
-    // A lifeline's header or tail resized has its place from the layout,
-    // which draws it again.
-    if (reseated(was, doc)) redraw();
     const r = routed ? ensureRouter() : null;
+    // A sequence region whose members were spaced, sized or put in another
+    // order is laid out again on its own, the rest of the picture kept.
+    const spaced = respaced(was, doc);
+    // A drawing already running sees this change when it ends: it is
+    // drawn again unless only what is held moved, which the picture then
+    // takes from the store.
+    if (spaced === null) {
+      if (!running) redraw();
+    } else if (spaced.size > 0) relayRegions(p, was, doc, spaced, r);
     const bent = rebent(was, doc);
     if (bent.length > 0) {
       if (r) {
@@ -2341,10 +2902,15 @@ export function createEditor(
     }
   }
 
-  function runMine<A>(gesture: Gesture, command: Command<A>, args: A): void {
+  function runMine<A>(
+    gesture: Gesture,
+    command: Command<A>,
+    args: A,
+    options?: RunOptions
+  ): void {
     mine = true;
     try {
-      gesture.run(command, args);
+      gesture.run(command, args, options);
     } finally {
       mine = false;
     }
@@ -2400,6 +2966,12 @@ export function createEditor(
         hintPoint = hoverPending;
       }
       hoverPending = null;
+      // Coming onto a handle or off one shows in the overlay.
+      const onto = handleOf(t);
+      const pointed =
+        onto !== null || handleOf(hoverTarget) !== null
+          ? JSON.stringify(onto) !== JSON.stringify(handleOf(hoverTarget))
+          : false;
       hoverTarget = t;
       // A frame's body shows the frame as what a click there would take.
       const id =
@@ -2409,7 +2981,7 @@ export function createEditor(
             ? (t.frame ?? null)
             : null;
       refreshCursor();
-      if (id !== hover || hinted) {
+      if (id !== hover || hinted || pointed) {
         hover = id;
         if (refreshOverlay()) notify();
       }
@@ -2428,8 +3000,8 @@ export function createEditor(
       get open() {
         return current === edit && gesture.open;
       },
-      run(command, args) {
-        if (current === edit) runMine(gesture, command, args);
+      run(command, args, options) {
+        if (current === edit) runMine(gesture, command, args, options);
       },
       commit() {
         if (current !== edit) return;
@@ -2437,14 +3009,17 @@ export function createEditor(
         // Frames the gesture fitted round a nesting of its own are fitted
         // again from the document, as layout fits them.
         const regrouped = picture?.regrouped === true;
+        const stepped = regionStepped;
+        regionStepped = false;
         settleMoves();
         gesture.commit();
-        if (regrouped) redraw();
+        if (regrouped || stepped) redraw();
       },
       cancel() {
         if (current !== edit) return;
         current = null;
         waiting = false;
+        regionStepped = false;
         restoring = true;
         try {
           gesture.cancel();
@@ -2500,7 +3075,48 @@ export function createEditor(
     nudge = null;
     win.clearTimeout(n.timer);
     n.gesture.commit();
+    if (regionStepped && !current) {
+      regionStepped = false;
+      redraw();
+    }
     idleLater();
+  }
+
+  /** The nodes among `ids` drawn now where `doc` places them, each with
+   *  the size it is drawn at. One whose place changed since, by an undo
+   *  or a person, holds still in this layout. */
+  function drawnSizes(
+    doc: DiagramDoc,
+    ids: ReadonlySet<Id>
+  ): Map<Id, { w: number; h: number }> {
+    const out = new Map<Id, { w: number; h: number }>();
+    for (const n of doc.nodes) {
+      const b = ids.has(n.id) ? picture?.box(n.id) : undefined;
+      if (b && b.x === n.x && b.y === n.y) out.set(n.id, { w: b.w, h: b.h });
+    }
+    return out;
+  }
+
+  /** What a person holds now: see `EditorSession.held`. */
+  function heldNow(): ReadonlySet<Id> {
+    const out = new Set(store.gestureIds());
+    if (press?.on && !press.dead) out.add(press.on);
+    if (overlay.field) out.add(overlay.field.id);
+    const row = store.getState().row;
+    if (row) out.add(row.id);
+    return out;
+  }
+
+  /** Resolves once the pointer of a press has rested for a frame, or no
+   *  press is open. */
+  function rested(): Promise<void> {
+    return new Promise(resolve => {
+      const check = (): void => {
+        if (destroyed || !press?.moved || now() - movedAt >= 16) resolve();
+        else win.requestAnimationFrame(check);
+      };
+      win.requestAnimationFrame(check);
+    });
   }
 
   /** Lets go of the press in progress, if any, keeping what it did. */
@@ -2520,8 +3136,8 @@ export function createEditor(
 
   // Pointer.
 
-  function onPointerDown(e: PointerEvent): void {
-    if (destroyed) return;
+  function onPointerDown(e: PointerEvent, handed?: HandedPress): boolean {
+    if (destroyed) return false;
     const kind: PointerKind =
       e.pointerType === 'touch' || e.pointerType === 'pen'
         ? e.pointerType
@@ -2536,32 +3152,53 @@ export function createEditor(
       refusal = null;
       notify();
     }
-    if (kind === 'touch' && fingers.down(e)) return;
-    if (press || !picture) return;
+    if (kind === 'touch' && fingers.down(e)) return false;
+    if (press || !picture) return false;
     reports.closeMenu();
     connected.cancel();
-    if (e.button !== 0 || pans(e)) return;
+    if (e.button !== 0 || (!handed && pans(e))) return false;
     commitNudge();
     const at = viewport.toCanvas(e.clientX, e.clientY);
-    const input = { ...inputOf(e, at), target: targetAt(at), tool };
+    let input = { ...inputOf(e, at), target: targetAt(at), tool };
     hover = null;
     hoverPending = null;
     const touch = kind === 'touch';
     const st = store.getState();
     // A finger on empty canvas pans rather than drawing the rectangle,
     // which a long press starts instead; so does one on anything else no
-    // gesture takes.
-    const gesture =
-      gestures.find(
-        g => !(touch && g === marquee) && g.press?.(input) === true
-      ) ?? (touch ? fingers.gesture : undefined);
-    if (!gesture) return;
+    // gesture takes. A press handed in is offered as on each control it
+    // may stand for, and is no one else's.
+    let gesture: SessionGesture | undefined;
+    if (handed) {
+      handing = handed.overlay;
+      for (const target of handed.targets) {
+        const given = { ...input, target };
+        gesture = gestures.find(g => g.press?.(given) === true);
+        if (gesture) {
+          input = given;
+          break;
+        }
+      }
+      handing = null;
+    } else
+      gesture =
+        gestures.find(
+          g => !(touch && g === marquee) && g.press?.(input) === true
+        ) ?? (touch ? fingers.gesture : undefined);
+    if (!gesture) return false;
+    // A view that followed what was written lets go at the first press,
+    // so nothing moves under the pointer.
+    if (store.getState().streaming && viewport.isFitted())
+      viewport.set(viewport.get());
     press = {
       gesture,
       pointerId: e.pointerId,
+      on: pressedId(input.target),
+      target: input.target,
       start: { x: e.clientX, y: e.clientY },
       moved: false,
       dead: false,
+      ...(handed ? { handed: handed.overlay } : {}),
       ...(touch
         ? {
             touch: {
@@ -2581,13 +3218,15 @@ export function createEditor(
     win.addEventListener('keydown', onPressKey, { signal, capture: true });
     refreshCursor();
     if (refreshOverlay()) notify();
+    return true;
   }
 
   function onPressMove(e: PointerEvent): void {
     const pr = press;
     if (!pr || e.pointerId !== pr.pointerId || pr.dead) return;
+    movedAt = now();
     if (!pr.moved) {
-      const slop = pr.touch ? TOUCH_SLOP : undefined;
+      const slop = pr.touch ? feel.drag.afterTouch : feel.drag.after;
       if (!pastThreshold(pr.start, { x: e.clientX, y: e.clientY }, slop))
         return;
       fingers.clearHold();
@@ -2712,12 +3351,12 @@ export function createEditor(
     const bounds = picture ? picture.scene.viewBox : null;
     return {
       min: lowestZoom(
-        MIN_ZOOM,
+        feel.view.minZoom,
         bounds,
         { width: r.width, height: r.height },
-        FIT_PADDING
+        feel.view.fitPadding
       ),
-      max: MAX_ZOOM,
+      max: feel.view.maxZoom,
     };
   }
 
@@ -2742,7 +3381,7 @@ export function createEditor(
     const view = fitView(
       box,
       { width: r.width, height: r.height },
-      REVEAL_MARGIN,
+      feel.view.revealPadding,
       min,
       max,
       again ? Math.min(max, FIT_AGAIN_ZOOM) : 1
@@ -2777,20 +3416,13 @@ export function createEditor(
     return { ...a, least };
   }
 
-  /** What the grow chord does to one selected lifeline (`sequenceResize`),
-   *  by a unit or a grid cell. */
-  function lifelineSized(args: unknown): ResizeArgs | null {
-    const a = args as ResizeByArgs;
-    const st = store.getState();
-    const grid = a.grid ? editorGrid(st.doc) : null;
+  /** How far one press of an arrow chord goes, in canvas units: what the
+   *  command is asked, by a grid cell where it keeps to the grid. */
+  function pressAmount(args: unknown): number {
+    const a = args as { by: Point; grid?: boolean };
+    const grid = a.grid ? editorGrid(store.getState().doc) : null;
     const step = grid && grid.style !== 'none' ? grid.size : 1;
-    return sequenceResize(
-      picture,
-      st.doc,
-      st.selection,
-      { x: a.by.x * step, y: a.by.y * step },
-      (node, w) => leastSize(context, node, w)
-    );
+    return Math.abs(a.by.x + a.by.y) * step;
   }
 
   /** Where an arrow key takes the selection when it is made of members
@@ -2807,6 +3439,7 @@ export function createEditor(
       policy: st.policy,
       layouts: st.layouts,
       defaultLayout: st.defaultLayout,
+      kinds: st.kinds,
     });
     return stackStep(ctx, by, ids) ?? null;
   }
@@ -2818,59 +3451,48 @@ export function createEditor(
   function nudgeWith(run: Command<never>, args: unknown): boolean {
     if (!picture || press) return false;
     if (store.getState().selection.length === 0) return false;
-    // A message or a lifeline has no place to move: an arrow gives it the
-    // next place in time or along the lifelines, one step a press.
+    // A kind's own move answers the arrows first, where it has keys: a
+    // thing whose place is its kind's has no place to move, and an arrow
+    // gives it its next turn, one step a press.
     if (run === moveBy) {
-      const st = store.getState();
-      const by = (args as Parameters<typeof moveBy>[1]).by;
-      const step = sequenceStep(st.doc, st.selection, by);
-      if (step) {
-        if (step.command === moveMessage)
-          store.run(moveMessage, step.args as MoveMessageArgs);
-        else if (step.command === moveLifeline)
-          store.run(moveLifeline, step.args as MoveLifelineArgs);
-        else moveMessageEnd(step.args as ReconnectArgs);
+      const by = (args as { by: Point }).by;
+      if (kindKeyStep(context, 'move', by, pressAmount(args))) {
+        commitNudge();
         return true;
       }
     }
     const turn = run === moveBy ? stackTurn(args) : null;
-    // A lifeline's tail and header grow by the chord as a node does.
-    const sized = run === resizeBy ? lifelineSized(args) : null;
+    // What a kind's move makes of the chord that grows a node is part of
+    // the run of presses, as growing a node is.
+    const sized =
+      run === resizeBy
+        ? kindKeySteps(
+            context,
+            'resize',
+            (args as { by: Point }).by,
+            pressAmount(args)
+          )
+        : null;
+    if (sized === true) return true;
     if (!nudge) {
       if (!turn) ensureRouter();
       nudge = { gesture: store.gesture(), timer: 0 };
     }
     if (turn) nudge.gesture.run(setGroup, turn);
-    else if (sized) runMine(nudge.gesture, resize, sized);
-    else if (run === resizeBy)
+    else if (sized) {
+      for (const s of sized.steps)
+        runMine(nudge.gesture, s.command, s.args, {
+          command: s.name,
+          needs: s.needs,
+        });
+      if (sized.word) context.announce(sized.word);
+    } else if (run === resizeBy)
       runMine(nudge.gesture, resizeBy, withLeast(args) as ResizeByArgs);
     else runMine(nudge.gesture, moveBy, args as Parameters<typeof moveBy>[1]);
     if (!turn) settleMoves();
     win.clearTimeout(nudge.timer);
     nudge.timer = win.setTimeout(commitNudge, NUDGE_RUN_MS);
     return true;
-  }
-
-  /** Moves one end of a message to another lifeline, as a key asks, and
-   *  says where it now goes or comes from; a lock keeping it is said. */
-  function moveMessageEnd(args: ReconnectArgs): void {
-    const out = store.run(reconnect, args);
-    const doc = store.getState().doc;
-    const name = (id: Id) => {
-      const f = lookup(doc, id);
-      return f && f.kind !== 'edge' ? (f.el.label ?? '') : '';
-    };
-    const message = lookup(doc, args.id);
-    if (out.ok && out.changed && message?.kind === 'edge')
-      announcement = labels.messageEndMoved(
-        (message.el.label ?? '').replace(/\s+/g, ' ').trim(),
-        name(args.target).replace(/\s+/g, ' ').trim(),
-        args.end
-      );
-    else if (lockedBy(doc, args.id) !== undefined)
-      announcement = labels.sequenceLocked;
-    else return;
-    notify();
   }
 
   /** Does what `action` asks; `fromKey` when a key asked, so a run of
@@ -2978,6 +3600,9 @@ export function createEditor(
         return true;
       case 'contextMenu':
         return reports.keyMenu();
+      case 'nextHandle':
+        commitNudge();
+        return press ? false : made.kindMove.nextHandle();
       case 'fitSelection':
         return fitSelection();
       case 'fit':
@@ -3003,6 +3628,7 @@ export function createEditor(
           policy: st.policy,
           layouts: st.layouts,
           defaultLayout: st.defaultLayout,
+          kinds: st.kinds,
         });
         const no = policyRefusal(ctx, entry.run, args, entry.needs);
         if (no) {
@@ -3039,6 +3665,8 @@ export function createEditor(
         own?.changed?.();
         return true;
       }
+      case 'stopStreaming':
+        return perform({ type: 'host', name: 'stopStreaming' });
       case 'host': {
         let handled = false;
         for (const fn of [...(hostListeners.get(action.name) ?? [])])
@@ -3053,6 +3681,13 @@ export function createEditor(
           action.type === 'selectReachable'
         );
         if (next.length === st.selection.length) return false;
+        commitNudge();
+        store.select(next, { entered: st.entered });
+        return true;
+      }
+      case 'selectFollowing': {
+        const next = followingSelection(st.doc, st.selection);
+        if (!next) return false;
         commitNudge();
         store.select(next, { entered: st.entered });
         return true;
@@ -3150,7 +3785,7 @@ export function createEditor(
     )
       return;
     const z = viewport.get().zoom;
-    const m = Math.min(REVEAL_MARGIN / z, r.w / 4, r.h / 4);
+    const m = Math.min(feel.view.revealPadding / z, r.w / 4, r.h / 4);
     const shift = (lo: number, size: number, from: number, span: number) =>
       size > span - 2 * m
         ? from + span / 2 - (lo + size / 2)
@@ -3365,6 +4000,29 @@ export function createEditor(
     getWarnings() {
       return warnings;
     },
+    held: heldNow,
+    onShown(listener) {
+      shownListeners.add(listener);
+      return () => {
+        shownListeners.delete(listener);
+      };
+    },
+    placing(next) {
+      mayMove = next;
+      return () => {
+        if (mayMove === next) mayMove = null;
+      };
+    },
+    regrow() {
+      regrow = true;
+      glideFrom = picture;
+      redraw();
+    },
+    settle: (ids, write) =>
+      rearrange.settle(ids, places => {
+        settled = write(places);
+        return settled;
+      }),
     setFontSet(next) {
       if (destroyed || next === fontSet) return;
       fontSet = next;
@@ -3389,7 +4047,8 @@ export function createEditor(
         merged.defaultLayout = given.defaultLayout;
       const laidOutAnew =
         merged.layouts !== given.layouts ||
-        merged.defaultLayout !== given.defaultLayout;
+        merged.defaultLayout !== given.defaultLayout ||
+        merged.kinds !== given.kinds;
       const redraw =
         merged.shapes !== given.shapes ||
         laidOutAnew ||
@@ -3399,16 +4058,24 @@ export function createEditor(
         merged.rules !== given.rules ||
         merged.commands !== given.commands;
       const extensionsChanged = merged.extensions !== given.extensions;
+      const kindsChanged = merged.kinds !== given.kinds;
       given = merged;
       givenShapes = usable.shapes;
       commands = usable.commands;
+      if (kindsChanged) {
+        if (ownKeys) ownKeys = ownKeymap();
+        labels = withKinds(hostLabels, merged.kinds);
+      }
       if (laidOutAnew) {
         if (merged.defaultLayout)
           sceneOptions.defaultLayout = merged.defaultLayout;
         else delete sceneOptions.defaultLayout;
+        if (merged.kinds) sceneOptions.kinds = merged.kinds;
+        else delete sceneOptions.kinds;
         store.setLayouts({
           layouts: merged.layouts,
           defaultLayout: merged.defaultLayout,
+          kinds: merged.kinds,
         });
       }
       if (extensionsChanged)
@@ -3425,8 +4092,9 @@ export function createEditor(
       notify();
     },
     setLabels(next) {
-      if (next === labels) return;
-      labels = next;
+      if (next === hostLabels) return;
+      hostLabels = next;
+      labels = withKinds(next, given.kinds);
       // What was said last is said again in the new words.
       if (announcement)
         announcement = describeSelection(
@@ -3435,15 +4103,54 @@ export function createEditor(
           labels,
           store.getState().entered
         );
+      // A region's chip says its name in the new words.
+      refreshOverlay();
       notify();
     },
     setSnapping(next) {
       snapping = hostSnapping(next);
     },
+    getFeel: () => feel,
+    setOverlays(next) {
+      const now = resolveOverlays(next);
+      if (destroyed || sameOverlays(now, shown)) return;
+      shown = now;
+      connectFrom = null;
+      // A handle that is gone is no longer under the pointer.
+      if (hoverTarget && !isOn(hoverTarget)) hoverTarget = null;
+      refreshCursor();
+      if (refreshOverlay()) notify();
+    },
+    setFeel(next) {
+      const was = feel;
+      feel = resolveFeel(next);
+      if (destroyed || sameFeel(was, feel)) {
+        feel = was;
+        return;
+      }
+      viewport.setOptions(viewOf(feel));
+      refreshCursor();
+      if (refreshOverlay()) notify();
+    },
     zoomLimits,
     fitSelection,
     reveal,
     place: placing,
+    begin(action, item, event) {
+      const st = store.getState();
+      const handed = handedPress(action, item, st.doc, st.selection);
+      if (!handed || !onPointerDown(event, handed)) return false;
+      // No text selection, native drag or focus on the host's element:
+      // the keys of the drag are the canvas's.
+      event.preventDefault();
+      element.focus({ preventScroll: true });
+      return true;
+    },
+    live(command) {
+      const entry = commands.get(command);
+      const edit = entry && !press ? openEdit() : null;
+      return edit && entry ? liveCommand(edit, entry) : null;
+    },
     getContextMenu: reports.menu,
     openContextMenu: ask =>
       ask ? reports.elementMenu(ask) : reports.keyMenu(),

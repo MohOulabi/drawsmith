@@ -128,6 +128,20 @@ export function readStyle(decls: string[], target: StyleTarget): ReadStyle {
         if (FONT_FAMILY_RE.test(value)) s.font = value;
         else ok = false;
         break;
+      case 'font-style':
+        if (/^(italic|oblique)$/.test(value)) s.italic = true;
+        else if (value === 'normal') s.italic = false;
+        else ok = false;
+        break;
+      case 'text-decoration':
+      case 'text-decoration-line': {
+        const words = value.split(/\s+/);
+        if (words.every(w => /^(underline|line-through|none)$/.test(w))) {
+          s.underline = words.includes('underline');
+          s.strikethrough = words.includes('line-through');
+        } else ok = false;
+        break;
+      }
       case 'rx':
       case 'ry': {
         const n = edge ? null : length(value);

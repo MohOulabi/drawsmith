@@ -5,25 +5,27 @@ import { expect } from 'vitest';
 
 import type { DiagramDoc, Id } from '../model/types';
 import { applyOps } from '../ops/apply';
-import type { Op } from '../ops/types';
 import { validateDoc } from '../schema/validate';
+import { type PolicyRefusal, policyRefusal } from '../store/gate';
 import { createDiagramStore } from '../store/store';
 import { contextFor } from './model';
-import type { Command, CommandContext } from './types';
+import type { Ability } from './policy';
+import type { Command, CommandContext, CommandResult } from './types';
 
 /** A document from a loose literal. */
 export function doc(d: Record<string, unknown>): DiagramDoc {
   return { version: 1, nodes: [], edges: [], ...d } as DiagramDoc;
 }
 
-/** Runs `command` without a store and returns its ops, the selection it
- *  asks for and the document they make, which must be valid. */
+/** Runs `command` without a store and returns its ops, the selection and
+ *  the row it asks for and the document they make, which must be
+ *  valid. */
 export function pure<A>(
   before: DiagramDoc,
   command: Command<A>,
   args: A,
   ctx: Partial<Omit<CommandContext, 'doc'>> = {}
-): { ops: readonly Op[]; select?: readonly Id[]; doc: DiagramDoc } {
+): CommandResult & { doc: DiagramDoc } {
   const result = command(contextFor(before, ctx), args);
   const r = applyOps(before, result.ops);
   if (!r.ok) throw new Error(`refused: ${JSON.stringify(r.issue)}`);
@@ -56,4 +58,18 @@ export function undoable<A>(
   expect(JSON.stringify(store.getState().doc)).toBe(text);
   expect(store.getState().selection).toEqual(after.selection);
   return { doc: after.doc, selection: after.selection };
+}
+
+/** Why the store refuses `command` with `args` on `before` while the
+ *  switch `ability` is off, as `store.run` asks: null when it may run. */
+export function refusedWith<A>(
+  before: DiagramDoc,
+  command: Command<A>,
+  args: A,
+  ability: Ability
+): PolicyRefusal | null {
+  const ctx = contextFor(before, {
+    policy: { abilities: { [ability]: false } },
+  });
+  return policyRefusal(ctx, command, args);
 }

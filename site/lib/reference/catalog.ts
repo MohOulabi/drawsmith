@@ -410,7 +410,7 @@ export const REFERENCE: readonly RefPackage[] = [
             title: 'Adding, connecting and removing',
             entry: EDIT,
             match:
-              /^(add(Child|ConnectedNode|Message|Node|Row|Sibling)|connect|connectSelected|duplicate|paste|deleteElements|insertTemplate|reconnect|reverseEdge|relabel|patch|indent|outdent|removeRow|setRow)$/,
+              /^(add(Child|ConnectedNode|Message|Node|Row|Sibling)|connect|connectSelected|duplicate|paste|deleteElements|insertTemplate|reconnect|reverseEdge|relabel|patch|indent|outdent|moveRow|removeRow|setRow)$/,
           },
           {
             title: 'Groups, frames and what is shown',
@@ -431,8 +431,7 @@ export const REFERENCE: readonly RefPackage[] = [
           {
             title: 'Moving and sizing',
             entry: EDIT,
-            match:
-              /^(move\w*|resize\w*|rotate|grow|matchSize|setMessageY|moveWaypoint)$/,
+            match: /^(move\w*|resize\w*|rotate|grow|matchSize|moveWaypoint)$/,
           },
           {
             title: 'Aligning, ordering and laying out',
@@ -978,15 +977,15 @@ export const REFERENCE: readonly RefPackage[] = [
     pages: [
       {
         slug: 'steps',
-        title: 'Step kinds and rules',
+        title: 'Step types and rules',
         about:
-          'Define step kinds, refuse connections they cannot take and check a workflow.',
+          'Define step types, refuse connections they cannot take and check a workflow.',
         groups: [
           {
-            title: 'Step kinds',
+            title: 'Step types',
             entry: '@drawsmith/workflow',
             match:
-              /^(defineStepKinds|Step(Kind|Kinds|KindsOptions|KindMap|In|Out|Ports|Settings|Pack)|PortsOf|Placed|Json)$/,
+              /^(defineSteps|DefineStepsOptions|Step(Type|Types|TypeMap|In|Out|Ports|Settings|Pack)|PortsOf|Placed|Json)$/,
           },
           {
             title: 'Words, connections and rules',

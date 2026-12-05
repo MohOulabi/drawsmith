@@ -4,10 +4,17 @@ import { fromHtml } from 'hast-util-from-html';
 import { describe, expect, it } from 'vitest';
 import {
   HOST_SHAPE_WORDS,
+  RICH_TEXT_LOSSES,
+  RICH_TEXT_WORDS,
   ROTATED_WORDS,
   SCENE_WORD_LOSSES,
 } from '../../core/src/svg/scene-words.losses';
-import { hostShapes, rotated, sceneWords } from '../../core/src/svg/test-docs';
+import {
+  hostShapes,
+  richText,
+  rotated,
+  sceneWords,
+} from '../../core/src/svg/test-docs';
 import { TEST_SHAPE_SETS } from '../../core/src/svg/test-shapes';
 import { svgToHast } from './svg-to-hast';
 import { CORPUS, listFiles, readText } from './test-node';
@@ -41,6 +48,24 @@ describe('svgToHast', () => {
         compared++;
       }
     expect(compared).toBeGreaterThan(100);
+  });
+
+  it('reads labels in several looks as an HTML parser does', async () => {
+    expect(RICH_TEXT_LOSSES.markdown.loses).toEqual([]);
+    const source = JSON.stringify(richText().doc);
+    for (const colors of ['page', 'dark'] as const) {
+      const result = await renderDiagram(source, { colors });
+      if (result.status !== 'ok') throw new Error(result.status);
+      const tree = svgToHast(result.svg);
+      expect(tree).toEqual(parsed(result.svg));
+      let runs = 0;
+      const visit = (el: Element): void => {
+        if (el.tagName === 'tspan') runs++;
+        for (const c of el.children) if (c.type === 'element') visit(c);
+      };
+      visit(tree);
+      expect(runs).toBe(RICH_TEXT_WORDS.runs);
+    }
   });
 
   it('reads a link, an opacity and a shadow as an HTML parser does', async () => {

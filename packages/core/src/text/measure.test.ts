@@ -105,6 +105,14 @@ describe('Arabic', () => {
     expect(units('ب‌ه')).toBe(1524);
   });
 
+  it('joins across a ZWJ, which adds no width', () => {
+    const zwj = String.fromCharCode(0x200d);
+    // A word cut at a change of face: each side joins towards the other.
+    expect(units(`ب${zwj}`) + units(`${zwj}ب`)).toBe(units('بب'));
+    expect(units(`ب${zwj}`)).toBeLessThan(units('ب'));
+    expect(units(`ب${zwj}ب`)).toBe(units('بب'));
+  });
+
   it('measures mixed-direction labels by script run', () => {
     expect(units('API v2 بوابة')).toBe(4620);
     // weak characters inside an Arabic run are shaped with the Arabic script

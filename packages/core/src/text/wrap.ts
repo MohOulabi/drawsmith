@@ -57,66 +57,108 @@ export function breakUnits(para: string): string[] {
 /** 3. A unit wider than the line is split: after the last of
  *  / . _ - : ? & = , ; @ (not followed by another of them) within the part
  *  that fits, otherwise at the last grapheme that fits; a grapheme wider
- *  than the line gets a line of its own. */
+ *  than the line gets a line of its own. Works on offsets of `text`: the
+ *  unit is `from` up to `to`, and the pieces are given as their ends. */
 function splitLong(
-  word: string,
+  text: string,
+  from: number,
+  to: number,
   max: number,
-  width: (s: string) => number
-): string[] {
-  const out: string[] = [];
-  let gs = Array.from(GRAPHEMES.segment(word), g => g.segment);
-  while (gs.length && width(gs.join('')) > max) {
+  width: (from: number, to: number) => number
+): number[] {
+  const out: number[] = [];
+  const gs = Array.from(
+    GRAPHEMES.segment(text.slice(from, to)),
+    g => g.segment
+  );
+  let start = from;
+  let k = 0;
+  const end = (n: number): number => {
+    let at = start;
+    for (let i = k; i < k + n; i++) at += (gs[i] as string).length;
+    return at;
+  };
+  while (k < gs.length && width(start, to) > max) {
     let fit = 0;
-    let acc = '';
-    for (const g of gs) {
-      if (width(acc + g) > max) break;
-      acc += g;
-      fit++;
-    }
+    while (k + fit < gs.length && width(start, end(fit + 1)) <= max) fit++;
     let cut = fit || 1;
     for (let i = fit; i > 0; i--)
-      if (SOFT_AFTER.test(gs[i - 1] ?? '') && !SOFT_AFTER.test(gs[i] ?? '')) {
+      if (
+        SOFT_AFTER.test(gs[k + i - 1] ?? '') &&
+        !SOFT_AFTER.test(gs[k + i] ?? '')
+      ) {
         cut = i;
         break;
       }
-    out.push(gs.slice(0, cut).join(''));
-    gs = gs.slice(cut);
+    const at = end(cut);
+    out.push(at);
+    start = at;
+    k += cut;
   }
-  if (gs.length) out.push(gs.join(''));
+  if (k < gs.length) out.push(to);
   return out;
 }
 
-/** Greedy wrap over any width function. 4. Explicit newlines (\n, \r\n)
- *  always break. 5. Trailing white space does not count towards a line's
- *  width and is trimmed from the line. Widths are compared after roundPx,
- *  with `<=`. */
+/** Where `text` from `from` up to `to` ends without its trailing white
+ *  space, as `String.prototype.trimEnd` would cut it. */
+function trimmed(text: string, from: number, to: number): number {
+  return from + text.slice(from, to).trimEnd().length;
+}
+
+/** Greedy wrap over any width function, by offsets of `text`: each line
+ *  as its start and its end with trailing white space left out.
+ *  4. Explicit newlines (\n, \r\n) always break. 5. Trailing white space
+ *  does not count towards a line's width and is trimmed from the line.
+ *  Widths are compared after roundPx, with `<=`. `width(from, to)` is the
+ *  width of that stretch of `text` set on one line. */
+export function wrapRanges(
+  text: string,
+  maxWidth: number,
+  width: (from: number, to: number) => number
+): [from: number, to: number][] {
+  const lines: [number, number][] = [];
+  const max = roundPx(maxWidth);
+  const w = (a: number, b: number) => roundPx(width(a, trimmed(text, a, b)));
+  const line = (a: number, b: number) => lines.push([a, trimmed(text, a, b)]);
+  const breaks = /\r?\n/g;
+  let paraStart = 0;
+  for (;;) {
+    const m = breaks.exec(text);
+    const paraEnd = m ? m.index : text.length;
+    let cur = paraStart;
+    let at = paraStart;
+    for (const u of breakUnits(text.slice(paraStart, paraEnd))) {
+      const uStart = at;
+      at += u.length;
+      if (w(cur, at) <= max) continue;
+      if (cur < uStart) line(cur, uStart);
+      cur = uStart;
+      if (w(uStart, at) > max) {
+        const ends = splitLong(text, uStart, at, max, w);
+        ends.pop();
+        for (const e of ends) {
+          line(cur, e);
+          cur = e;
+        }
+      }
+    }
+    line(cur, paraEnd);
+    if (!m) break;
+    paraStart = paraEnd + m[0].length;
+  }
+  return lines;
+}
+
+/** Greedy wrap over any width function of a string: `wrapRanges`, with
+ *  each line given as its text. */
 export function wrapLines(
   text: string,
   maxWidth: number,
   width: (s: string) => number
 ): string[] {
-  const lines: string[] = [];
-  const max = roundPx(maxWidth);
-  const w = (s: string) => roundPx(width(s.trimEnd()));
-  for (const para of text.split(/\r?\n/)) {
-    let cur = '';
-    for (const u of breakUnits(para)) {
-      const test = cur + u;
-      if (w(test) <= max) {
-        cur = test;
-        continue;
-      }
-      if (cur) lines.push(cur.trimEnd());
-      cur = u;
-      if (w(u) > max) {
-        const parts = splitLong(u, max, w);
-        cur = parts.pop() ?? '';
-        for (const p of parts) lines.push(p.trimEnd());
-      }
-    }
-    lines.push(cur.trimEnd());
-  }
-  return lines;
+  return wrapRanges(text, maxWidth, (a, b) => width(text.slice(a, b))).map(
+    ([a, b]) => text.slice(a, b)
+  );
 }
 
 /** One wrapper for every measurer, so line breaks never depend on who

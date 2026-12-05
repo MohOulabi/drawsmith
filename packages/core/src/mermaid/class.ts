@@ -279,7 +279,12 @@ export function classToDoc(d: ClassDiagram, w: Warnings): DiagramDoc {
     const fields: string[] = [];
     const methods: string[] = [];
     for (const m of acc.members) {
-      const text = generics(labelText(m).text).slice(0, LIMITS.textLength);
+      // Mermaid draws a member's runs of blanks as one space, and two
+      // spaces or a tab in a row would part it into cells.
+      const text = generics(labelText(m).text)
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, LIMITS.textLength);
       if (/\)\s*[$*]|[$*]$/.test(text)) marked ??= m.span;
       (text.includes('(') ? methods : fields).push(text);
     }

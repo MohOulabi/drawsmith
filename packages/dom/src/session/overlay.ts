@@ -4,13 +4,15 @@
 // transformed group as the diagram; sizes that must stay the same on
 // screen are given in pixels with the zoom to divide them by.
 
-import type { Id, Point, Rect, Side } from '@drawsmith/core';
+import type { Id, KindHandleGlyph, Point, Rect, Side } from '@drawsmith/core';
 import { childrenOf, lookup } from '@drawsmith/core/edit';
 import { rotatedBounds } from '@drawsmith/core/svg';
 import type { SnapGuide, SnapHandle } from '../snap';
 import type { EndSetting } from './ends';
+import { DEFAULT_FEEL, type Feel } from './feel';
 import type { TextField } from './field';
 import type { Picture } from './picture';
+import { REGION_CHIP } from './region-chip';
 
 /** An outline round one element. */
 export type Outline =
@@ -20,9 +22,9 @@ export type Outline =
    *  canvas): round its box, all it draws. A turned node's box is the
    *  box before turning, and `angle` says how far it is drawn turned, in
    *  degrees clockwise about the box's centre (absent: not turned). */
-  | { kind: 'node' | 'group' | 'region'; id: Id; box: Rect; angle?: number }
+  | { type: 'node' | 'group' | 'region'; id: Id; box: Rect; angle?: number }
   /** An edge: along its line. */
-  | { kind: 'edge'; id: Id; points: readonly Point[] };
+  | { type: 'edge'; id: Id; points: readonly Point[] };
 
 /** A region shown in the overlay, never in a picture of the diagram: a
  *  hairline round its box while the pointer is over it or something in it
@@ -44,11 +46,11 @@ export interface RegionMark {
   rtl: boolean;
   /** The region itself is selected. */
   selected: boolean;
+  /** The pointer is over the region or on its chip. Absent: it is not. */
+  hovered?: boolean;
 }
 
-/** The chip's height, its padding at each end and its words' size, and
- *  its gap from the region's box, in screen pixels. */
-export const REGION_CHIP = { h: 20, pad: 7, font: 11, gap: 4 } as const;
+export { REGION_CHIP };
 /** Below this zoom a region's chip is a grip without words. */
 export const REGION_WORDS_ZOOM = 0.5;
 
@@ -72,10 +74,12 @@ export function regionChip(
 }
 
 /** A resize handle: where its middle is, in canvas units. It is drawn the
- *  same size on screen at every zoom. `tail` is the one at the end of the
- *  selected lifeline's tail, which drags it longer or shorter. */
+ *  same size on screen at every zoom. One named otherwise than by the
+ *  side or corner it stands at is a handle a diagram kind shows as a
+ *  square (`tail`, at the end of the selected lifeline's tail, which
+ *  drags it longer or shorter). */
 export interface ResizeHandle {
-  handle: SnapHandle | 'tail';
+  handle: SnapHandle | (string & {});
   x: number;
   y: number;
   /** How far the square is turned, in degrees clockwise, as the node it
@@ -100,6 +104,27 @@ export interface RotateHandle {
   /** The centre the node turns about. */
   cx: number;
   cy: number;
+}
+
+/** A handle a diagram kind shows by one of its things (`Kind.handles`):
+ *  where its middle is, in canvas units, and what it is. Drawn the same
+ *  size on screen at every zoom. */
+export interface KindHandleMark {
+  /** The thing it stands by. */
+  id: Id;
+  /** Its name among the handles of its thing. */
+  name: string;
+  x: number;
+  y: number;
+  /** What is drawn in it (`KindHandle.glyph`). */
+  glyph: KindHandleGlyph;
+  /** `run`: a button, which a click runs. `grip`: dragged, it starts a
+   *  move of the kind's. */
+  type: 'run' | 'grip';
+  /** Its name aloud, from the kind's words. */
+  word: string;
+  /** The keys are on it. */
+  focused: boolean;
 }
 
 /** Everything drawn over the diagram. */
@@ -148,6 +173,9 @@ export interface Overlay {
   stop: { from: Point; to: Point } | null;
   /** The handles that bend the one selected edge. */
   bends: readonly BendHandle[];
+  /** The handles a diagram kind shows by its selected things and the one
+   *  under the pointer. */
+  kindHandles: readonly KindHandleMark[];
   /** The last pointer used was a finger: handles are drawn larger. */
   touch: boolean;
   /** Where a long press took effect, for a brief ring there. */
@@ -168,6 +196,39 @@ export interface Overlay {
    *  drawn or the selection rectangle (not a pan). What floats by the
    *  selection steps aside meanwhile. */
   dragging: boolean;
+  /** How the editor feels in the hand: the sizes handles and points are
+   *  drawn at are read from here, so each matches the area a press finds
+   *  it in. */
+  feel: Feel;
+  /** The handle under a resting pointer, or the one a press holds, for a
+   *  renderer to show it so. Absent or null: none. */
+  pointed?: PointedHandle | null;
+}
+
+/** A handle the session draws, as a press finds it: a resize handle, the
+ *  rotate handle, a connection point (`port`), a line's end or one of its
+ *  bends. */
+export type HandleTarget =
+  /** A resize handle round element `id`. */
+  | { kind: 'handle'; id: Id; handle: SnapHandle }
+  /** The handle that turns node `id`. */
+  | { kind: 'rotate'; id: Id }
+  /** A point on element `id` that edges attach to. */
+  | { kind: 'port'; id: Id; port: string }
+  /** The handle at the `from` or `to` end of edge `id`. */
+  | { kind: 'end'; id: Id; end: 'from' | 'to' }
+  /** A handle that bends edge `id`: at bend `index`, or with `middle` at
+   *  the middle of the segment from point `index`. */
+  | { kind: 'bend'; id: Id; index: number; middle: boolean }
+  /** The handle called `name` that a diagram kind shows by its thing
+   *  `id`. */
+  | { kind: 'kindHandle'; id: Id; name: string };
+
+/** The handle under the pointer or held by a press. */
+export interface PointedHandle {
+  target: HandleTarget;
+  /** A press holds it. False: the pointer rests on it. */
+  pressed: boolean;
 }
 
 /** A small mark at a line's middle label placed by hand, and while it is
@@ -219,6 +280,9 @@ export interface GestureOverlay {
   regions?: readonly RegionMark[];
   /** The selection rectangle being drawn. */
   marquee?: Rect | null;
+  /** What letting go now would select, outlined as the selection is in
+   *  its place while the gesture runs. */
+  selecting?: readonly Id[];
   /** The guides of a snap that holds. */
   guides?: readonly SnapGuide[];
   /** Resize handles. */
@@ -241,6 +305,8 @@ export interface GestureOverlay {
   stop?: { from: Point; to: Point } | null;
   /** Handles that bend an edge. */
   bends?: readonly BendHandle[];
+  /** The handles a diagram kind shows. */
+  kindHandles?: readonly KindHandleMark[];
   /** The last pointer used was a finger. */
   touch?: boolean;
   /** Where a long press took effect. */
@@ -255,12 +321,15 @@ export interface GestureOverlay {
   hint?: PointerHint | null;
   /** A press is moving something. */
   dragging?: boolean;
+  /** The handle under the pointer or held. */
+  pointed?: PointedHandle | null;
 }
 
 const NO_GUIDES: readonly SnapGuide[] = [];
 const NO_HANDLES: readonly ResizeHandle[] = [];
 const NO_BENDS: readonly BendHandle[] = [];
 const NO_REGIONS: readonly RegionMark[] = [];
+const NO_KIND_HANDLES: readonly KindHandleMark[] = [];
 
 /** The overlay with nothing to draw, at zoom 1: what a session hands out
  *  before its first picture. */
@@ -281,6 +350,7 @@ export const EMPTY_OVERLAY: Overlay = {
   insert: null,
   stop: null,
   bends: NO_BENDS,
+  kindHandles: NO_KIND_HANDLES,
   touch: false,
   hold: null,
   focus: null,
@@ -288,6 +358,7 @@ export const EMPTY_OVERLAY: Overlay = {
   labelPlace: null,
   hint: null,
   dragging: false,
+  feel: DEFAULT_FEEL,
 };
 
 /** The outline of one element as it is drawn now, if it is drawn. */
@@ -297,18 +368,22 @@ export function outlineOf(picture: Picture, id: Id): Outline | null {
     const b = picture.node(id);
     if (!b) return null;
     const box = { x: b.x, y: b.y, w: b.w, h: b.h };
-    return b.angle ? { kind, id, box, angle: b.angle } : { kind, id, box };
+    return b.angle
+      ? { type: kind, id, box, angle: b.angle }
+      : { type: kind, id, box };
   }
   if (kind === 'group') {
     const r = picture.region(id);
     if (r)
-      return { kind: 'region', id, box: { x: r.x, y: r.y, w: r.w, h: r.h } };
+      return { type: 'region', id, box: { x: r.x, y: r.y, w: r.w, h: r.h } };
     const b = picture.group(id) ?? membersBox(picture, id);
-    return b ? { kind, id, box: { x: b.x, y: b.y, w: b.w, h: b.h } } : null;
+    return b
+      ? { type: kind, id, box: { x: b.x, y: b.y, w: b.w, h: b.h } }
+      : null;
   }
   if (kind === 'edge') {
     const p = picture.edge(id);
-    return p ? { kind, id, points: p.points } : null;
+    return p ? { type: kind, id, points: p.points } : null;
   }
   return null;
 }
@@ -342,13 +417,15 @@ export function membersBox(picture: Picture, id: Id): Rect | undefined {
 }
 
 /** The overlay for a selection, a hovered element and what gestures
- *  draw. */
+ *  draw, as `feel` says (the hovered element is outlined only while
+ *  `feel.hover.outline` is on). */
 export function overlayOf(
   picture: Picture | null,
   selection: readonly Id[],
   hover: Id | null,
   parts: GestureOverlay,
-  zoom: number
+  zoom: number,
+  feel: Feel = DEFAULT_FEEL
 ): Overlay {
   const marquee = parts.marquee ?? null;
   const guides = parts.guides ?? NO_GUIDES;
@@ -374,6 +451,7 @@ export function overlayOf(
       hold: parts.hold ?? null,
       hint: null,
       dragging: parts.dragging ?? false,
+      feel,
     };
   const outlines: Outline[] = [];
   for (const id of selection) {
@@ -381,7 +459,7 @@ export function overlayOf(
     if (o) outlines.push(o);
   }
   const over =
-    hover !== null && !selection.includes(hover)
+    hover !== null && feel.hover.outline && !selection.includes(hover)
       ? outlineOf(picture, hover)
       : null;
   const connect = parts.connect ?? null;
@@ -403,6 +481,7 @@ export function overlayOf(
     insert,
     stop,
     bends: parts.bends ?? NO_BENDS,
+    kindHandles: parts.kindHandles ?? NO_KIND_HANDLES,
     touch: parts.touch ?? false,
     hold: parts.hold ?? null,
     focus: parts.focus ? outlineOf(picture, parts.focus) : null,
@@ -410,6 +489,8 @@ export function overlayOf(
     labelPlace: parts.labelPlace ?? null,
     hint: parts.hint ?? null,
     dragging: parts.dragging ?? false,
+    feel,
+    ...(parts.pointed ? { pointed: parts.pointed } : {}),
   };
 }
 
@@ -421,6 +502,7 @@ export function sameOverlay(a: Overlay, b: Overlay): boolean {
   if (!sameRect(a.resizeBox, b.resizeBox)) return false;
   if (!sameRotate(a.rotate, b.rotate)) return false;
   if (a.field !== b.field || a.bends !== b.bends) return false;
+  if (a.kindHandles !== b.kindHandles) return false;
   if (
     a.handles.length !== b.handles.length ||
     a.handles.some((h, i) => {
@@ -440,11 +522,32 @@ export function sameOverlay(a: Overlay, b: Overlay): boolean {
   if (a.labelPlace !== b.labelPlace) return false;
   if (!sameRegions(a.regions, b.regions)) return false;
   if (!sameHint(a.hint, b.hint)) return false;
-  if (a.dragging !== b.dragging) return false;
+  if (a.dragging !== b.dragging || a.feel !== b.feel) return false;
+  if (!samePointed(a.pointed ?? null, b.pointed ?? null)) return false;
   if (a.insert !== b.insert || !sameLine(a.stop, b.stop)) return false;
   if (!sameOutline(a.focus, b.focus) || !sameOutline(a.entered, b.entered))
     return false;
   return a.selection.every((o, i) => sameOutline(o, b.selection[i] ?? null));
+}
+
+function samePointed(
+  a: PointedHandle | null,
+  b: PointedHandle | null
+): boolean {
+  if (!a || !b) return a === b;
+  if (a.pressed !== b.pressed) return false;
+  const p = a.target as Record<string, unknown>;
+  const q = b.target as Record<string, unknown>;
+  return [
+    'kind',
+    'id',
+    'handle',
+    'port',
+    'end',
+    'index',
+    'middle',
+    'name',
+  ].every(k => p[k] === q[k]);
 }
 
 function sameLine(
@@ -474,6 +577,7 @@ function sameRegions(
         m.words === n.words &&
         m.rtl === n.rtl &&
         m.selected === n.selected &&
+        (m.hovered ?? false) === (n.hovered ?? false) &&
         sameRect(m.box, n.box) &&
         sameRect(m.chip, n.chip)
       );
@@ -512,9 +616,9 @@ function sameRect(a: Rect | null, b: Rect | null): boolean {
 
 function sameOutline(a: Outline | null, b: Outline | null): boolean {
   if (!a || !b) return a === b;
-  if (a.id !== b.id || a.kind !== b.kind) return false;
-  if (a.kind === 'edge' && b.kind === 'edge') return a.points === b.points;
-  if (a.kind !== 'edge' && b.kind !== 'edge')
+  if (a.id !== b.id || a.type !== b.type) return false;
+  if (a.type === 'edge' && b.type === 'edge') return a.points === b.points;
+  if (a.type !== 'edge' && b.type !== 'edge')
     return sameRect(a.box, b.box) && (a.angle ?? 0) === (b.angle ?? 0);
   return false;
 }

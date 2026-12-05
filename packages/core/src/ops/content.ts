@@ -22,6 +22,7 @@ import {
   own,
 } from '../coerce/fields';
 import type { JsonCopy } from '../coerce/json';
+import { fitRuns } from '../coerce/runs';
 
 export type Kind = 'node' | 'group' | 'edge';
 
@@ -82,8 +83,29 @@ export function readElement(
   const f = root(copy, path, overlay);
   const { spec, aliases, style } = SPECS[kind];
   const out = fields(normalize(raw, f, aliases, style), spec, f);
+  settleRuns(out, kind, path, copy, key => Object.hasOwn(overlay, key));
   keepUnknowns(out, overlay, f);
   return out;
+}
+
+/** Fits each label's runs on `el` to its label (`fitRuns`), leaving in
+ *  their form any list kept whole under `meta.$drawsmith`, or that
+ *  `keeping` says is being kept. */
+export function settleRuns(
+  el: Rec,
+  kind: Kind,
+  path: PropertyKey[],
+  copy: JsonCopy,
+  keeping: (key: string) => boolean = () => false
+): void {
+  const meta = isRec(el.meta) ? own(el.meta, COERCE_META_KEY) : undefined;
+  fitRuns(
+    el,
+    kind,
+    copy.notes,
+    path,
+    key => keeping(key) || (isRec(meta) && Object.hasOwn(meta, key))
+  );
 }
 
 /** True for the fields whose objects `set` merges into rather than

@@ -8,6 +8,7 @@ export type {
   Gesture,
   HistoryList,
   HistoryStep,
+  OpenStep,
   OpSource,
   OpsEvent,
   RunOptions,

@@ -20,9 +20,11 @@ import type {
   Id,
 } from '@drawsmith/core';
 import {
+  type Kind,
   type ShapeDefinition,
   type ShapeRegistry,
   shapeRegistry,
+  shapesWithKinds,
 } from '@drawsmith/core';
 import type { Scene, SceneElement, SceneItem } from '@drawsmith/core/svg';
 import { innerBox, normalAngle, ownElements } from '@drawsmith/core/svg';
@@ -190,6 +192,9 @@ export interface ContentInput {
   /** The host's shapes the view draws with, whose label boxes give a
    *  node's `inner`. */
   shapes?: readonly ShapeDefinition[] | undefined;
+  /** The host's kinds the view draws with, whose own shapes join the
+   *  host's. */
+  kinds?: readonly Kind[] | undefined;
   /** The document's backdrops (`backdropIds`): content lies above the
    *  whole drawing and cannot go beneath the lines, so `renderNode` is not
    *  asked for them and they keep their shape and label. */
@@ -261,10 +266,11 @@ type Box = { x: number; y: number; w: number; h: number; angle?: number };
 /** The registry for a host's shapes; the built-ins' own for a list that
  *  cannot be used, which the drawing reports itself. */
 function registryOf(
-  list: readonly ShapeDefinition[] | undefined
+  list: readonly ShapeDefinition[] | undefined,
+  kinds: readonly Kind[] | undefined
 ): ShapeRegistry {
   try {
-    return shapeRegistry(list);
+    return shapeRegistry(shapesWithKinds(list, kinds));
   } catch {
     return shapeRegistry();
   }
@@ -435,7 +441,12 @@ export function resolveContent(
           const state: ContentState = {
             width: box.w,
             height: box.h,
-            inner: innerOf(registryOf(m.input.shapes), node, box.w, box.h),
+            inner: innerOf(
+              registryOf(m.input.shapes, m.input.kinds),
+              node,
+              box.w,
+              box.h
+            ),
             angle: node ? turnOf(box) : 0,
             selected: false,
             hovered: false,
@@ -484,7 +495,7 @@ export function resolveContent(
   // the lines, so a backdrop is always drawn as its shape and label.
   const backdrops = input.backdrops ?? NO_IDS;
   const selected = new Set(input.selection);
-  const shapes = registryOf(input.shapes);
+  const shapes = registryOf(input.shapes, input.kinds);
   const kept = new Map<string, Kept>();
   const placed: PlacedContent[] = [];
   let modes = '';

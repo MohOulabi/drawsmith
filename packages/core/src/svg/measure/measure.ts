@@ -5,7 +5,11 @@ import type {
   Size,
   Sizes,
 } from '../../geometry/types';
+import type { Kind } from '../../kinds/kind';
+import type { KindLook } from '../../kinds/look';
 import { laidOutAs } from '../../model/layout-of';
+import { kindWithin } from '../../model/region-doc';
+import { readRows } from '../../model/rows';
 import { foldedInto, type MindRole, mindRoles } from '../../model/tree-doc';
 import type {
   DiagramDoc,
@@ -14,6 +18,8 @@ import type {
   DiagramNode,
   IconPlace,
   Id,
+  NodeStyle,
+  TextRun,
 } from '../../model/types';
 import type { DefaultLayout } from '../../parts/layouts';
 import type { ShapeRegistry } from '../../shapes/registry';
@@ -49,8 +55,16 @@ import {
   isFontKey,
 } from './fonts';
 import { iconNotes } from './icon-notes';
+import { kindLooks } from './kind-look';
 import type { MeasureNote } from './not-drawn';
 import { NOT_DRAWN, notDrawnNotes } from './not-drawn';
+import {
+  type BlockRun,
+  layoutRich,
+  type RichSource,
+  richCut,
+  richWidth,
+} from './rich';
 import { shadowNotes } from './shadow-notes';
 import { shapeNotes } from './shape-notes';
 import {
@@ -67,11 +81,14 @@ export type LabelPlacement = 'inside' | 'below';
 
 /** One compartment of a class or entity box, laid out. */
 export interface CompartmentText {
-  /** Each row's cells: one cell, or one per column when the rows were
-   *  written as columns (aligned with runs of spaces). */
+  /** Each row's cells: one cell, or one per column when the rows are a
+   *  table (see `readRows`). */
   rows: TextBlock[][];
   /** Where each column starts, from the left of the content. */
   columns: number[];
+  /** True when the table's first column holds its keys (`PK`, `FK`,
+   *  `UK`), which are drawn muted. */
+  key?: true;
   /** Top of the compartment, from the top of the box. */
   y: number;
   /** Its height, rule to rule. */
@@ -147,8 +164,12 @@ export interface NodeText {
   /** A folded node: the count of the nodes its branch hides. */
   count?: TextBlock;
   /** A mind map's topic drawn in its branch's look: `root` bolder,
-   *  `branch` (first level) as a pill filled with the branch colour. */
+   *  `branch` (first level) as a pill filled with the branch colour. A
+   *  node its kind's look fills solid is drawn as `branch` too. */
   look?: 'root' | 'branch';
+  /** The style the node is drawn in where its kind's look gave one: the
+   *  look's, with the node's own laid over it. Absent: the node's own. */
+  styled?: NodeStyle;
 }
 
 /** An edge's labels, ready to draw. */
@@ -164,6 +185,8 @@ export interface EdgeText {
 export interface TitleCut {
   text: string;
   w: number;
+  /** A title in several looks: the cut's runs, its ellipsis the last. */
+  runs?: BlockRun[];
 }
 
 /** A group's title, ready to draw. */
@@ -222,6 +245,14 @@ export interface MeasureOptions {
   /** The layout of a document that names none; see
    *  `DrawingOptions.defaultLayout`. Give every step the same. */
   defaultLayout?: DefaultLayout | undefined;
+  /** The host's own kinds; see `DrawingOptions.kinds`. Give every step
+   *  the same. */
+  kinds?: readonly Kind[] | undefined;
+  /** The look of a node measured away from the document it stands in,
+   *  asked in place of the kinds' own `look`: undefined for a node no
+   *  kind gives a look.
+   *  @internal */
+  lookOf?: ((node: DiagramNode) => KindLook | undefined) | undefined;
 }
 
 /**
@@ -247,6 +278,8 @@ export const LABEL_BELOW: ReadonlySet<string> = new Set([
 const UNBOUNDED = 100_000;
 
 interface Ctx {
+  /** The document, with the layout it is drawn in named. */
+  doc: DiagramDoc;
   shapes: ShapeRegistry;
   measurer: FontMeasurer;
   theme: Theme;
@@ -254,9 +287,27 @@ interface Ctx {
   blocks: Map<string, TextBlock>;
 }
 
+/** A label's words: plain text, or text in several looks. */
+type Words = string | RichSource;
+
+/** The plain text of a label's words. */
+function plain(words: Words): string {
+  return typeof words === 'string' ? words : words.text;
+}
+
+/** A label's words as sizing reads them: with its runs when it has any
+ *  that spell it. */
+function wordsOf(
+  label: string | undefined,
+  runs: readonly TextRun[] | undefined
+): Words {
+  const text = label ?? '';
+  return runs && runs.length > 0 && text !== '' ? { text, runs } : text;
+}
+
 function text(
   ctx: Ctx,
-  s: string,
+  s: Words,
   maxWidth: number,
   font: TextFont,
   lineHeight: number
@@ -264,13 +315,45 @@ function text(
   /* Line breaks depend only on the text, the font and the width rounded as
      `wrap` rounds it, so a trial wrap is made once per call to `measure`.
      Blocks are never changed after they are made, so sharing one is safe. */
-  const key = `${roundPx(Math.max(1, maxWidth))}|${font.size}|${font.weight}|${font.italic ? 1 : 0}|${font.family ?? ''}|${lineHeight}|${s}`;
+  const rich = typeof s === 'string' ? '' : `|${JSON.stringify(s.runs)}`;
+  const key = `${roundPx(Math.max(1, maxWidth))}|${font.size}|${font.weight}|${font.italic ? 1 : 0}|${font.family ?? ''}|${lineHeight}|${plain(s)}${rich}`;
   let block = ctx.blocks.get(key);
   if (!block) {
-    block = layoutText(s, maxWidth, font, lineHeight, ctx.measurer);
+    block =
+      typeof s === 'string'
+        ? layoutText(s, maxWidth, font, lineHeight, ctx.measurer)
+        : layoutRich(s, maxWidth, font, lineHeight, ctx.measurer);
     ctx.blocks.set(key, block);
   }
   return block;
+}
+
+/** The widest unit a label's lines may break between, set alone. */
+function widestUnit(ctx: Ctx, words: Words, font: TextFont): number {
+  const s = plain(words);
+  const style = textStyle(font);
+  const breaks = /\r?\n/g;
+  let widest = 0;
+  let start = 0;
+  for (;;) {
+    const m = breaks.exec(s);
+    const end = m ? m.index : s.length;
+    let at = start;
+    for (const unit of breakUnits(s.slice(start, end))) {
+      const from = at;
+      at += unit.length;
+      const trimmed = unit.trimEnd();
+      widest = Math.max(
+        widest,
+        typeof words === 'string'
+          ? ctx.measurer.measure(trimmed, style)
+          : richWidth(words, font, from, from + trimmed.length, ctx.measurer)
+      );
+    }
+    if (!m) break;
+    start = end + m[0].length;
+  }
+  return widest;
 }
 
 /** Stacks blocks: the widest, and their heights together. */
@@ -305,7 +388,7 @@ function stereotypeBlock(ctx: Ctx, node: DiagramNode): TextBlock | undefined {
  */
 function narrowest(
   ctx: Ctx,
-  label: string,
+  label: Words,
   font: TextFont,
   lineHeight: number,
   lines: number,
@@ -362,7 +445,7 @@ function fitLabel(
   ctx: Ctx,
   def: ShapeDefinition,
   node: DiagramNode,
-  label: string,
+  label: Words,
   font: TextFont,
   lineHeight: number,
   pad: Insets,
@@ -422,13 +505,7 @@ function fitLabel(
   /* Never narrower than the widest word, so no candidate breaks a word that
      a wider one would keep whole. */
   const hi0 = Math.max(24, maxWidth);
-  let widestWord = 0;
-  for (const para of label.split(/\r?\n/))
-    for (const unit of breakUnits(para))
-      widestWord = Math.max(
-        widestWord,
-        ctx.measurer.measure(unit.trimEnd(), textStyle(font))
-      );
+  const widestWord = widestUnit(ctx, label, font);
   const lo = Math.max(
     24,
     Math.floor(base.w),
@@ -556,58 +633,6 @@ function fitLabel(
   return best ?? { size: start, label: fewest };
 }
 
-/**
- * Splits rows written as aligned columns (for a monospace font, with runs of
- * spaces) into cells. A column starts wherever any row has text after two or
- * more spaces, or at the start of a row; every row is cut at those same
- * character offsets, so a cell padded by a single space (`organization_id
- * uuid`) still splits where the other rows say the column starts. A row whose
- * text runs across a column start keeps it in one cell, which then spans the
- * next column (`spans` marks it, so it does not widen the column).
- */
-function splitColumns(rows: readonly string[]): {
-  cells: string[][];
-  spans: boolean[][];
-} {
-  const plain = rows.map(r => r.replace(/\t/g, '  ').trimEnd());
-  const starts = new Set<number>([0]);
-  for (const r of plain)
-    for (const m of r.matchAll(/ {2,}(?=\S)/g))
-      starts.add((m.index ?? 0) + m[0].length);
-  const cuts = [...starts].sort((a, b) => a - b);
-  const cells: string[][] = [];
-  const spans: boolean[][] = [];
-  for (const r of plain) {
-    const row: string[] = [];
-    const span: boolean[] = [];
-    let open = -1;
-    cuts.forEach((at, i) => {
-      const end = cuts[i + 1] ?? r.length;
-      const part = r.slice(at, Math.max(at, end));
-      const joins = at > 0 && at < r.length && r[at - 1] !== ' ';
-      if (joins && open >= 0) {
-        row[open] = `${row[open]}${part}`;
-        span[open] = true;
-        row.push('');
-        span.push(false);
-      } else {
-        open = i;
-        row.push(part);
-        span.push(false);
-      }
-    });
-    cells.push(row.map(c => c.trim()));
-    spans.push(span);
-  }
-  return { cells, spans };
-}
-
-/** Rows were written as columns when any row has a run of two or more
- *  spaces (or a tab) between words or at its start. */
-function isTabular(rows: readonly string[]): boolean {
-  return rows.some(r => /\S( {2,}|\t)\S|^( {2,}|\t)\S/.test(r));
-}
-
 function measureCompartments(
   ctx: Ctx,
   node: DiagramNode,
@@ -624,34 +649,30 @@ function measureCompartments(
     fixedW !== undefined
       ? fixedW - pad.l - pad.r
       : ctx.theme.node.maxLabelWidth;
-  let title = text(
-    ctx,
-    node.label ?? '',
-    maxTitle,
-    titleFont,
-    th.title.lineHeight
-  );
+  const titleWords = wordsOf(node.label, node.labelRuns);
+  let title = text(ctx, titleWords, maxTitle, titleFont, th.title.lineHeight);
   const rowFont = fontFor(th.row, { font: own.font });
   const maxRow = fixedW !== undefined ? fixedW - pad.l - pad.r : th.maxRowWidth;
   const header = th.padY * 2 + stack(stereotype, title).h;
   let y = header;
   let contentW = stack(stereotype, title).w;
   const compartments: CompartmentText[] = [];
+  const kind = kindWithin(ctx.doc, node.group);
   for (const rows of node.compartments ?? []) {
     const laid: TextBlock[][] = [];
     let columns: number[] = [0];
-    if (isTabular(rows)) {
-      const { cells, spans } = splitColumns(rows);
+    const read = readRows(rows, kind);
+    if (read.form === 'table') {
       const widths: number[] = [];
-      cells.forEach((r, ri) => {
+      for (const r of read.cells) {
         const row = r.map(c =>
           text(ctx, c, UNBOUNDED, rowFont, th.row.lineHeight)
         );
         row.forEach((b, i) => {
-          if (!spans[ri]?.[i]) widths[i] = Math.max(widths[i] ?? 0, b.w);
+          widths[i] = Math.max(widths[i] ?? 0, b.w);
         });
         laid.push(row);
-      });
+      }
       columns = [];
       let x = 0;
       for (const w of widths) {
@@ -659,9 +680,11 @@ function measureCompartments(
         x += w + (w > 0 ? th.columnGap : 0);
       }
       contentW = Math.max(contentW, x - th.columnGap);
+      /* An empty cell takes no room, so a column no row fills, such as an
+         entity table's comments, leaves the box as narrow as before. */
       for (const row of laid)
         row.forEach((b, i) => {
-          contentW = Math.max(contentW, (columns[i] ?? 0) + b.w);
+          if (b.w > 0) contentW = Math.max(contentW, (columns[i] ?? 0) + b.w);
         });
     } else
       for (const r of rows) {
@@ -674,14 +697,22 @@ function measureCompartments(
       0
     );
     const h = th.padY * 2 + Math.max(rowsH, laid.length ? 0 : 4);
-    compartments.push({ rows: laid, columns, y, h });
+    const comp: CompartmentText = { rows: laid, columns, y, h };
+    if (read.form === 'table' && read.columns[0] === 'key') comp.key = true;
+    compartments.push(comp);
     y += h;
   }
   const min = def.size;
   const w = fixedW ?? Math.max(min.w, Math.ceil(contentW + pad.l + pad.r));
   const h = node.h ?? Math.max(Math.min(min.h, y), Math.ceil(y));
   if (fixedW !== undefined)
-    title = clampText(title, w - pad.l - pad.r, UNBOUNDED, ctx.measurer);
+    title = clampText(
+      title,
+      w - pad.l - pad.r,
+      UNBOUNDED,
+      ctx.measurer,
+      titleWords
+    );
   const out: NodeText = {
     id: node.id,
     shape: def.name,
@@ -713,7 +744,7 @@ function measureNode(
   if (node.compartments) return measureCompartments(ctx, node, pad);
   const font = fontFor(theme, own);
   if (def.name === 'text') return measureTextNode(ctx, node, def, font, pad);
-  const label = node.label ?? '';
+  const label = wordsOf(node.label, node.labelRuns);
   const start: Size = {
     w: node.w ?? def.size.w,
     h: node.h ?? def.size.h,
@@ -750,7 +781,7 @@ function measureNode(
       };
   } else if (glyph) {
     const place = own.iconPlace ?? 'above';
-    const worded = label !== '' || node.stereotype !== undefined;
+    const worded = plain(label) !== '' || node.stereotype !== undefined;
     const gap = worded ? (own.iconGap ?? theme.iconGap) : 0;
     let size = own.iconSize ?? theme.iconSize;
     if (own.iconSize === undefined && node.h !== undefined) {
@@ -775,7 +806,7 @@ function measureNode(
   };
   let size = start;
   let block: TextBlock;
-  const empty = label === '' && !stereotype;
+  const empty = plain(label) === '' && !stereotype;
   if (empty) {
     block = text(ctx, '', 1, font, theme.lineHeight);
     // An icon alone is the block: the box grows to hold it.
@@ -849,7 +880,8 @@ function measureNode(
       block,
       Math.max(1, room(k)),
       Math.max(block.lineHeight, k * block.lineHeight),
-      ctx.measurer
+      ctx.measurer,
+      label
     );
   }
   const out: NodeText = {
@@ -882,16 +914,9 @@ function measureTextNode(
   pad: Insets
 ): { size: Size; text: NodeText } {
   const theme = ctx.theme.node;
-  const label = node.label ?? '';
+  const label = wordsOf(node.label, node.labelRuns);
   const across = pad.l + pad.r;
-  let widestWord = 0;
-  if (node.w !== undefined)
-    for (const para of label.split(/\r?\n/))
-      for (const unit of breakUnits(para))
-        widestWord = Math.max(
-          widestWord,
-          ctx.measurer.measure(unit.trimEnd(), textStyle(font))
-        );
+  const widestWord = node.w !== undefined ? widestUnit(ctx, label, font) : 0;
   const wrapAt =
     node.w === undefined
       ? theme.maxLabelWidth
@@ -900,7 +925,7 @@ function measureTextNode(
   const stereotype = stereotypeBlock(ctx, node);
   const words = stack(stereotype, block);
   const min = minSizeOf(def);
-  const empty = label === '' && !stereotype;
+  const empty = plain(label) === '' && !stereotype;
   const w =
     node.w !== undefined
       ? Math.max(node.w, Math.ceil(widestWord + across - 0.001), min.w)
@@ -945,19 +970,12 @@ function measureGlyphNode(
 ): { size: Size; text: NodeText } {
   const theme = ctx.theme.node;
   const own = node.style ?? {};
-  const label = node.label ?? '';
+  const label = wordsOf(node.label, node.labelRuns);
   const gap = theme.besideGap;
   const stereotype = stereotypeBlock(ctx, node);
   /* Words are never broken: a fixed width narrower than the longest word
      wraps at that word's width instead. */
-  let widestWord = 0;
-  if (node.w !== undefined)
-    for (const para of label.split(/\r?\n/))
-      for (const unit of breakUnits(para))
-        widestWord = Math.max(
-          widestWord,
-          ctx.measurer.measure(unit.trimEnd(), textStyle(font))
-        );
+  const widestWord = node.w !== undefined ? widestUnit(ctx, label, font) : 0;
   const block = text(
     ctx,
     label,
@@ -965,7 +983,7 @@ function measureGlyphNode(
     font,
     theme.lineHeight
   );
-  const words = stack(stereotype, label === '' ? undefined : block);
+  const words = stack(stereotype, plain(label) === '' ? undefined : block);
   const under = words.h > 0 ? gap + words.h : 0;
   let size = own.iconSize ?? theme.glyphSize;
   if (
@@ -1018,7 +1036,13 @@ function measureFragment(
     id: node.id,
     shape: def.name,
     placement: 'inside',
-    label: text(ctx, node.label ?? '', UNBOUNDED, tab, seq.tab.lineHeight),
+    label: text(
+      ctx,
+      wordsOf(node.label, node.labelRuns),
+      UNBOUNDED,
+      tab,
+      seq.tab.lineHeight
+    ),
     iconRoom: 0,
   };
   const italic = { ...fontFor(seq.guard, { font: own.font }), italic: true };
@@ -1040,12 +1064,16 @@ function measureEdge(ctx: Ctx, edge: DiagramEdge): EdgeText {
   const role = ctx.theme.edge;
   const font = edgeFont(ctx, edge);
   const out: EdgeText = { id: edge.id };
-  for (const key of ['label', 'fromLabel', 'toLabel'] as const) {
+  for (const [key, runs] of [
+    ['label', edge.labelRuns],
+    ['fromLabel', edge.fromLabelRuns],
+    ['toLabel', edge.toLabelRuns],
+  ] as const) {
     const s = edge[key];
     if (s)
       out[key] = text(
         ctx,
-        s,
+        wordsOf(s, runs),
         edge.variant === 'message' ? role.maxMessageWidth : role.maxLabelWidth,
         font,
         role.lineHeight
@@ -1118,9 +1146,10 @@ function measureGroup(
   if (group.label) {
     const role = ctx.theme.frame;
     const font = fontFor(role, group.style);
+    const words = wordsOf(group.label, group.labelRuns);
     out.title = text(
       ctx,
-      group.label,
+      words,
       collapsed ? ctx.theme.node.maxLabelWidth : UNBOUNDED,
       font,
       role.lineHeight
@@ -1136,9 +1165,15 @@ function measureGroup(
       );
       const cuts: TitleCut[] = [];
       for (let n = 0; n < graphemes.length; n++) {
-        const t = `${graphemes.slice(0, n).join('').trimEnd()}\u2026`;
-        if (cuts.at(-1)?.text !== t)
+        const kept = graphemes.slice(0, n).join('').trimEnd();
+        const t = `${kept}\u2026`;
+        if (cuts.at(-1)?.text === t) continue;
+        if (typeof words === 'string')
           cuts.push({ text: t, w: roundPx(ctx.measurer.measure(t, style)) });
+        else {
+          const cut = richCut(words, font, kept.length, ctx.measurer);
+          cuts.push({ text: t, w: cut.w, runs: cut.runs });
+        }
       }
       out.cuts = cuts;
     }
@@ -1163,6 +1198,7 @@ export function measure(given: DiagramDoc, options: MeasureOptions): Measured {
   const doc = laidOutAs(given, options);
   const theme = options.theme ?? DEFAULT_THEME;
   const ctx: Ctx = {
+    doc,
     shapes: options.shapes,
     measurer: remember(fontMeasurer(options.measurer, theme)),
     theme,
@@ -1171,6 +1207,7 @@ export function measure(given: DiagramDoc, options: MeasureOptions): Measured {
   };
   const vis = visibility(doc);
   const roles = mindRoles(doc);
+  const looks = kindLooks(doc, options.kinds, theme);
   const hidden = hiddenCounts(doc);
   const nodeSizes: NodeSize[] = [];
   const nodes: NodeText[] = [];
@@ -1185,11 +1222,20 @@ export function measure(given: DiagramDoc, options: MeasureOptions): Measured {
       ? { ...node, w: node.w ?? given.w, h: node.h ?? given.h }
       : node;
     const role = roles.get(node.id);
-    const look = role ? mindLook(sized, role, theme) : undefined;
+    // A kind that says how its nodes look says all of it: the mind map's
+    // own look is for units no kind's look is given for.
+    const own = options.lookOf ? options.lookOf(node) : looks.get(node.id);
+    const look = own
+      ? kindLooked(sized, own)
+      : role
+        ? mindLook(sized, role, theme)
+        : undefined;
     const m = measureNode(ctx, look?.node ?? sized);
     if (look?.underline) m.text.underline = true;
     if (look?.look) m.text.look = look.look;
-    const count = hidden.get(node.id);
+    if (own?.style && look?.node.style) m.text.styled = look.node.style;
+    const count =
+      typeof own?.count === 'number' ? own.count : hidden.get(node.id);
     if (count !== undefined) {
       const role = theme.mindmap.count;
       m.text.count = text(
@@ -1284,6 +1330,22 @@ function hiddenCounts(doc: DiagramDoc): Map<Id, number> {
   for (const into of foldedInto(doc).values())
     out.set(into, (out.get(into) ?? 0) + 1);
   return out;
+}
+
+/** The node as its kind's look draws it: the look's shape, and the
+ *  look's style under the node's own. */
+function kindLooked(
+  node: DiagramNode,
+  look: KindLook
+): { node: DiagramNode; underline?: true; look?: 'branch' } {
+  const out: DiagramNode = { ...node };
+  if (look.shape !== undefined) out.shape = look.shape;
+  if (look.style) out.style = { ...look.style, ...node.style };
+  return {
+    node: out,
+    ...(look.underline === true ? { underline: true as const } : {}),
+    ...(look.fill === 'solid' ? { look: 'branch' as const } : {}),
+  };
 }
 
 /**
@@ -1408,6 +1470,20 @@ function idList(ids: readonly Id[]): string {
   return more > 0 ? `${shown} and ${more} more` : shown;
 }
 
+/** Each font a label is set in, with the words set in it: a block's own
+ *  font over its lines, or each run's over its text. */
+function* fontsOf(
+  nodes: readonly NodeText[],
+  groups: readonly GroupText[],
+  edges: readonly EdgeText[]
+): Generator<[Id, TextFont, string]> {
+  for (const [id, block] of blocksOf(nodes, groups, edges))
+    if (!block.runs) yield [id, block.font, block.lines.join(' ')];
+    else
+      for (const line of block.runs)
+        for (const run of line) yield [id, run.font, run.text];
+}
+
 /** The notes for fonts no face measured, and whether every label was
  *  measured from a table in the face it is drawn in. */
 function fontReport(
@@ -1419,8 +1495,7 @@ function fontReport(
   const missing = new Map<string, { key: boolean; ids: Id[] }>();
   const faceless = new Map<string, Id[]>();
   let deterministic = measurer.deterministic;
-  for (const [id, block] of blocksOf(nodes, groups, edges)) {
-    const font = block.font;
+  for (const [id, font, words] of fontsOf(nodes, groups, edges)) {
     const face = measurer.missingFace?.(textStyle(font));
     if (face) {
       const ids = faceless.get(face) ?? [];
@@ -1439,10 +1514,7 @@ function fontReport(
       // drawn first where the reader has it, in a face nothing measured
       if (!key) deterministic = false;
     }
-    if (
-      deterministic &&
-      measurer.covers?.(block.lines.join(' '), textStyle(font)) === false
-    )
+    if (deterministic && measurer.covers?.(words, textStyle(font)) === false)
       deterministic = false;
   }
   const notes: FontNote[] = [];

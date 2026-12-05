@@ -170,6 +170,40 @@ describe('what Mermaid cannot carry', () => {
       'flowchart\n  end_2[Done]\n  two_words[Two]\n  end_1\n  end_2 --> two_words\n'
     );
     expect(codes(w)).toEqual(['renamed-id', 'renamed-id', 'not-reimported']);
+    expect(w.names).toEqual({ end: 'end_2', 'two words': 'two_words' });
+  });
+
+  it('gives the name each renamed id is read back under', () => {
+    const nodes = [
+      { id: 'node:3', label: 'Three' },
+      { id: 'a b', label: 'Two' },
+      { id: 'ok', label: 'Ok' },
+    ];
+    const w = toMermaid(
+      doc({ nodes, edges: [{ id: 'e1', from: 'node:3', to: 'ok' }] })
+    );
+    expect(w.names).toEqual({ 'node:3': 'node_3', 'a b': 'a_b' });
+    const back = (fromMermaid(w.text) as MermaidImported).doc;
+    for (const [id, name] of Object.entries(w.names ?? {}))
+      expect(back.nodes.find(n => n.id === name)?.label).toBe(
+        nodes.find(n => n.id === id)?.label
+      );
+    // A class with a colon keeps its name in backticks and is read back
+    // in double quotes; an entity with one is read back the same way.
+    const cls = toMermaid(doc({ kind: 'class', nodes: [{ id: 'a:b' }] }));
+    expect(cls.names).toEqual({ 'a:b': '"a:b"' });
+    expect((fromMermaid(cls.text) as MermaidImported).doc.nodes[0]?.id).toBe(
+      '"a:b"'
+    );
+    const er = toMermaid(doc({ kind: 'er', nodes: [{ id: 'a:b' }] }));
+    expect((fromMermaid(er.text) as MermaidImported).doc.nodes[0]?.id).toBe(
+      er.names?.['a:b']
+    );
+  });
+
+  it('gives no names when every id is written as it is', () => {
+    const w = toMermaid(doc({ nodes: [{ id: 'a' }, { id: 'b' }] }));
+    expect(w).not.toHaveProperty('names');
   });
 
   it('escapes what would end a label or read as markup', () => {

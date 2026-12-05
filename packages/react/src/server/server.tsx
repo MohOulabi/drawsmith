@@ -207,8 +207,8 @@ function forPage(set: FontSet): FontSet {
  *  follows the reader's setting with CSS of its own), the host's marks,
  *  drawn into the picture as the theme styles them, and the root's. */
 export interface StaticDiagramProps extends PrepareDiagramOptions, MarkOptions {
-  /** Mermaid text, bare or inside a chat reply. Takes precedence over
-   *  `doc`. */
+  /** Mermaid text, bare or inside a chat reply, or a document written as
+   *  JSON text (text that starts with `{`). Takes precedence over `doc`. */
   source?: string;
   /** A Drawsmith document, or any JSON value (or JSON text) that should be
    *  one; it is repaired by `coerceDoc`. Used when `source` is absent. */

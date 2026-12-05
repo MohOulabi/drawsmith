@@ -12,7 +12,7 @@ import {
   runUnderPolicy,
   type StoreState,
 } from '@drawsmith/core/edit';
-import { copyFragment } from '@drawsmith/dom/edit';
+import { leavingFragment } from '@drawsmith/dom/edit';
 import { useMemo } from 'react';
 import { useRootContext, useStoreSelector } from './context';
 
@@ -25,7 +25,8 @@ export interface ClipboardValue {
   readonly canCut: boolean;
   /** Writes the selection to the clipboard as text. Call it from a click
    *  or a key, which the browser requires; resolves to false when nothing
-   *  was selected or the browser refused. */
+   *  was selected, the store's `onExport` refused, or the browser
+   *  refused. */
   copy(): Promise<boolean>;
   /** Copies the selection and deletes it as one undo step once the
    *  clipboard has it; does nothing while `canCut` is false. */
@@ -62,8 +63,9 @@ export function useClipboard(): ClipboardValue {
   const canCut = useStoreSelector(store, deletable, []);
   return useMemo(() => {
     const write = (): Promise<boolean> => {
-      const { doc, selection } = store.getState();
-      const fragment = copyFragment(doc, selection);
+      const { doc, selection, policy } = store.getState();
+      // What the store's `onExport` lets out, or nothing when it refuses.
+      const fragment = leavingFragment(doc, selection, policy);
       const target = clipboard();
       if (!fragment || !target) return Promise.resolve(false);
       // Called before anything is awaited, so Safari still counts the

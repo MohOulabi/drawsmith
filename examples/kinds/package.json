@@ -1,0 +1,28 @@
+{
+  "name": "@drawsmith/example-kinds",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Two diagram kinds written as a host writes one, each on a page of its own with no framework: a timeline and a conversation drawn as a sequence of messages (port 3156).",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "type-check": "tsc --noEmit && tsc --noEmit -p scripts",
+    "test": "vitest run",
+    "check": "vitest run && run-checks check-timeline.ts check-chat.ts",
+    "check:webkit": "run-checks check-timeline.ts check-chat.ts --engine webkit"
+  },
+  "dependencies": {
+    "@drawsmith/core": "workspace:*",
+    "@drawsmith/dom": "workspace:*"
+  },
+  "devDependencies": {
+    "@drawsmith/checks": "workspace:*",
+    "@types/bun": "^1.4.4",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.8",
+    "vitest": "^4.1.10"
+  }
+}

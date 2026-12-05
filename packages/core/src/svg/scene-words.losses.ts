@@ -206,3 +206,116 @@ export const MERMAID_LOSSES: Record<string, MermaidLosses> = {
     warnings: { 'written-as': 1, dropped: 6, 'not-reimported': 2 },
   },
 };
+
+/** A look a run of text carries, as the outputs keep it or not: its
+ *  weight, slant, lines, colour, size, font, link, and the joiners
+ *  written where an Arabic letter joins across a change of face. */
+export type RunWord =
+  | 'weight'
+  | 'slant'
+  | 'underline'
+  | 'strike'
+  | 'colour'
+  | 'size'
+  | 'font'
+  | 'link'
+  | 'joiner';
+
+/** What one output leaves out of a label's runs, and why. */
+export interface RunLosses {
+  /** The looks it does not keep. */
+  loses: readonly RunWord[];
+  /** Why, in a sentence for each look; absent when it keeps them all. */
+  why?: string;
+}
+
+/**
+ * What each output does not keep of labels in several looks, for the
+ * document `richText` in `test-docs.ts`, with the outputs as
+ * `SCENE_WORD_LOSSES` names them. The tests of each output read it, so an
+ * output that keeps less fails and one that keeps more has its row
+ * changed in the same commit.
+ */
+export const RICH_TEXT_LOSSES: Record<
+  keyof typeof SCENE_WORD_LOSSES,
+  RunLosses
+> = {
+  svg: { loses: [] },
+  viewer: { loses: [] },
+  canvas: {
+    loses: ['link'],
+    why: 'An editor never follows a link, a run of text no more than a node.',
+  },
+  far: {
+    loses: [
+      'weight',
+      'slant',
+      'underline',
+      'strike',
+      'colour',
+      'size',
+      'font',
+      'link',
+      'joiner',
+    ],
+    why: 'Seen from far away no text is drawn at all, runs or not.',
+  },
+  flat: { loses: [] },
+  png: {
+    loses: ['link'],
+    why: 'A picture made of pixels cannot hold a link. Nothing is reported.',
+  },
+  pdf: { loses: [] },
+  markdown: { loses: [] },
+};
+
+/**
+ * What an output that keeps every look of `richText`'s runs writes: how
+ * many runs carry each attribute of a `<tspan>`, how many runs link, and
+ * how many zero width joiners it holds. An output that loses a look
+ * writes none of that look.
+ */
+export const RICH_TEXT_WORDS: {
+  runs: number;
+  attributes: Readonly<Record<string, number>>;
+  underlines: number;
+  strikes: number;
+  links: number;
+  joiners: number;
+} = {
+  runs: 17,
+  attributes: {
+    fill: 4,
+    'font-family': 1,
+    'font-size': 1,
+    'font-weight': 5,
+    'font-style': 2,
+    'text-decoration': 13,
+  },
+  underlines: 6,
+  strikes: 7,
+  links: 1,
+  joiners: 4,
+};
+
+/**
+ * What the Mermaid writers keep of `richText`'s runs: the flowchart writes
+ * a run's weight (bold from 600), slant, underline and line through as
+ * `<b>`, `<i>`, `<u>` and `<s>` in the label, which reading it back turns
+ * into runs again, and says once per element that a colour, size, font
+ * or link inside a label was left out; every other type keeps no runs and
+ * says so for each element that has them. A look over a whole label is
+ * the element's style, which each type keeps as it keeps a style.
+ */
+export const RICH_TEXT_MERMAID: {
+  keeps: Readonly<Record<string, readonly RunWord[]>>;
+  /** What the flowchart reads back for the node `api`. */
+  api: readonly { text: string; fontWeight?: number; italic?: boolean }[];
+} = {
+  keeps: { flowchart: ['weight', 'slant', 'underline', 'strike'] },
+  api: [
+    { text: 'Orders', fontWeight: 700 },
+    { text: ' API\nv2 ' },
+    { text: 'beta', italic: true },
+  ],
+};

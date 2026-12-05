@@ -42,11 +42,14 @@ const OLDER: Reader = {
     'node.link',
     'node.compartments',
     'node.style.iconColor',
+    'node.room',
+    'node.drop',
     'edge.fromLabel',
     'edge.dash',
     'edge.fromAt',
     'edge.labelAt',
     'edge.labelOffset',
+    'edge.room',
     'edge.style.fontWeight',
     'group.collapsed',
     'group.style.radius',
@@ -75,10 +78,13 @@ function enrich(rand: Rand, input: unknown): Obj {
     if (chance(0.1)) n.style = { ...(n.style as Obj), iconColor: 'teal' };
     for (const b of (n.branches as Obj[] | undefined) ?? [])
       if (chance(0.5)) b.note = 'why';
+    if (chance(0.1)) n.room = 30;
+    if (chance(0.1)) n.drop = -12;
   }
   for (const e of doc.edges as Obj[]) {
     if (chance(0.2)) e.fromLabel = '1';
     if (chance(0.2)) e.dash = true;
+    if (chance(0.1)) e.room = -8;
     if (chance(0.2) && e.fromPort === undefined) {
       e.fromPort = 'bottom';
       e.fromAt = 0.25;

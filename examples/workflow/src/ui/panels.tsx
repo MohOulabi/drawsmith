@@ -1,4 +1,4 @@
-// What the page adds round the registry's editor: the five kinds in the
+// What the page adds round the registry's editor: the five types in the
 // tool rail, the picker where a line is dropped on empty canvas, the bar's
 // Open, Save and Auto layout, and the seed a run is played with.
 
@@ -12,28 +12,30 @@ import { ExportIcon } from '@/components/icons/export';
 import { ImportIcon } from '@/components/icons/import';
 import { TidyIcon } from '@/components/icons/tidy';
 import type { Words } from '../words';
-import { KINDS, type OrderKinds } from '../workflow/kinds';
-import { KIND_ICONS } from './kind-icons';
+import { type OrderStepTypes, STEP_TYPES } from '../workflow/step-types';
+import { STEP_TYPE_ICONS } from './step-type-icons';
 
-/** The five kinds of step, for the rail: a click arms one, a drag brings
+/** The five step types, for the rail: a click arms one, a drag brings
  *  it in, Enter adds one in the middle of the view. */
 export function StepItems({
-  kinds,
+  stepTypes,
   words,
 }: {
-  kinds: OrderKinds;
+  stepTypes: OrderStepTypes;
   words: Words;
 }): React.JSX.Element {
   return (
     <>
-      {KINDS.map(kind => {
-        const Icon = KIND_ICONS[kind];
+      {STEP_TYPES.map(stepType => {
+        const Icon = STEP_TYPE_ICONS[stepType];
         return (
           <RailItem
-            key={kind}
-            data-step-kind={kind}
-            label={words.kinds[kind]}
-            spec={kinds.newStep(kind, { label: words.newStep[kind] })}
+            key={stepType}
+            data-step-type={stepType}
+            label={words.stepTypes[stepType]}
+            spec={stepTypes.newStep(stepType, {
+              label: words.newStep[stepType],
+            })}
             icon={<Icon />}
           />
         );
@@ -42,28 +44,28 @@ export function StepItems({
   );
 }
 
-/** What a line dropped on empty canvas offers to make: every kind of step
- *  a line may arrive at (a trigger takes none), the kind it was drawn from
+/** What a line dropped on empty canvas offers to make: every step type
+ *  a line may arrive at (a trigger takes none), the type it was drawn from
  *  first. The workflow's `canConnect` still decides each one. */
 export function StepPicker({
-  kinds,
+  stepTypes,
   words,
 }: {
-  kinds: OrderKinds;
+  stepTypes: OrderStepTypes;
   words: Words;
 }): React.JSX.Element {
   const choices = React.useMemo<NodeChoice[]>(
     () =>
-      KINDS.filter(kind => kind !== 'trigger').map(kind => {
-        const Icon = KIND_ICONS[kind];
+      STEP_TYPES.filter(stepType => stepType !== 'trigger').map(stepType => {
+        const Icon = STEP_TYPE_ICONS[stepType];
         return {
-          id: kind,
-          label: words.kinds[kind],
-          node: kinds.newStep(kind, { label: words.newStep[kind] }),
+          id: stepType,
+          label: words.stepTypes[stepType],
+          node: stepTypes.newStep(stepType, { label: words.newStep[stepType] }),
           icon: <Icon />,
         };
       }),
-    [kinds, words]
+    [stepTypes, words]
   );
   return <NodePicker choices={choices} />;
 }

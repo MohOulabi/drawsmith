@@ -1,0 +1,19 @@
+<svg aria-hidden="true">
+<g class="drawsmith-overlay" pointer-events="none" aria-hidden="true">
+<g class="drawsmith-connect">
+<g class="drawsmith-refused" data-drawsmith-overlay="connectPreview" data-drawsmith-state="refused" data-drawsmith-refused="c">
+<rect x="6" y="16" width="128" height="68" rx="6" fill="none" stroke="var(--drawsmith-selection)" stroke-width="1.5" stroke-dasharray="4 3" vector-effect="non-scaling-stroke">
+</rect>
+<text x="70" y="100" text-anchor="middle" font-size="12" fill="var(--drawsmith-selection)" stroke="var(--drawsmith-surface)" stroke-width="4" paint-order="stroke" direction="ltr" unicode-bidi="plaintext">Not here</text>
+</g>
+<g class="drawsmith-connect-preview" data-drawsmith-overlay="connectPreview" data-drawsmith-state="refused">
+<path d="M0 0L40 0" fill="none" stroke="var(--drawsmith-selection)" stroke-width="1.5" stroke-linejoin="round" stroke-dasharray="4 3" vector-effect="non-scaling-stroke">
+</path>
+</g>
+<circle class="drawsmith-merge" data-drawsmith-overlay="connectPreview" data-drawsmith-state="apart" data-drawsmith-merge="apart" cx="40" cy="0" r="10" fill="none" stroke="var(--drawsmith-selection)" stroke-width="2" stroke-dasharray="3 3" vector-effect="non-scaling-stroke">
+</circle>
+</g>
+<g class="drawsmith-handles">
+</g>
+</g>
+</svg>

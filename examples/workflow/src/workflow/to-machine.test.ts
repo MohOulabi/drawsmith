@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { orderKinds } from './kinds';
 import { largeWorkflow, sampleWorkflow } from './sample';
+import { orderStepTypes } from './step-types';
 import { toMachine as machineOf } from './to-machine';
 
-const KINDS = orderKinds(false, {}, 6);
+const STEP_TYPES = orderStepTypes(false, {}, 6);
 const toMachine = (doc: Parameters<typeof machineOf>[1], id?: string) =>
-  machineOf(KINDS, doc, id);
+  machineOf(STEP_TYPES, doc, id);
 
 describe('toMachine', () => {
   it('translates the sample into states with a transition per output', () => {
@@ -17,7 +17,7 @@ describe('toMachine', () => {
         placed: {
           on: { next: 'stock' },
           meta: {
-            kind: 'trigger',
+            stepType: 'trigger',
             name: 'Order placed',
             settings: { event: 'order', source: 'Shop' },
           },
@@ -25,7 +25,7 @@ describe('toMachine', () => {
         stock: {
           on: { yes: 'payment', no: 'restock' },
           meta: {
-            kind: 'condition',
+            stepType: 'condition',
             name: 'Stock check',
             settings: { question: 'Is it in stock?', chance: 70 },
           },
@@ -33,7 +33,7 @@ describe('toMachine', () => {
         payment: {
           on: { done: 'shipped', failed: 'cancelled' },
           meta: {
-            kind: 'action',
+            stepType: 'action',
             name: 'Take payment',
             settings: {
               service: 'Payments',
@@ -45,7 +45,7 @@ describe('toMachine', () => {
         restock: {
           on: { next: 'stock' },
           meta: {
-            kind: 'wait',
+            stepType: 'wait',
             name: 'Wait for stock',
             settings: { seconds: 2, reason: 'for the stock to arrive' },
           },
@@ -53,7 +53,7 @@ describe('toMachine', () => {
         shipped: {
           type: 'final',
           meta: {
-            kind: 'end',
+            stepType: 'end',
             name: 'Order shipped',
             settings: { outcome: 'success' },
           },
@@ -61,7 +61,7 @@ describe('toMachine', () => {
         cancelled: {
           type: 'final',
           meta: {
-            kind: 'end',
+            stepType: 'end',
             name: 'Order cancelled',
             settings: { outcome: 'cancelled' },
           },
@@ -78,7 +78,7 @@ describe('toMachine', () => {
     expect(JSON.parse(JSON.stringify(machine))).toEqual(machine);
   });
 
-  it('reads a line by the side its end is on, as the kinds do', () => {
+  it('reads a line by the side its end is on, as the step types do', () => {
     const doc = sampleWorkflow('en');
     // From the payment's right side: its first out with room, which the
     // named lines leave none of, so its first out. From its left side,

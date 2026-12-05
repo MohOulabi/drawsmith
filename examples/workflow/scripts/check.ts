@@ -10,15 +10,15 @@
 // lines, the same file saved and run by `scripts/run.ts` printing the same
 // log and refused there when it breaks a rule, Stop, the problems list,
 // save and open giving the same document, and Auto layout; a step of the
-// same kind made from an output's point, starting with its kind's name and
-// the focus in its name field, and the page's own picker of step kinds
+// same type made from an output's point, starting with its type's name and
+// the focus in its name field, and the page's own picker of step types
 // where a line is dropped on empty canvas; the workflow's own delete
 // joining the flow; nothing moving under reduced motion while the states
 // still change, a flowing line held in the theme's still form; an export
 // made mid-run showing the run's state as the canvas does, outside the
 // cards and the labels; a picture of the workflow, as PNG and as SVG,
 // matching the canvas, cards and all, outside the words, the shapes
-// drawing each kind's icon as its card does; the Mermaid export listing,
+// drawing each type's icon as its card does; the Mermaid export listing,
 // in English and in Arabic, what it will not keep of the steps; and the
 // frame bar held while a run marks a 200-step workflow.
 // Pictures go to the folder given with --pictures (or a temporary one).
@@ -76,28 +76,28 @@ import type { DiagramDoc } from '@drawsmith/core';
 import { DEFAULT_THEME } from '@drawsmith/core/svg';
 import type { ConnectRefusal, RefusalAbout } from '@drawsmith/workflow';
 import { WORDS } from '../src/words.ts';
-import { KIND_GLYPHS } from '../src/workflow/glyphs.ts';
-import {
-  type OrderKinds,
-  orderKinds,
-  STEP_SIZE,
-} from '../src/workflow/kinds.ts';
+import { STEP_TYPE_GLYPHS } from '../src/workflow/glyphs.ts';
 import { playLog } from '../src/workflow/play.ts';
 import { ORDER_MARKS } from '../src/workflow/states.ts';
+import {
+  type OrderStepTypes,
+  orderStepTypes,
+  STEP_SIZE,
+} from '../src/workflow/step-types.ts';
 
-/** The page's kinds in each language, as the page makes them. */
-const KINDS: Record<'en' | 'ar', OrderKinds> = {
-  en: orderKinds(false, WORDS.en.labels, DEFAULT_THEME.node.padding),
-  ar: orderKinds(true, WORDS.ar.labels, DEFAULT_THEME.node.padding),
+/** The page's types in each language, as the page makes them. */
+const STEP_TYPES: Record<'en' | 'ar', OrderStepTypes> = {
+  en: orderStepTypes(false, WORDS.en.labels, DEFAULT_THEME.node.padding),
+  ar: orderStepTypes(true, WORDS.ar.labels, DEFAULT_THEME.node.padding),
 };
 
-/** A refusal's sentence in a language, as the kinds say it. */
+/** A refusal's sentence in a language, as the types say it. */
 function refusal(
   lang: 'en' | 'ar',
   code: ConnectRefusal,
   about: Partial<RefusalAbout>
 ): string {
-  return KINDS[lang].labels.refusals[code]({
+  return STEP_TYPES[lang].labels.refusals[code]({
     from: '',
     to: '',
     fromPort: '',
@@ -280,13 +280,13 @@ async function load(query: string): Promise<boolean> {
 }
 
 /** The log a run of `d` with `seed` gives, worked out here with the
- *  page's own kinds, rules and handlers on a clock that does not wait. */
+ *  page's own types, rules and handlers on a clock that does not wait. */
 async function expectedLog(
   lang: 'en' | 'ar',
   d: DiagramDoc,
   seed: number
 ): Promise<string[]> {
-  const { lines } = await playLog(KINDS[lang], d, seed);
+  const { lines } = await playLog(STEP_TYPES[lang], d, seed);
   return lines.map(l => `${l.at}:${l.key}:${l.step ?? ''}`);
 }
 
@@ -487,12 +487,12 @@ try {
 
     // A step added by each of the three ways.
     const n0 = await steps();
-    await click(await centre('[data-step-kind=action]'));
+    await click(await centre('[data-step-type=action]'));
     await click(await emptyPoint());
     const clicked = (await doc()).nodes.at(-1);
-    await drag(await centre('[data-step-kind=condition]'), await emptyPoint());
+    await drag(await centre('[data-step-type=condition]'), await emptyPoint());
     const dragged = (await doc()).nodes.at(-1);
-    await focusIn(browser, '[data-step-kind=wait]');
+    await focusIn(browser, '[data-step-type=wait]');
     await press(KEYS.Enter);
     await Bun.sleep(150);
     const keyed = (await doc()).nodes.at(-1);
@@ -576,7 +576,7 @@ try {
         () => tryLine('payment', 'done', 'cancelled'),
         refusal(lang, 'full', {
           from: await nameOf('payment'),
-          fromPort: KINDS[lang].labelOf('action', 'done'),
+          fromPort: STEP_TYPES[lang].labelOf('action', 'done'),
           full: 'from',
         }),
       ],
@@ -747,10 +747,10 @@ try {
           ) &&
           refused.lines.some(l =>
             l.endsWith(
-              KINDS[lang].labels.findings['port-unconnected']({
+              STEP_TYPES[lang].labels.findings['port-unconnected']({
                 step: (broken.nodes.find(n => n.id === 'stock')?.label ??
                   '') as string,
-                port: KINDS[lang].labelOf('condition', 'no'),
+                port: STEP_TYPES[lang].labelOf('condition', 'no'),
               })
             )
           ),
@@ -868,10 +868,10 @@ try {
   }
 
   // Building a workflow from its points: a click on a step's output makes
-  // a step of the same kind there, connected to its input; a click on the
+  // a step of the same type there, connected to its input; a click on the
   // middle of a side is refused by the workflow's rules, with the reason;
   // a line dropped on empty canvas opens the page's own picker of step
-  // kinds, and one picked by keys is made and connected; Escape makes
+  // types, and one picked by keys is made and connected; Escape makes
   // nothing.
   for (const state of [STATES[0], STATES[2]]) {
     console.log(`\n-- building a workflow, ${state.name}`);
@@ -884,7 +884,7 @@ try {
     await evaluate(
       `${STORE}.load(${JSON.stringify({
         version: 1,
-        kind: 'flowchart',
+        kind: 'custom:workflow',
         direction: state.rtl ? 'RL' : 'LR',
         nodes: [
           {
@@ -925,14 +925,14 @@ try {
       `${STORE}.getState().doc.nodes.length === ${ids0.length + 1}`,
       3000
     );
-    // It starts with its kind's name, numbered once that name is taken,
+    // It starts with its type's name, numbered once that name is taken,
     // and the focus is in its name field, ready to type over.
     const named = await until(
-      `${STORE}.getState().doc.nodes.at(-1)?.label === ${js(w.kinds.action)} && document.activeElement?.matches('[data-section=step] input[data-field=name]') && document.activeElement.selectionEnd > 0`,
+      `${STORE}.getState().doc.nodes.at(-1)?.label === ${js(w.stepTypes.action)} && document.activeElement?.matches('[data-section=step] input[data-field=name]') && document.activeElement.selectionEnd > 0`,
       3000
     );
     check(
-      `${state.name}: a step made from an output starts with its kind's name, selected, the focus in its name field, as one undo step`,
+      `${state.name}: a step made from an output starts with its step type's name, selected, the focus in its name field, as one undo step`,
       named && (await undoSteps()) === steps0 + 1,
       JSON.stringify({
         label: (await doc()).nodes.at(-1)?.label,
@@ -946,7 +946,7 @@ try {
     const copy = d1.nodes.find(n => !ids0.includes(n.id));
     const line = d1.edges.find(e => e.to === copy?.id);
     check(
-      `${state.name}: a click on a step's output makes a step of its kind there, from that output to its input`,
+      `${state.name}: a click on a step's output makes a step of its step type there, from that output to its input`,
       copy?.shape === 'custom:action' &&
         line?.from === 'ba' &&
         line.fromPort === 'done' &&
@@ -954,13 +954,13 @@ try {
         (await selection()).join() === copy.id,
       JSON.stringify({ copy, line })
     );
-    // A second copy of the same kind is numbered.
+    // A second copy of the same type is numbered.
     await click(await pointOf('ba', 'failed'));
     await need(
       `${STORE}.getState().doc.nodes.length === ${ids0.length + 2}`,
       3000
     );
-    const second = `${w.kinds.action} ${w.number(2)}`;
+    const second = `${w.stepTypes.action} ${w.number(2)}`;
     const numbered = await until(
       `${STORE}.getState().doc.nodes.at(-1)?.label === ${js(second)}`,
       3000
@@ -1017,7 +1017,7 @@ try {
       focused: document.activeElement?.dataset?.choice ?? '',
     }))()`);
     check(
-      `${state.name}: a line dropped on empty canvas opens the page's picker of step kinds, the source's kind first`,
+      `${state.name}: a line dropped on empty canvas opens the page's picker of step types, the source's step type first`,
       opened &&
         offered.options.join() === 'action,condition,wait,end' &&
         offered.focused === 'action',
@@ -1045,7 +1045,7 @@ try {
     const d2 = await doc();
     const made = d2.nodes.find(n => !before.includes(n.id));
     check(
-      `${state.name}: the kind picked by keys is made at the drop point, from the output to its input`,
+      `${state.name}: the step type picked by keys is made at the drop point, from the output to its input`,
       made?.shape === 'custom:condition' &&
         d2.edges.some(
           e =>
@@ -1092,7 +1092,7 @@ try {
     const ids = ['t', 'a1', 'a2', 'a3', 'e'];
     const chain = {
       version: 1,
-      kind: 'flowchart',
+      kind: 'custom:workflow',
       direction: state.rtl ? 'RL' : 'LR',
       nodes: ids.map((id, i) => ({
         id,
@@ -1189,11 +1189,11 @@ try {
     );
     await click(await centre(NEXT));
     await need(
-      '!!document.querySelector("[data-slot=dropdown-menu-content] [data-step-kind=end]")',
+      '!!document.querySelector("[data-slot=dropdown-menu-content] [data-step-type=end]")',
       3000
     );
     await click(
-      await centre('[data-slot=dropdown-menu-content] [data-step-kind=end]')
+      await centre('[data-slot=dropdown-menu-content] [data-step-type=end]')
     );
     await need(
       `${STORE}.getState().doc.nodes.length === ${before.length + 1}`,
@@ -1459,7 +1459,7 @@ try {
   await browser.emulateMedia({ reducedMotion: null });
 
   // A picture of the workflow looks like it: each step's shape draws its
-  // kind's icon where the card draws it and its name on the card's first
+  // type's icon where the card draws it and its name on the card's first
   // row, so the PNG and the SVG match the canvas, cards and all, outside
   // the words (the canvas sets the cards' in HTML, the picture its own).
   for (const theme of ['light', 'dark'] as const) {
@@ -1476,13 +1476,16 @@ try {
         const out = {};
         const doc = ${STORE}.getState().doc;
         for (const card of document.querySelectorAll('[data-card]')) {
-          const kind = doc.nodes.find(n => n.id === card.dataset.card).shape.replace('custom:', '');
-          out[kind] = [...card.querySelector('svg[data-slot=icon]').querySelectorAll('path')].map(p => p.getAttribute('d'));
+          const stepType = doc.nodes.find(n => n.id === card.dataset.card).shape.replace('custom:', '');
+          out[stepType] = [...card.querySelector('svg[data-slot=icon]').querySelectorAll('path')].map(p => p.getAttribute('d'));
         }
         return out;
       })()`);
       const want = Object.fromEntries(
-        Object.entries(KIND_GLYPHS).map(([k, g]) => [k, g.paths.map(p => p.d)])
+        Object.entries(STEP_TYPE_GLYPHS).map(([k, g]) => [
+          k,
+          g.paths.map(p => p.d),
+        ])
       );
       check(
         "the steps' shapes draw the icons the cards draw, path for path",
@@ -1712,11 +1715,11 @@ try {
     );
     await press(KEYS.Escape);
     const w = WORDS[lang];
-    // One line for each kind of loss over all five kinds of step: the six
-    // steps drawn as plain shapes, named by kind and grouped by the
+    // One line for each kind of loss over all five step types: the six
+    // steps drawn as plain shapes, named by type and grouped by the
     // built-in each becomes, then six whose settings and six whose
     // connection points go; the writer's other warnings follow.
-    const k = w.kinds;
+    const k = w.stepTypes;
     const said =
       lang === 'en'
         ? [
@@ -1734,7 +1737,7 @@ try {
             /^تفقد الخطوط عند \S+ عقد نقاط وصلها، فتنتهي عند أقرب جانب\.$/,
           ];
     check(
-      `${lang}: the Mermaid export lists, before the download, one line for each kind of loss over all the steps (drawn as plain shapes, settings, connection points), and carries each kind as a class`,
+      `${lang}: the Mermaid export lists, before the download, one line for each kind of loss over all the steps (drawn as plain shapes, settings, connection points), and carries each step type as a class`,
       lost.grade === 'nearest' &&
         said.every((re, i) => re.test(lost.items[i] ?? '')) &&
         !lost.items

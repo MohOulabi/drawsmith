@@ -99,7 +99,7 @@ A rectangle with a corner radius is written as a rounded rectangle with that rad
 
 **Turned nodes.** A node's `angle` is draw.io's `rotation`, the same measure: degrees clockwise about the middle of the box before turning. Lines that end at a turned node end on its turned outline.
 
-**Class and entity boxes.** A node with compartments is written as draw.io's class box: a swimlane laid out as a stack, its title in the band, each row a row and a line between compartments. A stereotype is written as the first line of the title, with an `approximate` warning, and reads back as part of the label.
+**Class and entity boxes.** A node with compartments is written as draw.io's class box: a swimlane laid out as a stack, its title in the band, each row a row and a line between compartments. A row is written as it is stored, one cell of text, with the tabs that part its cells. draw.io shows a tab as a space, so a table has no columns there, but reading the file back gives the same cells. A stereotype is written as the first line of the title, with an `approximate` warning, and reads back as part of the label.
 
 **Icons.** A node of the `icon` shape whose icon is the actor, or has none, is draw.io's actor figure with its name under it. A node of the `icon` shape whose glyph the document carries, or the `icons` you give hold, is written as a picture of that glyph. An icon draw.io cannot draw, and an icon inside another shape, are left out with a `dropped` warning.
 
@@ -157,7 +157,7 @@ A field whose whole effect is already in the places written gives no warning: th
 | A hidden frame | draw.io hides what a hidden container holds, so it is a group that is not drawn | `not-reimported` |
 | An empty group that is not drawn, and the lines that end at it | The reader reads such a group as nothing | `not-reimported` |
 | A lock that is a group's own | draw.io locks what a locked group holds, so its members read back locked | `not-reimported` |
-| Runs of spaces in a label, spaces at the ends of its lines or of a row | draw.io shows them as one space and trimmed | `not-reimported` |
+| Runs of spaces in a label, spaces at the ends of its lines or of a row (a tab at the end of a row is kept) | draw.io shows them as one space and trimmed | `not-reimported` |
 
 ## Reading it back
 

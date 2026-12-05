@@ -11,7 +11,7 @@ import { validateDoc } from '../schema/validate';
 import type { Open } from './history';
 import { absorb, pack, unpack } from './history';
 import type { DiagramStore } from './store';
-import { createDiagramStore } from './store';
+import { createDiagramStore, historyOf } from './store';
 
 const FLOW: DiagramDoc = doc({
   nodes: [
@@ -283,4 +283,182 @@ describe('a seeded sequence', () => {
       expect(bytes(store)).toBe(end);
     });
   }
+});
+
+/* Each step restores only what it changed: a key the step added is taken
+   off, a key it dropped is put back where it was, and `style` and `meta`
+   are restored one key deep, so a later change to another key stays. */
+describe('steps kept as patches', () => {
+  const PLAIN: DiagramDoc = doc({
+    nodes: [
+      { id: 'a', label: 'A', x: 0, y: 0 },
+      { id: 'b', label: 'B', x: 200, y: 0 },
+    ],
+  });
+
+  const nodeA = (store: DiagramStore) =>
+    JSON.stringify(store.getState().doc.nodes[0]);
+
+  /** The undo steps, newest last, which a test may change. */
+  const undoSteps = (store: DiagramStore) =>
+    historyOf(store)[0] as { ops: readonly object[] }[];
+
+  /** Applies `ops`, then takes their step out of the history, as if the
+   *  change had been made by something history does not hold. */
+  function outside(store: DiagramStore, ops: Op[]): void {
+    expect(store.apply(ops)).toMatchObject({ ok: true });
+    undoSteps(store).pop();
+  }
+
+  for (const [name, ops] of [
+    ['adds a key', [{ op: 'update', id: 'a', set: { w: 120 } }]],
+    ['drops a key', [{ op: 'update', id: 'a', unset: ['label'] }]],
+  ] as [string, Op[]][])
+    it(`keeps a step that ${name} as a patch, undone and redone byte for byte`, () => {
+      const store = createDiagramStore({ doc: PLAIN });
+      const before = bytes(store);
+      store.apply(ops);
+      const after = bytes(store);
+      expect(
+        undoSteps(store)
+          .at(-1)
+          ?.ops.some(op => 'op' in op)
+      ).toBe(false);
+      expect(store.undo()).toBe(true);
+      expect(bytes(store)).toBe(before);
+      expect(store.redo()).toBe(true);
+      expect(bytes(store)).toBe(after);
+    });
+
+  it('puts back a dropped key in its place after another field changed', () => {
+    const store = createDiagramStore({ doc: PLAIN });
+    store.apply([{ op: 'update', id: 'a', unset: ['label'] }]);
+    outside(store, [{ op: 'move', ids: ['a'], by: { x: 10, y: 0 } }]);
+    expect(store.undo()).toBe(true);
+    expect(nodeA(store)).toBe('{"id":"a","label":"A","x":10,"y":0}');
+    expect(store.redo()).toBe(true);
+    expect(nodeA(store)).toBe('{"id":"a","x":10,"y":0}');
+  });
+
+  it('takes off an added key alone after another field changed', () => {
+    const store = createDiagramStore({ doc: PLAIN });
+    store.apply([{ op: 'update', id: 'a', set: { w: 120 } }]);
+    outside(store, [{ op: 'update', id: 'a', set: { label: 'A2' } }]);
+    expect(store.undo()).toBe(true);
+    expect(nodeA(store)).toBe('{"id":"a","label":"A2","x":0,"y":0}');
+    expect(store.redo()).toBe(true);
+    expect(nodeA(store)).toBe('{"id":"a","label":"A2","x":0,"y":0,"w":120}');
+  });
+
+  it('keeps a stroke set later when the fill is undone', () => {
+    const store = createDiagramStore({ doc: PLAIN });
+    store.apply([{ op: 'update', id: 'a', set: { style: { fill: 'rose' } } }]);
+    outside(store, [
+      { op: 'update', id: 'a', set: { style: { fill: 'rose', color: 'sky' } } },
+    ]);
+    expect(store.undo()).toBe(true);
+    expect(store.getState().doc.nodes[0]?.style).toEqual({ color: 'sky' });
+    expect(store.redo()).toBe(true);
+    expect(nodeA(store)).toBe(
+      '{"id":"a","label":"A","x":0,"y":0,"style":{"fill":"rose","color":"sky"}}'
+    );
+  });
+
+  it('keeps a key of meta set later when another is undone', () => {
+    const store = createDiagramStore({ doc: PLAIN });
+    store.apply([{ op: 'update', id: 'a', set: { meta: { owner: 'p' } } }]);
+    outside(store, [
+      { op: 'update', id: 'a', set: { meta: { owner: 'p', acme: 1 } } },
+    ]);
+    expect(store.undo()).toBe(true);
+    expect(store.getState().doc.nodes[0]?.meta).toEqual({ acme: 1 });
+    expect(store.redo()).toBe(true);
+    expect(nodeA(store)).toBe(
+      '{"id":"a","label":"A","x":0,"y":0,"meta":{"owner":"p","acme":1}}'
+    );
+  });
+
+  it('drops style when the undo leaves it empty', () => {
+    const store = createDiagramStore({ doc: PLAIN });
+    store.apply([
+      { op: 'update', id: 'a', set: { style: { fill: 'rose', color: 'sky' } } },
+    ]);
+    outside(store, [{ op: 'update', id: 'a', unset: ['style.color'] }]);
+    expect(store.undo()).toBe(true);
+    expect(nodeA(store)).toBe('{"id":"a","label":"A","x":0,"y":0}');
+  });
+
+  it('puts back the old order of keys inside style', () => {
+    const start = doc({
+      nodes: [{ id: 'a', label: 'A', style: { fill: 'rose', color: 'sky' } }],
+    });
+    const store = createDiagramStore({ doc: start });
+    store.apply([{ op: 'update', id: 'a', unset: ['style.fill'] }]);
+    store.apply([{ op: 'update', id: 'a', set: { style: { fill: 'amber' } } }]);
+    store.undo();
+    store.undo();
+    expect(bytes(store)).toBe(JSON.stringify(start));
+  });
+
+  it('round-trips runs, a lifeline’s room and drop, a message’s room and rows through undo and redo', () => {
+    const start = doc({
+      nodes: [
+        { id: 'p', shape: 'lifeline', label: 'Shop' },
+        { id: 'q', shape: 'lifeline', label: 'Bank' },
+        { id: 'k', label: 'Order', h: 100, compartments: [['id'], ['save()']] },
+      ],
+      edges: [
+        { id: 'm', from: 'p', to: 'q', variant: 'message', label: 'pay' },
+      ],
+    });
+    const store = createDiagramStore({ doc: start });
+    const states = [bytes(store)];
+    const step = (ops: Op[]) => {
+      const r = store.apply(ops);
+      if (!r.ok) throw new Error(JSON.stringify(r));
+      states.push(bytes(store));
+    };
+    step([
+      {
+        op: 'update',
+        id: 'p',
+        set: {
+          label: 'Shop front',
+          labelRuns: [{ text: 'Shop', fontWeight: 700 }, { text: ' front' }],
+        },
+      },
+    ]);
+    step([{ op: 'update', id: 'q', set: { room: 40, drop: 24 } }]);
+    step([
+      {
+        op: 'update',
+        id: 'm',
+        set: {
+          room: 30,
+          labelRuns: [{ text: 'pa', italic: true }, { text: 'y' }],
+        },
+      },
+    ]);
+    // Another field of the same elements after, so each patch has to put
+    // back its own keys alone.
+    step([{ op: 'update', id: 'p', set: { stem: 300 } }]);
+    step([{ op: 'update', id: 'q', set: { room: -8 }, unset: ['drop'] }]);
+    store.run(C.addRow, { id: 'k', compartment: 1, row: 0, rowHeight: 20 });
+    states.push(bytes(store));
+    store.run(C.setRow, { id: 'k', compartment: 1, row: 1, text: 'cancel()' });
+    states.push(bytes(store));
+    step([{ op: 'update', id: 'm', unset: ['labelRuns', 'room'] }]);
+    step([{ op: 'update', id: 'p', set: { label: 'Shop' } }]);
+    expect(undoSteps(store).every(s => !s.ops.some(op => 'op' in op))).toBe(
+      true
+    );
+    for (let i = states.length - 2; i >= 0; i--) {
+      expect(store.undo()).toBe(true);
+      expect(bytes(store)).toBe(states[i]);
+    }
+    for (let i = 1; i < states.length; i++) {
+      expect(store.redo()).toBe(true);
+      expect(bytes(store)).toBe(states[i]);
+    }
+  });
 });

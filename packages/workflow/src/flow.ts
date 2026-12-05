@@ -11,12 +11,12 @@ import {
   type Side,
 } from '@drawsmith/core';
 import { readGraph } from '@drawsmith/core/graph';
-import type { StepKinds, StepPorts } from './types';
+import type { StepPorts, StepTypes } from './types';
 
 /** One step of a flow. */
 export interface FlowStep {
   readonly node: DiagramNode;
-  readonly kind: string;
+  readonly stepType: string;
   /** The node's place in `doc.nodes`. */
   readonly index: number;
   readonly ports: StepPorts;
@@ -99,19 +99,24 @@ export function readEnd(
 }
 
 /**
- * Reads `doc` as a flow of `kinds`' steps. An edge is in it when
+ * Reads `doc` as a flow of `stepTypes`' steps. An edge is in it when
  * `readGraph` reads it, both its ends are steps, and each end is at a port
  * by `readEnd`: an out of the one and an in of the other. An end on the
  * side its ports sit on is given the first port with room once the lines
  * that name their ports are counted, in document order.
  * @internal
  */
-export function readFlow(kinds: StepKinds, doc: DiagramDoc): Flow {
+export function readFlow(stepTypes: StepTypes, doc: DiagramDoc): Flow {
   const steps = new Map<Id, FlowStep>();
   doc.nodes.forEach((node, index) => {
-    const kind = kinds.kindOf(node);
-    if (kind !== undefined && !steps.has(node.id))
-      steps.set(node.id, { node, kind, index, ports: kinds.portsOf(node) });
+    const stepType = stepTypes.typeOf(node);
+    if (stepType !== undefined && !steps.has(node.id))
+      steps.set(node.id, {
+        node,
+        stepType,
+        index,
+        ports: stepTypes.portsOf(node),
+      });
   });
   const read = new Set(readGraph(doc).edges);
   const outs = new Map<string, FlowEdge[]>();
@@ -128,7 +133,7 @@ export function readFlow(kinds: StepKinds, doc: DiagramDoc): Flow {
     add(outs, key(e.from, e.fromPort), e);
     add(ins, key(e.to, e.toPort), e);
   };
-  const direction = kinds.direction;
+  const direction = stepTypes.direction;
   // Lines whose ends name their ports first, then those on a side, which
   // take the first port with room among what is placed.
   for (const late of [false, true])

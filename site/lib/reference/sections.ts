@@ -37,6 +37,11 @@ export const FORMAT_SECTIONS: readonly FormatSection[] = [
   { id: 'group', title: 'A group', def: 'DiagramGroup' },
   { id: 'group-style', title: 'A group’s style', def: 'GroupStyle' },
   { id: 'group-layout', title: 'A group’s own layout', def: 'GroupLayout' },
+  {
+    id: 'text-run',
+    title: 'A run of a label in several looks',
+    def: 'TextRun',
+  },
   { id: 'notation', title: 'Where a document was read from', def: 'Notation' },
   { id: 'doc-icon', title: 'An icon the document carries', def: 'DocIcon' },
   { id: 'icon-path', title: 'A path of an icon', def: 'IconPath' },

@@ -83,6 +83,9 @@ const SHARED = [
   'font',
   'fontSize',
   'fontWeight',
+  'italic',
+  'underline',
+  'strikethrough',
 ] as const;
 
 /** The fields under `style` each kind takes, as `styleSelection` writes

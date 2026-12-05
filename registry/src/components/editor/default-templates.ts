@@ -571,14 +571,10 @@ function swimlane(w: TemplateWords): DiagramDoc {
 }
 
 /* Rows of a table as the Mermaid entity reader writes them: the key, the
-   name and the type each in a column of its own, every column as wide as
-   its widest cell and two spaces from the next, so the columns line up
-   in every row. */
+   name and the type, parted by a tab, a row with no key starting with
+   one. */
 function tableRows(rows: readonly (readonly [string, string, string])[]) {
-  const widths = [0, 1].map(c => Math.max(...rows.map(r => r[c].length)));
-  return rows.map(r =>
-    [r[0].padEnd(widths[0] ?? 0), r[1].padEnd(widths[1] ?? 0), r[2]].join('  ')
-  );
+  return rows.map(r => r.join('\t'));
 }
 
 /* The corpus entity diagram, with neutral words, as the Mermaid entity

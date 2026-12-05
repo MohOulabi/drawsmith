@@ -11,7 +11,8 @@
 /** The document format version this package reads and writes. */
 export const SCHEMA_VERSION = 1 as const;
 
-/** What kind of diagram a document is: a hint for layout and defaults. */
+/** The built-in kinds of diagram a document may name. Hosts add their own
+ *  as `custom:<name>`. */
 export const DIAGRAM_KINDS = [
   'flowchart',
   'sequence',
@@ -234,6 +235,12 @@ export const LIMITS = {
   iconPaths: 64,
   /** Longest path data of one such path, in characters. */
   iconPathLength: 32_768,
+  /** Most runs in one label (`labelRuns`, `fromLabelRuns`,
+   *  `toLabelRuns`). */
+  textRuns: 256,
+  /** Smallest and largest `fontScale` of a run. */
+  fontScaleMin: 0.25,
+  fontScaleMax: 4,
 } as const;
 
 /** What a node's `icon` starts with when it names an icon the document

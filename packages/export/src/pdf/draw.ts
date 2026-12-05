@@ -40,7 +40,19 @@ export interface TextStyle {
 /** A line of text laid out: how to draw it, and the corners of the box
  *  it covers in its own coordinates, for a link round it. */
 export interface PlacedText {
-  draw(out: Content, resources: Resources): void;
+  /** Draws the line; `color` gives the operators that paint text in a
+   *  run's own colour, or in the line's with none. */
+  draw(
+    out: Content,
+    resources: Resources,
+    color: (css?: string) => string
+  ): void;
+  /** The runs of the line that open a link, each with the corners of the
+   *  box its glyphs cover, in the line's coordinates. */
+  links?: readonly {
+    href: string;
+    corners: readonly (readonly [number, number])[];
+  }[];
   /** The line's advance, in SVG units. */
   width: number;
   corners: readonly (readonly [number, number])[];
@@ -477,8 +489,24 @@ function visit(el: XmlElement, parent: Paint, out: Content, walk: Walk): void {
         target.op('q');
         if (ca !== 1) target.op(`/${walk.resources.state(ca, 1)} gs`);
         target.op(colorOps(fill, false));
-        placed.draw(target, walk.resources);
+        placed.draw(target, walk.resources, css =>
+          colorOps(css === undefined ? fill : (colorOf(css) ?? fill), false)
+        );
         target.op('Q');
+      }
+      // a run's own link, over the glyphs it covers
+      for (const link of placed.links ?? []) {
+        if (!isUsableLink(link.href)) continue;
+        const box: LinkBox = {
+          href: link.href,
+          frame: ctm,
+          inverse: invert(ctm) ?? IDENTITY,
+          minX: Math.min(...link.corners.map(c => c[0])),
+          minY: Math.min(...link.corners.map(c => c[1])),
+          maxX: Math.max(...link.corners.map(c => c[0])),
+          maxY: Math.max(...link.corners.map(c => c[1])),
+        };
+        walk.links.push(linkOf(box));
       }
     }
   } else if (SHAPES.has(el.name)) drawShape(el, paint, own, target, walk);

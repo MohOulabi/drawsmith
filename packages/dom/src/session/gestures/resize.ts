@@ -18,22 +18,37 @@
 // where it is drawn, with no snapping.
 //
 // A lifeline of a sequence diagram has its place from the layout, which
-// stands its header on the top row centred on its tail: its header has
-// handles on its sides and bottom only, grows about its middle across
-// and downwards from its top, and a drag writes its width and height,
-// never a place. The tail hangs from the new bottom.
+// centres its header on its tail: its header has handles on its sides and
+// bottom only, and grows downwards from its top and across from the side
+// dragged, the other side staying where it is drawn. A drag writes its
+// width and height, and the room before it and the lifeline after it
+// (`moveLifeline`) that keep that side and every other lifeline still,
+// as a drag of the header does. The tail hangs from the new bottom.
 
-import type { DiagramDoc, HostLayouts, Id, Rect } from '@drawsmith/core';
-import { editingOf, lookup, resize } from '@drawsmith/core/edit';
+import type {
+  DiagramDoc,
+  HostLayouts,
+  Id,
+  KindStart,
+  Rect,
+} from '@drawsmith/core';
+import {
+  editingOf,
+  lookup,
+  moveLifeline,
+  resize,
+  sequenceOf,
+} from '@drawsmith/core/edit';
+import { placeLifeline, spacedStart } from '@drawsmith/core/kinds';
 import { isSeated, lockedBy } from '@drawsmith/core/svg';
 import type { SnapHandle } from '../../snap';
 import { bentLineEnds } from '../boxes';
+import { type KindPlace, kindContext, kindPlaceOf } from '../kind-landing';
 import { frameLimits, type Limits, nodeLimits } from '../limits';
 import type { Picture } from '../picture';
 import {
   alone,
   type Edges,
-  HANDLE_OFFSET,
   type HandleMods,
   type HandleTarget,
   handleGesture,
@@ -113,8 +128,12 @@ function resizable(
   return b ? { id, box: { x: b.x, y: b.y, w: b.w, h: b.h } } : null;
 }
 
-export const createResize: GestureFactory = ctx =>
-  handleGesture<Sized, Limits>(ctx, {
+export const createResize: GestureFactory = ctx => {
+  /** The lifelines as drawn when a header's drag began, and the unit
+   *  they are placed in. */
+  let spaced: ReturnType<typeof spacedStart> = null;
+  let held: { place: KindPlace; start: KindStart } | null = null;
+  return handleGesture<Sized, Limits>(ctx, {
     target() {
       const st = ctx.store.getState();
       return resizable(ctx.picture(), st.doc, st.selection, st);
@@ -122,14 +141,20 @@ export const createResize: GestureFactory = ctx =>
     handles: (t, zoom) => {
       const all = handlesOf(
         t.angle ? { ...t.box, angle: t.angle } : t.box,
-        HANDLE_OFFSET / zoom
+        ctx.feel().resize.offset / zoom
       );
       return t.header ? all.filter(m => HEADER_HANDLES.has(m.handle)) : all;
     },
     moving: t => [t.id],
     start(t, picture) {
-      const found = lookup(ctx.store.getState().doc, t.id);
+      const doc = ctx.store.getState().doc;
+      const found = lookup(doc, t.id);
       if (!found || found.kind === 'edge') return null;
+      const region = t.header ? sequenceOf(doc, t.id)?.region : null;
+      const place = region ? kindPlaceOf(ctx, doc, t.id) : undefined;
+      const unit = place && kindContext(ctx, place, doc);
+      held = place && unit ? { place, start: unit.start } : null;
+      spaced = unit ? spacedStart(unit.start, unit.direction === 'RL') : null;
       return found.kind === 'node'
         ? nodeLimits(ctx, found.el)
         : frameLimits(picture, t.id);
@@ -138,14 +163,27 @@ export const createResize: GestureFactory = ctx =>
       fitBox(
         t.box,
         lim,
-        t.header ? centred(t.box, asked) : asked,
+        t.header && !spaced ? centred(t.box, asked) : asked,
         handle,
         mods
       ),
     apply(edit, t, _lim, box) {
       edit.run(resize, { id: t.id, box, boxes: endBoxes(ctx, t.id) });
+      if (!t.header || !spaced || !held) return;
+      // The header is now its new size where the layout centres it: put
+      // its tail under the new middle, the others where they were.
+      const unit = kindContext(
+        ctx,
+        held.place,
+        ctx.store.getState().doc,
+        held.start
+      );
+      const placed =
+        unit && placeLifeline(unit, spaced, { id: t.id, x: box.x + box.w / 2 });
+      if (placed) edit.run(moveLifeline, placed.args);
     },
   });
+};
 
 /**
  * The box a drag of `handle` on `b` gives for the edges `asked`: never
@@ -228,7 +266,8 @@ export function fitBox(
 }
 
 /** The edges `asked` of a header that grows about its middle across: the
- *  side not dragged moves as far the other way. */
+ *  side not dragged moves as far the other way. For a whole sequence
+ *  document, which has no corner to hold the others still by. */
 function centred(b: Rect, asked: Edges): Edges {
   const mid2 = 2 * b.x + b.w;
   if (asked.r !== b.x + b.w) return { ...asked, l: mid2 - asked.r };

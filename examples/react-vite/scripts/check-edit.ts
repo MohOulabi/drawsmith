@@ -15,8 +15,9 @@
 // move when one grows, a mind map and a sequence diagram as regions of a
 // free canvas, a sequence diagram edited by hand, a lifeline's tail and
 // header sized by hand, swimlanes, a timeline,
-// an org chart and a message's ends built on by hand, and axe in light
-// and dark.
+// an org chart and a message's ends built on by hand, a flowchart that
+// arrives as text while a person drags, renames and deletes in it, and axe
+// in light and dark.
 //
 // A file that stops (a wait that gave up, or anything thrown) counts as
 // one failure and the next file runs. Each file also runs alone, on a
@@ -47,6 +48,7 @@ import * as byHand from './edit/by-hand.ts';
 import * as canvases from './edit/canvases.ts';
 import * as connect from './edit/connect.ts';
 import * as ends from './edit/ends.ts';
+import * as feel from './edit/feel.ts';
 import * as flow from './edit/flow.ts';
 import * as frameBody from './edit/frame-body.ts';
 import * as frames from './edit/frames.ts';
@@ -59,20 +61,28 @@ import * as large from './edit/large.ts';
 import * as layout from './edit/layout.ts';
 import * as makeRoom from './edit/make-room.ts';
 import * as mindmap from './edit/mindmap.ts';
+import * as overlays from './edit/overlays.ts';
 import { type EditPart, runPart, startEditCheck } from './edit/page.ts';
 import * as place from './edit/place.ts';
+import * as plain from './edit/plain.ts';
 import * as policy from './edit/policy.ts';
 import * as regions from './edit/regions.ts';
 import * as resize from './edit/resize.ts';
 import * as resizeMany from './edit/resize-many.ts';
+import * as richText from './edit/rich-text.ts';
 import * as rotate from './edit/rotate.ts';
 import * as routes from './edit/routes.ts';
 import * as safari from './edit/safari.ts';
 import * as select from './edit/select.ts';
 import * as sequence from './edit/sequence.ts';
 import * as sequenceFree from './edit/sequence-free.ts';
+import * as sequenceMessages from './edit/sequence-messages.ts';
+import * as sequenceParts from './edit/sequence-parts.ts';
+import * as sequenceSeveral from './edit/sequence-several.ts';
 import * as snap from './edit/snap.ts';
 import * as stacks from './edit/stacks.ts';
+import * as stream from './edit/stream.ts';
+import * as streamReact from './edit/stream-react.ts';
 import * as text from './edit/text.ts';
 import * as timing from './edit/timing.ts';
 import * as tools from './edit/tools.ts';
@@ -90,7 +100,11 @@ const PARTS: readonly (readonly [string, EditPart])[] = [
   ['keys', keys.run],
   ['timing', timing.run],
   ['connect', connect.run],
+  ['feel', feel.run],
+  ['overlays', overlays.run],
+  ['plain', plain.run],
   ['text', text.run],
+  ['rich-text', richText.run],
   ['frames', frames.run],
   ['place', place.run],
   ['bends', bends.run],
@@ -118,8 +132,13 @@ const PARTS: readonly (readonly [string, EditPart])[] = [
   ['regions', regions.run],
   ['sequence', sequence.run],
   ['sequence-free', sequenceFree.run],
+  ['sequence-messages', sequenceMessages.run],
+  ['sequence-parts', sequenceParts.run],
+  ['sequence-several', sequenceSeveral.run],
   ['by-hand', byHand.run],
   ['make-room', makeRoom.run],
+  ['stream', stream.run],
+  ['stream-react', streamReact.run],
 ];
 
 /** Whether a file holds frame times, which a busy neighbour would

@@ -73,6 +73,46 @@ const SEQUENCE = doc({
   ],
 });
 
+/** A sequence diagram with its parts: three lifelines (q's header
+ *  dropped), five messages (m3 nudged), a bar on q, a note over p and an
+ *  alt over m1 to m3 whose else starts at m2. */
+const PARTS = doc({
+  kind: 'sequence',
+  nodes: [
+    { id: 'p', shape: 'lifeline', label: 'P' },
+    { id: 'q', shape: 'lifeline', label: 'Q', drop: 30 },
+    { id: 'r', shape: 'lifeline', label: 'R' },
+    {
+      id: 'bar',
+      shape: 'rect',
+      label: '',
+      lifeline: 'q',
+      messageRange: { from: 1, to: 2 },
+    },
+    {
+      id: 'note',
+      shape: 'note',
+      label: 'N',
+      lifeline: 'p',
+      messageRange: { from: 0, to: 1 },
+    },
+    {
+      id: 'alt',
+      shape: 'fragment',
+      label: 'alt',
+      messageRange: { from: 1, to: 3 },
+      branches: [{ at: 2, label: 'else' }],
+    },
+  ],
+  edges: [
+    { id: 'm0', from: 'p', to: 'q', variant: 'message' },
+    { id: 'm1', from: 'q', to: 'r', variant: 'message' },
+    { id: 'm2', from: 'r', to: 'q', variant: 'message' },
+    { id: 'm3', from: 'q', to: 'p', variant: 'message', room: 2 },
+    { id: 'm4', from: 'p', to: 'r', variant: 'message' },
+  ],
+});
+
 /** A mind map: a root with two branches, the second with a child. */
 const MAP = doc({
   kind: 'mindmap',
@@ -87,6 +127,17 @@ const MAP = doc({
     { id: 'rq', from: 'r', to: 'q' },
     { id: 'qq1', from: 'q', to: 'q1' },
   ],
+});
+
+/** A sequence diagram that holds every place: two lifelines and a
+ *  message. */
+const PLACED = doc({
+  kind: 'sequence',
+  nodes: [
+    { id: 'p', shape: 'lifeline', label: 'P', x: 0, y: 0 },
+    { id: 'q', shape: 'lifeline', label: 'Q', x: 300, y: 0 },
+  ],
+  edges: [{ id: 'm', from: 'p', to: 'q', variant: 'message', y: 120 }],
 });
 
 const CROOKED = doc({
@@ -121,11 +172,12 @@ const SAMPLES: Record<string, [DiagramDoc, Id[], unknown]> = {
   indent: [MAP, ['q'], {}],
   outdent: [MAP, ['q1'], {}],
   moveSibling: [MAP, ['q'], { dir: 'before' }],
+  moveRow: [PICTURE, [], { id: 'k', compartment: 1, row: 0, dir: 'before' }],
   moveUnder: [MAP, [], { id: 'q1', under: 'p' }],
   addConnectedNode: [PICTURE, ['a'], { side: 'bottom' }],
   addMessage: [SEQUENCE, [], { from: 'q', to: 'p', index: 0 }],
   addNode: [PICTURE, [], { node: { label: 'New' } }],
-  addRow: [PICTURE, [], { id: 'k', section: 0, row: 0, text: 'more' }],
+  addRow: [PICTURE, [], { id: 'k', compartment: 0, row: 0, text: 'more' }],
   addWaypoint: [PICTURE, [], { id: 'e', index: 0, at: { x: 160, y: 100 } }],
   align: [PICTURE, [], { ids: ['a', 'k'], edge: 'right' }],
   autoLayout: [PICTURE, [], { places: { a: { x: 5, y: 5 } } }],
@@ -170,7 +222,7 @@ const SAMPLES: Record<string, [DiagramDoc, Id[], unknown]> = {
   patch: [PICTURE, [], { id: 'a', set: { name: 'First' } }],
   reconnect: [PICTURE, [], { id: 'e', end: 'to', target: 'k' }],
   relabel: [PICTURE, [], { id: 'a', label: 'Z' }],
-  removeRow: [PICTURE, [], { id: 'k', section: 0, row: 0 }],
+  removeRow: [PICTURE, [], { id: 'k', compartment: 0, row: 0 }],
   removeWaypoint: [PICTURE, [], { id: 'e', index: 0 }],
   renameGroup: [PICTURE, [], { id: 'g', label: 'H' }],
   reorderElement: [PICTURE, [], { id: 'a', over: 'b' }],
@@ -211,14 +263,39 @@ const SAMPLES: Record<string, [DiagramDoc, Id[], unknown]> = {
   setLabelAt: [PICTURE, [], { id: 'e', at: 0.3, offset: 6 }],
   setLayout: [PICTURE, [], { layout: 'radial' }],
   setLocked: [PICTURE, [], { ids: ['a'] }],
-  setMessageY: [SEQUENCE, [], { id: 'm', y: 80 }],
-  setRow: [PICTURE, [], { id: 'k', section: 0, row: 0, text: 'renamed' }],
+  setRow: [PICTURE, [], { id: 'k', compartment: 0, row: 0, text: 'renamed' }],
   setWaypoints: [PICTURE, [], { id: 'e', waypoints: [{ x: 1, y: 2 }] }],
   styleSelection: [PICTURE, [], { ids: ['a'], style: { color: 'red' } }],
   tidy: [CROOKED, [], {}],
   tidySelection: [CROOKED, ['a', 'b'], {}],
   toggleGrid: [PICTURE, [], {}],
   ungroup: [PICTURE, [], { ids: ['g'] }],
+  addActivation: [PARTS, [], { lifeline: 'p', from: 'm0', to: 'm3' }],
+  moveActivation: [PARTS, [], { id: 'bar', from: 'm3' }],
+  resizeActivation: [PARTS, [], { id: 'bar', to: 'm3' }],
+  addNote: [PARTS, [], { lifeline: 'r', index: 2, label: 'Hi' }],
+  moveNote: [PARTS, [], { id: 'note', lifeline: 'q' }],
+  addFragment: [PARTS, [], { ids: ['m0', 'm1'] }],
+  setFragmentRange: [PARTS, [], { id: 'alt', to: 'm4' }],
+  moveFragment: [PARTS, [], { id: 'alt', from: 'm2' }],
+  addSection: [PARTS, [], { id: 'alt', at: 'm3' }],
+  moveSection: [PARTS, [], { id: 'alt', index: 0, at: 'm3' }],
+  removeSection: [PARTS, [], { id: 'alt', index: 0 }],
+  relabelSection: [PARTS, [], { id: 'alt', index: 0, label: 'else no' }],
+  spaceLifelines: [
+    PARTS,
+    [],
+    { ids: ['p', 'q', 'r'], stems: { p: 0, q: 100, r: 400 } },
+  ],
+  alignLifelineTops: [PARTS, [], { ids: ['p', 'q'] }],
+  setCreatedBy: [PARTS, [], { id: 'r', message: 'm1' }],
+  setDestroyedBy: [PARTS, [], { id: 'r', message: 'm4' }],
+  tidySequence: [PARTS, [], {}],
+  keepDrawnSpacing: [
+    PLACED,
+    [],
+    { id: 'p', stems: { p: 40, q: 340 }, auto: { p: 40, q: 200 } },
+  ],
 };
 
 const NAMES = Object.keys(BUILTIN_COMMANDS);

@@ -67,6 +67,11 @@ function loadFont(data: string): Font {
   return { t, index, lam: index.get(LAM) ?? -1, lamAlef };
 }
 
+/** Stands in a run for a zero width joiner its font has no glyph for: it
+ *  causes joining, has no advance and takes part in no pair. */
+const ZWJ_UNIT = 0x7fffffff;
+const ZWJ = 0x200d;
+
 /** Font units of a Latin, Greek, Cyrillic or weak run: advances plus pair
  *  kerning between neighbours, skipping combining marks. */
 function kernedUnits(t: MetricTable, idx: number[]): number {
@@ -74,6 +79,7 @@ function kernedUnits(t: MetricTable, idx: number[]): number {
   let sum = 0;
   let prev = -1;
   for (const i of idx) {
+    if (i === ZWJ_UNIT) continue;
     sum += t.adv[i] as number;
     if (t.kind[i] & MARK) continue;
     if (prev >= 0) {
@@ -93,12 +99,14 @@ function kernedUnits(t: MetricTable, idx: number[]): number {
 function arabicUnits(f: Font, input: number[]): number {
   const t = f.t;
   const ar = t.arabic as NonNullable<MetricTable['arabic']>;
-  const jt = ar.joining;
+  const joining = ar.joining;
+  const jt = (i: number | undefined): number | undefined =>
+    i === ZWJ_UNIT ? JT_CAUSING : joining[i as number];
   const idx: number[] = [];
   for (let i = 0; i < input.length; i++) {
     const c = input[i] as number;
     let j = i + 1;
-    if (c === f.lam) while (jt[input[j] as number] === JT_TRANSPARENT) j++;
+    if (c === f.lam) while (jt(input[j]) === JT_TRANSPARENT) j++;
     const lig = c === f.lam ? f.lamAlef.get(input[j] as number) : undefined;
     if (lig === undefined) idx.push(c);
     else {
@@ -107,17 +115,17 @@ function arabicUnits(f: Font, input: number[]): number {
     }
   }
   const joinsLeft = (i: number) => {
-    const j = jt[i];
+    const j = jt(i);
     return j === JT_DUAL || j === JT_CAUSING;
   };
   const joinsRight = (i: number) => {
-    const j = jt[i];
+    const j = jt(i);
     return j === JT_RIGHT || j === JT_DUAL || j === JT_CAUSING;
   };
   // transparent marks and ZWNJ are skipped when pairing units; ZWNJ also
   // stops the two units around it from joining
   const skip = (i: number | undefined) =>
-    jt[i as number] === JT_TRANSPARENT || jt[i as number] === JT_BREAK;
+    jt(i) === JT_TRANSPARENT || jt(i) === JT_BREAK;
   let sum = 0;
   let prev = -1;
   let prevOuter = 0;
@@ -126,19 +134,25 @@ function arabicUnits(f: Font, input: number[]): number {
     const i = idx[k] as number;
     sum += skip(i) ? (ar.forms[i * 4] as number) : 0;
     if (skip(i)) {
-      broken ||= jt[i] === JT_BREAK;
+      broken ||= jt(i) === JT_BREAK;
       continue;
     }
     let x = k + 1;
     let nextBroken = false;
-    for (; skip(idx[x]); x++) nextBroken ||= jt[idx[x] as number] === JT_BREAK;
+    for (; skip(idx[x]); x++) nextBroken ||= jt(idx[x]) === JT_BREAK;
     const next = idx[x];
     const both = prev >= 0 && joinsLeft(prev) && joinsRight(i);
     const jp = both && !broken;
     const jx =
       next !== undefined && !nextBroken && joinsLeft(i) && joinsRight(next);
+    if (i === ZWJ_UNIT) {
+      prev = i;
+      prevOuter = jp ? 1 : 0;
+      broken = false;
+      continue;
+    }
     sum += ar.forms[i * 4 + (jp && jx ? 3 : jx ? 2 : jp ? 1 : 0)] as number;
-    if (prev >= 0) {
+    if (prev >= 0 && prev !== ZWJ_UNIT) {
       const P = both && broken ? ar.broken : ar.pairs;
       const l = P.left[2 * prev + prevOuter] as number;
       const r = P.right[2 * i + (jx ? 1 : 0)] as number;
@@ -256,8 +270,35 @@ export function createTableMeasurer(
         if (i !== undefined) return [f, i];
       }
     };
+    // A zero width joiner causes joining in the font of the Arabic letters
+    // it stands by, never in another font that has a glyph for it: it
+    // stays in the run before it, and one with no run before it waits for
+    // the letter after it.
+    let joiner = false;
     const add = (ch: string) => {
-      const hit = lookup(ch.codePointAt(0) as number);
+      const cp = ch.codePointAt(0) as number;
+      if (cp === ZWJ) {
+        if (runFont?.t.arabic && !pending) {
+          run.push(runFont.index.get(cp) ?? ZWJ_UNIT);
+          return;
+        }
+        if (!runFont && !pending) {
+          joiner = true;
+          return;
+        }
+      }
+      const hit = lookup(cp);
+      if (joiner) {
+        joiner = false;
+        if (hit?.[0].t.arabic) {
+          flushPending();
+          if (hit[0] !== runFont) {
+            flush();
+            runFont = hit[0];
+          }
+          run.push(hit[0].index.get(ZWJ) ?? ZWJ_UNIT);
+        }
+      }
       if (!hit) {
         flush();
         pending += ch;

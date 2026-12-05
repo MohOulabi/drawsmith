@@ -64,10 +64,11 @@ function slotOf(given: SlotContent | undefined, made: () => React.ReactNode) {
  * The whole editor in one element: the shell with every part in place.
  * The document bar with import and export, the tool rail, the canvas with
  * its zoom control and minimap, the element list over the history list
- * beside the rail, and the inspector on the far side, with the built-in
+ * beside the rail, the inspector on the far side, and the plus handles by
+ * a selected mind map topic (`topicButtons`, on here) and by a selected
+ * lifeline or message (`sequenceButtons`, on here), with the built-in
  * icons to draw and to pick from and the default templates to start
- * from. Every region is
- * still the host's to replace (an element) or leave out (false), and
+ * from. Every region is still the host's to replace (an element) or leave out (false), and
  * everything `EditorShell` takes passes through. This is what a host
  * copies to have the complete editor in one step.
  */
@@ -80,6 +81,8 @@ export function Editor({
   colorPicker,
   icons,
   templates,
+  topicButtons = true,
+  sequenceButtons = true,
   ...props
 }: EditorProps): React.JSX.Element {
   const elements = slotOf(elementList, () => (
@@ -99,6 +102,8 @@ export function Editor({
   return (
     <EditorShell
       {...props}
+      topicButtons={topicButtons}
+      sequenceButtons={sequenceButtons}
       {...(icons === null ? {} : { icons: icons ?? builtinIconSet })}
       {...(templates === null
         ? {}

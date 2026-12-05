@@ -17,6 +17,7 @@ import type {
   Notation,
   Padding,
   Point,
+  TextRun,
 } from '../model/types';
 import {
   DocIconSchema,
@@ -34,6 +35,7 @@ import {
   NotationSchema,
   PaddingSchema,
   PointSchema,
+  TextRunSchema,
 } from './schemas';
 
 /* The interfaces and the zod schemas are written separately. Each `Record<keyof T, true>` must list every key of the
@@ -58,6 +60,7 @@ const DOC: Record<keyof DiagramDoc, true> = {
 const NODE: Record<keyof DiagramNode, true> = {
   id: true,
   label: true,
+  labelRuns: true,
   shape: true,
   x: true,
   y: true,
@@ -76,6 +79,8 @@ const NODE: Record<keyof DiagramNode, true> = {
   backdrop: true,
   collapsed: true,
   stem: true,
+  room: true,
+  drop: true,
   createAt: true,
   destroyAt: true,
   lifeline: true,
@@ -92,8 +97,11 @@ const EDGE: Record<keyof DiagramEdge, true> = {
   to: true,
   variant: true,
   label: true,
+  labelRuns: true,
   fromLabel: true,
+  fromLabelRuns: true,
   toLabel: true,
+  toLabelRuns: true,
   fromPort: true,
   toPort: true,
   fromAt: true,
@@ -111,12 +119,14 @@ const EDGE: Record<keyof DiagramEdge, true> = {
   locked: true,
   messageType: true,
   y: true,
+  room: true,
   loopSide: true,
   meta: true,
 };
 const GROUP: Record<keyof DiagramGroup, true> = {
   id: true,
   label: true,
+  labelRuns: true,
   group: true,
   frame: true,
   collapsed: true,
@@ -152,6 +162,9 @@ const NODE_STYLE: Record<keyof NodeStyle, true> = {
   font: true,
   fontSize: true,
   fontWeight: true,
+  italic: true,
+  underline: true,
+  strikethrough: true,
   iconColor: true,
   iconSize: true,
   iconGap: true,
@@ -165,6 +178,9 @@ const EDGE_STYLE: Record<keyof EdgeStyle, true> = {
   font: true,
   fontSize: true,
   fontWeight: true,
+  italic: true,
+  underline: true,
+  strikethrough: true,
 };
 const GROUP_STYLE: Record<keyof GroupStyle, true> = {
   color: true,
@@ -177,6 +193,9 @@ const GROUP_STYLE: Record<keyof GroupStyle, true> = {
   font: true,
   fontSize: true,
   fontWeight: true,
+  italic: true,
+  underline: true,
+  strikethrough: true,
 };
 const PADDING: Record<keyof Padding, true> = {
   t: true,
@@ -197,6 +216,17 @@ const NOTATION: Record<keyof Notation, true> = {
   name: true,
   type: true,
   variant: true,
+};
+const TEXT_RUN: Record<keyof TextRun, true> = {
+  text: true,
+  fontWeight: true,
+  italic: true,
+  underline: true,
+  strikethrough: true,
+  textColor: true,
+  fontScale: true,
+  font: true,
+  link: true,
 };
 const ICON_PATH: Record<keyof IconPath, true> = {
   d: true,
@@ -223,6 +253,7 @@ export const OBJECT_TYPES: readonly [string, readonly string[], unknown][] = [
   ['DocIcon', Object.keys(DOC_ICON), DocIconSchema],
   ['IconPath', Object.keys(ICON_PATH), IconPathSchema],
   ['Notation', Object.keys(NOTATION), NotationSchema],
+  ['TextRun', Object.keys(TEXT_RUN), TextRunSchema],
 ];
 
 /** The keys of a zod object schema, in declared order. */

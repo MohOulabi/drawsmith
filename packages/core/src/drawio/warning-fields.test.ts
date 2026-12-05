@@ -43,7 +43,7 @@ describe('draw.io warnings', () => {
     );
     expect(list.find(w => w.code === 'style-dropped')).toMatchObject({
       id: 'a',
-      given: 'fontStyle, glass, gradientColor',
+      given: 'glass, gradientColor',
     });
   });
 

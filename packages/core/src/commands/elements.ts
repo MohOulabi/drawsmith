@@ -1,5 +1,6 @@
 /* Commands that add, connect, remove and edit single elements. */
 
+import { unmetNeeds } from '../kinds/unit';
 import { isSequenceDoc } from '../model/backdrop';
 import { isActivationBar } from '../model/bar';
 import { isSide } from '../model/constants';
@@ -14,7 +15,9 @@ import type {
   Id,
   Point,
   PortName,
+  TextRun,
 } from '../model/types';
+import { applyOps } from '../ops/apply';
 import type { EdgeContent, NodeContent, Op } from '../ops/types';
 import type { DrawnBoxesArgs } from './boxes';
 import { closeLanes } from './lanes';
@@ -274,11 +277,41 @@ export interface DeleteArgs extends TargetArgs, DrawnBoxesArgs {
  * under its parent in its place, or under the nearest node above it that
  * stays (`children`). A swimlane deleted takes its steps with it, as any
  * frame does, and the lanes after it move back to close the gap. The
- * selection empties.
+ * selection empties. In a unit of a host's kind that says what its
+ * things need (`Kind.editing.needs`), whatever would be left needing
+ * something deleted goes in the same step.
  */
 export const deleteElements: Command<DeleteArgs> = (ctx, args) => {
+  let ids = targets(ctx, args.ids);
+  let out = deleteThese(ctx, args, ids);
+  // What a kind says its things need: whatever the delete would leave
+  // needing something gone goes too, and so on until nothing is left
+  // wanting, a locked thing aside.
+  if (!ctx.kinds?.some(k => k?.editing?.needs)) return out;
+  // What already lacked something before this delete is not its doing.
+  const before = new Set(unmetNeeds(ctx.doc, ctx.kinds));
+  for (;;) {
+    const after = applyOps(ctx.doc, out.ops);
+    if (!after.ok) return out;
+    const taken = new Set(ids);
+    const more = unmetNeeds(after.doc, ctx.kinds).filter(
+      id => !taken.has(id) && !before.has(id) && !isLocked(ctx, id)
+    );
+    if (more.length === 0) return out;
+    ids = [...ids, ...more];
+    out = deleteThese(ctx, args, ids);
+  }
+};
+
+/* The delete of `ids` as `deleteElements` describes it, before what a
+   kind's things need is asked. */
+function deleteThese(
+  ctx: CommandContext,
+  args: DeleteArgs,
+  ids: readonly Id[]
+): CommandResult {
   const doc = ctx.doc;
-  const all = withDescendants(doc, targets(ctx, args.ids));
+  const all = withDescendants(doc, ids);
   const keep = new Set(all.filter(id => isLocked(ctx, id)));
   // A group survives when something it holds survives.
   for (const id of keep)
@@ -333,7 +366,7 @@ export const deleteElements: Command<DeleteArgs> = (ctx, args) => {
   for (const id of groups.reverse()) ops.push({ op: 'remove', id });
   if (ops.length === 0) return NOTHING;
   return { ops, select: ctx.selection.filter(id => keep.has(id)) };
-};
+}
 
 /** The fragments, activation bars and notes not tied to a lifeline whose
  *  every message goes with `doomed` (a message goes when it is named or
@@ -416,19 +449,30 @@ export interface RelabelArgs {
   id: Id;
   /** The new label. An empty label clears the field. */
   label: string;
+  /** The label's runs as well: a list sets them with the label, `null`
+   *  takes them away. Absent: the runs it has are fitted to the new
+   *  label, so their looks stay on the text the two share. */
+  runs?: readonly TextRun[] | null;
 }
 
 /** Changes the label of a node, an edge or a group, unless it is locked
  *  (`lockedBy`), as its text field on the canvas does not open then. */
-export const relabel: Command<RelabelArgs> = (ctx, { id, label }) => {
+export const relabel: Command<RelabelArgs> = (ctx, { id, label, runs }) => {
   const found = lookup(ctx.doc, id);
-  if (!found || (found.el.label ?? '') === label || isLocked(ctx, id))
-    return NOTHING;
+  if (!found || isLocked(ctx, id)) return NOTHING;
+  const had = (found.el as { labelRuns?: TextRun[] }).labelRuns;
+  const sameRuns =
+    runs === undefined ||
+    JSON.stringify(runs ?? undefined) === JSON.stringify(had);
+  if ((found.el.label ?? '') === label && sameRuns) return NOTHING;
+  if (label === '') return { ops: [{ op: 'update', id, unset: ['label'] }] };
+  if (runs === undefined)
+    return { ops: [{ op: 'update', id, set: { label } }] };
   return {
     ops: [
-      label === ''
-        ? { op: 'update', id, unset: ['label'] }
-        : { op: 'update', id, set: { label } },
+      runs === null
+        ? { op: 'update', id, set: { label }, unset: ['labelRuns'] }
+        : { op: 'update', id, set: { label, labelRuns: runs } },
     ],
   };
 };
@@ -446,13 +490,16 @@ export interface PatchArgs {
  *  change on a locked element through any field. */
 const WORD_FIELDS: ReadonlySet<string> = new Set([
   'label',
+  'labelRuns',
   'name',
   'link',
   'compartments',
+  'stereotype',
 ]);
 
 /** Changes some fields of one element, as the inspector does. Locks apply
- *  only to its words (`label`, `name`, `link`, `compartments`), which are
+ *  only to its words (`label`, `name`, `link`, `compartments`,
+ *  `stereotype`), which are
  *  left as they are on a locked element (`lockedBy`), as on the canvas;
  *  the other fields are not direct manipulation. */
 export const patch: Command<PatchArgs> = (ctx, args) => {

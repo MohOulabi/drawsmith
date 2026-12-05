@@ -25,6 +25,7 @@ import { jsonCopy, toJson } from './json';
 import { lift } from './lift';
 import type { CoerceNote, Notes } from './notes';
 import { addNotes, describe, finishNotes, note } from './notes';
+import { fitRuns } from './runs';
 
 /**
  * The key under each element's `meta` where `coerceDoc` keeps what this
@@ -327,6 +328,16 @@ function element(
     }
   }
   liftKept(out, spec, f);
+  const kept = keptOf(out);
+  fitRuns(
+    out,
+    kind,
+    copy.notes,
+    path,
+    key =>
+      Object.hasOwn(overlay, key) ||
+      (kept !== undefined && Object.hasOwn(kept, key))
+  );
   keepIn(out, overlay, f);
   const id = out.id as string | undefined;
   return { kind, out, path, raw: id ?? keyId };

@@ -101,7 +101,7 @@ describe('every default binding', () => {
         // A mind map's own key is pressed in a mind map.
         const got = keymap({
           ...press(b.keys, platform),
-          ...(b.diagram ? { diagram: b.diagram } : {}),
+          ...(b.kind ? { kind: b.kind } : {}),
         });
         if ('command' in b)
           expect(got, b.keys).toEqual({
@@ -213,6 +213,7 @@ describe('command registry', () => {
   const NOT_BOUND: Record<string, string> = {
     addNode: 'needs what to add and where: a tool or a palette chooses',
     addRow: 'needs a table node and a row index',
+    moveRow: 'needs a table node and a row index',
     removeRow: 'needs a table node and a row index',
     setRow: 'needs a table node, a row index and its text',
     addWaypoint: 'needs an edge and a point: a pointer gesture',
@@ -241,7 +242,6 @@ describe('command registry', () => {
     setDocIcon: 'needs a glyph: a picker',
     setGrid: 'a document setting with a value: a panel',
     setLayout: 'a document setting with a value: a panel',
-    setMessageY: 'needs a message and a y: a pointer gesture',
     addMessage:
       'needs two lifelines and a place in time: a drag between lifelines, or Alt+C with two lifelines selected',
     moveMessage:
@@ -281,6 +281,34 @@ describe('command registry', () => {
       'needs the node to go under and a place: dragging a topic onto another',
     indent:
       'in a mind map Tab adds a child, as mind-mapping tools have it; the context menu and the command palette offer it',
+    addActivation:
+      'needs a lifeline and the messages it covers: a drop on a tail from the shapes',
+    moveActivation:
+      'needs a lifeline or a message to go to: a drag on the bar, or Up and Down with it selected',
+    resizeActivation: 'needs a message for an end: a drag on an end of the bar',
+    addNote:
+      'needs a lifeline and a place in time: a drop beside a lifeline from the shapes',
+    moveNote: 'needs a lifeline, a side or a place in time: a drag on the note',
+    addFragment:
+      'needs the messages it holds: a drag over them from the shapes, or the context menu with messages selected',
+    setFragmentRange:
+      'needs a message for an edge: a drag on the top or bottom edge',
+    moveFragment: 'needs a message to start at: a drag on the fragment',
+    addSection:
+      'needs a message to start at: the context menu or the inspector',
+    moveSection: 'needs a message to start at: a drag on the section line',
+    removeSection: 'needs which section: the context menu or the inspector',
+    relabelSection: 'needs the words: a double click on the section',
+    spaceLifelines:
+      'needs where each tail is drawn: Distribute across with lifelines selected runs it',
+    alignLifelineTops: 'Align tops with lifelines selected runs it',
+    setCreatedBy:
+      'needs a message: a drop of the header on the arrowhead, or the inspector',
+    setDestroyedBy: 'needs a message: the inspector',
+    keepDrawnSpacing:
+      'needs where each part is drawn and where the layout puts it: the first frame of a drag on a placed sequence diagram runs it',
+    tidySequence:
+      'needs the words measured as drawn: Tidy up on a sequence diagram runs it',
   };
 
   // The session's own actions with no key, and why.
@@ -699,7 +727,7 @@ describe("a mind map's keys", () => {
   it('are in force only in a mind map', () => {
     const keymap = createKeymap(DEFAULT_BINDINGS, { platform: 'apple' });
     const map = (key: string, more: Partial<KeyInput> = {}) =>
-      keymap({ ...mind(key, more), diagram: 'mindmap' });
+      keymap({ ...mind(key, more), kind: 'mindmap' });
     expect(map('Tab')).toEqual({ type: 'command', name: 'addChild' });
     expect(map('Enter')).toEqual({ type: 'command', name: 'addSibling' });
     expect(map('Tab', { shiftKey: true })).toEqual({
@@ -722,21 +750,21 @@ describe("a mind map's keys", () => {
   it('are kept apart for each model of editing a binding names', () => {
     const bindings: KeyBinding[] = [
       ...DEFAULT_BINDINGS,
-      { keys: 'Tab', command: 'custom:step', diagram: 'custom:flow' },
+      { keys: 'Tab', command: 'custom:step', kind: 'custom:flow' },
     ];
     const keymap = createKeymap(bindings, { platform: 'apple' });
-    expect(keymap({ ...mind('Tab'), diagram: 'custom:flow' })).toEqual({
+    expect(keymap({ ...mind('Tab'), kind: 'custom:flow' })).toEqual({
       type: 'command',
       name: 'custom:step',
     });
-    expect(keymap({ ...mind('Tab'), diagram: 'mindmap' })).toEqual({
+    expect(keymap({ ...mind('Tab'), kind: 'mindmap' })).toEqual({
       type: 'command',
       name: 'addChild',
     });
     // A model with no bindings of its own has those for every diagram.
-    expect(keymap({ ...mind('Tab'), diagram: 'sequence' })).toBeNull();
+    expect(keymap({ ...mind('Tab'), kind: 'sequence' })).toBeNull();
     expect(
-      keymap({ ...mind('z', { metaKey: true }), diagram: 'custom:flow' })
+      keymap({ ...mind('z', { metaKey: true }), kind: 'custom:flow' })
     ).toEqual({ type: 'undo' });
     expect(findConflicts(bindings, { platform: 'apple' })).toEqual([]);
   });

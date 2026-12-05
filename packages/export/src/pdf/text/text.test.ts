@@ -29,6 +29,38 @@ function golden(name: string): string {
   return readText(`../../../core/src/svg/__golden__/${name}.svg`);
 }
 
+/** The stretches of a line by face: its text with the size and weight
+ *  each `tspan` gives, neighbours of one face joined. */
+function facesOf(
+  el: XmlElement,
+  base: { size: number; weight: number }
+): { text: string; style: { size: number; weight: number } }[] {
+  const out: { text: string; style: { size: number; weight: number } }[] = [];
+  const walk = (node: XmlElement, style: { size: number; weight: number }) => {
+    for (const c of node.children)
+      if (c.kind === 'text') {
+        const last = out[out.length - 1];
+        if (
+          last &&
+          last.style.size === style.size &&
+          last.style.weight === style.weight
+        )
+          last.text += c.text;
+        else out.push({ text: c.text, style });
+      } else if (c.kind === 'element') {
+        const a = (n: string) => c.attrs.find(x => x.name === n)?.value;
+        walk(c, {
+          size: Number.parseFloat(a('font-size') ?? '') || style.size,
+          weight: Number.parseFloat(a('font-weight') ?? '') || style.weight,
+        });
+      }
+  };
+  walk(el, base);
+  return out
+    .map(p => ({ ...p, text: p.text.replace(BIDI, '') }))
+    .filter(p => p.text !== '');
+}
+
 function textOf(el: XmlElement): string {
   return el.children
     .map(c =>
@@ -76,7 +108,7 @@ const isLatin = (s: string) =>
 const isArabic = (s: string) => /\p{Script=Arabic}/u.test(s);
 
 describe('text in a PDF', () => {
-  for (const name of ['labels', 'sequence-rtl', 'scene-words'])
+  for (const name of ['labels', 'sequence-rtl', 'scene-words', 'sequence-free'])
     it(`sets ${name} as it did`, async () => {
       const { pdf } = await renderPdf(golden(name));
       await expect(dumpPdf(pdf)).toMatchFileSnapshot(
@@ -181,7 +213,20 @@ describe('shaped widths against the engine', () => {
         const weight = Number.parseFloat(style.weight) || 400;
         const measured = { size: style.size, weight };
         if (measurer.covers && !measurer.covers(text, measured)) continue;
-        const want = measurer.measure(text, measured);
+        /* A line in several looks is measured as the engine measures it:
+           each stretch of one face apart, its joiners with it, added and
+           rounded. A line one run covers whole is in that run's face, which
+           may not be the line's own (a bold label of a weight 500 line). */
+        const pieces = facesOf(el, measured);
+        const want =
+          pieces.length > 1
+            ? Math.round(
+                pieces.reduce(
+                  (n, p) => n + measurer.measure(p.text, p.style),
+                  0
+                ) * 100
+              ) / 100
+            : measurer.measure(text, pieces[0]?.style ?? measured);
         compared++;
         if (isArabic(text)) arabic++;
         const off = placed.width - want;

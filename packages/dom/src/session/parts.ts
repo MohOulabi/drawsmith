@@ -8,6 +8,7 @@ import type { EditingOptions } from '@drawsmith/core/edit';
 import type { MarkOptions } from '@drawsmith/core/svg';
 import type { SnapOptions } from '../snap';
 import type { EditorExtension } from './extension';
+import type { FeelOptions } from './feel';
 
 /** What a host chooses about snapping while a person drags, moves a
  *  bend, resizes or places a shape: how far a snap reaches in screen
@@ -36,6 +37,12 @@ export interface EditorBaseOptions extends EditingOptions, MarkOptions {
    *  instead. A changed value reaches a running session in place
    *  (`setSnapping`), from the next pointer move. */
   snapping?: SnappingOptions | false | undefined;
+  /** How the editor feels in the hand: every distance, size and timing
+   *  of handles, connection points, drags, fingers and the view, each
+   *  field optional over `DEFAULT_FEEL`. A size drawn and the area a
+   *  press finds it in are set together. A changed value reaches a
+   *  running session in place (`setFeel`), from the next press. */
+  feel?: FeelOptions | undefined;
   /** Copy, cut and paste on the element: an extension the session
    *  attaches itself, after the host's own. Absent or true: on. False:
    *  off, for a host with a clipboard of its own, which it passes in
@@ -46,10 +53,16 @@ export interface EditorBaseOptions extends EditingOptions, MarkOptions {
 }
 
 /** What a running session takes again in place (`setDefinitions`): the
- *  host's definitions, its default layout, icons and extensions. Each key given replaces what the session had, `undefined`
+ *  host's definitions, its default layout, kinds, icons and extensions. Each key given replaces what the session had, `undefined`
  *  included; a key left out keeps it. */
 export type SessionDefinitions = Pick<
   EditingOptions,
-  'shapes' | 'layouts' | 'defaultLayout' | 'icons' | 'rules' | 'commands'
+  | 'shapes'
+  | 'layouts'
+  | 'defaultLayout'
+  | 'kinds'
+  | 'icons'
+  | 'rules'
+  | 'commands'
 > &
   Pick<EditorBaseOptions, 'extensions'>;

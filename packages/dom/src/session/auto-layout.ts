@@ -78,6 +78,8 @@ export interface AutoLayoutOptions {
   /** The layout of a document that names none; see
    *  `LayoutDocOptions.defaultLayout`. */
   defaultLayout?: LayoutDocOptions['defaultLayout'];
+  /** The host's own kinds; see `LayoutDocOptions.kinds`. */
+  kinds?: LayoutDocOptions['kinds'];
 }
 
 function shifted(g: Geometry, dx: number, dy: number): Geometry {
@@ -149,6 +151,7 @@ export async function layOutAgain(
     ...(o.stackLeaves !== undefined ? { stackLeaves: o.stackLeaves } : {}),
     ...(o.layouts ? { layouts: o.layouts } : {}),
     ...(o.defaultLayout ? { defaultLayout: o.defaultLayout } : {}),
+    ...(o.kinds ? { kinds: o.kinds } : {}),
   };
   const fresh = await layoutDoc(req.doc, sizes, {
     ...options,

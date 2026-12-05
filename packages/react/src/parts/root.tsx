@@ -1,6 +1,14 @@
 /* EditorRoot: the store every editing hook below it reads. It draws nothing. */
 
-import { coerceDoc, type DiagramDoc, shapeRegistry } from '@drawsmith/core';
+import {
+  coerceDoc,
+  type DiagramDoc,
+  type Kind,
+  type ShapeDefinition,
+  type ShapeRegistry,
+  shapeRegistry,
+  shapesWithKinds,
+} from '@drawsmith/core';
 import {
   type ChangeEvent,
   commandRegistry,
@@ -15,15 +23,19 @@ import {
 import {
   ariaKeys,
   createKeymap,
-  DEFAULT_BINDINGS,
+  defaultBindings,
   detectPlatform,
   type EditorBaseOptions,
+  type EditorSession,
   formatKeys,
   type KeyBinding,
+  kindBindings,
   type LabelsInput,
   mergeLabels,
   type Platform,
+  withKinds,
 } from '@drawsmith/dom/edit';
+import type { StreamExtend } from '@drawsmith/dom/stream';
 import { createMarks, isMarkStore, type MarkStore } from '@drawsmith/react';
 import {
   type ReactNode,
@@ -42,6 +54,11 @@ import {
 } from '../hooks/context';
 import { createEditorSlot } from '../hooks/editor-slot';
 import { givesPolicy, usePolicy, useStorePolicy } from './policy';
+import { createRootStreaming, type StreamingEndInfo } from './stream';
+
+/** How many documents the root keeps of those it reported since it last
+ *  took a `doc`, to tell a host passing one back late from a load. */
+const REPORTED = 32;
 
 /**
  * Props of `EditorRoot`: the options every editing consumer takes (see
@@ -54,10 +71,12 @@ import { givesPolicy, usePolicy, useStorePolicy } from './policy';
  * Another list of shapes or layouts, other icons, rules or commands, or
  * another theme, font set or scene transform reach each canvas's session
  * in place, keeping the selection, the history and the view. What a
- * person may do (see `EditPolicy`: `abilities`, `readOnly`, `canConnect`)
- * is written into the store, which holds it for every canvas, hook and
- * control inside, and a change reaches them in place; given none, the
- * store's own stands. A new `canConnect` each render is fine: the one
+ * person may do (see `EditPolicy`: `abilities`, `readOnly`, `canConnect`),
+ * and what may come in and go out (`onImport` on every paste and import,
+ * `onExport` on every copy, cut and export), is written into the store,
+ * which holds it for every canvas, hook and control inside, and a change
+ * reaches them in place; given none, the store's own stands. A new
+ * `canConnect`, `onImport` or `onExport` each render is fine: the one
  * given last is asked.
  */
 export interface EditorRootProps extends EditorBaseOptions, EditPolicy {
@@ -101,7 +120,10 @@ export interface EditorRootProps extends EditorBaseOptions, EditPolicy {
    *  function from the defaults to the host's list (to add, remove or
    *  rebind with `addBinding`, `removeBinding`, `rebind`, `unbindKeys`).
    *  Pass a stable value: a new one each render rebuilds the keymap.
-   *  Absent: `DEFAULT_BINDINGS`. */
+   *  Absent: `DEFAULT_BINDINGS`. The keys the `kinds` given bring
+   *  (`kindBindings`) are joined in: after the defaults, where a function
+   *  is handed them too, and before a list, whose bindings for the same
+   *  chord win. */
   bindings?:
     | readonly KeyBinding[]
     | ((defaults: readonly KeyBinding[]) => readonly KeyBinding[]);
@@ -112,9 +134,62 @@ export interface EditorRootProps extends EditorBaseOptions, EditPolicy {
   /** What the editor says, in the host's words: any part of the
    *  dictionary, the rest in English. Pass a stable value. */
   labels?: LabelsInput;
+  /**
+   * The answer that is arriving, as a model writes it: all the Mermaid
+   * text there is so far, or the document so far, each time there is
+   * more. It is read only while `streaming` is true, and written into the
+   * document as one undo step beneath the person's own while they go on
+   * editing. Absent, empty or blank means nothing new: it never ends or
+   * empties a writing. `null` says the answer was stopped or failed: the
+   * writing ends where it is, and an unfinished last line stays out.
+   */
+  source?: string | DiagramDoc | null;
+  /** An answer is arriving. Turning false ends the writing as complete,
+   *  reading its last line too. A new answer needs one render with it
+   *  false. Absent: false. */
+  streaming?: boolean;
+  /** A reader of the host's own for `source` in place of Mermaid, such as
+   *  a kind's `read`: given all the text there is each time, with
+   *  `streaming` true until it is complete. It must give the same element
+   *  the same id on every call. Read when a writing opens. */
+  read?: Kind['read'];
+  /** What happens when a writing ends as complete: `fresh` lays out once
+   *  more what it wrote that nobody placed, as a set round everything
+   *  else, and those boxes glide there once; `keep` leaves them where they
+   *  grew. A stopped writing is never laid out again. Inside a mind map
+   *  the end is always fresh, since its rule places every topic. Read
+   *  when a writing opens. Absent: `fresh`. */
+  settle?: 'fresh' | 'keep';
+  /** The host sent the diagram on the canvas and asked for more: what the
+   *  answer repeats of what was on the canvas when `streaming` turned true
+   *  refers to it and is never changed, and only the rest is added, joined
+   *  to what is there. Send the diagram as it is when the request goes,
+   *  and pass `{ names }` with the names `toMermaid` gave with that text,
+   *  so ids it renamed are known. A new message goes after the one before
+   *  it, and a new topic under its parent. Timelines, journeys and kanban
+   *  boards are not matched, and land beside with the warning
+   *  `extend-not-matched`. Read when a writing opens. Absent or false: a
+   *  second answer is a diagram of its own, beside what is there. */
+  extend?: boolean | StreamExtend;
+  /** Called once when a writing ends, with the document and how it
+   *  ended. Not called when the root leaves the page. */
+  onStreamingEnd?: (doc: DiagramDoc, info: StreamingEndInfo) => void;
+  /** Called when the action `stopStreaming` ran, before the writing ends,
+   *  so the host can end its request. */
+  onStopStreaming?: () => void;
 }
 
 // The platform never changes while a page is open, so nothing subscribes.
+/** The registry of a host's shapes with those its kinds bring, or
+ *  undefined when there are none. */
+function shapesOf(
+  shapes: readonly ShapeDefinition[] | undefined,
+  kinds: readonly Kind[] | undefined
+): ShapeRegistry | undefined {
+  const list = shapesWithKinds(shapes, kinds);
+  return list ? shapeRegistry(list) : undefined;
+}
+
 function noSubscription(): () => void {
   return () => {};
 }
@@ -128,12 +203,21 @@ function serverPlatform(): Platform {
 /** The keys under an `EditorRoot`, and each command's shortcut from them. */
 export function keymapFor(
   given: EditorRootProps['bindings'],
-  platform: Platform
+  platform: Platform,
+  kinds?: EditorRootProps['kinds']
 ): { keys: KeymapValue; shortcut: ShortcutLookup } {
+  // The keys the kinds bring come after the defaults, which they win over
+  // in their own kind, and before a host's own list, which wins over them.
+  const own = kindBindings(kinds);
+  const defaults = defaultBindings(kinds);
   const bindings =
     typeof given === 'function'
-      ? given(DEFAULT_BINDINGS)
-      : (given ?? DEFAULT_BINDINGS);
+      ? given(defaults)
+      : given
+        ? own.length
+          ? [...own, ...given]
+          : given
+        : defaults;
   const handler = createKeymap(bindings, { platform });
   const shortcut: ShortcutLookup = (command, args) => {
     const keys = handler.shortcut(command, args);
@@ -156,6 +240,7 @@ const PART_KEYS = Object.keys({
   icons: true,
   shapes: true,
   layouts: true,
+  kinds: true,
   defaultLayout: true,
   transformScene: true,
   nodeSize: true,
@@ -164,6 +249,7 @@ const PART_KEYS = Object.keys({
   commands: true,
   extensions: true,
   snapping: true,
+  feel: true,
   clipboard: true,
 } satisfies Record<Exclude<keyof EditorBaseOptions, 'marks'>, true>) as Exclude<
   keyof EditorBaseOptions,
@@ -175,12 +261,12 @@ const PART_KEYS = Object.keys({
 function useBaseOptions(props: EditorRootProps): EditorBaseOptions {
   const kept = useRef<EditorBaseOptions>({});
   const before = kept.current;
-  // A default layout or a choice about snapping written in place says the
-  // same on every render.
+  // A default layout, a choice about snapping or a feel written in place
+  // says the same on every render.
   const changed = (k: (typeof PART_KEYS)[number]) =>
     k === 'defaultLayout'
       ? !sameDefaultLayout(props[k], before[k])
-      : k === 'snapping'
+      : k === 'snapping' || k === 'feel'
         ? !sameJson(props[k], before[k])
         : props[k] !== before[k];
   if (PART_KEYS.some(changed)) {
@@ -233,7 +319,12 @@ export function EditorRoot(props: EditorRootProps): ReactNode {
   }, [ownMarks, givenMarks]);
   const policy = usePolicy(props);
   const givenPolicy = givesPolicy(props);
-  const labels = useMemo(() => mergeLabels(props.labels), [props.labels]);
+  // The kinds' own words lie under the host's, so every part reads one
+  // dictionary.
+  const labels = useMemo(
+    () => withKinds(mergeLabels(props.labels), base.kinds),
+    [props.labels, base.kinds]
+  );
   const own = useRef<DiagramStore | null>(null);
   // The `doc` the store last took, so the same prop is not compared again.
   const synced = useRef<unknown>(undefined);
@@ -252,14 +343,23 @@ export function EditorRoot(props: EditorRootProps): ReactNode {
   const store = given ?? (own.current as DiagramStore);
   useStorePolicy(store, policy, givenPolicy);
 
+  // The documents reported since the last `doc` taken, newest last.
+  const reported = useRef<DiagramDoc[]>([]);
   // A controlled document the host changed is loaded before the browser
-  // paints, so nothing shows the old one. One equal to the store's is the
-  // host passing back what the store reported, and changes nothing.
+  // paints, so nothing shows the old one. One equal to the store's, or to
+  // one the store reported since the last `doc` taken, is the host
+  // passing back what it was told, perhaps a render or more late, and
+  // changes nothing. Any other is a load, a revert to an older one
+  // included.
   useLayoutEffect(() => {
     if (doc === undefined || doc === synced.current) return;
     synced.current = doc;
+    const told = reported.current;
+    reported.current = [];
     const current = store.getState().doc;
-    if (!sameJson(doc, current)) store.load(coerceDoc(doc).doc);
+    if (sameJson(doc, current)) return;
+    if (told.some(d => d === doc || sameJson(doc, d))) return;
+    store.load(coerceDoc(doc).doc);
   }, [doc, store]);
 
   // The latest callbacks, so a new function each render does not
@@ -271,7 +371,14 @@ export function EditorRoot(props: EditorRootProps): ReactNode {
   useEffect(() => {
     const off = [
       store.onOps(event => handlers.current.onOps?.(event)),
-      store.onChange(event => handlers.current.onChange?.(event.doc, event)),
+      store.onChange(event => {
+        if (handlers.current.doc !== undefined) {
+          const list = reported.current;
+          list.push(event.doc);
+          if (list.length > REPORTED) list.shift();
+        }
+        handlers.current.onChange?.(event.doc, event);
+      }),
       store.onSelectionChange(event =>
         handlers.current.onSelectionChange?.(event)
       ),
@@ -280,6 +387,50 @@ export function EditorRoot(props: EditorRootProps): ReactNode {
       for (const stop of off) stop();
     };
   }, [store]);
+
+  // Text that arrives: the props of each committed render. The writing
+  // goes to the first canvas's session, waiting for one; the root leaving
+  // the page ends it with nothing called, so React's strict mode, which
+  // mounts twice, opens a clean writing the second time.
+  const storeNow = useRef(store);
+  storeNow.current = store;
+  const [streams] = useState(() =>
+    createRootStreaming(
+      () => storeNow.current,
+      editors,
+      () => handlers.current
+    )
+  );
+  useLayoutEffect(() => () => streams.detach(), [streams]);
+  // A key bound to `{ type: 'stopStreaming' }` in any canvas stops the
+  // writing as the action does, calling `onStopStreaming` first.
+  useEffect(() => {
+    const heard = new Map<EditorSession, () => void>();
+    const sync = () => {
+      const now = editors.joined();
+      for (const [session, off] of heard)
+        if (!now.includes(session)) {
+          off();
+          heard.delete(session);
+        }
+      for (const session of now)
+        if (!heard.has(session))
+          heard.set(
+            session,
+            session.onAction('stopStreaming', () => streams.stop())
+          );
+    };
+    sync();
+    const off = editors.subscribe(sync);
+    return () => {
+      off();
+      for (const stop of heard.values()) stop();
+    };
+  }, [editors, streams]);
+  const { source, streaming = false, read, settle, extend } = props;
+  useLayoutEffect(() => {
+    streams.update({ source, streaming, read, settle, extend });
+  }, [streams, source, streaming, read, settle, extend]);
 
   // A server renders `other`, and so does hydration, so the markup always
   // matches; React then renders again with the browser's platform. An EditorRoot
@@ -291,25 +442,37 @@ export function EditorRoot(props: EditorRootProps): ReactNode {
   );
   const platform = props.platform ?? detected;
   const keys = useMemo(
-    () => keymapFor(bindings, platform),
-    [bindings, platform]
+    () => keymapFor(bindings, platform, base.kinds),
+    [bindings, platform, base.kinds]
   );
 
   const value = useMemo<RootContextValue>(
     () => ({
       store,
-      commands: commandRegistry(base.commands),
+      commands: commandRegistry(base.commands, base.kinds),
       ...keys,
       editors,
       labels,
       base,
-      shapes: base.shapes ? shapeRegistry(base.shapes) : undefined,
+      shapes: shapesOf(base.shapes, base.kinds),
       theme,
       transformScene,
       fontSet,
       marks,
+      streaming: streams,
     }),
-    [store, keys, editors, labels, base, theme, transformScene, fontSet, marks]
+    [
+      store,
+      keys,
+      editors,
+      labels,
+      base,
+      theme,
+      transformScene,
+      fontSet,
+      marks,
+      streams,
+    ]
   );
   return (
     <RootContext.Provider value={value}>{props.children}</RootContext.Provider>

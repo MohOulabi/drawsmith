@@ -52,8 +52,13 @@ function inRegionOf(doc: DiagramDoc, beside: Id, node: NodeContent): void {
 }
 
 /** The fields a new branch copies from the line beside it, so a map
- *  drawn with plain lines, or an org chart with its own style, stays so. */
-function lineLike(model: DiagramEdge | undefined, ctx: CommandContext, at: Id) {
+ *  drawn with plain lines, or an org chart with its own style, stays so.
+ *  @internal */
+export function lineLike(
+  model: DiagramEdge | undefined,
+  ctx: CommandContext,
+  at: Id
+) {
   const out: Omit<EdgeContent, 'from' | 'to'> = {};
   if (!model) {
     // A mind map's branches have no arrowheads.

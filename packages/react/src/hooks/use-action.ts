@@ -8,6 +8,7 @@ import {
   connectedSelection,
   contentsSelection,
   elementStyle,
+  followingSelection,
   kindSelection,
   type StoreState,
 } from '@drawsmith/core/edit';
@@ -17,7 +18,7 @@ import {
   type SessionActionName,
   type SessionKeyActionName,
 } from '@drawsmith/dom/edit';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { type Shortcut, useRootContext, useStoreSelector } from './context';
 import { useEditorValue, useSessionOf } from './use-editor';
 
@@ -26,8 +27,8 @@ type AnyActionName = SessionActionName | SessionKeyActionName;
 
 /** What `useAction` returns: the shape of `useCommand`'s value. */
 export interface ActionValue {
-  /** The action: `undo`, `redo`, `selectAll`, `escape`,
-   *  `selectConnected`, `selectReachable`, `selectContents`,
+  /** The action: `undo`, `redo`, `selectAll`, `escape`, `stopStreaming`,
+   *  `selectConnected`, `selectReachable`, `selectFollowing`, `selectContents`,
    *  `selectNodes`, `selectEdges`, `copyStyle`, `pasteStyle`,
    *  `fitSelection`, or one that walks the selection (`WalkActionName`). */
   readonly name: SessionActionName | SessionKeyActionName;
@@ -60,6 +61,9 @@ function enabledFor(
       return s.doc.nodes.length + s.doc.edges.length > 0;
     case 'escape':
       return s.selection.length > 0 || s.entered !== null;
+    case 'stopStreaming':
+      // The root's writing says, not the store.
+      return false;
     case 'selectConnected':
     case 'selectReachable':
       return (
@@ -67,6 +71,8 @@ function enabledFor(
         connectedSelection(s.doc, s.selection, name === 'selectReachable')
           .length > s.selection.length
       );
+    case 'selectFollowing':
+      return followingSelection(s.doc, s.selection) !== null;
     case 'selectContents':
       return contentsSelection(s.doc, s.selection, s.entered) !== null;
     case 'fitSelection':
@@ -115,17 +121,25 @@ function enabledFor(
 export function useAction(
   name: SessionActionName | SessionKeyActionName
 ): ActionValue {
-  const { store, keys, labels } = useRootContext('useAction');
+  const { store, keys, labels, streaming } = useRootContext('useAction');
+  // Only `stopStreaming` reads the writing; every action subscribes, so
+  // the hooks stay in one order.
+  const writing = useSyncExternalStore(
+    streaming.subscribe,
+    () => name === 'stopStreaming' && streaming.getState().streaming,
+    () => false
+  );
   const editor = useSessionOf('useAction');
   const copied = useEditorValue<boolean | null>(
     editor,
     e => e.hasCopiedStyle(),
     null
   );
-  const enabled = useStoreSelector(store, s => enabledFor(name, s, copied), [
+  const enabledNow = useStoreSelector(store, s => enabledFor(name, s, copied), [
     name,
     copied,
   ]);
+  const enabled = name === 'stopStreaming' ? writing : enabledNow;
   return useMemo(() => {
     const { keymap, platform } = keys;
     const bound = keymap.actionShortcut(name);
@@ -142,6 +156,8 @@ export function useAction(
             },
       enabled,
       run: () => {
+        // The writing is the root's: its props start it, and this stops it.
+        if (name === 'stopStreaming') return streaming.stop();
         if (editor) return editor.perform({ type: name });
         const s = store.getState();
         if (!enabledFor(name, s, null) || name === 'fitSelection') return false;
@@ -152,6 +168,9 @@ export function useAction(
         else if (name === 'selectContents') {
           const next = contentsSelection(s.doc, s.selection, s.entered);
           if (next) store.select(next.ids, { entered: next.entered });
+        } else if (name === 'selectFollowing') {
+          const next = followingSelection(s.doc, s.selection);
+          if (next) store.select(next, { entered: s.entered });
         } else if (name === 'selectNodes' || name === 'selectEdges')
           store.select(
             kindSelection(
@@ -168,7 +187,7 @@ export function useAction(
         return true;
       },
     };
-  }, [name, keys, labels, enabled, editor, store]);
+  }, [name, keys, labels, enabled, editor, store, streaming]);
 }
 
 /**

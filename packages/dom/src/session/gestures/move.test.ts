@@ -2,8 +2,8 @@
 import type { DiagramDoc, Point } from '@drawsmith/core';
 import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_FEEL } from '../feel';
 import { createEditor, type EditorSession } from '../session';
-import { LEAVE_MARGIN } from './move';
 
 // Dropping things into and out of frames, collapsed frames, what a drag
 // draws on top, and locks, through real pointer and key events on a
@@ -206,7 +206,7 @@ describe('dropping into and out of frames', () => {
     const c = center(editor, 'c');
     // How far down the node's centre is from the frame's bottom.
     const edge = f1.y + f1.h - c.y;
-    const far = { x: c.x, y: c.y + edge + LEAVE_MARGIN + 200 };
+    const far = { x: c.x, y: c.y + edge + DEFAULT_FEEL.move.leave + 200 };
     drag(editor, c, far, { steps: 2, release: false });
     // Far away, its frame went back to fitting d alone.
     expect(frameBox(editor, 'f1').h).toBe(f1.h);

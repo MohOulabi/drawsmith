@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import {
   type DiagramDoc,
+  defineKind,
   type ShapeDefinition,
   shapeListProblems,
   shapeRegistry,
@@ -22,10 +23,12 @@ import { Canvas } from '../canvas';
 import { EditorRoot } from '../parts';
 import {
   type ContextMenuValue,
+  type EditorValue,
   type NewNodeRequestValue,
   type PlaceValue,
   type ToolValue,
   useContextMenu,
+  useEditor,
   useEditorSession,
   useNewNodeRequest,
   usePlace,
@@ -54,6 +57,7 @@ const seen: {
   ask?: NewNodeRequestValue;
   view?: ViewportValue;
   shapes?: readonly ShapeOption[];
+  takeover?: EditorValue;
 } = {};
 
 function Editor_() {
@@ -196,6 +200,95 @@ describe('usePlace', () => {
   });
 });
 
+/** A resize knob of the host's own, outside the canvas. */
+function Knob() {
+  const editor = useEditor();
+  seen.takeover = editor;
+  return (
+    <button
+      type='button'
+      data-testid='knob'
+      onPointerDown={e => editor.begin('resize', { handle: 'se' }, e)}
+    />
+  );
+}
+
+describe('useEditor', () => {
+  it("starts the canvas's resize from a host's element", async () => {
+    const { container, getByTestId, store } = setup(
+      <>
+        <Editor_ />
+        <Knob />
+        <Canvas />
+      </>
+    );
+    await ready(container);
+    // happy-dom lays nothing out: give the canvas a size.
+    const svg = container.querySelector('svg') as SVGSVGElement;
+    svg.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, x: 0, y: 0, width: 1000, height: 800 }) as DOMRect;
+    for (const [k, v] of Object.entries({
+      clientWidth: 1000,
+      clientHeight: 800,
+      clientLeft: 0,
+      clientTop: 0,
+    }))
+      Object.defineProperty(svg, k, { value: v, configurable: true });
+    act(() => store.select(['a']));
+    const w = () => store.getState().doc.nodes.find(n => n.id === 'a')?.w;
+    const before = await waitFor(() => {
+      const box = seen.editor?.getGeometry()?.nodes.find(n => n.id === 'a');
+      expect(box).toBeTruthy();
+      return box?.w ?? 0;
+    });
+    const at = (x: number) => ({
+      clientX: x,
+      clientY: 300,
+      pointerId: 1,
+      button: 0,
+      pointerType: 'mouse',
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      getByTestId('knob').dispatchEvent(
+        new PointerEvent('pointerdown', at(500))
+      );
+    });
+    for (const x of [510, 520, 530, 540]) {
+      window.dispatchEvent(new PointerEvent('pointermove', at(x)));
+      // A frame between moves, as a browser gives.
+      await act(() => new Promise(done => requestAnimationFrame(done)));
+    }
+    window.dispatchEvent(new PointerEvent('pointerup', at(540)));
+    await waitFor(() => expect(w()).toBe(before + 40));
+    store.undo();
+    expect(w()).toBe(undefined);
+  });
+
+  it('runs a command live as one undo step', async () => {
+    const { container, store } = setup(
+      <>
+        <Editor_ />
+        <Knob />
+        <Canvas />
+      </>
+    );
+    await ready(container);
+    await waitFor(() => expect(seen.editor?.getGeometry()).toBeTruthy());
+    const live = seen.takeover?.live('resize');
+    expect(live).toBeTruthy();
+    act(() => {
+      live?.update({ id: 'a', box: { x: 0, y: 0, w: 150, h: 50 } });
+      live?.update({ id: 'a', box: { x: 0, y: 0, w: 180, h: 50 } });
+      live?.commit();
+    });
+    expect(store.getState().doc.nodes[0]).toMatchObject({ w: 180, h: 50 });
+    act(() => store.undo());
+    expect(store.getState().doc).toEqual(DOC);
+  });
+});
+
 describe('useShapes', () => {
   it('lists the shapes a palette offers, with a picture of each', async () => {
     const { container } = setup(
@@ -259,6 +352,26 @@ describe('useShapes', () => {
         },
       ])
     ).toEqual(['shapes[0]: category must be a string']);
+  });
+
+  it("offers the shapes a kind brings, after the host's", () => {
+    const box = (w: number, h: number) => `M0 0H${w}V${h}H0Z`;
+    const kind = defineKind({
+      name: 'custom:cards',
+      shapes: [{ name: 'custom:card', size: { w: 80, h: 40 }, outline: box }],
+    });
+    const store = createDiagramStore({ doc: DOC });
+    render(
+      <EditorRoot
+        store={store}
+        kinds={[kind]}
+        shapes={[{ name: 'custom:own', size: { w: 80, h: 40 }, outline: box }]}
+      >
+        <Shapes />
+      </EditorRoot>
+    );
+    const names = seen.shapes?.map(s => s.name) ?? [];
+    expect(names.slice(-2)).toEqual(['custom:own', 'custom:card']);
   });
 
   it('gives each a preview drawn as the node it adds, in the theme', async () => {

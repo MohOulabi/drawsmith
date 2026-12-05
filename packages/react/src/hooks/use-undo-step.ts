@@ -13,8 +13,9 @@ import { useRootContext } from './context';
  * `run`, `useStyle().setStyle` or `store.run`, and gives back what `act`
  * gives. With `continued` false the change is an undo step of its own
  * (`options` is undefined); with `continued` true it joins the step this
- * control made last, when nothing else has changed the document since, and
- * otherwise is a step of its own.
+ * control made last, when that step is still the newest, and otherwise is
+ * a step of its own. Text that arrives into the document meanwhile does
+ * not part the step.
  */
 export type UndoStep = <T>(
   continued: boolean,
@@ -35,16 +36,19 @@ export type UndoStep = <T>(
  */
 export function useUndoStep(): UndoStep {
   const { store } = useRootContext('useUndoStep');
+  // The step this control made last, by its id: text that arrives while
+  // the control is worked moves the version, never the step on top.
   const last = useRef(-1);
   return useCallback(
     <T>(continued: boolean, act: (options: RunOptions | undefined) => T): T => {
-      const version = store.getState().version;
-      const joins = continued && version === last.current;
+      const { version, history } = store.getState();
+      const joins = continued && history.undo[0]?.id === last.current;
       const out = act(joins ? { merge: true, ifVersion: version } : undefined);
-      const now = store.getState().version;
+      const now = store.getState();
       // A first change that changed nothing made no step of this control's
-      // to join: the step at this version is someone else's.
-      last.current = joins || now !== version ? now : -1;
+      // to join: the step on top is someone else's.
+      last.current =
+        joins || now.version !== version ? (now.history.undo[0]?.id ?? -1) : -1;
       return out;
     },
     [store]

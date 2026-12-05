@@ -6,12 +6,22 @@
 
 import type { Label } from '../mermaid-parser';
 import { LIMITS } from '../model/constants';
+import { normalRuns } from '../model/runs';
+import type { TextRun } from '../model/types';
 
 /** What reading a label changed, for warnings. */
 export interface LabelText {
   text: string;
-  /** Bold, italic or HTML formatting was taken out. */
+  /** The label in several looks, when it had bold, italic, underlined or
+   *  struck text (Markdown emphasis, `<b>`, `<strong>`, `<i>`, `<em>`,
+   *  `<u>`, `<s>`, `<del>`); absent when it had none. */
+  runs?: TextRun[];
+  /** Formatting was taken out: any at all, runs included, so a reader
+   *  that keeps no runs warns of it. */
   formatting: boolean;
+  /** Formatting no run can hold was taken out (`<span>`, `<font>`,
+   *  `<sub>`, `<sup>`, `<mark>` and the like). */
+  lost: boolean;
   /** An entity code was not one this reader knows, and was kept as text. */
   unknownEntity?: string;
   /** The text was longer than the document allows and was cut. */
@@ -68,37 +78,54 @@ const ENTITIES: Record<string, string> = {
 const TAGS =
   /<\/?(?:b|i|u|s|em|strong|small|big|sub|sup|code|del|ins|mark|span|font|p|div)(?:\s[^<>]*)?\/?>/gi;
 
-/** Removes paired `marker`s when they come in pairs, as Markdown emphasis. */
-function stripPairs(s: string, marker: string): string {
+/** Paired `marker`s, as Markdown emphasis, written as the tag `tag`
+ *  when they come in pairs. */
+function pairsAs(s: string, marker: string, tag: string): string {
   const parts = s.split(marker);
-  return parts.length > 1 && parts.length % 2 === 1 ? parts.join('') : s;
+  if (parts.length < 2 || parts.length % 2 === 0) return s;
+  let out = parts[0] as string;
+  for (let i = 1; i < parts.length; i++)
+    out += `${i % 2 ? `<${tag}>` : `</${tag}>`}${parts[i]}`;
+  return out;
 }
 
 /**
- * Removes `_emphasis_` where the underscores sit at word edges, leaving
- * `snake_case` alone. Linear: openers and closers are paired in one pass.
+ * `_emphasis_` where the underscores sit at word edges written as `<i>`,
+ * leaving `snake_case` alone. Linear: openers and closers are paired in
+ * one pass.
  */
-function stripUnderscores(s: string): string {
-  const drop = new Set<number>();
+function underscoresAs(s: string): string {
+  const pairs = new Map<number, string>();
   let open = -1;
   for (let i = 0; i < s.length; i++) {
     if (s[i] !== '_') continue;
     const before = s[i - 1];
     const after = s[i + 1];
-    const atStart = before === undefined || /[\s([{"'*]/.test(before);
-    const atEnd = after === undefined || /[\s)\]}.,;:!?"'*]/.test(after);
+    const atStart = before === undefined || /[\s([{"'*>]/.test(before);
+    const atEnd = after === undefined || /[\s)\]}.,;:!?"'*<]/.test(after);
     if (open < 0 && atStart && after !== undefined && after !== ' ') open = i;
     else if (open >= 0 && atEnd && before !== ' ') {
-      drop.add(open);
-      drop.add(i);
+      pairs.set(open, '<i>');
+      pairs.set(i, '</i>');
       open = -1;
     }
   }
-  if (!drop.size) return s;
+  if (!pairs.size) return s;
   let out = '';
-  for (let i = 0; i < s.length; i++) if (!drop.has(i)) out += s[i];
+  for (let i = 0; i < s.length; i++) out += pairs.get(i) ?? s[i];
   return out;
 }
+
+/** The tags a run keeps, by the look each gives. */
+const KEPT: Record<string, keyof Omit<TextRun, 'text'>> = {
+  b: 'fontWeight',
+  strong: 'fontWeight',
+  i: 'italic',
+  em: 'italic',
+  u: 'underline',
+  s: 'strikethrough',
+  del: 'strikethrough',
+};
 
 function decode(s: string, unknown: { name?: string }): string {
   return s.replace(
@@ -127,7 +154,8 @@ function decode(s: string, unknown: { name?: string }): string {
   );
 }
 
-/** The plain text of a label. */
+/** The plain text of a label, with its runs where it has bold, italic,
+ *  underlined or struck text. */
 export function labelText(label: Label): LabelText {
   let s = label.text.replace(/\r/g, '');
   if (s.includes('\n'))
@@ -136,30 +164,59 @@ export function labelText(label: Label): LabelText {
       .map(line => line.trim())
       .join('\n')
       .trim();
-  let formatting = false;
-  const before = s;
-  if (label.quote === 'markdown') {
-    s = stripUnderscores(
-      stripPairs(stripPairs(stripPairs(s, '**'), '__'), '*')
+  if (label.quote === 'markdown')
+    s = underscoresAs(
+      pairsAs(pairsAs(pairsAs(s, '**', 'b'), '__', 'b'), '*', 'i')
     );
-  }
   s = s.replace(/<br\s*\/?>/gi, '\n');
-  s = s.replace(TAGS, '');
-  if (
-    s.replace(/\n/g, '') !==
-    before.replace(/<br\s*\/?>/gi, '').replace(/\n/g, '')
-  )
-    formatting = true;
   const unknown: { name?: string } = {};
-  s = decode(s, unknown);
-  let truncated = false;
-  if (s.length > LIMITS.textLength) {
-    s = s.slice(0, LIMITS.textLength);
-    truncated = true;
+  const runs: TextRun[] = [];
+  const depth: Record<string, number> = {};
+  let lost = false;
+  let tagged = false;
+  let at = 0;
+  const add = (raw: string): void => {
+    if (!raw) return;
+    const run: TextRun = { text: decode(raw, unknown) };
+    if (depth.fontWeight) run.fontWeight = 700;
+    if (depth.italic) run.italic = true;
+    if (depth.underline) run.underline = true;
+    if (depth.strikethrough) run.strikethrough = true;
+    runs.push(run);
+  };
+  for (const m of s.matchAll(TAGS)) {
+    add(s.slice(at, m.index));
+    at = (m.index ?? 0) + m[0].length;
+    tagged = true;
+    const name = /^<\/?([a-z]+)/i.exec(m[0])?.[1]?.toLowerCase() ?? '';
+    const look = KEPT[name];
+    if (!look) {
+      lost = true;
+      continue;
+    }
+    const closing = m[0].startsWith('</');
+    depth[look] = Math.max(0, (depth[look] ?? 0) + (closing ? -1 : 1));
   }
+  add(s.slice(at));
+  let text = runs.map(r => r.text).join('');
+  let kept = normalRuns(runs);
+  let truncated = false;
+  if (text.length > LIMITS.textLength) {
+    text = text.slice(0, LIMITS.textLength);
+    truncated = true;
+    let n = 0;
+    kept = kept.flatMap(r => {
+      const room = LIMITS.textLength - n;
+      n += r.text.length;
+      return room <= 0 ? [] : [{ ...r, text: r.text.slice(0, room) }];
+    });
+  }
+  const styled = kept.some(r => Object.keys(r).length > 1);
   return {
-    text: s,
-    formatting,
+    text,
+    ...(styled ? { runs: kept } : {}),
+    formatting: tagged,
+    lost,
     ...(unknown.name ? { unknownEntity: unknown.name } : {}),
     truncated,
   };

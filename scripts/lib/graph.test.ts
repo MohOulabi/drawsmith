@@ -476,6 +476,30 @@ describe('checkGraph: module boundaries', () => {
     ]);
   });
 
+  it('fails an entry point that imports an entry of a package it must not', () => {
+    fixture = repo({
+      'packages/react/src/edit.ts': "export * from './canvas';\n",
+      'packages/react/src/canvas.ts': [
+        "import { layOutOverlay } from '@drawsmith/dom/looks';",
+        "import { drawOverlays } from '@drawsmith/dom/overlay';",
+      ].join('\n'),
+    });
+    const problems = checkGraph(fixture.root, {
+      selfContained: [],
+      forbidden: [],
+      entries: [
+        {
+          entry: 'packages/react/src/edit.ts',
+          mustNotReach: ['@drawsmith/dom/overlay'],
+          reason: 'drawn with React',
+        },
+      ],
+    }).problems.map(p => `${p.file}: ${p.message}`);
+    expect(problems).toEqual([
+      'packages/react/src/canvas.ts: reaches the entry @drawsmith/dom/overlay (drawn with React)',
+    ]);
+  });
+
   it('skips rules for folders that do not exist yet', () => {
     fixture = repo({});
     const result = checkGraph(fixture.root, RULES);

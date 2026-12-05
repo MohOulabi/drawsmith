@@ -89,7 +89,7 @@ export interface SnapRef {
 
 /** A line to draw where the moving set lines up with still boxes. */
 export interface AlignGuide {
-  readonly kind: 'align';
+  readonly type: 'align';
   /** `x`: a vertical line at x = `at`; `y`: a horizontal line at y =
    *  `at`. */
   readonly axis: SnapAxis;
@@ -122,7 +122,7 @@ export interface SnapGap {
 
 /** Gaps of equal size, one of them next to the moving set. */
 export interface GapGuide {
-  readonly kind: 'gap';
+  readonly type: 'gap';
   /** The axis the gaps are measured along. */
   readonly axis: SnapAxis;
   /** The size every gap shares. */
@@ -146,7 +146,7 @@ export interface SnapSized {
 
 /** The resized box and still boxes of its width or height. */
 export interface SizeGuide {
-  readonly kind: 'size';
+  readonly type: 'size';
   /** `x`: the widths match; `y`: the heights. */
   readonly axis: SnapAxis;
   /** The size they share. */

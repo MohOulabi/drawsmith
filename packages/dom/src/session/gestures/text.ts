@@ -37,15 +37,23 @@ import type {
   Id,
   NodeBox,
   Point,
+  RunStyle,
+  TextRun,
 } from '@drawsmith/core';
+import { isUsableLink, LIMITS } from '@drawsmith/core';
 import {
   addNode,
   ancestors,
-  editingOf,
+  clearRunStyle,
   lookup,
   type NodeContent,
   patch,
+  type RichText,
+  refitRuns,
   relabel,
+  replaceText,
+  runStyleOver,
+  setRunStyle,
 } from '@drawsmith/core/edit';
 import {
   DEFAULT_THEME,
@@ -61,12 +69,14 @@ import {
   type SceneText,
   type TextBlock,
 } from '@drawsmith/core/svg';
+import { runsFromHtml } from '../../clipboard/html-runs';
 import { typesCharacter } from '../../keys/chord';
 import { DEFAULT_LABELS, type Labels, regionWords } from '../../labels';
 import type { FieldEvent, FieldReply, TextField } from '../field';
+import { fieldLooks, joinsOf } from '../field-looks';
 import { REGION_CHIP } from '../overlay';
 import type { Picture } from '../picture';
-import { addInRegion } from './region-place';
+import { addInRegion, addsFirst } from './region-place';
 import { gapAt } from './stack';
 import type {
   GestureContext,
@@ -110,6 +120,20 @@ interface Open {
   original: string;
   initial: string;
   value: string;
+  /** The label's runs as typed so far, and as they were when editing
+   *  began. */
+  runs: TextRun[] | undefined;
+  originalRuns: TextRun[] | undefined;
+  /** The selection in the field, as offsets of `value`. */
+  selection: [number, number];
+  /** Counts the session's own changes to the text and its looks. */
+  revision: number;
+  /** The field's own steps, once the session has changed its looks: what
+   *  undo and redo go back and forward to. */
+  undo: Step[];
+  redo: Step[];
+  /** When text was last typed, for telling bursts of typing apart. */
+  typedAt: number;
   serial: number;
   name: string;
   /** The live edit a node grows in, or null when the text is written as
@@ -129,6 +153,38 @@ interface Open {
   /** The text tool chose this edit and goes back to select when it ends
    *  (false when Shift kept it). */
   toolBack: boolean;
+}
+
+/** An element with `runs` as its label's runs, or with none. */
+function withRuns<T extends { labelRuns?: TextRun[] }>(
+  el: T,
+  runs: TextRun[] | undefined
+): T {
+  const { labelRuns: _, ...rest } = el;
+  return (runs ? { ...rest, labelRuns: runs } : rest) as T;
+}
+
+/** The field's text, its looks and its selection at one moment. */
+interface Step {
+  value: string;
+  runs: TextRun[] | undefined;
+  selection: [number, number];
+}
+
+/** The most steps a field keeps. */
+const FIELD_STEPS = 100;
+/** A pause in typing this long, in milliseconds, ends a step. */
+const TYPING_PAUSE = 1000;
+
+/** What a chord does to the field's own steps: Mod+Z undoes, Mod+Shift+Z
+ *  and Mod+Y redo. */
+export function stepKey(
+  e: Extract<FieldEvent, { type: 'key' }>
+): 'undo' | 'redo' | undefined {
+  if (!e.mod || e.alt || e.composing) return undefined;
+  const k = e.key.toLowerCase();
+  if (k === 'z') return e.shift ? 'redo' : 'undo';
+  return k === 'y' && !e.shift ? 'redo' : undefined;
 }
 
 /** The run of text elements that draws a block's lines that are not
@@ -254,6 +310,29 @@ export function titleStrip(
 
 /** What a key in the field does. Enter while an input method composes is
  *  the method's: it confirms what was composed. */
+/** The look a chord in a field turns on or off: Mod+B bold, Mod+I
+ *  italic, Mod+U underline, Mod+Shift+X a line through, Mod+K a link
+ *  (asked of the binding), Mod+\\ clears them all; undefined for any
+ *  other key. */
+export function runKey(
+  e: Extract<FieldEvent, { type: 'key' }>
+): keyof RunStyle | 'clear' | undefined {
+  if (!e.mod || e.alt || e.composing) return undefined;
+  const k = e.key.toLowerCase();
+  if (e.shift) return k === 'x' ? 'strikethrough' : undefined;
+  return k === 'b'
+    ? 'fontWeight'
+    : k === 'i'
+      ? 'italic'
+      : k === 'u'
+        ? 'underline'
+        : k === 'k'
+          ? 'link'
+          : k === '\\'
+            ? 'clear'
+            : undefined;
+}
+
 export function fieldKey(
   e: Extract<FieldEvent, { type: 'key' }>
 ): 'commit' | 'cancel' | 'newline' | 'pass' {
@@ -261,7 +340,7 @@ export function fieldKey(
   if (e.key === 'Escape') return 'cancel';
   if (e.key === 'Tab') return 'commit';
   if (e.key !== 'Enter' || e.shift) return 'pass';
-  return e.alt ? 'newline' : 'commit';
+  return e.alt || e.mod ? 'newline' : 'commit';
 }
 
 /**
@@ -317,7 +396,8 @@ export interface TextGesture extends SessionGesture {
    *  `stack` it takes turn `index` there and no place. */
   add(node: NodeContent, at: Point, index?: number): Id | null;
   /** Whether a typed character would start editing now: the one
-   *  selected node's text, or the first topic of an empty mind map. */
+   *  selected node's text, or the first node of an empty document whose
+   *  kind says what adding runs (the first topic of a mind map). */
   types(): boolean;
 }
 
@@ -340,7 +420,9 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
 
   /** The text of the element as `measure` would set it with `value`. */
   function blockOf(
-    o: Pick<Open, 'id' | 'kind' | 'value' | 'edit'>,
+    o: Pick<Open, 'id' | 'kind' | 'value' | 'edit'> & {
+      runs?: TextRun[] | undefined;
+    },
     p: Picture
   ): TextBlock | undefined {
     const el = lookup(doc(), o.id)?.el;
@@ -348,8 +430,9 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
     if (o.kind === 'node')
       return o.edit
         ? p.measured.nodes.find(t => t.id === o.id)?.label
-        : ctx.measureNode({ ...(el as DiagramNode), label: o.value })?.text
-            .label;
+        : ctx.measureNode(
+            withRuns({ ...(el as DiagramNode), label: o.value }, o.runs)
+          )?.text.label;
     const m = ctx.measurer();
     if (!m) return;
     // An empty label is measured as one letter, for its font and line.
@@ -361,13 +444,18 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
         ? {
             version: 1,
             nodes: [{ id: e.from }, { id: e.to }],
-            edges: [{ ...e, label }],
+            edges: [withRuns({ ...e, label }, o.value ? o.runs : undefined)],
           }
         : {
             version: 1,
             nodes: [],
             edges: [],
-            groups: [{ id: g.id, label, ...(g.style && { style: g.style }) }],
+            groups: [
+              withRuns<DiagramGroup>(
+                { id: g.id, label, ...(g.style && { style: g.style }) },
+                o.value ? o.runs : undefined
+              ),
+            ],
           },
       {
         shapes: ctx.shapes,
@@ -513,7 +601,7 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
     const p = ctx.picture();
     if (!p) return null;
     const zoom = ctx.view.zoom();
-    const key = `${o.serial}|${zoom}|${o.value}|${p.version}`;
+    const key = `${o.serial}|${zoom}|${o.value}|${p.version}|${o.revision}|${o.selection.join()}|${JSON.stringify(o.runs ?? null)}`;
     if (record?.key === key && record.scene === p.scene) return record.field;
     const at = place(o);
     if (!at) return null;
@@ -524,6 +612,12 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
       part: o.part,
       serial: o.serial,
       initial: o.initial,
+      runs: o.runs ?? null,
+      value: o.value,
+      looks: null,
+      selection: { from: o.selection[0], to: o.selection[1] },
+      over: runStyleOver(rich(o), o.selection[0], o.selection[1]),
+      revision: o.revision,
       select: o.initial === o.original ? 'all' : 'end',
       name: o.name,
       // Room for the caret by a node's text; the backing's own reach by
@@ -538,6 +632,13 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
       background:
         o.kind === 'node' ? null : (o.backing ?? 'var(--drawsmith-bg)'),
     });
+    const style = (lookup(doc(), o.id)?.el as DiagramNode | undefined)?.style;
+    field.looks = fieldLooks(
+      o.runs,
+      field.fontSize,
+      { underline: style?.underline, strikethrough: style?.strikethrough },
+      joinsOf(at.block)
+    );
     // A turned node's label is laid out in its own frame and drawn turned
     // about the middle of its box: so is the field over it.
     const box = o.kind === 'node' ? p.node(o.id) : undefined;
@@ -585,12 +686,26 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
     );
     // Its own first element, past the copies that draw its shadow.
     const frame = framed && ownElements(framed.elements)[0];
+    const runs =
+      typed === null || typed === undefined
+        ? (el as { labelRuns?: TextRun[] }).labelRuns
+        : undefined;
     const o: Open = {
       id,
       ...can,
       original,
       initial: typed ?? original,
       value: typed ?? original,
+      runs,
+      originalRuns: runs,
+      selection: [
+        typed === null || typed === undefined ? 0 : typed.length,
+        (typed ?? original).length,
+      ],
+      revision: 0,
+      undo: [],
+      redo: [],
+      typedAt: 0,
       serial: ++serial,
       name: fieldName(st.doc, id, ctx.labels()),
       // A stack member grows by layout, which moves what follows it, and a
@@ -700,7 +815,7 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
     if (!ctx.allows('editText')) return;
     // Inside a mind map, a sequence diagram or a host's layout it is what
     // that rule makes of it, its text field opened once it is drawn.
-    const made = addInRegion(ctx.store, ctx.picture(), {}, input.at);
+    const made = addInRegion(ctx, {}, input.at);
     if (made !== undefined) {
       if (made !== null) ctx.text.nameAdded(made);
       toolBack(back);
@@ -736,7 +851,7 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
     const edit = o.edit;
     if (!edit?.open) return;
     const drawn = ctx.picture()?.node(o.id);
-    edit.run(relabel, { id: o.id, label: o.value });
+    edit.run(relabel, { id: o.id, label: o.value, runs: o.runs ?? null });
     const node = lookup(doc(), o.id)?.el as DiagramNode | undefined;
     if (o.fixedH !== null && node) {
       // The height it was given while the text fits it, else the height
@@ -778,6 +893,109 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
       edit.run(patch, { id, set: { x: now.x, y: now.y } });
   }
 
+  /** The field's text and runs, as the editing functions take them. */
+  function rich(o: Open): RichText {
+    return { text: o.value, runs: o.runs };
+  }
+
+  /** Keeps where the field is now as a step to go back to. */
+  function remember(o: Open): void {
+    o.undo.push({
+      value: o.value,
+      runs: o.runs,
+      selection: [o.selection[0], o.selection[1]],
+    });
+    if (o.undo.length > FIELD_STEPS) o.undo.shift();
+    o.redo = [];
+  }
+
+  /** The session changed the field's text or looks itself: the field is
+   *  told to draw them again, a live node grows to them, and a typing
+   *  burst ends. */
+  function revised(o: Open): void {
+    o.revision++;
+    o.typedAt = 0;
+    if (o.edit) write(o);
+    record = null;
+    ctx.changed();
+  }
+
+  /** Sets the field to `next`, kept as a step, when its looks or text
+   *  differ; true when they did. */
+  function change(
+    o: Open,
+    next: RichText,
+    selection: [number, number] = o.selection
+  ): boolean {
+    if (
+      next.text === o.value &&
+      JSON.stringify(next.runs) === JSON.stringify(o.runs)
+    )
+      return false;
+    remember(o);
+    o.value = next.text;
+    o.runs = next.runs;
+    o.selection = selection;
+    revised(o);
+    return true;
+  }
+
+  /** A chord of the field turns a look on over the selection, or off
+   *  where every character there has it; Mod+\\ clears every look. */
+  function restyle(o: Open, look: keyof RunStyle | 'clear'): void {
+    const [from, to] = o.selection;
+    if (from === to) return;
+    const value = rich(o);
+    if (look === 'clear') {
+      change(o, clearRunStyle(value, from, to));
+      return;
+    }
+    const over = runStyleOver(value, from, to);
+    const on =
+      look === 'fontWeight'
+        ? (over.style.fontWeight ?? 0) >= 600
+        : over.style[look] === true;
+    change(
+      o,
+      on
+        ? clearRunStyle(value, from, to, [look])
+        : setRunStyle(value, from, to, {
+            [look]: look === 'fontWeight' ? 700 : true,
+          })
+    );
+  }
+
+  /** Goes back or forward one of the field's own steps. */
+  function step(o: Open, way: 'undo' | 'redo'): void {
+    const from = way === 'undo' ? o.undo : o.redo;
+    const to = way === 'undo' ? o.redo : o.undo;
+    const back = from.pop();
+    if (!back) return;
+    to.push({
+      value: o.value,
+      runs: o.runs,
+      selection: [o.selection[0], o.selection[1]],
+    });
+    o.value = back.value;
+    o.runs = back.runs;
+    o.selection = back.selection;
+    revised(o);
+  }
+
+  /** Pasted HTML with looks the label can hold, placed over the
+   *  selection; false when it has none, so the field pastes the text. */
+  function pasteLooks(o: Open, html: string | undefined): boolean {
+    const runs = html ? runsFromHtml(html) : null;
+    if (!runs) return false;
+    const [from, to] = o.selection;
+    const next = replaceText(rich(o), from, to, runs);
+    if (next.text.length > LIMITS.textLength) return false;
+    let n = 0;
+    for (const r of runs) n += r.text.length;
+    const at = Math.min(from, to) + n;
+    return change(o, next, [at, at]);
+  }
+
   /** Ends the edit, keeping the text or not. */
   function finish(keep: boolean): void {
     const o = open;
@@ -796,13 +1014,20 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
       ctx.changed();
       return;
     }
-    const changed = keep && o.value !== o.original;
+    const changed =
+      keep &&
+      (o.value !== o.original ||
+        JSON.stringify(o.runs) !== JSON.stringify(o.originalRuns));
     if (o.edit) {
       if (changed) o.edit.commit();
       else o.edit.cancel();
     } else if (changed) {
       pending = { id: o.id, part: o.part, picture: ctx.picture() };
-      ctx.store.run(relabel, { id: o.id, label: o.value });
+      ctx.store.run(relabel, {
+        id: o.id,
+        label: o.value,
+        runs: o.runs ?? null,
+      });
     }
     ctx.announce(
       changed ? l.fieldSaved : keep ? l.fieldUnchanged : l.fieldCanceled
@@ -880,11 +1105,9 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
     add: (node, at, index) => add(node, at, false, index),
     types() {
       const st = ctx.store.getState();
-      if (
-        st.doc.nodes.length === 0 &&
-        editingOf(st.doc, null, st).model === 'mindmap'
-      )
-        return true;
+      // An empty document whose kind says what adding runs: a typed
+      // character adds its first node.
+      if (addsFirst(ctx)) return true;
       const sel = st.selection;
       return sel.length === 1 && editable(sel[0] as Id)?.kind === 'node';
     },
@@ -924,7 +1147,7 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
       }
     },
     cursor() {
-      return ctx.tool() === TEXT_TOOL && !open ? 'text' : null;
+      return ctx.tool() === TEXT_TOOL && !open ? ctx.feel().cursors.text : null;
     },
     doubleClick(input) {
       const t = input.target;
@@ -964,17 +1187,77 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
     field(event): FieldReply | null {
       const o = open;
       if (!o) return null;
+      if (event.type === 'select') {
+        if (event.from !== o.selection[0] || event.to !== o.selection[1]) {
+          o.selection = [event.from, event.to];
+          ctx.changed();
+        }
+        return 'pass';
+      }
       if (event.type === 'input') {
-        if (event.value !== o.value) {
+        const runs =
+          event.runs === undefined
+            ? o.runs && refitRuns(o.runs, event.value)
+            : event.runs
+              ? refitRuns(event.runs, event.value)
+              : undefined;
+        if (
+          event.value !== o.value ||
+          JSON.stringify(runs) !== JSON.stringify(o.runs)
+        ) {
+          // A pause in typing starts a step of its own.
+          const now = Date.now();
+          if (now - o.typedAt > TYPING_PAUSE) remember(o);
+          o.typedAt = now;
+          // the looks stay on what is left, new text taking the look
+          // before it, as the ops keep them
+          o.runs = runs;
           o.value = event.value;
           if (o.edit) write(o);
           ctx.changed();
         }
         return 'pass';
       }
+      if (event.type === 'style') {
+        const [from, to] = o.selection;
+        const { link, ...rest } = event.style;
+        const style =
+          link === undefined || isUsableLink(link.trim())
+            ? link === undefined
+              ? rest
+              : { ...rest, link: link.trim() }
+            : rest;
+        if (from === to || Object.keys(style).length === 0) return 'pass';
+        return change(o, setRunStyle(rich(o), from, to, style))
+          ? 'handled'
+          : 'pass';
+      }
+      if (event.type === 'unstyle') {
+        const [from, to] = o.selection;
+        if (from === to) return 'pass';
+        return change(o, clearRunStyle(rich(o), from, to, event.keys))
+          ? 'handled'
+          : 'pass';
+      }
+      if (event.type === 'paste')
+        return pasteLooks(o, event.html) ? 'handled' : 'pass';
       if (event.type === 'blur') {
         finish(true);
         return 'pass';
+      }
+      const look = runKey(event);
+      if (look === 'link')
+        return o.selection[0] === o.selection[1] ? 'handled' : 'link';
+      if (look) {
+        restyle(o, look);
+        return 'handled';
+      }
+      // Once the session has changed the field itself, its steps are the
+      // session's: the browser's own undo no longer knows the text.
+      const back = stepKey(event);
+      if (back && o.revision > 0) {
+        step(o, back);
+        return 'handled';
       }
       const does = fieldKey(event);
       if (does === 'pass' || does === 'newline') return does;

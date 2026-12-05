@@ -12,7 +12,9 @@
 // the other way from the one it left) nothing changes. Escape takes it
 // back. A click selects, as a click on any member does. A locked member
 // leaves the press to the next gesture, and so does a member of a selected
-// board, which the move gesture moves whole. Nothing snaps.
+// board, which the move gesture moves whole. Nothing snaps. With Alt held
+// at the press the members stay and copies of them land at the drop
+// (`landCopies`).
 //
 // `gapAt` is also how a node moved, placed or typed in from outside
 // finds its turn in a stack it is let go over.
@@ -35,6 +37,7 @@ import {
   pressDown,
   selectedBoardRound,
 } from '../selection';
+import { landCopies } from './copies';
 import { frameUnder } from './drop';
 import type { GestureFactory, Target } from './types';
 
@@ -214,6 +217,8 @@ export const createStackDrag: GestureFactory = ctx => {
     still: boolean;
     press: Press;
     click: ReturnType<typeof pressClick>;
+    /** Alt was held at the press: copies land, the members stay. */
+    copy: boolean;
   } | null = null;
   let landing: Landing | null = null;
   let ghost: Ghost | null = null;
@@ -254,7 +259,9 @@ export const createStackDrag: GestureFactory = ctx => {
     if (take) {
       const [id, s] = take;
       if (lockedBy(doc, id) !== undefined) return { kind: 'none' };
-      const gap = gapAt(picture, doc, id, at, d.moving, s.members);
+      // Copies leave their sources in their turns, which still count.
+      const skip = d.copy ? new Set<Id>() : d.moving;
+      const gap = gapAt(picture, doc, id, at, skip, s.members);
       return gap ? { kind: 'stack', gap } : { kind: 'none' };
     }
     if (over) return { kind: 'none' };
@@ -274,7 +281,7 @@ export const createStackDrag: GestureFactory = ctx => {
 
   return {
     press(input) {
-      if (input.tool !== 'select' || input.alt) return false;
+      if (input.tool !== 'select') return false;
       const st = ctx.store.getState();
       const doc = st.doc;
       const on = pressedOn(input.target, st.selection);
@@ -350,6 +357,7 @@ export const createStackDrag: GestureFactory = ctx => {
         still: !ctx.allows('move'),
         press: down.press,
         click: pressClick(down.press, on),
+        copy: input.alt,
       };
       return true;
     },
@@ -376,11 +384,12 @@ export const createStackDrag: GestureFactory = ctx => {
       }
       if (!l || l.kind === 'none') return;
       if (l.kind === 'stack') {
-        ctx.store.run(setGroup, {
-          ids: d.ids,
-          group: l.gap.stack,
-          index: l.gap.index,
-        });
+        const args = { group: l.gap.stack, index: l.gap.index };
+        if (d.copy)
+          landCopies(ctx, d.ids, (ids, edit) =>
+            edit.run(setGroup, { ...args, ids })
+          );
+        else ctx.store.run(setGroup, { ...args, ids: d.ids });
         return;
       }
       // Out: each at the place it was let go at, in whole units.
@@ -389,7 +398,20 @@ export const createStackDrag: GestureFactory = ctx => {
       const boxes: Record<Id, Rect> = {};
       for (const [id, b] of d.boxes)
         boxes[id] = { ...b, x: b.x + dx, y: b.y + dy };
-      ctx.store.run(setGroup, { ids: d.ids, group: l.frame ?? null, boxes });
+      const group = l.frame ?? null;
+      if (!d.copy) {
+        ctx.store.run(setGroup, { ids: d.ids, group, boxes });
+        return;
+      }
+      // The copies take their sources' boxes, in the same order.
+      landCopies(ctx, d.ids, (ids, edit) => {
+        const placed: Record<Id, Rect> = {};
+        ids.forEach((id, i) => {
+          const b = boxes[d.ids[i] as Id];
+          if (b) placed[id] = b;
+        });
+        edit.run(setGroup, { ids, group, boxes: placed });
+      });
     },
     cancel() {
       if (drag) clear();
@@ -402,7 +424,7 @@ export const createStackDrag: GestureFactory = ctx => {
       if (l?.kind === 'stack' || (l?.kind === 'out' && l.frame !== undefined)) {
         const id = l.kind === 'stack' ? l.gap.stack : (l.frame as Id);
         const box = ctx.picture()?.box(id);
-        if (box) drop = { kind: 'group', id, box };
+        if (box) drop = { type: 'group', id, box };
       }
       return {
         ghost,
@@ -410,6 +432,6 @@ export const createStackDrag: GestureFactory = ctx => {
         insert: l?.kind === 'stack' ? l.gap.line : null,
       };
     },
-    cursor: () => (drag && ghost ? 'grabbing' : null),
+    cursor: () => (drag && ghost ? ctx.feel().cursors.grabbing : null),
   };
 };

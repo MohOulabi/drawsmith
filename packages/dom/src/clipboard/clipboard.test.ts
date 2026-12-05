@@ -350,6 +350,58 @@ describe('paste of our own form', () => {
   });
 });
 
+describe('paste of what a rule seats', () => {
+  /** A mind map region and a board column beside a free node. */
+  const SEATED: DiagramDoc = {
+    version: 1,
+    groups: [
+      { id: 'map', frame: false, layout: { name: 'radial' }, x: 400, y: 0 },
+      { id: 'col', label: 'To do', layout: { name: 'stack' }, x: 0, y: 200 },
+    ],
+    nodes: [
+      { id: 'free', label: 'Free', x: 0, y: 0, w: 100, h: 50 },
+      { id: 'root', label: 'Root', group: 'map' },
+      { id: 't1', label: 'One', group: 'map' },
+      { id: 't2', label: 'Two', group: 'map' },
+      { id: 'k1', label: 'Card', group: 'col' },
+      { id: 'k2', label: 'Card two', group: 'col' },
+    ],
+    edges: [
+      { id: 'r1', from: 'root', to: 't1', toHead: 'none' },
+      { id: 'r2', from: 'root', to: 't2', toHead: 'none' },
+    ],
+  };
+
+  it('puts a copied topic beside its source in its map, not beside the diagram', () => {
+    const s = setup(SEATED);
+    fire(s.el, 'paste', copy(s, ['t1']));
+    const doc = s.store.getState().doc;
+    const made = s.store.getState().selection[0] as Id;
+    expect(doc.nodes.find(n => n.id === made)).toMatchObject({
+      label: 'One',
+      group: 'map',
+    });
+    expect(doc.edges.filter(e => e.from === 'root').map(e => e.to)).toEqual([
+      't1',
+      made,
+      't2',
+    ]);
+    expect(doc.groups?.length).toBe(2);
+  });
+
+  it('puts a copied card next in its column', () => {
+    const s = setup(SEATED);
+    fire(s.el, 'paste', copy(s, ['k1']));
+    const doc = s.store.getState().doc;
+    const made = s.store.getState().selection[0] as Id;
+    expect(doc.nodes.filter(n => n.group === 'col').map(n => n.id)).toEqual([
+      'k1',
+      made,
+      'k2',
+    ]);
+  });
+});
+
 describe('paste of JSON text', () => {
   it('pastes a Drawsmith document', () => {
     const s = setup({ version: 1, nodes: [], edges: [] });

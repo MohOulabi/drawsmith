@@ -63,7 +63,8 @@ export function fitProblems(doc: DiagramDoc, m: Measured): string[] {
         over('compartment bottom', comp.y + comp.h, size.h);
         for (const row of comp.rows)
           row.forEach((cell, i) => {
-            over('row', (comp.columns[i] ?? 0) + cell.w, inner);
+            // An empty cell draws nothing, so it has nothing to fit.
+            if (cell.w > 0) over('row', (comp.columns[i] ?? 0) + cell.w, inner);
           });
       }
       continue;

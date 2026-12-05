@@ -19,7 +19,7 @@ export const WORKFLOW_LABELS: WorkflowLabels = {
     unreachable: a => `Nothing reaches ${a.step}.`,
     'port-unconnected': a => `${a.step} has no line at ${a.port}.`,
   },
-  kinds: {},
+  stepTypes: {},
   ports: {},
 };
 
@@ -30,7 +30,7 @@ export function mergeLabels(
   return {
     refusals: { ...WORKFLOW_LABELS.refusals, ...labels?.refusals },
     findings: { ...WORKFLOW_LABELS.findings, ...labels?.findings },
-    kinds: { ...WORKFLOW_LABELS.kinds, ...labels?.kinds },
+    stepTypes: { ...WORKFLOW_LABELS.stepTypes, ...labels?.stepTypes },
     ports: { ...WORKFLOW_LABELS.ports, ...labels?.ports },
   };
 }

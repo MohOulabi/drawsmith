@@ -159,7 +159,7 @@ async function loadTools(given: Context['options']) {
   return {
     // Layout routes to the outlines the scene draws: on the theme's corners.
     shapes: core.withCorners(
-      core.shapeRegistry(given.shapes),
+      core.shapeRegistry(core.shapesWithKinds(given.shapes, given.kinds)),
       theme?.node.radii
     ),
     measure: svg.measure,
@@ -169,10 +169,12 @@ async function loadTools(given: Context['options']) {
       ...(given.icons ? { icons: given.icons } : {}),
       ...(given.nodeSize ? { nodeSize: given.nodeSize } : {}),
       ...(given.defaultLayout ? { defaultLayout: given.defaultLayout } : {}),
+      ...(given.kinds ? { kinds: given.kinds } : {}),
     },
     layoutWith: {
       ...(given.layouts ? { layouts: given.layouts } : {}),
       ...(given.defaultLayout ? { defaultLayout: given.defaultLayout } : {}),
+      ...(given.kinds ? { kinds: given.kinds } : {}),
       ...(given.stackLeaves !== undefined
         ? { stackLeaves: given.stackLeaves }
         : {}),

@@ -70,9 +70,50 @@ describe('a fade in', () => {
     const calls: unknown[][] = [];
     startGlide(
       layerOf([item('edge', 'e', 'edge', calls)]),
-      { id: 1, from: new Map(), redrawn: new Set(['e']) },
-      { nodes: [], groups: [], edges: [], bounds: { x: 0, y: 0, w: 0, h: 0 } }
+      { id: 1, from: new Map(), redrawn: new Set(['e']), added: new Set() },
+      { nodes: [], groups: [], edges: [], bounds: { x: 0, y: 0, w: 0, h: 0 } },
+      320
     );
     expect(calls.map(c => c[0])).toEqual([START]);
+  });
+
+  it("fades what arrived in to the item's own opacity, the viewer's 240 ms", () => {
+    const calls: unknown[][] = [];
+    startGlide(
+      layerOf([
+        item('node', 'new', 'node', calls),
+        item('group', 'frame', 'frame', calls),
+        item('node', 'old', 'node', calls),
+      ]),
+      {
+        id: 2,
+        from: new Map(),
+        redrawn: new Set(),
+        added: new Set(['new', 'frame']),
+      },
+      { nodes: [], groups: [], edges: [], bounds: { x: 0, y: 0, w: 0, h: 0 } },
+      320
+    );
+    expect(calls).toEqual([
+      [START, expect.objectContaining({ duration: 240 })],
+      [START, expect.objectContaining({ duration: 240 })],
+    ]);
+  });
+
+  it('fades nothing for a reader who prefers reduced motion', () => {
+    const calls: unknown[][] = [];
+    const layer = {
+      children: [item('node', 'new', 'node', calls)],
+      ownerDocument: {
+        defaultView: { matchMedia: () => ({ matches: true }) },
+      },
+    } as unknown as Element;
+    startGlide(
+      layer,
+      { id: 3, from: new Map(), redrawn: new Set(), added: new Set(['new']) },
+      { nodes: [], groups: [], edges: [], bounds: { x: 0, y: 0, w: 0, h: 0 } },
+      320
+    );
+    expect(calls).toEqual([]);
   });
 });

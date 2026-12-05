@@ -1,11 +1,15 @@
 import { BUILTIN_COMMANDS } from '@drawsmith/core/edit';
 import { describe, expect, it } from 'vitest';
+import { EDITED_TIMELINE } from '../../../core/src/kinds/test-timeline';
 import {
   DEFAULT_LABELS,
   type ElementCounts,
+  kindCommandWord,
   type Labels,
   mergeLabels,
+  regionWords,
   stepLabel,
+  withKinds,
 } from './labels';
 
 const none: ElementCounts = { nodes: 0, edges: 0, groups: 0, frames: 0 };
@@ -47,8 +51,34 @@ describe('labels', () => {
 
   it('titles the step of every built-in command', () => {
     expect(Object.keys(DEFAULT_LABELS.steps).sort()).toEqual(
-      Object.keys(BUILTIN_COMMANDS).sort()
+      [...Object.keys(BUILTIN_COMMANDS), 'stream'].sort()
     );
+  });
+
+  it('words the step of text that arrives, and what is said of it', () => {
+    expect(stepLabel({ command: 'stream' })).toBe('Writing…');
+    expect(stepLabel({ command: 'stream', value: 14 })).toBe(
+      'Wrote 14 elements'
+    );
+    expect(stepLabel({ command: 'stream', value: 1 })).toBe('Wrote 1 element');
+    const L = DEFAULT_LABELS;
+    expect(L.streamStarted).toBe('The diagram is being written.');
+    expect(L.streamComplete({ nodes: 9, edges: 5, groups: 0 })).toBe(
+      'Diagram complete. 14 elements added: 9 shapes and 5 lines.'
+    );
+    expect(L.streamComplete({ nodes: 0, edges: 0, groups: 0 })).toBe(
+      'Diagram complete. Nothing was added.'
+    );
+    expect(L.streamStopped({ nodes: 4, edges: 2, groups: 0 })).toBe(
+      'Writing stopped. 6 elements added.'
+    );
+    expect(L.actions.stopStreaming).toBe('Stop writing');
+    for (const words of [
+      L.streamStarted,
+      L.streamComplete({ nodes: 2, edges: 1, groups: 1 }),
+      L.streamStopped({ nodes: 1, edges: 0, groups: 0 }),
+    ])
+      expect(words).not.toMatch(/[;\u2013\u2014]| - /);
   });
 
   it('turns a step’s name into words', () => {
@@ -79,6 +109,21 @@ describe('labels', () => {
     ).toBe('Moved an end of Pay along its side');
     expect(t({ command: 'reconnect', ids: ['e'], names: [''] })).toBe(
       'Reconnected a line'
+    );
+    expect(
+      t({ command: 'moveLifeline', ids: ['a', 'b'], names: ['A', 'B'] })
+    ).toBe('Moved 2 elements');
+    expect(
+      t({ command: 'moveLifeline', ids: ['a'], names: ['A'], value: 'kept' })
+    ).toBe('Moved A');
+    expect(t({ command: 'moveFragment', ids: ['f'], names: ['loop'] })).toBe(
+      'Moved loop'
+    );
+    expect(t({ command: 'setDestroyedBy', ids: ['c'], names: ['Cache'] })).toBe(
+      'Changed where Cache ends'
+    );
+    expect(t({ command: 'spaceLifelines', ids: ['a', 'b', 'c'] })).toBe(
+      'Spaced 3 elements evenly'
     );
     expect(
       t({ command: 'setLabelAt', ids: ['e'], names: ['go'], value: 0.3 })
@@ -144,5 +189,66 @@ describe('labels', () => {
     // @ts-expect-error a full dictionary must say `canvas`
     const missing = rest satisfies Labels;
     expect(missing).not.toHaveProperty('canvas');
+  });
+});
+
+describe('the words of a kind', () => {
+  const KINDS = [EDITED_TIMELINE];
+  const region = { layout: { name: 'custom:timeline' as const } };
+
+  it('come from the kind, under the host’s', () => {
+    const own = withKinds(DEFAULT_LABELS, KINDS);
+    expect(own.kinds['custom:timeline']?.label).toBe('Timeline');
+    expect(regionWords(region, own)).toBe('Timeline');
+    expect(kindCommandWord(own, 'custom:timeline/addAfter')).toBe(
+      'Add event after'
+    );
+    const host = withKinds(
+      mergeLabels({
+        kinds: {
+          'custom:timeline': {
+            label: 'الخط الزمني',
+            words: { addAfter: 'أضف حدثًا بعده' },
+          },
+        },
+      }),
+      KINDS
+    );
+    expect(regionWords(region, host)).toBe('الخط الزمني');
+    expect(kindCommandWord(host, 'custom:timeline/addAfter')).toBe(
+      'أضف حدثًا بعده'
+    );
+    // A word the host leaves out is the kind's own.
+    expect(kindCommandWord(host, 'custom:timeline/setMilestone')).toBe(
+      'Make milestone'
+    );
+    expect(stepLabel({ command: 'custom:timeline/addAfter' }, host)).toBe(
+      'أضف حدثًا بعده'
+    );
+  });
+
+  it('are the same dictionary for the same arguments', () => {
+    expect(withKinds(DEFAULT_LABELS, KINDS)).toBe(
+      withKinds(DEFAULT_LABELS, KINDS)
+    );
+    expect(withKinds(DEFAULT_LABELS, [])).toBe(DEFAULT_LABELS);
+  });
+
+  it('are merged word by word by mergeLabels', () => {
+    const first = mergeLabels({
+      kinds: { 'custom:a': { label: 'A', words: { x: '1', y: '2' } } },
+    });
+    const next = mergeLabels(
+      { kinds: { 'custom:a': { words: { y: '3' } } } },
+      first
+    );
+    expect(next.kinds['custom:a']).toEqual({
+      label: 'A',
+      words: { x: '1', y: '3' },
+    });
+  });
+
+  it('leave a region of an unknown kind called a layout', () => {
+    expect(regionWords(region)).toBe(DEFAULT_LABELS.layoutRegion);
   });
 });

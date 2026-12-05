@@ -1,8 +1,19 @@
 import { type Colors, embeddedCss } from '../../theme/css';
 import { DEFAULT_THEME, type Theme } from '../../theme/theme';
 import { fmt } from '../format';
-import type { Scene, SceneElement, SceneItem } from '../scene/types';
-import { itemAttributes, itemLink, itemRotation } from './item';
+import type {
+  Scene,
+  SceneElement,
+  SceneItem,
+  SceneTextRun,
+} from '../scene/types';
+import {
+  itemAttributes,
+  itemLink,
+  itemRotation,
+  linkParts,
+  runLink,
+} from './item';
 import { hash, shadowNames } from './shadow';
 
 /** How a scene is written out. */
@@ -82,6 +93,7 @@ const ATTRS: Record<string, [string, string][]> = {
     ['fontStyle', 'font-style'],
     ['textAnchor', 'text-anchor'],
     ['direction', 'direction'],
+    ['textDecoration', 'text-decoration'],
     ['className', 'class'],
     ['opacity', 'opacity'],
   ],
@@ -95,16 +107,43 @@ const ATTRS: Record<string, [string, string][]> = {
   ],
 };
 
-function attrs(el: SceneElement): string {
+/** A run's attributes, in the order they are written. */
+const RUN_ATTRS: [string, string][] = [
+  ['fill', 'fill'],
+  ['fontFamily', 'font-family'],
+  ['fontSize', 'font-size'],
+  ['fontWeight', 'font-weight'],
+  ['fontStyle', 'font-style'],
+  ['textDecoration', 'text-decoration'],
+];
+
+function attrs(
+  el: SceneElement | SceneTextRun,
+  list = ATTRS[(el as { type?: string }).type ?? '']
+): string {
   const rec = el as unknown as Record<string, unknown>;
   let out = '';
-  for (const [key, name] of ATTRS[el.type] ?? []) {
+  for (const [key, name] of list ?? []) {
     const v = rec[key];
     if (v === undefined || v === null) continue;
     const value = typeof v === 'number' ? fmt(v) : String(v);
     out += ` ${name}="${escapeText(value)}"`;
   }
   return out;
+}
+
+/** Lines under or through words are drawn solid across the letters, as
+ *  the PDF and PNG draw them, rather than broken round dots and tails. */
+const SKIP_INK = ' style="text-decoration-skip-ink:none"';
+
+/** One run of a line as a `<tspan>`, in its link when it has one. A run
+ *  with no look of its own is its bare text. @internal */
+export function runToSvg(run: SceneTextRun): string {
+  const a = attrs(run, RUN_ATTRS);
+  const href = runLink(run);
+  const text = escapeText(run.text);
+  if (href === undefined) return a ? `<tspan${a}>${text}</tspan>` : text;
+  return `<a href="${escapeText(href)}"><tspan${a}>${text}</tspan></a>`;
 }
 
 /** One element record, and its children, as SVG markup. A record of a
@@ -114,8 +153,14 @@ function attrs(el: SceneElement): string {
 export function elementToSvg(el: SceneElement): string {
   if (el.type === 'g')
     return `<g${attrs(el)}>${el.children.map(elementToSvg).join('')}</g>`;
-  if (el.type === 'text')
-    return `<text${attrs(el)}>${escapeText(el.text)}</text>`;
+  if (el.type === 'text') {
+    if (!el.runs) {
+      const skip = el.textDecoration ? SKIP_INK : '';
+      return `<text${attrs(el)}${skip}>${escapeText(el.text)}</text>`;
+    }
+    const skip = el.runs.some(r => r.textDecoration) ? SKIP_INK : '';
+    return `<text${attrs(el)}${skip}>${el.runs.map(runToSvg).join('')}</text>`;
+  }
   if (el.type === 'path' || el.type === 'line')
     return `<${el.type}${attrs(el)}/>`;
   return '';
@@ -128,16 +173,21 @@ function itemToSvg(item: SceneItem): string {
   let open = '<g';
   for (const [name, value] of itemAttributes(item))
     open += ` ${name}="${escapeText(value)}"`;
-  const drawn = item.elements.map(elementToSvg).join('');
+  const [inside, outside] = linkParts(item);
   const turn = itemRotation(item);
-  const inner =
-    turn === undefined ? drawn : `<g transform="${turn}">${drawn}</g>`;
+  const turned = (els: SceneElement[]): string => {
+    const drawn = els.map(elementToSvg).join('');
+    return turn === undefined || els.length === 0
+      ? drawn
+      : `<g transform="${turn}">${drawn}</g>`;
+  };
+  const inner = turned(inside);
   const href = itemLink(item);
   return (
     `${open}>` +
     (href === undefined
       ? inner
-      : `<a href="${escapeText(href)}">${inner}</a>`) +
+      : `<a href="${escapeText(href)}">${inner}</a>${turned(outside)}`) +
     '</g>'
   );
 }

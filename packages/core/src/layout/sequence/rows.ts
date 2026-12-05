@@ -27,7 +27,7 @@ import {
   TAB_GAP,
   TAB_H,
 } from './metrics';
-import type { SequenceModel } from './model';
+import { messageRoom, type SequenceModel } from './model';
 
 /** Where the rows and the parts between them are. */
 export interface Rows {
@@ -132,6 +132,18 @@ function walkTo(
   return steps;
 }
 
+/** How many of `steps` lead up to the last bottom edge among them: what
+ *  belongs to the fragments that end before the message, a note written
+ *  as the last thing inside one of them included, which stays with them
+ *  when the message is given room. */
+function closing(steps: Step[]): number {
+  let n = 0;
+  steps.forEach((step, k) => {
+    if (step.kind === 'close') n = k + 1;
+  });
+  return n;
+}
+
 /** The gap above a step and its height. */
 function extent(m: SequenceModel, step: Step): [number, number] {
   if (step.kind === 'close') return [FRAG_PAD_BOTTOM, 0];
@@ -186,7 +198,8 @@ function rowBottom(m: SequenceModel, i: number, y: number): number {
  * Places the rows. With `given`, each message's line is at the position
  * given for it (an author's `y`), and what comes before a message is
  * stacked upwards from it; without, rows are stacked downwards from
- * `top`, the bottom of the header row.
+ * `top`, the bottom of the header row, each message moved down by the
+ * room a person gave it (`messageRoom`), and everything after it with it.
  */
 export function placeRows(
   m: SequenceModel,
@@ -254,7 +267,20 @@ export function placeRows(
     if (given) {
       y = given[i] as number;
       place(steps, y - lead(m, i) - height(steps));
-    } else y = place(steps, cursor) + lead(m, i);
+    } else {
+      /* A person's room above the message goes below the fragments that
+         end before it and above what opens before it, so a fragment's
+         bottom stays on its last message and its top on its first. Less
+         than none pulls only the line up, never above what comes before
+         it. */
+      const room = messageRoom(m, i);
+      const split = closing(steps);
+      const at = place(
+        steps.slice(split),
+        place(steps.slice(0, split), cursor) + Math.max(0, room)
+      );
+      y = at + Math.max(0, lead(m, i) + Math.min(0, room));
+    }
     const bottom = rowBottom(m, i, y);
     rows.y.push(y);
     rows.bottom.push(bottom);

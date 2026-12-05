@@ -1,5 +1,5 @@
 /* @drawsmith/workflow/run: the runner, and a run shown on the drawing as
-   marks. It reaches the step kinds through the main entry by the package's
+   marks. It reaches the step types through the main entry by the package's
    name, and needs no DOM, so a run happens alike in a page, in Node and in
    Bun. Its stylesheet is `@drawsmith/workflow/run.css`. */
 

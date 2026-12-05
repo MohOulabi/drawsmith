@@ -384,8 +384,32 @@ describe('a frame’s body', () => {
 });
 
 describe('the selection rectangle', () => {
-  it('takes lines wholly inside it, and with Alt what it touches', async () => {
-    const { store, editor } = await open();
+  /** Drags a rectangle that touches a and b only along their tops. */
+  function overTops(editor: EditorSession, init: PointerEventInit = {}) {
+    const a = boxOf(editor, 'a');
+    const b = boxOf(editor, 'b');
+    drag(
+      editor,
+      { x: a.x + a.w / 2, y: a.y - 20 },
+      { x: b.x + b.w / 2, y: a.y + 4 },
+      init
+    );
+  }
+
+  /** Drags a rectangle across the line from a to b and over neither. */
+  function acrossLine(editor: EditorSession, init: PointerEventInit = {}) {
+    const a = boxOf(editor, 'a');
+    const b = boxOf(editor, 'b');
+    drag(
+      editor,
+      { x: a.x + a.w + 20, y: a.y - 20 },
+      { x: b.x - 20, y: b.y + b.h + 20 },
+      init
+    );
+  }
+
+  /** Drags a rectangle round a, b and the line between them. */
+  function round(editor: EditorSession) {
     const a = boxOf(editor, 'a');
     const b = boxOf(editor, 'b');
     drag(
@@ -393,21 +417,121 @@ describe('the selection rectangle', () => {
       { x: a.x - 10, y: a.y - 20 },
       { x: b.x + b.w + 10, y: b.y + b.h + 10 }
     );
-    expect([...store.getState().selection].sort()).toEqual(['a', 'ab', 'b']);
-    // Touching a and b only at their edges.
+  }
+
+  /** Drags a rectangle from outside frame f over its border and the left
+   *  half of c, a member of f. */
+  function overC(editor: EditorSession) {
+    const c = boxOf(editor, 'c');
+    const f = boxOf(editor, 'f');
     drag(
       editor,
-      { x: a.x + a.w / 2, y: a.y - 20 },
-      { x: b.x + b.w / 2, y: a.y + 4 },
-      { altKey: true }
+      { x: f.x - 30, y: c.y + c.h / 2 },
+      { x: c.x + c.w / 2, y: c.y + c.h / 2 + 4 }
     );
-    expect([...store.getState().selection].sort()).toEqual(['a', 'b']);
-    drag(
-      editor,
-      { x: a.x + a.w / 2, y: a.y - 20 },
-      { x: b.x + b.w / 2, y: a.y + 4 }
-    );
-    expect(store.getState().selection).toEqual([]);
+  }
+
+  const selected = (store: DiagramStore) =>
+    [...store.getState().selection].sort();
+
+  it('takes the nodes it touches and lines wholly inside it by default', async () => {
+    const { store, editor } = await open();
+    round(editor);
+    expect(selected(store)).toEqual(['a', 'ab', 'b']);
+    overTops(editor);
+    expect(selected(store)).toEqual(['a', 'b']);
+    acrossLine(editor);
+    expect(selected(store)).toEqual([]);
+    // A frame only wholly inside: touching its member takes the member.
+    overC(editor);
+    expect(selected(store)).toEqual(['c']);
+  });
+
+  it('takes everything it touches with Alt by default', async () => {
+    const { store, editor } = await open();
+    acrossLine(editor, { altKey: true });
+    expect(selected(store)).toEqual(['ab']);
+    overTops(editor, { altKey: true });
+    expect(selected(store)).toEqual(['a', 'b']);
+  });
+
+  it('takes only what lies wholly inside it under inside', async () => {
+    const { store, editor } = await sessions.open(DOC, {
+      feel: { marquee: { rule: 'inside' } },
+    });
+    round(editor);
+    expect(selected(store)).toEqual(['a', 'ab', 'b']);
+    overTops(editor);
+    expect(selected(store)).toEqual([]);
+    acrossLine(editor);
+    expect(selected(store)).toEqual([]);
+    // With Alt, what it touches.
+    overTops(editor, { altKey: true });
+    expect(selected(store)).toEqual(['a', 'b']);
+    acrossLine(editor, { altKey: true });
+    expect(selected(store)).toEqual(['ab']);
+  });
+
+  it('takes everything it touches under touch, and with Alt what lies wholly inside', async () => {
+    const { store, editor } = await sessions.open(DOC, {
+      feel: { marquee: { rule: 'touch' } },
+    });
+    overTops(editor);
+    expect(selected(store)).toEqual(['a', 'b']);
+    acrossLine(editor);
+    expect(selected(store)).toEqual(['ab']);
+    overTops(editor, { altKey: true });
+    expect(selected(store)).toEqual([]);
+    round(editor);
+    expect(selected(store)).toEqual(['a', 'ab', 'b']);
+  });
+
+  it('reads a rule changed in a running session from the next drag', async () => {
+    const { store, editor } = await open();
+    editor.setFeel({ marquee: { rule: 'inside' } });
+    overTops(editor);
+    expect(selected(store)).toEqual([]);
+    editor.setFeel(undefined);
+    overTops(editor);
+    expect(selected(store)).toEqual(['a', 'b']);
+  });
+
+  it('outlines what letting go would select while it is drawn', async () => {
+    const { store, editor } = await open();
+    store.select(['d']);
+    const a = boxOf(editor, 'a');
+    const b = boxOf(editor, 'b');
+    const from = { x: a.x + a.w / 2, y: a.y - 20 };
+    const to = { x: b.x + b.w / 2, y: a.y + 4 };
+    drag(editor, from, to, {}, { release: false });
+    const ids = () =>
+      editor
+        .getOverlay()
+        .selection.map(o => o.id)
+        .sort();
+    expect(ids()).toEqual(['a', 'b']);
+    // Alt held turns it to what it touches, here the same; Shift was not
+    // held at the press, so d is not kept.
+    pointer(window, 'pointermove', screen(editor, to), { altKey: true });
+    runFrames();
+    expect(ids()).toEqual(['a', 'b']);
+    pointer(window, 'pointerup', screen(editor, to));
+    runFrames();
+    expect(selected(store)).toEqual(['a', 'b']);
+    expect(ids()).toEqual(['a', 'b']);
+  });
+
+  it('puts the selection back in the outlines when Escape stops it', async () => {
+    const { store, editor } = await open();
+    store.select(['d']);
+    const a = boxOf(editor, 'a');
+    const to = { x: a.x + a.w / 2, y: a.y + 4 };
+    drag(editor, { x: a.x + a.w / 2, y: a.y - 20 }, to, {}, { release: false });
+    expect(editor.getOverlay().selection.map(o => o.id)).toEqual(['a']);
+    key('Escape');
+    runFrames();
+    expect(store.getState().selection).toEqual(['d']);
+    expect(editor.getOverlay().selection.map(o => o.id)).toEqual(['d']);
   });
 });
 

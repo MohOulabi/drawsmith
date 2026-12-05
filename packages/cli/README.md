@@ -111,7 +111,7 @@ Lays each document out and writes each node's `x` and `y`, in whole units, into 
 
 | Option | Meaning |
 | --- | --- |
-| `--pack <module>` | A module whose default export, or `pack` export, is a pack: an object with any of `shapes`, `layouts`, `rules`, `commands` and `icons`. `render` draws with its shapes, layouts and icons, `layout` lays out with them, `check` runs its rules, and `convert --to mermaid` and `--to drawio` write each of its shapes as its stand-in. Repeatable: the packs are joined in the order given. See Packs below. |
+| `--pack <module>` | A module whose default export, or `pack` export, is a pack: an object with any of `shapes`, `layouts`, `kinds`, `rules`, `commands` and `icons`. `render` draws with its shapes, layouts, kinds and icons, `layout` lays out with them, `check` runs its rules, and `convert --to mermaid` and `--to drawio` write each of its shapes as its stand-in. Repeatable: the packs are joined in the order given. See Packs below. |
 | `-h, --help` | Help for the tool, or for one command (`drawsmith render --help`). |
 | `-q, --quiet` | Print only problems. |
 | `--json` | Print one JSON object describing the run on standard output, and nothing else. Not allowed when a diagram is written to standard output. |

@@ -4,19 +4,19 @@
 
 import type { DiagramDoc, DiagramEdge, DiagramNode } from '@drawsmith/core';
 import type { StepSettings } from '@drawsmith/workflow';
-import { type Kind, STEP_SIZE } from './kinds';
+import { STEP_SIZE, type StepTypeName } from './step-types';
 
 /** One step, placed at column `x` and row `y` of a grid. */
 function step(
   id: string,
-  kind: Kind,
+  stepType: StepTypeName,
   label: string,
   at: [number, number],
   settings: StepSettings
 ): DiagramNode {
   return {
     id,
-    shape: `custom:${kind}`,
+    shape: `custom:${stepType}`,
     label,
     x: at[0] * (STEP_SIZE.w + 72),
     y: at[1] * (STEP_SIZE.h + 40),
@@ -92,7 +92,8 @@ export function sampleWorkflow(lang: 'en' | 'ar'): DiagramDoc {
     for (const n of nodes) n.x = 3 * (STEP_SIZE.w + 72) - (n.x ?? 0);
   return {
     version: 1,
-    kind: 'flowchart',
+    // A document of the workflow's kind, which the editor is given.
+    kind: 'custom:workflow',
     direction: lang === 'ar' ? 'RL' : 'LR',
     nodes,
     edges: [
@@ -112,23 +113,25 @@ export function sampleWorkflow(lang: 'en' | 'ar'): DiagramDoc {
 export function largeWorkflow(chains = 20, length = 10): DiagramDoc {
   const nodes: DiagramNode[] = [];
   const edges: DiagramEdge[] = [];
-  const middle: Kind[] = ['action', 'condition', 'wait'];
+  const middle: StepTypeName[] = ['action', 'condition', 'wait'];
   for (let c = 0; c < chains; c++)
     for (let i = 0; i < length; i++) {
       const id = `s${c}-${i}`;
-      const kind: Kind =
+      const stepType: StepTypeName =
         i === 0
           ? 'trigger'
           : i === length - 1
             ? 'end'
-            : (middle[i % 3] as Kind);
+            : (middle[i % 3] as StepTypeName);
       const settings: StepSettings =
-        kind === 'condition'
+        stepType === 'condition'
           ? { question: 'Go on?', chance: 100 }
-          : kind === 'wait'
+          : stepType === 'wait'
             ? { seconds: 1, reason: 'a moment' }
             : {};
-      nodes.push(step(id, kind, `Step ${c + 1}.${i + 1}`, [i, c], settings));
+      nodes.push(
+        step(id, stepType, `Step ${c + 1}.${i + 1}`, [i, c], settings)
+      );
       if (i > 0) {
         const prev = middle[(i - 1) % 3];
         const port =
@@ -143,8 +146,14 @@ export function largeWorkflow(chains = 20, length = 10): DiagramDoc {
       }
       // A condition's other branch goes straight to the chain's end, so
       // the rules find nothing missing and the workflow can run.
-      if (kind === 'condition')
+      if (stepType === 'condition')
         edges.push(line(`n${c}-${i}`, id, 'no', `s${c}-${length - 1}`));
     }
-  return { version: 1, kind: 'flowchart', direction: 'LR', nodes, edges };
+  return {
+    version: 1,
+    kind: 'custom:workflow',
+    direction: 'LR',
+    nodes,
+    edges,
+  };
 }

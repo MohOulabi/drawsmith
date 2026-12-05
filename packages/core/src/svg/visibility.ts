@@ -48,13 +48,13 @@ function ancestors(
   return out;
 }
 
-/** Works out what of `doc` is drawn, under the host's default layout when
- *  `host` gives one (it decides whether a document's folded branches are
- *  a tree's).
+/** Works out what of `doc` is drawn, under the host's default layout and
+ *  kinds when `host` gives them (they decide whether a document's folded
+ *  branches are a tree's).
  *  @internal */
 export function visibility(
   doc: DiagramDoc,
-  host?: Pick<HostLayouts, 'defaultLayout'>
+  host?: Pick<HostLayouts, 'defaultLayout' | 'kinds'>
 ): Visibility {
   const groups = new Map<Id, DiagramGroup>();
   for (const g of doc.groups ?? []) if (!groups.has(g.id)) groups.set(g.id, g);

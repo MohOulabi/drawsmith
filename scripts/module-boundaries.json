@@ -1,5 +1,5 @@
 {
-  "about": "Folder-level boundaries inside the packages, read by scripts/check-graph.ts. Folders are relative to the repository root. A rule whose folder does not exist yet is skipped, and applies from the moment the folder appears. `entries` names entry points by source file and what each must never reach through its imports. `published` names folders outside the packages that may reach them only by the entry names their package.json exports, and the files inside the packages each may still reach by path, with the reason (`except`). `declared` names folders outside the packages whose every package import, a Drawsmith package or a third party's, must be declared in the package.json of the workspace that holds them; a `*` part stands for every folder at that level. Give every rule its reason.",
+  "about": "Folder-level boundaries inside the packages, read by scripts/check-graph.ts. Folders are relative to the repository root. A rule whose folder does not exist yet is skipped, and applies from the moment the folder appears. `entries` names entry points by source file and what each must never reach through its imports: a folder or file, a package, or one entry of a package by its published name. `published` names folders outside the packages that may reach them only by the entry names their package.json exports, and the files inside the packages each may still reach by path, with the reason (`except`). `declared` names folders outside the packages whose every package import, a Drawsmith package or a third party's, must be declared in the package.json of the workspace that holds them; a `*` part stands for every folder at that level. Give every rule its reason.",
   "selfContained": [
     {
       "folder": "packages/core/src/text",
@@ -57,7 +57,7 @@
     {
       "folder": "packages/workflow/src",
       "imports": ["react", "react-dom", "@drawsmith/dom", "@drawsmith/react"],
-      "reason": "step kinds, the runner and the delete know no DOM and no framework, so a server or a script runs a flow with the engine alone, and a page with any framework uses the same kinds"
+      "reason": "step types, the runner and the delete know no DOM and no framework, so a server or a script runs a flow with the engine alone, and a page with any framework uses the same step types"
     },
     {
       "folder": "packages/workflow/src/run",
@@ -67,7 +67,7 @@
     {
       "folder": "packages/workflow/src/edit",
       "imports": ["@drawsmith/workflow"],
-      "reason": "the delete that keeps the flow joined asks the store's canConnect and reads the graph, so an editor that turns it on loads neither the kinds a second time nor the runner"
+      "reason": "the delete that keeps the flow joined asks the store's canConnect and reads the graph, so an editor that turns it on loads neither the step types a second time nor the runner"
     }
   ],
   "entries": [
@@ -176,6 +176,36 @@
         "elkjs"
       ],
       "reason": "reading a document as a graph changes nothing and draws nothing, so it runs in a server or a worker beside a workflow with nothing else of the engine"
+    },
+    {
+      "entry": "packages/core/src/kind-kit/index.ts",
+      "mustNotReach": [
+        "packages/core/src/ops",
+        "packages/core/src/store",
+        "packages/core/src/commands",
+        "packages/core/src/layout",
+        "packages/core/src/routing",
+        "packages/core/src/svg",
+        "packages/core/src/mermaid",
+        "packages/core/src/theme",
+        "zod",
+        "elkjs"
+      ],
+      "reason": "the helpers for writing a kind return plain moves and import types alone, so a kind written with them carries nothing of the engine into the module that defines it"
+    },
+    {
+      "entry": "packages/core/src/kinds/own/index.ts",
+      "mustNotReach": [
+        "packages/core/src/ops",
+        "packages/core/src/store",
+        "packages/core/src/commands",
+        "packages/core/src/layout",
+        "packages/core/src/routing",
+        "packages/core/src/mermaid",
+        "zod",
+        "elkjs"
+      ],
+      "reason": "the library's own kinds are objects a host could have written: they name the built-in layout and commands and carry neither, so starting a kind from one loads no more of the engine"
     },
     {
       "entry": "packages/core/src/routing/index.ts",
@@ -355,6 +385,32 @@
       "reason": "making room below a node that grew is @drawsmith/dom/make-room, an extension a host passes when it wants it, so the editing session never carries it"
     },
     {
+      "entry": "packages/react/src/edit.ts",
+      "mustNotReach": [
+        "@drawsmith/dom/overlay",
+        "packages/dom/src/overlay.ts",
+        "packages/dom/src/overlay/draw.ts"
+      ],
+      "reason": "the canvas draws the overlay with React from @drawsmith/dom/looks, so an editor drawn with React never carries the drawer for a page with no framework"
+    },
+    {
+      "entry": "packages/dom/src/looks.ts",
+      "mustNotReach": [
+        "@drawsmith/dom/edit",
+        "@drawsmith/dom/overlay",
+        "packages/dom/src/session/session.ts",
+        "packages/dom/src/overlay/draw.ts",
+        "packages/core/src/store",
+        "packages/core/src/commands"
+      ],
+      "reason": "the overlay's looks are records with no DOM, which every binding loads, so they carry neither the session nor a drawer"
+    },
+    {
+      "entry": "packages/dom/src/overlay.ts",
+      "mustNotReach": ["@drawsmith/react", "packages/react/src"],
+      "reason": "the overlay drawn with no framework never loads a binding's drawing of it"
+    },
+    {
       "entry": "packages/workflow/src/index.ts",
       "mustNotReach": [
         "packages/workflow/src/run",
@@ -377,6 +433,27 @@
         "zod"
       ],
       "reason": "a draw.io file is read into a document with positions, repaired by the main entry and nothing else: no layout, drawing, Mermaid or strict validation, so the entry stays small"
+    },
+    {
+      "entry": "packages/core/src/json/index.ts",
+      "mustNotReach": [
+        "packages/core/src/layout",
+        "packages/core/src/routing",
+        "packages/core/src/svg/measure",
+        "packages/core/src/svg/scene",
+        "packages/core/src/svg/render",
+        "packages/core/src/mermaid",
+        "packages/core/src/mermaid-parser",
+        "packages/core/src/schema/validate.ts",
+        "elkjs",
+        "zod"
+      ],
+      "reason": "JSON text is read by the browser's own parser and repaired by the main entry and nothing else: no layout, drawing, Mermaid or strict validation, so the viewer and an editor load it for a few hundred bytes"
+    },
+    {
+      "entry": "packages/core/src/index.ts",
+      "mustNotReach": ["packages/core/src/json"],
+      "reason": "reading JSON text as it arrives is @drawsmith/core/json, which the viewer and an editor load on demand, so the main entry never carries it"
     },
     {
       "entry": "packages/core/src/drawio/index.ts",

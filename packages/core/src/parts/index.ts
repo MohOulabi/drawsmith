@@ -24,6 +24,7 @@ export {
   type Rule,
   type RuleRegistry,
   type RuleReport,
+  type RunRulesOptions,
   ruleListProblems,
   ruleProblem,
   ruleRegistry,

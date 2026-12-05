@@ -121,10 +121,10 @@ export function writeRequirement(
       ref = base;
       for (let k = 1; used.has(ref) || KEYWORDS.test(ref); k++)
         ref = `${base}_${k}`;
-      notes.add(
-        'renamed-id',
-        `"${n.id.slice(0, 60)}" is not a name Mermaid can hold here; it is written as "${ref}".`,
-        n.id
+      notes.renamed(
+        n.id,
+        ref,
+        `"${n.id.slice(0, 60)}" is not a name Mermaid can hold here; it is written as "${ref}".`
       );
     }
     used.add(bare(ref));

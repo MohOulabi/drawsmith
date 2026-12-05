@@ -3,6 +3,7 @@
 import { directionsOf } from '../model/editing';
 import { layoutOf } from '../model/layout-of';
 import { regionOf } from '../model/region';
+import { type RowRef, readRows, writeRows } from '../model/rows';
 import { isStack } from '../model/stack';
 import type {
   Color,
@@ -11,12 +12,13 @@ import type {
   Direction,
   Id,
   JsonValue,
+  KindName,
   LayoutName,
   Meta,
 } from '../model/types';
 import type { Op } from '../ops/types';
 import { isLocked, lookup } from './model';
-import type { Command, CommandResult } from './types';
+import type { Command, CommandContext, CommandResult } from './types';
 
 const NOTHING: CommandResult = { ops: [] };
 
@@ -240,69 +242,299 @@ export const setGridSize: Command<GridSizeArgs> = (ctx, args) => {
   );
 };
 
-/** Arguments of the row commands. */
+/** Arguments of the row commands: a row of a class or entity node, and
+ *  what to do with it. */
 export interface RowArgs {
-  /** The class or entity node. */
-  id: Id;
-  /** Which compartment. */
-  section: number;
-  /** Which row: the one to change or remove, or the one to add after (-1
-   *  adds at the top). */
-  row: number;
-  /** The row's text (`setRow`). */
+  /** The node. Absent: the node of the selected row, else the one
+   *  selected node. */
+  id?: Id;
+  /** Which compartment, from 0. Absent: the selected row's. */
+  compartment?: number;
+  /** Which row, from 0: the one to change, remove or move, or the one to
+   *  add after (-1 adds at the top). Absent: the selected row. */
+  row?: number;
+  /** The row exactly as stored (`setRow`, `addRow`). */
   text?: string;
+  /** The row as cells, in place of `text` (`setRow`, `addRow`). A
+   *  compartment still in the older space form is written in tab form. */
+  cells?: readonly string[];
+  /** The new row starts as a copy of `row`, and `text` and `cells` are
+   *  not read (`addRow`). */
+  copy?: boolean;
+  /** How many rows from `row` (`removeRow`). Absent: one. */
+  count?: number;
   /** When the node has an explicit height, it grows or shrinks by this much
    *  per row added or removed. Absent: the height stays. */
   rowHeight?: number;
 }
 
-function rows(
-  ctx: Parameters<Command<RowArgs>>[0],
-  args: RowArgs,
-  edit: (sections: string[][]) => number | false
-): CommandResult {
-  const found = lookup(ctx.doc, args.id);
-  // A locked node's rows are its words, kept as its label is.
-  if (found?.kind !== 'node' || isLocked(ctx, args.id)) return NOTHING;
-  const sections = (found.el.compartments ?? []).map(rs => [...rs]);
-  const grow = edit(sections);
-  if (grow === false) return NOTHING;
-  const set: Record<string, unknown> = { compartments: sections };
-  const h = found.el.h;
-  if (grow !== 0 && h !== undefined && args.rowHeight)
-    set.h = Math.max(1, h + grow * args.rowHeight);
-  return { ops: [{ op: 'update', id: args.id, set }] };
+/** Arguments of `moveRow`: the row, and where it goes. */
+export interface MoveRowArgs extends RowArgs {
+  /** One place earlier or later, crossing into the next compartment at an
+   *  end. What a key gives. */
+  dir?: 'before' | 'after';
+  /** Or its new place among the rows of `toCompartment`, counted without
+   *  it. What a drop gives. Give `dir` or `index`. */
+  index?: number;
+  /** With `index`: the compartment it goes to. Absent: its own. */
+  toCompartment?: number;
 }
 
-/** Changes the text of one row. */
-export const setRow: Command<RowArgs> = (ctx, args) =>
-  rows(ctx, args, sections => {
-    const rs = sections[args.section];
-    if (!rs || rs[args.row] === undefined || rs[args.row] === args.text)
-      return false;
-    rs[args.row] = args.text ?? '';
-    return 0;
-  });
+/** A row command's node, compartment and row, each from the arguments or
+ *  else the selected row. `row` is undefined when neither names one. */
+interface RowPlace {
+  id: Id;
+  compartment: number;
+  row: number | undefined;
+}
 
-/** Adds an empty row after `row`; a missing compartment is created. */
-export const addRow: Command<RowArgs> = (ctx, args) =>
-  rows(ctx, args, sections => {
-    if (args.section < 0 || args.section > sections.length) return false;
-    const rs = sections[args.section] ?? [];
-    sections[args.section] = rs;
-    rs.splice(Math.max(0, args.row + 1), 0, args.text ?? '');
-    return 1;
-  });
+/** Where a row command acts: the place the arguments give, with what they
+ *  leave out taken from the selected row, or the node from the one
+ *  selected node. Undefined when no node is named. */
+function placeOf(ctx: CommandContext, args: RowArgs): RowPlace | undefined {
+  const [first, more] = ctx.selection;
+  const id = args.id ?? ctx.row?.id ?? (more === undefined ? first : undefined);
+  if (id === undefined) return undefined;
+  const sel = ctx.row?.id === id ? ctx.row : null;
+  const compartment = args.compartment ?? sel?.compartment ?? 0;
+  const own = sel?.compartment === compartment ? sel.row : undefined;
+  return { id, compartment, row: args.row ?? own };
+}
 
-/** Removes a row. The last row of the node stays; a compartment left empty
- *  goes when it is not the only one. */
-export const removeRow: Command<RowArgs> = (ctx, args) =>
-  rows(ctx, args, sections => {
-    const rs = sections[args.section];
-    const total = sections.reduce((a, s) => a + s.length, 0);
-    if (!rs || rs[args.row] === undefined || total <= 1) return false;
-    rs.splice(args.row, 1);
-    if (rs.length === 0 && sections.length > 1)
-      sections.splice(args.section, 1);
-    return -1;
+/** What an edit did: how many rows it added (negative for removed), and
+ *  where the selected row is afterwards (absent: where it was). False:
+ *  nothing to do. */
+type Edited = false | { grow: number; row?: RowRef | null };
+
+/** Whether two lists of compartments hold the same rows. */
+function sameRows(
+  a: readonly (readonly string[])[],
+  b: readonly (readonly string[])[]
+): boolean {
+  return (
+    a.length === b.length &&
+    a.every((rs, c) => {
+      const other = b[c];
+      return other?.length === rs.length && rs.every((r, i) => r === other[i]);
+    })
+  );
+}
+
+/** Runs `edit` on a fresh copy of the node's compartments, and gives the
+ *  one op that writes them back, the node's own height grown by
+ *  `rowHeight` for each row added. Nothing for a locked node, or when the
+ *  rows come out the same. */
+function rows(
+  ctx: CommandContext,
+  id: Id,
+  rowHeight: number | undefined,
+  edit: (sections: string[][], kind: KindName | undefined) => Edited
+): CommandResult {
+  const found = lookup(ctx.doc, id);
+  // A locked node's rows are its words, kept as its label is.
+  if (found?.kind !== 'node' || isLocked(ctx, id)) return NOTHING;
+  const before = found.el.compartments ?? [];
+  const sections = before.map(rs => [...rs]);
+  const done = edit(sections, ctx.doc.kind);
+  if (done === false || sameRows(before, sections)) return NOTHING;
+  const set: Record<string, unknown> = { compartments: sections };
+  const h = found.el.h;
+  if (done.grow !== 0 && h !== undefined && rowHeight)
+    set.h = Math.max(1, h + done.grow * rowHeight);
+  const ops: Op[] = [{ op: 'update', id, set }];
+  return done.row === undefined ? { ops } : { ops, row: done.row };
+}
+
+/**
+ * Puts a row given as cells into a compartment's rows: in place of row
+ * `at`, or before it when `insert`. A compartment in tab form, or a list
+ * that stays a list, changes in that one row. A compartment in the older
+ * space form, or a list the new cells make a table, is written again
+ * whole, in tab form, so its cells keep their columns.
+ */
+function putCells(
+  rs: string[],
+  kind: KindName | undefined,
+  at: number,
+  cells: readonly string[],
+  insert: boolean
+): void {
+  const read = readRows(rs, kind);
+  const table =
+    read.form === 'table' || writeRows([cells]).some(r => r.includes('\t'));
+  if (rs.some(r => r.includes('\t')) || !table) {
+    const [row = ''] = writeRows([cells], table ? 'table' : 'list');
+    rs.splice(at, insert ? 0 : 1, row);
+    return;
+  }
+  const all = read.cells.map(r => [...r]);
+  all.splice(at, insert ? 0 : 1, [...cells]);
+  rs.splice(0, rs.length, ...writeRows(all, 'table'));
+}
+
+/** Changes one row: to `text` exactly, or to `cells`. With no row named,
+ *  the selected row. */
+export const setRow: Command<RowArgs> = (ctx, args) => {
+  const at = placeOf(ctx, args);
+  const r = at?.row;
+  if (!at || r === undefined) return NOTHING;
+  return rows(ctx, at.id, undefined, (sections, kind) => {
+    const rs = sections[at.compartment];
+    if (rs?.[r] === undefined) return false;
+    if (args.cells) putCells(rs, kind, r, args.cells, false);
+    else rs[r] = args.text ?? '';
+    return { grow: 0 };
   });
+};
+
+/** Adds a row after `row` (-1: at the top; no row named or selected: at
+ *  the end), holding `text` or `cells`, or a copy of `row` with `copy`,
+ *  else empty. A compartment one past the last is created. The new row is
+ *  selected. */
+export const addRow: Command<RowArgs> = (ctx, args) => {
+  const at = placeOf(ctx, args);
+  if (!at) return NOTHING;
+  const c = at.compartment;
+  return rows(ctx, at.id, args.rowHeight, (sections, kind) => {
+    if (!Number.isInteger(c) || c < 0 || c > sections.length) return false;
+    const rs = sections[c] ?? [];
+    sections[c] = rs;
+    const after = at.row ?? rs.length - 1;
+    const index = Math.min(rs.length, Math.max(0, after + 1));
+    if (args.copy) {
+      const copied = rs[after];
+      if (copied === undefined) return false;
+      rs.splice(index, 0, copied);
+    } else if (args.cells) putCells(rs, kind, index, args.cells, true);
+    else rs.splice(index, 0, args.text ?? '');
+    return { grow: 1, row: { id: at.id, compartment: c, row: index } };
+  });
+};
+
+/** The row at reading place `place` among every row of `sections`, else
+ *  the last one before it, else null. */
+function rowNear(
+  id: Id,
+  sections: readonly (readonly string[])[],
+  place: number
+): RowRef | null {
+  let last: RowRef | null = null;
+  let seen = 0;
+  for (let c = 0; c < sections.length; c++)
+    for (let r = 0; r < (sections[c]?.length ?? 0); r++) {
+      last = { id, compartment: c, row: r };
+      if (seen++ === place) return last;
+    }
+  return last;
+}
+
+/** Removes `count` rows from `row` (one when absent). A compartment left
+ *  empty goes when it is not the only one, and the last row may go too.
+ *  The row that took its place is selected next, else the one before it,
+ *  else none. */
+export const removeRow: Command<RowArgs> = (ctx, args) => {
+  const at = placeOf(ctx, args);
+  const r = at?.row;
+  if (!at || r === undefined || r < 0) return NOTHING;
+  const c = at.compartment;
+  const count = Math.max(1, Math.floor(args.count ?? 1));
+  return rows(ctx, at.id, args.rowHeight, sections => {
+    const rs = sections[c];
+    if (rs?.[r] === undefined) return false;
+    const gone = rs.splice(r, count).length;
+    const dropped = rs.length === 0 && sections.length > 1;
+    if (dropped) sections.splice(c, 1);
+    let place = dropped ? 0 : r;
+    for (let i = 0; i < c; i++) place += sections[i]?.length ?? 0;
+    return { grow: -gone, row: rowNear(at.id, sections, place) };
+  });
+};
+
+/** Where `moveRow` puts a row: a compartment and its place among that
+ *  compartment's rows without it. */
+interface RowDestination {
+  compartment: number;
+  index: number;
+}
+
+/** Where `args` sends row `r` of compartment `c`, or null for nowhere. */
+function targetOf(
+  sections: readonly (readonly string[])[],
+  c: number,
+  r: number,
+  args: MoveRowArgs
+): RowDestination | null {
+  const size = sections[c]?.length ?? 0;
+  if (args.dir === 'before') {
+    if (r > 0) return { compartment: c, index: r - 1 };
+    const prev = sections[c - 1];
+    return prev ? { compartment: c - 1, index: prev.length } : null;
+  }
+  if (args.dir === 'after') {
+    if (r < size - 1) return { compartment: c, index: r + 1 };
+    return sections[c + 1] ? { compartment: c + 1, index: 0 } : null;
+  }
+  if (typeof args.index !== 'number' || !Number.isFinite(args.index))
+    return null;
+  const to = args.toCompartment ?? c;
+  const rs = sections[to];
+  if (!rs || !Number.isInteger(to)) return null;
+  const room = to === c ? rs.length - 1 : rs.length;
+  return {
+    compartment: to,
+    index: Math.min(room, Math.max(0, Math.round(args.index))),
+  };
+}
+
+/** Whether `text` reads in `rs` as it read where it came from: a tab row
+ *  among tab rows, a list row among list rows, or any row in an empty
+ *  compartment. */
+function fits(
+  rs: readonly string[],
+  text: string,
+  kind: KindName | undefined
+): boolean {
+  if (rs.length === 0) return true;
+  if (rs.some(r => r.includes('\t'))) return text.includes('\t');
+  return (
+    readRows(rs, kind).form === 'list' && readRows([text], kind).form === 'list'
+  );
+}
+
+/** Moves a row one place (`dir`), crossing into the next compartment at
+ *  an end, or to `index` among the rows of `toCompartment`. A compartment
+ *  it leaves empty stays. A row that crosses into a compartment written
+ *  another way is written as its cells. The row is selected at its new
+ *  place. */
+export const moveRow: Command<MoveRowArgs> = (ctx, args) => {
+  const at = placeOf(ctx, args);
+  const r = at?.row;
+  if (!at || r === undefined) return NOTHING;
+  const c = at.compartment;
+  const sel = ctx.row;
+  const column =
+    sel?.id === at.id && sel.compartment === c && sel.row === r
+      ? sel.column
+      : undefined;
+  return rows(ctx, at.id, undefined, (sections, kind) => {
+    const rs = sections[c];
+    const text = rs?.[r];
+    if (!rs || text === undefined) return false;
+    const to = targetOf(sections, c, r, args);
+    const dest = to && sections[to.compartment];
+    if (!to || !dest) return false;
+    const cells = readRows(rs, kind).cells[r] ?? [text];
+    rs.splice(r, 1);
+    if (dest === rs || fits(dest, text, kind)) dest.splice(to.index, 0, text);
+    else putCells(dest, kind, to.index, cells, true);
+    const row: RowRef = {
+      id: at.id,
+      compartment: to.compartment,
+      row: to.index,
+    };
+    return {
+      grow: 0,
+      row: column === undefined ? row : { ...row, column },
+    };
+  });
+};

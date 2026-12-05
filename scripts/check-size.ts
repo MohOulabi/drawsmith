@@ -21,6 +21,8 @@
    table. With `mayLoadCommon`, a file every one of those entries loads is
    allowed: the Mermaid front end shares its files with every type's reader
    it loads on demand, and may load nothing that only some readers load.
+   `mustNotLoadOwn` names entries whose own files are forbidden and whose
+   shared chunks are not, so no editor loads the kind kit's test tool.
 
    Module budgets cover self-contained modules that have no entry point of
    their own: the module's index.ts is bundled from source the same way. A
@@ -44,6 +46,12 @@ interface Budget {
      base they all stand on, such as the front end that loads them on
      demand) may be loaded too; anything only some of them load may not. */
   mayLoadCommon?: boolean;
+  /* Entries whose own files this entry must never load, as `mustNotLoad`
+     but with the files under a `dist/shared/` folder allowed, which the
+     build splits out because several entries load them. For an entry that
+     stands on the same code as this one, as a kind's test tool stands on
+     the store and commands an editor loads. */
+  mustNotLoadOwn?: string[];
   /* Packages that must never end up in this entry's bundle, by name:
      checked whatever the sizes are. */
   mustNotBundle?: string[];
@@ -366,7 +374,11 @@ async function main(): Promise<number> {
   }
   for (const budget of BUDGETS) {
     const row = rows.find(r => r.entry === budget.entry);
-    for (const pattern of budget.mustNotLoad ?? []) {
+    const patterns = [
+      ...(budget.mustNotLoad ?? []).map(pattern => ({ pattern, own: false })),
+      ...(budget.mustNotLoadOwn ?? []).map(pattern => ({ pattern, own: true })),
+    ];
+    for (const { pattern, own } of patterns) {
       const match = entryPattern(pattern);
       const banned = new Map<string, string>();
       const matched = rows.filter(
@@ -383,6 +395,11 @@ async function main(): Promise<number> {
         for (const input of [...banned.keys()]) {
           if (matched.every(other => other.inputs.includes(input)))
             banned.delete(input);
+        }
+      }
+      if (own) {
+        for (const input of [...banned.keys()]) {
+          if (/[\\/]dist[\\/]shared[\\/]/.test(input)) banned.delete(input);
         }
       }
       for (const input of row?.inputs ?? []) {

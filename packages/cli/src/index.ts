@@ -114,7 +114,8 @@ export async function run(
  *  input is read, naming each problem. The engine is loaded only when a
  *  list is given. */
 async function checkParts(options: CliRunOptions): Promise<void> {
-  if (!options.shapes && !options.layouts && !options.rules) return;
+  if (!options.shapes && !options.layouts && !options.kinds && !options.rules)
+    return;
   const { registriesOf } = await import('@drawsmith/core');
   try {
     registriesOf(options);
@@ -137,13 +138,18 @@ async function withPacks(
   if (modules.length === 0) return given;
   const packs = await (await import('./pack')).readPacks(modules, cwd);
   const { combinePacks } = await import('@drawsmith/core/svg');
-  const { shapes, layouts, rules, icons } = given;
+  const { shapes, layouts, kinds, rules, icons } = given;
   try {
-    const all = combinePacks([{ shapes, layouts, rules }, ...packs, { icons }]);
+    const all = combinePacks([
+      { shapes, layouts, kinds, rules },
+      ...packs,
+      { icons },
+    ]);
     return {
       ...given,
       ...(all.shapes ? { shapes: all.shapes } : {}),
       ...(all.layouts ? { layouts: all.layouts } : {}),
+      ...(all.kinds ? { kinds: all.kinds } : {}),
       ...(all.rules ? { rules: all.rules } : {}),
       ...(all.icons ? { icons: all.icons } : {}),
     };

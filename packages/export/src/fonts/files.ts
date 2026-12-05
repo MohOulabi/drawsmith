@@ -24,6 +24,27 @@ export const BUNDLED_FONT_FILES: readonly string[] = [
   ),
 ];
 
+/** The oblique faces of the bundled family and of Inter Arabic behind it
+ *  (`obliqueFont`), which this package also ships: a PNG entry draws with
+ *  them only for a flat SVG holding a run in italic (`leansRuns`). */
+export const BUNDLED_OBLIQUE_FILES: readonly string[] = [
+  'Fustat-Italic.ttf',
+  'Fustat-MediumItalic.ttf',
+  'Fustat-SemiBoldItalic.ttf',
+  'Fustat-BoldItalic.ttf',
+  'InterArabicFallback-Italic.ttf',
+  'InterArabicFallback-MediumItalic.ttf',
+  'InterArabicFallback-SemiBoldItalic.ttf',
+  'InterArabicFallback-BoldItalic.ttf',
+];
+
+/** Whether a flat SVG asks for italic text the oblique faces draw: a run
+ *  that sets its own slant, which the flattener leaves to a face rather
+ *  than skewing its line. */
+export function leansRuns(flat: string): boolean {
+  return flat.includes('font-style="italic"');
+}
+
 /** What a host gives besides the bundled fonts. */
 export interface GivenFonts {
   /** Paths or bytes of font files, after the bundled ones. */

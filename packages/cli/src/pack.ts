@@ -1,5 +1,5 @@
 /* `--pack <module>`: a module whose default export, or `pack` export, is
-   a pack: the host's shapes, layouts, rules and icons, read before any
+   a pack: the host's shapes, layouts, kinds, rules and icons, read before any
    input is. The module is imported, so it runs with the rights of whoever
    runs the command. */
 
@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import type { Pack } from '@drawsmith/core/svg';
 import { UsageError } from './args';
 
-const LISTS = ['shapes', 'layouts', 'rules', 'commands'] as const;
+const LISTS = ['shapes', 'layouts', 'kinds', 'rules', 'commands'] as const;
 
 function isPack(value: unknown): value is Pack {
   if (typeof value !== 'object' || value === null) return false;
@@ -44,7 +44,7 @@ export async function readPacks(
     const pack = isPack(mod.default) ? mod.default : mod.pack;
     if (!isPack(pack))
       throw new UsageError(
-        `The module ${path} exports no pack: export an object with any of shapes, layouts, rules, commands and icons, as its default or as pack.`
+        `The module ${path} exports no pack: export an object with any of shapes, layouts, kinds, rules, commands and icons, as its default or as pack.`
       );
     packs.push(pack);
   }

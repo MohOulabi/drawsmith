@@ -28,15 +28,6 @@ import type { Picture } from '../picture';
 import { guideList, shownGuides, snapOptions, stillBoxes } from './snapping';
 import type { GestureContext, LiveEdit, SessionGesture } from './types';
 
-/** Side of a handle as drawn, in screen pixels. */
-export const HANDLE_SIZE = 8;
-/** Side of the square round a handle that a press finds it in, in screen
- *  pixels. */
-export const HANDLE_HIT = 16;
-/** How far outside the box the handles sit, in screen pixels: on the
- *  selection outline. */
-export const HANDLE_OFFSET = 4;
-
 /** The eight handles, corners first, so a press where a corner and a side
  *  handle meet takes the corner. */
 export const HANDLES: readonly SnapHandle[] = [
@@ -272,7 +263,7 @@ export function handleGesture<T extends HandleTarget, S>(
    *  from being resized; each kind leaves out what a rule places. */
   function target(): T | null {
     if (!ctx.allows('resize') || !ctx.picture()) return null;
-    return kind.target();
+    return ctx.shows('resizeHandles') ? kind.target() : null;
   }
 
   function start(r: Run<T, S>): boolean {
@@ -287,16 +278,18 @@ export function handleGesture<T extends HandleTarget, S>(
     }
     r.edit = edit;
     r.state = state;
-    const doc = ctx.store.getState().doc;
-    r.snap = createSnap(
-      stillBoxes(picture, doc, kind.moving(r.target), ctx.store.getState()),
-      {
-        ...snapOptions(doc),
-        zoom: ctx.view.zoom(),
-        view: ctx.view.visible(),
-      }
-    );
+    r.snap = snapping(r, picture);
     return true;
+  }
+
+  /** Snapping over the boxes of `picture` that stay still in run `r`. */
+  function snapping(r: Run<T, S>, picture: Picture): Snapper {
+    const st = ctx.store.getState();
+    return createSnap(stillBoxes(picture, st.doc, kind.moving(r.target), st), {
+      ...snapOptions(st.doc),
+      zoom: ctx.view.zoom(),
+      view: ctx.view.visible(),
+    });
   }
 
   /** The box for the pointer at `p`, and the guides that hold for it. */
@@ -381,7 +374,8 @@ export function handleGesture<T extends HandleTarget, S>(
       const t = target();
       if (!t) return null;
       const zoom = ctx.view.zoom();
-      const reach = HANDLE_HIT / 2 / zoom;
+      const { hit } = ctx.feel().resize;
+      const reach = hit / 2 / zoom;
       // A box smaller on screen than a handle's reach (a node, or a row
       // of them, seen from far away) would be all handles: a press inside
       // it moves it.
@@ -391,7 +385,7 @@ export function handleGesture<T extends HandleTarget, S>(
       const turned = rotatedOf(t);
       const own = toOwn(turned, at);
       if (
-        Math.min(b.w, b.h) * zoom < HANDLE_HIT &&
+        Math.min(b.w, b.h) * zoom < hit &&
         own.x > b.x &&
         own.x < b.x + b.w &&
         own.y > b.y &&
@@ -399,11 +393,10 @@ export function handleGesture<T extends HandleTarget, S>(
       )
         return null;
       for (const m of kind.handles(t, zoom)) {
-        if (m.handle === 'tail') continue;
         const o = m.angle === undefined ? at : own;
         const c = m.angle === undefined ? m : toOwn(turned, m);
         if (Math.abs(o.x - c.x) <= reach && Math.abs(o.y - c.y) <= reach)
-          return { kind: 'handle', id: t.id, handle: m.handle };
+          return { kind: 'handle', id: t.id, handle: m.handle as SnapHandle };
       }
       return null;
     },
@@ -462,6 +455,12 @@ export function handleGesture<T extends HandleTarget, S>(
       guides.show(NO_GUIDES);
       r?.edit?.cancel();
     },
+    shown() {
+      // A new picture, drawn with text that arrived meanwhile: snap to the
+      // boxes it holds.
+      const picture = ctx.picture();
+      if (run?.snap && picture) run.snap = snapping(run, picture);
+    },
     key(e, down) {
       const r = run;
       const isMod = e.key === 'Meta' || e.key === 'Control';
@@ -501,10 +500,10 @@ export function handleGesture<T extends HandleTarget, S>(
  * guide for a size the box did not take is left out.
  */
 function sizedBy(guides: SnapGuide[], box: Rect): SnapGuide[] {
-  if (!guides.some(g => g.kind === 'size')) return guides;
+  if (!guides.some(g => g.type === 'size')) return guides;
   const out: SnapGuide[] = [];
   for (const g of guides) {
-    if (g.kind !== 'size') {
+    if (g.type !== 'size') {
       out.push(g);
       continue;
     }

@@ -15,9 +15,9 @@ import { runStepRules } from '@drawsmith/workflow';
 import { runWorkflow } from '@drawsmith/workflow/run';
 import {
   DATA,
-  KINDS,
   pipelineHandlers,
   RULES,
+  STEP_TYPES,
   samplePipeline,
 } from '../src/pipeline.ts';
 
@@ -41,7 +41,7 @@ if (found.length) {
 }
 
 const ended = await runWorkflow(
-  KINDS,
+  STEP_TYPES,
   doc,
   pipelineHandlers(DATA, (name, value) =>
     console.log(`${name}: ${JSON.stringify(value)}`)

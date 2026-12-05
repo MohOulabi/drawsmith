@@ -1,4 +1,6 @@
-import type { DiagramDoc } from '../model/types';
+import { kindCalled, regionParts } from '../describe/parts';
+import type { Kind } from '../kinds/kind';
+import type { DiagramDoc, DiagramGroup } from '../model/types';
 import {
   functionsProblem,
   listProblems,
@@ -69,42 +71,100 @@ function isFinding(value: unknown): value is Finding {
   );
 }
 
+/** What `runRules` takes besides the document and the rules. */
+export interface RunRulesOptions {
+  /** The host's kinds: each kind's `rules` are run over every unit of
+   *  the kind the document holds, after the rules given. */
+  readonly kinds?: readonly Kind[];
+}
+
+/** What one rule found in `doc`, each path passed through `place`. */
+function runOne(
+  out: RuleReport[],
+  name: string,
+  check: (doc: DiagramDoc) => readonly Finding[],
+  doc: DiagramDoc,
+  place: (path: string) => string
+): void {
+  let found: unknown;
+  try {
+    found = check(doc);
+  } catch (e) {
+    out.push({
+      rule: name,
+      path: place(''),
+      code: RULE_FAILED,
+      message: `The rule threw: ${String(e)}`,
+    });
+    return;
+  }
+  if (!Array.isArray(found) || !found.every(isFinding)) {
+    out.push({
+      rule: name,
+      path: place(''),
+      code: RULE_FAILED,
+      message: 'The rule did not return a list of findings.',
+    });
+    return;
+  }
+  for (const { path, code, message } of found)
+    out.push({ rule: name, path: place(path), code, message });
+}
+
+const SAME = (path: string): string => path;
+
+/** A path in `part`, the document of the region `group` of `doc`, as a
+ *  path in `doc`: an element's by its id, and anything else the
+ *  region's own group. */
+function inWhole(
+  doc: DiagramDoc,
+  part: DiagramDoc,
+  group: DiagramGroup
+): (path: string) => string {
+  return path => {
+    const m = /^(nodes|edges|groups)\[(\d+)\](.*)$/.exec(path);
+    if (m) {
+      const key = m[1] as 'nodes' | 'edges' | 'groups';
+      const el = (part[key] ?? [])[Number(m[2])];
+      const at = el ? (doc[key] ?? []).findIndex(x => x.id === el.id) : -1;
+      if (at >= 0) return `${key}[${at}]${m[3]}`;
+    }
+    return `groups[${(doc.groups ?? []).indexOf(group)}]`;
+  };
+}
+
 /**
- * Runs each of `rules` over `doc`, in order, and returns what they found.
+ * Runs each of `rules` over `doc`, in order, and returns what they found,
+ * then with `kinds` each kind's own rules over each unit of the kind the
+ * document holds: the document itself when it is of the kind, and each
+ * region whose rule names it that is not hidden, given its own part (`KindRule`), each
+ * reported as `<kind>/<name>` with paths in `doc`.
  * A rule that throws, or returns anything but a list of findings, is
- * reported as one `rule-failed` finding at the root; the others still run.
+ * reported as one `rule-failed` finding at the root, or at the region's
+ * group; the others still run.
  * Throws, running nothing, when the list cannot be used (a rule that is
  * not one, or a name used twice), with a message naming every problem.
  */
 export function runRules(
   doc: DiagramDoc,
-  rules: readonly Rule[]
+  rules: readonly Rule[],
+  options: RunRulesOptions = {}
 ): RuleReport[] {
   const out: RuleReport[] = [];
-  for (const { name, check } of ruleRegistry(rules).list()) {
-    let found: unknown;
-    try {
-      found = check(doc);
-    } catch (e) {
-      out.push({
-        rule: name,
-        path: '',
-        code: RULE_FAILED,
-        message: `The rule threw: ${String(e)}`,
-      });
-      continue;
-    }
-    if (!Array.isArray(found) || !found.every(isFinding)) {
-      out.push({
-        rule: name,
-        path: '',
-        code: RULE_FAILED,
-        message: 'The rule did not return a list of findings.',
-      });
-      continue;
-    }
-    for (const { path, code, message } of found)
-      out.push({ rule: name, path, code, message });
+  for (const { name, check } of ruleRegistry(rules).list())
+    runOne(out, name, check, doc, SAME);
+  const kinds = options.kinds;
+  if (!Array.isArray(kinds) || !kinds.some(k => k?.rules)) return out;
+  const units: [Kind, DiagramDoc, (path: string) => string][] = [];
+  const whole = kindCalled(kinds, doc.kind);
+  if (whole) units.push([whole, doc, SAME]);
+  for (const part of regionParts(doc).parts) {
+    const kind = kindCalled(kinds, part.group.layout?.name);
+    if (kind) units.push([kind, part.doc, inWhole(doc, part.doc, part.group)]);
   }
+  for (const [kind, unit, place] of units)
+    for (const [short, rule] of Object.entries(kind.rules ?? {}))
+      if (typeof rule?.check === 'function')
+        runOne(out, `${kind.name}/${short}`, d => rule.check(d), unit, place);
   return out;
 }

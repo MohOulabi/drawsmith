@@ -2,7 +2,8 @@
 // extend or trim, and `createKeymap`, which turns the list into the function
 // from a key event to what to do that the session calls.
 
-import type { EditingModel } from '@drawsmith/core/edit';
+import type { Kind } from '@drawsmith/core';
+import { type EditingModel, kindCommandName } from '@drawsmith/core/edit';
 import type { EditorAction } from '../session/keymap';
 import {
   chordId,
@@ -35,11 +36,14 @@ interface BindingFields {
   readonly repeat?: boolean;
   /** Only on this platform. Absent: on both. */
   readonly platform?: Platform;
-  /** Only in diagrams with this model of editing, as `editingOf` names it:
-   *  `mindmap` for a mind map's own keys (Tab adds a child there). In such
-   *  a diagram it wins over a binding for every diagram on the same chord
-   *  that comes before it. Absent: in every diagram. */
-  readonly diagram?: EditingModel;
+  /** Only in diagrams of this kind: `mindmap` for a mind map's own keys
+   *  (Tab adds a child there), `sequence`, or the name of a kind or a
+   *  layout of the host's own (`custom:timeline`). What decides is where
+   *  the selection is: the region it all lies in, or with nothing
+   *  selected the document itself. There it wins over a binding for
+   *  every diagram on the same chord that comes before it. Absent: in
+   *  every diagram. */
+  readonly kind?: EditingModel;
 }
 
 /** Runs a command in the registry, with `args` when given. */
@@ -55,6 +59,55 @@ export interface ActionBinding extends BindingFields {
 
 /** One key and what it does. */
 export type KeyBinding = CommandBinding | ActionBinding;
+
+/** The session's action a kind's key that walks asks for, by its way. */
+const WALKS = {
+  left: 'selectLeft',
+  right: 'selectRight',
+  up: 'selectUp',
+  down: 'selectDown',
+} as const;
+
+/**
+ * The keys the kinds `kinds` bring, as bindings: each chord of a kind's
+ * `keys`, for that kind alone (`kind`), running the kind's own command of
+ * that short name under its full name (`custom:timeline/addAfter`) or
+ * else the built-in command named, and a key that walks (`{ walk }`)
+ * asking for the session's own action that way. Put them after the
+ * bindings they should win over: `defaultBindings(kinds)` is the list an
+ * editor given kinds starts from.
+ */
+export function kindBindings(kinds: readonly Kind[] | undefined): KeyBinding[] {
+  const out: KeyBinding[] = [];
+  if (!Array.isArray(kinds)) return out;
+  for (const kind of kinds as readonly Kind[])
+    for (const [keys, value] of Object.entries(kind?.keys ?? {})) {
+      const key = typeof value === 'string' ? { command: value } : value;
+      if (key && 'walk' in key) {
+        const type = WALKS[key.walk];
+        const { walk: _walk, ...rest } = key;
+        if (type)
+          out.push({
+            ...rest,
+            keys,
+            action: { type },
+            kind: kind.name as EditingModel,
+          });
+        continue;
+      }
+      if (typeof key?.command !== 'string') continue;
+      const { command, ...rest } = key;
+      out.push({
+        ...rest,
+        keys,
+        command: kind.commands?.[command]
+          ? kindCommandName(kind, command)
+          : command,
+        kind: kind.name as EditingModel,
+      });
+    }
+  return out;
+}
 
 /** Options of `createKeymap` and `findConflicts`. */
 export interface KeymapOptions {
@@ -135,22 +188,22 @@ export function createKeymap(
   const map = new Map<string, KeyBinding>();
   const own = new Map<EditingModel, Map<string, KeyBinding>>();
   for (const b of bindings)
-    if (b.diagram !== undefined && applies(b, platform))
-      own.set(b.diagram, new Map());
+    if (b.kind !== undefined && applies(b, platform))
+      own.set(b.kind, new Map());
   for (const b of bindings) {
     if (!applies(b, platform)) continue;
     const id = chordId(b.keys, platform);
-    if (b.diagram === undefined) {
+    if (b.kind === undefined) {
       map.set(id, b);
       for (const m of own.values()) m.set(id, b);
-    } else own.get(b.diagram)?.set(id, b);
+    } else own.get(b.kind)?.set(id, b);
   }
-  /** The bindings in force in a diagram of model `diagram`. */
-  const mapIn = (diagram: EditingModel | undefined): Map<string, KeyBinding> =>
-    (diagram !== undefined && own.get(diagram)) || map;
+  /** The bindings in force in a diagram of model `kind`. */
+  const mapIn = (kind: EditingModel | undefined): Map<string, KeyBinding> =>
+    (kind !== undefined && own.get(kind)) || map;
   const results = new Map(bindings.map(b => [b, resultOf(b)]));
   const find = (e: KeyEventFields): KeyBinding | undefined => {
-    const m = mapIn(e.diagram);
+    const m = mapIn(e.kind);
     for (const id of eventIds(e)) {
       const b = m.get(id);
       if (b) return b;
@@ -167,7 +220,7 @@ export function createKeymap(
   };
   /** Whether `b` is the binding in force for its chord where it applies. */
   const inForce = (b: KeyBinding): boolean =>
-    mapIn(b.diagram).get(chordId(b.keys, platform)) === b;
+    mapIn(b.kind).get(chordId(b.keys, platform)) === b;
   const shortcut = (command: string, args?: unknown): string | undefined =>
     bindings.find(
       b =>
@@ -274,7 +327,7 @@ export function findConflicts(
   for (const b of bindings) {
     if (!applies(b, platform)) continue;
     // A binding for one model of editing meets only the others for it.
-    const id = `${b.diagram ?? ''}|${chordId(b.keys, platform)}`;
+    const id = `${b.kind ?? ''}|${chordId(b.keys, platform)}`;
     groups.set(id, [...(groups.get(id) ?? []), b]);
   }
   return [...groups.values()]

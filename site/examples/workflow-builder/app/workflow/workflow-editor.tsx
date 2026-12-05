@@ -6,7 +6,7 @@ import { RailItem } from '@/components/lineweight/editor/tool-rail';
 import { CodeIcon } from '@/components/lineweight/icons/code';
 import { PlayIcon } from '@/components/lineweight/icons/play';
 import { StopIcon } from '@/components/lineweight/icons/stop';
-import { kinds } from '../../workflow/kinds';
+import { stepTypes } from '../../workflow/step-types';
 
 // [!mark rail:17]
 function StepRail() {
@@ -14,15 +14,19 @@ function StepRail() {
     <>
       <RailItem
         label='Trigger'
-        spec={kinds.newStep('trigger')}
+        spec={stepTypes.newStep('trigger')}
         icon={<PlayIcon />}
       />
       <RailItem
         label='Action'
-        spec={kinds.newStep('action')}
+        spec={stepTypes.newStep('action')}
         icon={<CodeIcon />}
       />
-      <RailItem label='End' spec={kinds.newStep('end')} icon={<StopIcon />} />
+      <RailItem
+        label='End'
+        spec={stepTypes.newStep('end')}
+        icon={<StopIcon />}
+      />
     </>
   );
 }
@@ -33,8 +37,8 @@ export function WorkflowEditor({ initialDoc }: { initialDoc: DiagramDoc }) {
       {/* [!mark editor:13] */}
       <Editor
         defaultDoc={initialDoc}
-        shapes={kinds.pack.shapes}
-        canConnect={kinds.canConnect} // [!note Asked about every line as it is drawn, so only lines the kinds allow are made.]
+        shapes={stepTypes.pack.shapes}
+        canConnect={stepTypes.canConnect} // [!note Asked about every line as it is drawn, so only lines the types allow are made.]
         railItems={<StepRail />}
         templates={null}
         lists={false}

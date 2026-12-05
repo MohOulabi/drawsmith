@@ -6,10 +6,10 @@ import { type RunEvent, runWorkflow } from '@drawsmith/workflow/run';
 import { describe, expect, it } from 'vitest';
 import {
   DATA,
-  KINDS,
   pipelineHandlers,
   type Row,
   RULES,
+  STEP_TYPES,
   samplePipeline,
   type Table,
 } from './pipeline.ts';
@@ -20,7 +20,7 @@ async function run(doc: DiagramDoc) {
   const out: Record<string, readonly Row[] | Table> = {};
   const events: RunEvent[] = [];
   const ended = await runWorkflow(
-    KINDS,
+    STEP_TYPES,
     doc,
     pipelineHandlers(DATA, (name, value) => {
       out[name] = value;
@@ -68,7 +68,7 @@ describe('the pipeline', () => {
     const doc = samplePipeline();
     doc.nodes.push({
       id: 'nobody',
-      ...KINDS.newStep('split', {
+      ...STEP_TYPES.newStep('split', {
         meta: { settings: { field: 'customer', equals: 'nobody' } },
       }),
     });
@@ -101,7 +101,9 @@ describe('the pipeline', () => {
   });
 
   it('draws top to bottom, ins on the top and outs on the bottom', () => {
-    const [split] = KINDS.pack.shapes.filter(s => s.name === 'custom:split');
+    const [split] = STEP_TYPES.pack.shapes.filter(
+      s => s.name === 'custom:split'
+    );
     expect(split?.ports).toEqual([
       { name: 'rows', x: 0.5, y: 0, dir: 'top' },
       { name: 'matched', x: 1 / 3, y: 1, dir: 'bottom' },
@@ -111,9 +113,9 @@ describe('the pipeline', () => {
 
   it('refuses a table into a filter, and a loop', () => {
     const doc = samplePipeline();
-    doc.nodes.push({ id: 'f', ...KINDS.newStep('filter') });
+    doc.nodes.push({ id: 'f', ...STEP_TYPES.newStep('filter') });
     expect(
-      KINDS.canConnect({
+      STEP_TYPES.canConnect({
         from: { id: 'count', port: 'table' },
         to: { id: 'f', port: 'in' },
         dragging: 'to',
@@ -125,7 +127,7 @@ describe('the pipeline', () => {
     });
     // A sink takes a table.
     expect(
-      KINDS.canConnect({
+      STEP_TYPES.canConnect({
         from: { id: 'count', port: 'table' },
         to: { id: 'open', port: 'data' },
         dragging: 'to',
@@ -135,7 +137,7 @@ describe('the pipeline', () => {
     // The join's rows back into the split would close a loop.
     doc.edges = doc.edges.filter(e => e.id !== 'e1');
     expect(
-      KINDS.canConnect({
+      STEP_TYPES.canConnect({
         from: { id: 'join', port: 'rows' },
         to: { id: 'paid', port: 'rows' },
         dragging: 'to',
@@ -165,7 +167,10 @@ describe('deleting a step of the pipeline', () => {
     { name: DELETE_AND_JOIN, run: deleteAndJoin, needs: ['delete' as const] },
   ];
   function deleted(doc: DiagramDoc, ids: string[]): DiagramDoc {
-    const store = createDiagramStore({ doc, canConnect: KINDS.canConnect });
+    const store = createDiagramStore({
+      doc,
+      canConnect: STEP_TYPES.canConnect,
+    });
     store.select(ids);
     runCommand(store, COMMANDS, DELETE_AND_JOIN, {});
     return store.getState().doc;
@@ -173,7 +178,7 @@ describe('deleting a step of the pipeline', () => {
 
   it('joins across a filter', () => {
     const doc = samplePipeline();
-    doc.nodes.push({ id: 'f', ...KINDS.newStep('filter') });
+    doc.nodes.push({ id: 'f', ...STEP_TYPES.newStep('filter') });
     doc.edges = doc.edges.map(e =>
       e.id === 'e1' ? { ...e, to: 'f', toPort: 'in' } : e
     );
@@ -206,7 +211,7 @@ describe('deleting a step of the pipeline', () => {
     // An aggregate's table that reached a filter, as a file may hold: with
     // the filter gone, the table is not joined into the split's rows.
     const doc = samplePipeline();
-    doc.nodes.push({ id: 'f', ...KINDS.newStep('filter') });
+    doc.nodes.push({ id: 'f', ...STEP_TYPES.newStep('filter') });
     doc.edges = doc.edges.filter(e => e.id !== 'e1' && e.id !== 'e5');
     doc.edges.push(
       { id: 'tf', from: 'count', fromPort: 'table', to: 'f', toPort: 'in' },

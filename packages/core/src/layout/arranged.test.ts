@@ -139,6 +139,89 @@ describe('a document where some nodes have positions', () => {
     });
   });
 
+  it('makes room in line with nodes placed in the document that may move', async () => {
+    const before = doc({
+      nodes: [
+        { id: 'api', label: 'API' },
+        { id: 'worker', label: 'Worker' },
+        { id: 'db', label: 'Database' },
+      ],
+      edges: [
+        { id: 'e2', from: 'api', to: 'worker' },
+        { id: 'e3', from: 'worker', to: 'db' },
+      ],
+    });
+    const first = await layoutDoc(before, testSizes(before));
+    if (!first.ok) throw new Error('not laid out');
+    const placed = before.nodes.map(n => {
+      const b = box(first.geometry, n.id);
+      return { ...n, x: b.x, y: b.y };
+    });
+    const sizes = new Map(
+      first.geometry.nodes.map(b => [b.id, { w: b.w, h: b.h }])
+    );
+    const after = doc({
+      nodes: [...placed, { id: 'queue', label: 'Queue' }],
+      edges: [
+        { id: 'e1', from: 'api', to: 'queue' },
+        { id: 'e4', from: 'queue', to: 'worker' },
+        { id: 'e3', from: 'worker', to: 'db' },
+      ],
+    });
+    const out = await arranged(after, { mayMove: sizes });
+    expect(out.arranged).toEqual({
+      placed: ['queue'],
+      moved: ['worker', 'db'],
+    });
+    // Without it every place is a pin, and nothing moves.
+    const pinned = await arranged(after);
+    expect(pinned.arranged?.moved).toEqual([]);
+  });
+
+  it('pushes neighbours clear of a node that may move and grew', async () => {
+    const d = doc({
+      direction: 'LR',
+      nodes: [
+        { id: 'a', label: 'A', x: 0, y: 0, w: 300, h: 40 },
+        { id: 'b', label: 'B', x: 160, y: 0, w: 80, h: 40 },
+      ],
+      edges: [],
+    });
+    const mayMove = new Map([
+      ['a', { w: 80, h: 40 }],
+      ['b', { w: 80, h: 40 }],
+    ]);
+    const out = await arranged(d, { mayMove });
+    expect(box(out.geometry, 'a')).toMatchObject({ x: 0, y: 0 });
+    expect(nodeOverlaps(out.geometry)).toEqual([]);
+    expect(out.arranged?.moved).toEqual(['b']);
+  });
+
+  it('places again a node that may move and lies on a pinned one', async () => {
+    const d = doc({
+      nodes: [
+        { id: 'back', label: 'Back', x: 0, y: 0, w: 80, h: 40 },
+        { id: 'under', label: 'Under', x: 20, y: 10, w: 80, h: 40 },
+      ],
+      edges: [{ id: 'e', from: 'back', to: 'under' }],
+    });
+    const out = await arranged(d, {
+      mayMove: new Map([['under', { w: 80, h: 40 }]]),
+    });
+    expect(box(out.geometry, 'back')).toMatchObject({ x: 0, y: 0 });
+    expect(nodeOverlaps(out.geometry)).toEqual([]);
+    expect(out.arranged?.placed).toEqual(['under']);
+  });
+
+  it('draws a document whose every place is a pin as given', async () => {
+    const out = await layoutDoc(SERVICES, testSizes(SERVICES), {
+      elk: NO_ELK,
+      mayMove: new Map([['nobody', { w: 1, h: 1 }]]),
+      routes: 'none',
+    });
+    expect(out.ok && out.method).toBe('arranged');
+  });
+
   it('drops the waypoints of edges to a node it placed', async () => {
     const d = doc({
       ...SERVICES,

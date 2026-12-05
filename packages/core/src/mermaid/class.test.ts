@@ -54,6 +54,16 @@ describe('class diagrams', () => {
     expect(node(r, 'Animal')?.compartments).toEqual([['+int age'], ['+run()']]);
   });
 
+  it('makes the runs of blanks in a member one space, as Mermaid draws them', () => {
+    const r = read(
+      '  class Pet {\n    -String  name$\n    +feed(  Food\tf)\n  }'
+    );
+    expect(node(r, 'Pet')?.compartments).toEqual([
+      ['-String name$'],
+      ['+feed( Food f)'],
+    ]);
+  });
+
   it('leaves out an empty compartment, and a class with no members is a plain box', () => {
     const r = read('  class Shape {\n    +draw()\n  }\n  class Duck');
     expect(node(r, 'Shape')?.compartments).toEqual([['+draw()']]);

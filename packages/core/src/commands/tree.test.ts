@@ -292,6 +292,7 @@ function contextOf(d: DiagramDoc) {
     doc: d,
     selection: [],
     entered: null,
+    row: null,
     newId: () => 'x',
     policy: {},
     ignorePolicy: false,

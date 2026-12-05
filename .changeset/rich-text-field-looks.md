@@ -1,0 +1,6 @@
+---
+'@drawsmith/dom': minor
+'@drawsmith/react': minor
+---
+
+The text field shows a label's looks while it is typed. A label in several looks, or one given a look while its field is open, is edited in a field that draws each run in its look and reads its text and looks back after each input; a label in one look keeps the plain field. The field's record (`TextField`) carries `value`, `selection`, `over` (which looks the whole selection has), `revision`, and `looks`, the runs as CSS (`FieldRun`: colours as theme variables, sizes at the field's scale, and `join` where an Arabic letter joins across a change of look). `FieldEvent` gains `style` and `unstyle`, which a formatting bar sends for the selection, and `paste`, which takes the clipboard's text and HTML: bold, italic, underline, a line through and links are read from the HTML and placed at the selection. Mod+K in the field replies `link`, and the canvas asks for the address in a field of its own (`fieldLink`, `fieldLinkRefused` in the labels), which takes only an address `isUsableLink` takes, and an empty one removes the link. Once a look has changed in the field, Mod+Z and Mod+Shift+Z undo and redo in it, step by typing burst. Focus moving into a part of the page marked `data-drawsmith-keeps-field` leaves the field open.

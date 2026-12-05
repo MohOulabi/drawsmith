@@ -433,7 +433,7 @@ export function createSnap(
     const found = best.filter(i => i >= 0);
     if (!found.length) return;
     const guide: SizeGuide = {
-      kind: 'size',
+      type: 'size',
       axis: AXES[a] as SizeGuide['axis'],
       size,
       boxes: [
@@ -487,7 +487,7 @@ export function createSnap(
             };
           });
         const guide: AlignGuide = {
-          kind: 'align',
+          type: 'align',
           axis: AXES[a] as AlignGuide['axis'],
           at,
           from,
@@ -522,7 +522,7 @@ export function createSnap(
     groups.sort((p, q) => p.size - q.size);
     for (const g of groups) {
       const guide: GapGuide = {
-        kind: 'gap',
+        type: 'gap',
         axis: AXES[a] as GapGuide['axis'],
         size: g.size,
         gaps: g.gaps.sort((p, q) => p.start - q.start || p.at - q.at),

@@ -6,6 +6,7 @@ import type { DiagramDoc, Point } from '@drawsmith/core';
 import type { StepOptions } from '@drawsmith/core/edit';
 import {
   addBeside,
+  type ImportFrom,
   type InsertContext,
   type InsertResult,
   replaceDoc,
@@ -23,15 +24,22 @@ export interface ImportDocValue {
    * them. `options.step` names the undo step (a template's name, say);
    * absent, it is named as a paste. `options.at`, a point on the canvas,
    * puts the top left of what is added there instead, as a drop does.
+   * The root's `onImport` is asked first, told `options.format` (absent:
+   * `drawsmith`) and `options.warnings`, and a refusal resolves to
+   * an error whose message is `refused`, with nothing changed.
    */
   beside(
     doc: DiagramDoc,
-    options?: StepOptions & { readonly at?: Point }
+    options?: StepOptions & { readonly at?: Point } & ImportFrom
   ): Promise<InsertResult>;
   /** Puts `doc` in place of the diagram as one undo step, a mind map or a
    *  sequence diagram as one region, laying it out first when its nodes
-   *  are not all placed. `options.step` names the step, as for `beside`. */
-  replace(doc: DiagramDoc, options?: StepOptions): Promise<InsertResult>;
+   *  are not all placed. `options.step` names the step, and `onImport` is
+   *  asked first, as for `beside`. */
+  replace(
+    doc: DiagramDoc,
+    options?: StepOptions & ImportFrom
+  ): Promise<InsertResult>;
 }
 
 /** Adding a document beside the diagram, or replacing the diagram with

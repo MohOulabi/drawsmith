@@ -52,7 +52,8 @@ export interface Arranged {
 
 /**
  * Node and frame boxes for a document laid out by the keeper. A node with
- * a position in the document is pinned there; one in `earlier` (boxes from
+ * a position in the document is pinned there, unless `mayMove` holds it,
+ * when it starts there as one in `earlier` does; one in `earlier` (boxes from
  * an earlier layout of this diagram) starts where it was and makes room if
  * it grew; any other node is new. Also gives the document to route, with
  * the waypoints dropped from edges with an end it placed, and from edges
@@ -63,9 +64,10 @@ export function placeKept(
   doc: DiagramDoc,
   p: Prepared,
   earlier: ReadonlyMap<Id, Rect>,
-  notes: LayoutNote[]
+  notes: LayoutNote[],
+  mayMove: ReadonlySet<Id> = new Set()
 ): PlacedBoxes & Arranged & { doc: DiagramDoc } {
-  const filled = filledIn(p, earlier);
+  const filled = filledIn(p, earlier, mayMove);
   /* A turned node takes the room of its bounds, the box round it as drawn:
      the keeper is given that box, and the node's own box is put back in
      the middle of where it lands. `start` is where each node's room was,
@@ -100,7 +102,7 @@ export function placeKept(
       const box: ArrangeBox = { id: n.id, w: s.w, h: s.h };
       if (frame !== undefined) box.frame = frame;
       const was = earlierRooms.get(n.id);
-      if (n.x !== undefined && n.y !== undefined) {
+      if (n.x !== undefined && n.y !== undefined && !mayMove.has(n.id)) {
         const room = roomOf(n.id, { x: n.x, y: n.y, ...own });
         box.x = room.x;
         box.y = room.y;
@@ -235,7 +237,11 @@ export function placeKept(
  * itself, by as little as it can, to where it fits; otherwise every box
  * beyond it would be pushed again each time one more is filled in.
  */
-function filledIn(p: Prepared, earlier: ReadonlyMap<Id, Rect>): Set<Id> {
+function filledIn(
+  p: Prepared,
+  earlier: ReadonlyMap<Id, Rect>,
+  mayMove: ReadonlySet<Id>
+): Set<Id> {
   const out = new Set<Id>();
   for (const n of p.nodes) {
     const was = earlier.get(n.id);
@@ -243,7 +249,7 @@ function filledIn(p: Prepared, earlier: ReadonlyMap<Id, Rect>): Set<Id> {
     if (
       was &&
       n.compartments &&
-      n.x === undefined &&
+      (n.x === undefined || mayMove.has(n.id)) &&
       (s.w > was.w || s.h > was.h)
     )
       out.add(n.id);
@@ -276,6 +282,13 @@ function jumped(
   return false;
 }
 
+/** Whether two boxes share more than an edge. */
+function crosses(a: Rect, b: Rect): boolean {
+  return (
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+  );
+}
+
 function count(n: number): string {
   return `${n} node${n === 1 ? '' : 's'}`;
 }
@@ -300,7 +313,29 @@ export async function layoutKept(
     shapes: ShapeRegistry
   ) => Promise<EdgePath[]>
 ): Promise<LayoutDocResult | undefined> {
-  const earlier = new Map((o.previous?.nodes ?? []).map(n => [n.id, n]));
+  const earlier = new Map<Id, Rect>(
+    (o.previous?.nodes ?? []).map(n => [n.id, n])
+  );
+  // A node that may make room starts at its place in the document, at the
+  // size it was drawn at. One that lies on a pinned node there, put back
+  // under it by an undo, is placed again as a new node is.
+  const mayMove = new Set<Id>();
+  if (o.mayMove) {
+    const size = new Map(sizes.nodes.map(z => [z.id, z]));
+    const pins: Rect[] = [];
+    for (const n of doc.nodes) {
+      const s = size.get(n.id);
+      if (s && n.x !== undefined && n.y !== undefined && !o.mayMove.has(n.id))
+        pins.push({ x: n.x, y: n.y, w: s.w, h: s.h });
+    }
+    for (const n of doc.nodes) {
+      const was = o.mayMove.get(n.id);
+      if (!was || n.x === undefined || n.y === undefined) continue;
+      mayMove.add(n.id);
+      const at = { x: n.x, y: n.y, ...was };
+      if (!pins.some(r => crosses(r, at))) earlier.set(n.id, at);
+    }
+  }
   if (
     !doc.nodes.some(
       n =>
@@ -310,14 +345,13 @@ export async function layoutKept(
   )
     return undefined;
   const p = prepare(doc, sizes, shapes, notes, o);
-  const placed = placeKept(doc, p, earlier, notes);
-  const edges = await route(
-    placed.doc,
-    placed.nodes,
-    placed.ends,
-    sizes,
-    shapes
-  );
+  const placed = placeKept(doc, p, earlier, notes, mayMove);
+  // With `routes: 'none'` the caller routes the lines itself, round what
+  // it drew before: none are routed here.
+  const edges =
+    o.routes === 'none'
+      ? []
+      : await route(placed.doc, placed.nodes, placed.ends, sizes, shapes);
   if (o.signal?.aborted) {
     notes.push(layoutNote('aborted', 'The layout was cancelled.'));
     return { ok: false, reason: 'aborted', notes };

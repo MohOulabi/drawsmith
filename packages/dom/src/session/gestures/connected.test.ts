@@ -11,10 +11,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NewNodeRequest, PortClickRequest } from '../connected';
 import { connectedCopy } from '../connected-copy';
 import type { EditorExtension } from '../extension';
+import { DEFAULT_FEEL } from '../feel';
 import type { EditorOptions, EditorSession } from '../session';
 import { setUpSessions } from '../test-session';
 import { CONNECT_TOOL } from './connect';
-import { PORT_OFFSET } from './ports';
 
 // happy-dom lays nothing out, so the canvas is given a size by hand, and
 // animation frames are run by the tests.
@@ -89,7 +89,7 @@ function box(editor: EditorSession, id: string) {
 
 function sidePoint(editor: EditorSession, id: string, side: string): Point {
   const b = box(editor, id);
-  const o = PORT_OFFSET / editor.viewport.get().zoom;
+  const o = DEFAULT_FEEL.connect.offset / editor.viewport.get().zoom;
   const at: Record<string, Point> = {
     top: { x: b.x + b.w / 2, y: b.y - o },
     right: { x: b.x + b.w + o, y: b.y + b.h / 2 },

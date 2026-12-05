@@ -51,7 +51,7 @@ const Elements = memo(function Elements(props: {
       {props.elements.map((el, i) => {
         if (el.type !== 'g')
           // biome-ignore lint/suspicious/noArrayIndexKey: records never reorder
-          return <SceneNode key={i} el={el} />;
+          return <SceneNode key={i} el={el} links={false} />;
         const { type: _, children, ...rest } = el;
         return (
           // biome-ignore lint/suspicious/noArrayIndexKey: records never reorder

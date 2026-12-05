@@ -319,7 +319,7 @@ export function App({
               value={text}
               readOnly={streaming}
               spellCheck={false}
-              aria-label='Mermaid text'
+              aria-label='Mermaid or JSON text'
               onChange={e => {
                 setSample('');
                 edit(e.target.value);

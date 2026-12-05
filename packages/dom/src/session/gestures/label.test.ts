@@ -7,12 +7,12 @@ import {
 } from '@drawsmith/core/edit';
 import { labelCentre, labelPlaceAt } from '@drawsmith/core/routing/edit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_FEEL } from '../feel';
 import {
   createEditor,
   type EditorOptions,
   type EditorSession,
 } from '../session';
-import { LABEL_SNAP, OFF_LINE_LIMIT } from './label';
 
 // happy-dom lays nothing out, so the canvas is given a size by hand, and
 // animation frames are run by the tests.
@@ -226,7 +226,7 @@ describe('dragging a line’s label', () => {
   it('snaps onto its line, and not with Cmd or Ctrl held', async () => {
     const { store, editor } = await open();
     const from = centre(labelBox(editor, 'ab'));
-    const off = LABEL_SNAP / 2;
+    const off = DEFAULT_FEEL.label.snap / 2;
     drag(editor, from, { x: from.x - 80, y: from.y + off });
     await settled(editor, store);
     expect(edge(store, 'ab')?.labelOffset).toBeUndefined();
@@ -249,7 +249,7 @@ describe('dragging a line’s label', () => {
     drag(editor, from, { x: from.x, y: from.y - 400 });
     await settled(editor, store);
     expect(edge(store, 'ab')?.labelOffset).toBe(
-      Math.round(OFF_LINE_LIMIT * box.h)
+      Math.round(DEFAULT_FEEL.label.limit * box.h)
     );
   });
 

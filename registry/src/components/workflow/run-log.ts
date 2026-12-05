@@ -33,7 +33,7 @@ function about(doc: DiagramDoc, id: Id): Pick<LogLine, 'step' | 'name'> {
  * The lines an event adds to the log, by event: none for a step starting
  * or a value arriving; `finished` with the outs taken, `held`, `failed`
  * with its reason and words, and `ended` with how the run ended. A host
- * gives its own `lines` for lines by kind.
+ * gives its own `lines` for lines by type.
  */
 export function eventLines(doc: DiagramDoc, event: RunEvent): LogLine[] {
   const at = event.at;

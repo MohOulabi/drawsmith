@@ -2,7 +2,7 @@
 import type { DiagramDoc, Point } from '@drawsmith/core';
 import type { Abilities, DiagramStore, EditPolicy } from '@drawsmith/core/edit';
 import { describe, expect, it } from 'vitest';
-import { PORT_OFFSET } from './gestures/ports';
+import { DEFAULT_FEEL } from './feel';
 import type { EditorSession } from './session';
 import { setUpSessions } from './test-session';
 
@@ -37,7 +37,7 @@ function center(editor: EditorSession, id: string): Point {
 function right(editor: EditorSession, id: string): Point {
   const b = box(editor, id);
   return {
-    x: b.x + b.w + PORT_OFFSET / editor.viewport.get().zoom,
+    x: b.x + b.w + DEFAULT_FEEL.connect.offset / editor.viewport.get().zoom,
     y: b.y + b.h / 2,
   };
 }
@@ -195,7 +195,11 @@ describe('every switch on', () => {
       ...DOC,
       nodes: DOC.nodes.map(n => (n.id === 'a' ? { ...n, locked: true } : n)),
     };
-    const { store, editor } = await s.open(locked);
+    // The rectangle a drag on it draws takes only what lies wholly
+    // inside, so the Delete after it finds nothing unlocked.
+    const { store, editor } = await s.open(locked, {
+      feel: { marquee: { rule: 'inside' } },
+    });
     store.select(['a']);
     s.runFrames();
     expect(editor.getOverlay().handles).toEqual([]);

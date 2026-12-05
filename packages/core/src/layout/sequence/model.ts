@@ -96,6 +96,8 @@ export interface SequenceModel {
   /** Each visible node's measured size, with a fragment's guard and
    *  section label sizes when sizing gave them. */
   measured: Map<Id, NodeSize>;
+  /** Laid out afresh: the room and drops a person gave are not read. */
+  fresh: boolean;
 }
 
 /** The span of a `messageRange` among `count` messages. */
@@ -122,12 +124,14 @@ function holds(outer: Span, inner: Span): boolean {
  *  drawing as text arrives: a fragment with no range yet is one just
  *  opened, read as empty after the last message, where its first message
  *  will go (without `drawn` it is drawn below with the other nodes); and a
- *  note new since, after the last message, was written inside it. */
+ *  note new since, after the last message, was written inside it.
+ *  `fresh` leaves out the room and drops a person gave. */
 export function readSequence(
   doc: DiagramDoc,
   p: Prepared,
   sizes?: Sizes,
-  drawn?: Set<Id>
+  drawn?: Set<Id>,
+  fresh = false
 ): SequenceModel {
   const isLifeline = (n: DiagramNode) => n.shape === 'lifeline';
   const lifelines = p.nodes.filter(isLifeline);
@@ -255,7 +259,45 @@ export function readSequence(
     others,
     crossing,
     measured: new Map((sizes?.nodes ?? []).map(s => [s.id, s])),
+    fresh,
   };
+}
+
+/**
+ * The room a person gave one thing of a row of things (`room` on a
+ * message, or on a lifeline), as layout reads it: none when it is absent
+ * or `fresh` is set, and less than none only when the thing before also
+ * holds `room` (`before`, absent for the first), so a thing added between
+ * two that were pulled close is given its full space and lands on
+ * neither.
+ */
+export function roomOf(
+  room: number | undefined,
+  before: number | undefined,
+  fresh: boolean
+): number {
+  if (fresh || room === undefined || !Number.isFinite(room)) return 0;
+  return room >= 0 || before !== undefined ? room : 0;
+}
+
+/** The room of message `i` that counts (`roomOf`): a message not drawn
+ *  has none, and the message before it decides whether less than none
+ *  counts. */
+export function messageRoom(m: SequenceModel, i: number): number {
+  const msg = m.messages[i];
+  if (!msg?.drawn) return 0;
+  return roomOf(msg.edge.room, m.messages[i - 1]?.edge.room, m.fresh);
+}
+
+/** The room of the lifeline at drawing place `i` that counts (`roomOf`):
+ *  the space before it in the document's order, which in a diagram read
+ *  right to left is the gap after it as drawn. The first lifeline has
+ *  nothing before it and none. */
+export function lifelineRoom(m: SequenceModel, i: number): number {
+  const rtl = m.doc.direction === 'RL';
+  const before = m.lifelines[rtl ? i + 1 : i - 1];
+  if (!before) return 0;
+  return roomOf(m.lifelines[i]?.room, before.room, m.fresh);
 }
 
 /** The bars on `lifeline` that are active at message `row`. */

@@ -204,9 +204,16 @@ async function mermaidText(
   problems: Problem[]
 ): Promise<string> {
   const { toMermaid } = await import('@drawsmith/core/mermaid/write');
+  // The kinds' shapes are written as their stand-ins too.
+  const shapes = ctx.options.kinds
+    ? (await import('@drawsmith/core')).shapesWithKinds(
+        ctx.options.shapes,
+        ctx.options.kinds
+      )
+    : ctx.options.shapes;
   const written = toMermaid(doc, {
     ...(options.type ? { type: options.type } : {}),
-    ...(ctx.options.shapes ? { shapes: ctx.options.shapes } : {}),
+    ...(shapes ? { shapes } : {}),
   });
   for (const w of written.warnings)
     problems.push({

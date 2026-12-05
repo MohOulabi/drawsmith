@@ -1,4 +1,5 @@
-// Frame times at 200 and at 2,000 nodes.
+// Frame times at 200 and at 2,000 nodes, and dragging a lifeline of a
+// sequence diagram of 10 lifelines and 200 messages.
 //
 // One part of the editing page's check, run in order with the others by
 // check-edit.ts, or on its own:
@@ -10,6 +11,34 @@ import { holdFrames } from '@drawsmith/checks/timing';
 import type { DiagramDoc, Point, Rect } from '@drawsmith/core';
 import { edgesThroughNodes } from '../../../../packages/core/src/routing/test-checks.ts';
 import { type EditPage, runAlone } from './page.ts';
+
+/** A sequence diagram of `lifelines` lifelines and `messages` messages,
+ *  each message to the next lifeline round, with a few bars. */
+function sequenceOf(lifelines: number, messages: number): DiagramDoc {
+  const nodes: DiagramDoc['nodes'] = Array.from(
+    { length: lifelines },
+    (_, i) => ({ id: `l${i}`, label: `Service ${i + 1}`, shape: 'lifeline' })
+  );
+  for (let i = 0; i < messages; i += 20)
+    nodes.push({
+      id: `bar${i}`,
+      shape: 'rect',
+      lifeline: `l${(i + 1) % lifelines}`,
+      messageRange: { from: i, to: i + 1 },
+    });
+  return {
+    version: 1,
+    kind: 'sequence',
+    nodes,
+    edges: Array.from({ length: messages }, (_, i) => ({
+      id: `m${i}`,
+      from: `l${i % lifelines}`,
+      to: `l${(i + 1 + (i % 3)) % lifelines}`,
+      variant: 'message' as const,
+      label: `call ${i + 1}`,
+    })),
+  };
+}
 
 /** Frame times at 200 and at 2,000 nodes. */
 export async function run(page: EditPage): Promise<void> {
@@ -40,6 +69,57 @@ export async function run(page: EditPage): Promise<void> {
     EXACT,
     check,
   } = page;
+
+  // A lifeline of a sequence diagram of 10 lifelines and 200 messages
+  // dragged round a loop: each frame lays out the one region and draws
+  // what changed.
+  {
+    console.log('\ndragging a lifeline of 10 lifelines and 200 messages');
+    const seq = sequenceOf(10, 200);
+    await evaluate(`${STORE()}.load(${JSON.stringify(seq)})`);
+    check(
+      'the sequence diagram of 10 lifelines and 200 messages is drawn',
+      await until(
+        `${ED()}.getStatus() === 'ok' && ${ED()}.getGeometry()?.edges.length === 200`,
+        60_000
+      )
+    );
+    await Bun.sleep(300);
+    await settle();
+    const gs = await geometry();
+    const l4 = gs.nodes.find(n => n.id === 'l4');
+    if (l4)
+      await evaluate(
+        `(() => { const r = document.querySelector('.edit-canvas svg').getBoundingClientRect(); ${ED()}.viewport.set({ x: r.width / 2 - ${l4.x + l4.w / 2}, y: 120 - ${l4.y}, zoom: 1 }); })()`
+      );
+    await settle();
+    const tSeq = await holdFrames(pace, async () => {
+      const t = await timeDrag('10 lifelines, 200 messages, dragging l4', 'l4');
+      await evaluate(`${STORE()}.undo()`);
+      await settle();
+      return { busy: t.busy };
+    });
+    check(
+      '60 frames a second dragging a lifeline of 10 lifelines and 200 messages (p95 at or under 16.7 ms)',
+      tSeq.ok,
+      tSeq.detail,
+      { timing: tSeq.rest }
+    );
+    // With the processor slowed four times, said and not held: the bar
+    // above is stretched by the page's own pace.
+    if (browser.send) {
+      await browser.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+      const slow = await timeDrag(
+        '10 lifelines, 200 messages, dragging l4, the processor slowed four times',
+        'l4'
+      );
+      await browser.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+      await evaluate(`${STORE()}.undo()`);
+      await settle();
+      console.log(`     slowed four times: ${frameTimes(slow.busy)}`);
+    }
+    await shot('08-sequence-lifeline-drag');
+  }
 
   // Frame times.
   console.log('\nframe times');
@@ -332,6 +412,7 @@ export async function run(page: EditPage): Promise<void> {
         const sel = await evaluate<{
           selected: string[];
           inside: string[];
+          met: string[];
         }>(`(() => {
           const ed = ${ED()};
           const p = ed.viewport.toCanvas(${from.x}, ${from.y});
@@ -341,15 +422,21 @@ export async function run(page: EditPage): Promise<void> {
           const inside = ed.getGeometry().nodes
             .filter(n => n.x >= a.x && n.y >= a.y && n.x + n.w <= b.x && n.y + n.h <= b.y)
             .map(n => n.id).sort();
+          const met = ed.getGeometry().nodes
+            .filter(n => n.x <= b.x && n.y <= b.y && n.x + n.w >= a.x && n.y + n.h >= a.y)
+            .map(n => n.id).sort();
           const nodes = new Set(ed.getGeometry().nodes.map(n => n.id));
           const selected = [...${STORE()}.getState().selection].filter(id => nodes.has(id)).sort();
-          return { selected, inside };
+          return { selected, inside, met };
         })()`);
+        // It takes the nodes it touches: every node wholly inside, and
+        // none whose box it does not meet.
         check(
-          'merged, the selection rectangle selects the nodes wholly inside it',
+          'merged, the selection rectangle selects the nodes it touches',
           sel.selected.includes(pick) &&
-            sel.selected.join(' ') === sel.inside.join(' '),
-          `${sel.selected.length} selected, ${sel.inside.length} inside`
+            sel.inside.every(id => sel.selected.includes(id)) &&
+            sel.selected.every(id => sel.met.includes(id)),
+          `${sel.selected.length} selected, ${sel.inside.length} inside, ${sel.met.length} met`
         );
         await shot('09b-2000-merged-selection');
       } else check('an empty point to start a far selection from', false);

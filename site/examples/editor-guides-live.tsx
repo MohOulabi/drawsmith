@@ -32,6 +32,9 @@ export const EDITOR_GUIDE_LIVE: Record<string, ComponentType> = {
   'floating-ready-made': dynamic(() =>
     import('./floating-ready-made-live').then(m => m.FloatingReadyMadeLive)
   ),
+  'rich-text-editor': dynamic(() =>
+    import('./rich-text-editor-live').then(m => m.RichTextEditorLive)
+  ),
   'extensions-guide': dynamic(() =>
     import('./extensions-guide/app/edit/order-editor').then(m => m.OrderEditor)
   ),

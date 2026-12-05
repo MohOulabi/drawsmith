@@ -273,16 +273,17 @@ const fontsByName: BunPlugin = {
   },
 };
 
-/* Reading draw.io files (`./drawio`) uses the main entry for the little it
-   shares with it (repairing a document, the limits, the link rule), by
-   name: built, its imports of `../index` name `@drawsmith/core`, so it
-   adds only its own code and a page that never opens such a file never
-   loads it. */
-const drawioByName: BunPlugin = {
-  name: 'drawio-by-name',
+/* Reading draw.io files (`./drawio`) and JSON text (`./json`) uses the
+   main entry for the little each shares with it (repairing a document,
+   and for draw.io the limits and the link rule), by name: built, their
+   imports of `../index` name `@drawsmith/core`, so each adds only its own
+   code and a page that never reads such a text never loads it. */
+const mainByName: BunPlugin = {
+  name: 'main-by-name',
   setup(build) {
     build.onResolve({ filter: /^\.\.\/index$/ }, args =>
-      args.importer.includes('/src/drawio/')
+      args.importer.includes('/src/drawio/') ||
+      args.importer.includes('/src/json/')
         ? { path: '@drawsmith/core', external: true }
         : undefined
     );
@@ -357,7 +358,11 @@ export default defineConfig([
      whose rule seats their members (`./internal/layout/regions`). Hit testing and culling over a spatial index are
      their own entry (`./diagram-index`), so a page that shows a small diagram
      loads them only when it needs them. A document read as a graph, for a
-     program that runs what is drawn, is another (`./graph`). Drawing a source to an SVG string
+     program that runs what is drawn, is another (`./graph`), and so are
+     the helpers for writing a diagram kind (`./kind-kit`), the check of
+     one with no browser (`./kind-kit/test`), and the
+     library's own kinds as objects (`./kinds`), which only an editor
+     loads. Drawing a source to an SVG string
      in one call (`./render`) holds Mermaid, layout and the renderer
      together, for servers and build steps, so it is an entry of its own. */
     entry: [
@@ -366,6 +371,9 @@ export default defineConfig([
       'src/schema/index.ts',
       'src/geometry/query.ts',
       'src/graph/index.ts',
+      'src/kind-kit/index.ts',
+      'src/kind-kit/test.ts',
+      'src/kinds/own/index.ts',
       'src/layout/index.ts',
       'src/layout/elk-worker.ts',
       'src/layout/arranged.ts',
@@ -482,7 +490,7 @@ export default defineConfig([
     entry: ['src/drawio/index.ts'],
     ...shared,
     clean: false,
-    plugins: [stripInternal, drawioByName],
+    plugins: [stripInternal, mainByName],
   },
   {
     /* Making room below a node that grew: a build of its own, so it never
@@ -492,6 +500,29 @@ export default defineConfig([
     ...shared,
     clean: false,
     plugins: [stripInternal, makeRoomByName],
+  },
+  {
+    /* Reading a document written as JSON text, whole or as it arrives: a
+       build of its own, reaching the main entry by its published name, so
+       it adds only its own code and never changes how the core entries
+       are split. The viewer and an editor that is written into load it on
+       demand. */
+    name: 'json',
+    entry: ['src/json/index.ts'],
+    ...shared,
+    clean: false,
+    plugins: [stripInternal, mainByName],
+  },
+  {
+    /* Merging text that arrives with what a person did: a build of its
+       own, which only an editor that is written into loads. Matching an
+       answer that extends the canvas (`./stream/extend`) is an entry of
+       its own, loaded only by a writing that extends. */
+    name: 'stream',
+    entry: ['src/stream/index.ts', 'src/stream/extend.ts'],
+    ...shared,
+    clean: false,
+    plugins: [stripInternal],
   },
   {
     /* Writing draw.io files: a build of its own, so a page that only reads

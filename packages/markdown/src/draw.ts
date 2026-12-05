@@ -79,9 +79,9 @@ export interface DrawsmithMarkdownOptions
   /**
    * Added to every cache key, in memory and in `cacheDir`, and to the ids
    * of the drawings: the key cannot see inside the host's functions, so
-   * change it whenever what `shapes`, `layouts`, `icons`, `nodeSize` or
-   * `transformScene` draw changes, such as with a new version of the
-   * package they come from. A site that gives any of them with a
+   * change it whenever what `shapes`, `layouts`, `kinds`, `icons`,
+   * `nodeSize` or `transformScene` draw changes, such as with a new
+   * version of the package they come from. A site that gives any of them with a
    * `cacheDir` must set it, or a folder kept from a build before the
    * change keeps the old drawings.
    */
@@ -96,6 +96,7 @@ const DRAWING_KEYS = Object.keys({
   icons: true,
   shapes: true,
   layouts: true,
+  kinds: true,
   defaultLayout: true,
   transformScene: true,
   nodeSize: true,
@@ -243,6 +244,7 @@ export async function drawBlock(
       identity(options.icons),
       identity(options.shapes),
       identity(options.layouts),
+      identity(options.kinds),
       identity(options.nodeSize),
       identity(options.transformScene),
     ].join('\u0000')

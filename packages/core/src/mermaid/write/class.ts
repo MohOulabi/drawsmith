@@ -62,19 +62,21 @@ export function className(id: string, notes: Notes): string {
     return id;
   const inner = id;
   if (!/[`\n\r]/.test(inner) && inner) {
-    if (inner.includes(':'))
+    if (inner.includes(':')) {
       notes.add(
         'not-reimported',
         `Class "${id}" holds a ":", so it is read back wrapped in double quotes.`,
         id
       );
+      notes.names.set(id, `"${inner}"`);
+    }
     return `\`${inner}\``;
   }
   const safe = inner.replace(/[^\p{L}\p{N}_]+/gu, '_') || 'Class';
-  notes.add(
-    'renamed-id',
-    `"${id.slice(0, 60)}" cannot be a Mermaid class name; it is written as "${safe}".`,
-    id
+  notes.renamed(
+    id,
+    safe,
+    `"${id.slice(0, 60)}" cannot be a Mermaid class name; it is written as "${safe}".`
   );
   return safe;
 }
@@ -84,10 +86,10 @@ export function className(id: string, notes: Notes): string {
 function namespaceName(id: string, notes: Notes): string {
   if (/^[^\s{}`"]+$/.test(id)) return id;
   const safe = id.replace(/[\s{}`"]+/g, '_') || 'Namespace';
-  notes.add(
-    'renamed-id',
-    `"${id.slice(0, 60)}" cannot be a namespace name; it is written as "${safe.slice(0, 60)}".`,
-    id
+  notes.renamed(
+    id,
+    safe,
+    `"${id.slice(0, 60)}" cannot be a namespace name; it is written as "${safe.slice(0, 60)}".`
   );
   return safe;
 }

@@ -22,11 +22,17 @@ export type EditorAction =
    *  the session only tells whoever listens for `name`
    *  (`EditorSession.onAction`). */
   | { type: 'host'; name: string }
+  /** Stops text that is arriving where it is, as a host's stop button
+   *  does: the session tells whoever listens for `stopStreaming`. */
+  | { type: 'stopStreaming' }
   /** Adds to the selection the edges at it and what is at their other
    *  ends, one step each time. */
   | { type: 'selectConnected' }
   /** Adds to the selection everything connected to it. */
   | { type: 'selectReachable' }
+  /** Adds to the selection every message of a sequence diagram from the
+   *  first selected one on, and what starts there (`followingSelection`). */
+  | { type: 'selectFollowing' }
   /** Selects what the selected frames hold, or enters the one selected
    *  group that is not drawn and selects everything in it. */
   | { type: 'selectContents' }
@@ -51,6 +57,11 @@ export type EditorAction =
    *  while one element is selected that a typed character would start
    *  editing. */
   | { type: 'tool'; tool: string; node?: NodeSpec }
+  /** Puts the keys on the next handle a diagram kind shows by the
+   *  selected thing, going round, and says its name: Enter or Space then
+   *  presses a button, the arrows move by a grip, and Escape goes back to
+   *  the thing. */
+  | { type: 'nextHandle' }
   /** Moves the selection by key from element to element: to the next or
    *  previous in reading order (`extendNext` and `extendPrevious` add it
    *  to the selection instead), to the nearest in a direction, into a
@@ -64,9 +75,10 @@ export interface KeyInput {
   altKey: boolean;
   ctrlKey: boolean;
   metaKey: boolean;
-  /** The model of editing of the diagram the key went to, as `editingOf`
-   *  names it (`mindmap` for a mind map), whose own bindings then apply. */
-  diagram?: EditingModel;
+  /** The kind of the diagram the key went to, as `editingOf` names its
+   *  model of editing (`mindmap` for a mind map, a host kind's name),
+   *  whose own bindings then apply. */
+  kind?: EditingModel;
 }
 
 /** What the session asks of a keymap: a key to an action, or to null to

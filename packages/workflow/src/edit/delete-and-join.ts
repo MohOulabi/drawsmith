@@ -18,7 +18,10 @@ import {
   type CanConnect,
   type CanConnectQuestion,
   type Command,
+  connectRuleOf,
+  type DeleteArgs,
   deleteElements,
+  type KindCommand,
   type Op,
   type TargetArgs,
 } from '@drawsmith/core/edit';
@@ -47,7 +50,7 @@ function allowed(
  * flow across each deleted chain of nodes with one line in and one line
  * out. Opt in by listing it in `commands` with `needs: ['delete']`, so the
  * delete switch governs it as it does the built-in delete, and bind the
- * delete keys to it.
+ * delete keys to it, or give the workflow's kind `joinedDelete`.
  */
 export const deleteAndJoin: Command<TargetArgs> = (ctx, args) => {
   const plain = deleteElements(ctx, args);
@@ -64,6 +67,8 @@ export const deleteAndJoin: Command<TargetArgs> = (ctx, args) => {
   const read = new Set(graph.edges);
   const lines = new Map(doc.edges.map(e => [e.id, e]));
 
+  // The editor's rule, and the rules of the kinds the line is in.
+  const rule = connectRuleOf(ctx.policy.canConnect, ctx.kinds);
   const ops: Op[] = [];
   let next: DiagramDoc = after.doc;
   for (const line of doc.edges) {
@@ -105,7 +110,7 @@ export const deleteAndJoin: Command<TargetArgs> = (ctx, args) => {
       dragging: 'to',
       doc: next,
     };
-    if (!allowed(ctx.policy.canConnect, question)) continue;
+    if (!allowed(rule, question)) continue;
     // Setting an end drops its port unless given, its place and the bends.
     ops.push({
       op: 'update',
@@ -125,4 +130,23 @@ export const deleteAndJoin: Command<TargetArgs> = (ctx, args) => {
   // The joins first: a line that no longer ends on a deleted node is not
   // taken with it.
   return { ...plain, ops: [...ops, ...plain.ops] };
+};
+
+/**
+ * The delete that keeps the flow joined, as a kind's own form of the
+ * built-in delete: given a workflow's kind as its `deleteElements`, it
+ * runs in the built-in's place whenever everything deleted lies in the
+ * workflow, whatever deleted it (a key, a menu, a cut), and the delete
+ * switch governs it as it does the built-in.
+ *
+ * ```ts
+ * const kind = defineKind({
+ *   extends: steps.kind,
+ *   name: steps.kind.name,
+ *   commands: { deleteElements: joinedDelete },
+ * });
+ * ```
+ */
+export const joinedDelete: KindCommand<DeleteArgs> = {
+  run: (ctx, args) => deleteAndJoin(ctx, args),
 };

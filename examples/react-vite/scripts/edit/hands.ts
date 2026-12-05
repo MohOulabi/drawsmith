@@ -39,8 +39,9 @@ export async function run(page: EditPage): Promise<void> {
 
   // The hands people bring from draw.io, Figma and tldraw: each modifier's
   // meaning on each gesture (and the old meanings gone), copies by Alt and
-  // drag, Shift keeping to an axis, the rectangle taking lines and, with
-  // Alt, what it touches, selecting beneath, a step in paint order passing
+  // drag, Shift keeping to an axis, the rectangle taking the nodes it
+  // touches and the lines inside it and, with Alt, every line it touches
+  // too, selecting beneath, a step in paint order passing
   // only what overlaps, the small commands, a frame's body, and what was
   // found by hand.
   console.log('\nthe hands people bring');
@@ -330,7 +331,8 @@ export async function run(page: EditPage): Promise<void> {
       if (made) await undo();
     }
 
-    // The rectangle takes lines inside it, and with Alt what it touches.
+    // The rectangle takes the nodes it touches and the lines inside it,
+    // and with Alt every line it touches too.
     await evaluate(`${STORE()}.clearSelection()`);
     const aBox = (await geometry()).nodes.find(n => n.id === 'a') as Rect;
     const bBox = (await geometry()).nodes.find(n => n.id === 'b') as Rect;
@@ -345,21 +347,28 @@ export async function run(page: EditPage): Promise<void> {
       boxed.includes('ab') && boxed.includes('a') && boxed.includes('b'),
       boxed.join(' ')
     );
+    // Over the tops of a and b, above x.
     const band = [
       await at({ x: aBox.x + 30, y: aBox.y - 40 }),
       await at({ x: bBox.x + 30, y: aBox.y + 8 }),
     ] as const;
-    await drag(band[0], band[1], 10, { modifiers: ALT });
-    await unhold(band[1]);
-    const touched = [...(await selected())].sort();
     await drag(band[0], band[1], 10);
+    const tops = [...(await selected())].sort();
+    // Across the line between a and b, clear of every node.
+    const gap = [
+      await at({ x: 230, y: aBox.y - 40 }),
+      await at({ x: bBox.x - 10, y: 120 }),
+    ] as const;
+    await drag(gap[0], gap[1], 10, { modifiers: ALT });
+    await unhold(gap[1]);
+    const crossed = [...(await selected())].sort();
+    await drag(gap[0], gap[1], 10);
     check(
-      'with Alt it takes what it touches, and without Alt only what is inside',
-      touched.includes('a') &&
-        touched.includes('b') &&
-        !touched.includes('x') &&
+      'it takes the nodes it touches, a line only inside it, and with Alt a line it crosses',
+      tops.join(' ') === 'a b' &&
+        crossed.join(' ') === 'ab' &&
         (await selected()).length === 0,
-      `${touched.join(' ')} then ${(await selected()).join(' ')}`
+      `${tops.join(' ')}; ${crossed.join(' ')} then ${(await selected()).join(' ')}`
     );
 
     // Select beneath, Shift and a click, a press on a line.

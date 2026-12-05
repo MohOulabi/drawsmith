@@ -10,6 +10,7 @@ import {
   useDoc,
   useEditorSession,
   useIcons,
+  useKindNodes,
   usePlace,
   useShapes,
   useTool,
@@ -243,6 +244,37 @@ function RailIconNode(): React.JSX.Element {
 }
 
 const ICON_SHAPE: readonly string[] = ['icon'];
+
+/** The nodes a kind of the app's own offers (`Kind.nodes`), after the
+ *  shapes, while the document or the unit the selection lies in is of
+ *  the kind: each placed as the shapes are, under the kind's word for
+ *  it. */
+function KindNodeItems(): React.JSX.Element | null {
+  const nodes = useKindNodes();
+  const key = nodes.map(n => n.spec.shape).join('\n');
+  // The names are kept by their text, so a new list of the same names is
+  // the same list.
+  const names = React.useMemo(() => (key ? key.split('\n') : []), [key]);
+  const shapes = useShapes(names);
+  if (nodes.length === 0) return null;
+  return (
+    <>
+      {nodes.map(node => {
+        const shape = shapes.find(s => s.name === node.spec.shape);
+        return (
+          <RailItem
+            key={node.type}
+            spec={node.spec}
+            label={node.label}
+            data-shape={node.spec.shape}
+            data-kind-node={node.type}
+            icon={shape ? <ShapePreview shape={shape} size={24} /> : null}
+          />
+        );
+      })}
+    </>
+  );
+}
 
 const NO_TEMPLATES: readonly EditorTemplate[] = [];
 
@@ -1001,6 +1033,7 @@ export function ToolRail({
                 render={renderShape}
               />
             ))}
+            <KindNodeItems />
             {iconNode ? <RailIconNode /> : null}
             {more ? (
               <MoreShapes

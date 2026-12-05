@@ -29,6 +29,8 @@ import {
   type Notes,
   nodeFields,
   quoted,
+  quotedRuns,
+  runsText,
 } from './common';
 import { byClass } from './host-shapes';
 
@@ -161,11 +163,16 @@ export function writeFlowchart(
     }
   let index = 0;
   const writeGroup = (g: DiagramGroup): void => {
-    groupFields(g, notes, ['group', 'label', 'style', 'y', 'h']);
+    groupFields(g, notes, ['group', 'label', 'labelRuns', 'style', 'y', 'h']);
     if (anonymous.has(g.id) && g.id !== `subgraph:${index}`)
       notes.renumbered('untitled subgraphs', g.id, `subgraph:${index}`);
     index++;
-    const title = g.label !== undefined ? escapeText(g.label) : undefined;
+    const title =
+      g.label === undefined
+        ? undefined
+        : g.labelRuns
+          ? runsText(g.labelRuns, notes, g.id, 'title')
+          : escapeText(g.label);
     if (anonymous.has(g.id))
       out.open(title !== undefined ? `subgraph "${title}"` : 'subgraph');
     else {
@@ -177,9 +184,9 @@ export function writeFlowchart(
           g.id
         );
       out.open(
-        g.label === undefined || g.label === id
+        g.label === undefined || (g.label === id && !g.labelRuns)
           ? `subgraph ${id}`
-          : `subgraph ${id} [${quoted(g.label)}]`
+          : `subgraph ${id} [${g.labelRuns ? `"${title}"` : quoted(g.label)}]`
       );
     }
     for (const n of members.get(g.id) ?? []) out.line(name(n.id));
@@ -245,7 +252,15 @@ export function writeFlowchart(
 
 /** A node's declaration: its id, shape and label. */
 function node(n: DiagramNode, id: string, notes: Notes): string {
-  nodeFields(n, notes, ['group', 'style', 'link', 'label', 'shape', 'icon']);
+  nodeFields(n, notes, [
+    'group',
+    'style',
+    'link',
+    'label',
+    'labelRuns',
+    'shape',
+    'icon',
+  ]);
   for (const k of [
     'compartments',
     'stereotype',
@@ -261,7 +276,8 @@ function node(n: DiagramNode, id: string, notes: Notes): string {
   ] as const)
     if (n[k] !== undefined) notes.dropped(`A flowchart node's "${k}"`, n.id);
   const label = n.label ?? '';
-  const text = escapeText(label);
+  const runs = n.labelRuns;
+  const text = runs ? runsText(runs, notes, n.id) : escapeText(label);
   const shape = (n.shape ?? 'rect') as BuiltinShape;
   if (n.icon !== undefined) {
     const form = FORMS[shape];
@@ -280,8 +296,8 @@ function node(n: DiagramNode, id: string, notes: Notes): string {
     );
   const brackets = BRACKETS[shape];
   if (brackets) {
-    if (shape === 'rect' && label === id) return id;
-    return `${id}${brackets[0]}${quoted(label)}${brackets[1]}`;
+    if (shape === 'rect' && label === id && !runs) return id;
+    return `${id}${brackets[0]}${runs ? `"${text}"` : quoted(label)}${brackets[1]}`;
   }
   const named = NAMED[shape];
   if (named) return `${id}@{ shape: ${named}, label: "${text}" }`;
@@ -290,7 +306,9 @@ function node(n: DiagramNode, id: string, notes: Notes): string {
       `Mermaid's flowchart has no "${shape}" shape; it is written as a box`,
       n.id
     );
-  return label === id ? id : `${id}[${quoted(label)}]`;
+  return label === id && !runs
+    ? id
+    : `${id}[${runs ? `"${text}"` : quoted(label)}]`;
 }
 
 /** An edge as one link statement, and its `linkStyle` declarations. */
@@ -300,7 +318,7 @@ function edge(
   notes: Notes,
   name: (id: string) => string
 ): { text: string; style?: string } {
-  edgeFields(e, notes);
+  edgeFields(e, notes, ['labelRuns']);
   if (e.variant === 'message' || e.messageType !== undefined)
     notes.add(
       'approximate',
@@ -339,7 +357,9 @@ function edge(
   if (!ownId && e.id !== `link:${index}`)
     notes.renumbered('edges without a Mermaid id', e.id, `link:${index}`);
   const label =
-    e.label !== undefined && !e.hidden ? `|${quoted(e.label)}|` : '';
+    e.label !== undefined && !e.hidden
+      ? `|${quotedRuns(e.label, e.labelRuns, notes, e.id)}|`
+      : '';
   const decl = declarations(style, true, notes, e.id);
   const curve =
     e.routing !== undefined ? `interpolate ${CURVES[e.routing]} ` : '';

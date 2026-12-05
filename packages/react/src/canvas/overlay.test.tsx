@@ -14,7 +14,7 @@ import { OverlayLayer } from './overlay';
 afterEach(cleanup);
 
 const LINE: SnapGuide = {
-  kind: 'align',
+  type: 'align',
   axis: 'x',
   at: 10,
   from: 0,
@@ -24,7 +24,7 @@ const LINE: SnapGuide = {
 };
 const LEVEL: SnapGuide = { ...LINE, axis: 'y', at: 40, from: 5, to: 300 };
 const GAPS: SnapGuide = {
-  kind: 'gap',
+  type: 'gap',
   axis: 'x',
   size: 50,
   gaps: [
@@ -33,7 +33,7 @@ const GAPS: SnapGuide = {
   ],
 };
 const SIZES: SnapGuide = {
-  kind: 'size',
+  type: 'size',
   axis: 'x',
   size: 140,
   boxes: [
@@ -87,7 +87,7 @@ describe('the snap guides drawn', () => {
   });
 
   it('draws nothing for a kind it does not know', () => {
-    const later = { ...LINE, kind: 'later' } as unknown as SnapGuide;
+    const later = { ...LINE, type: 'later' } as unknown as SnapGuide;
     expect(paths([later])).toEqual([]);
     expect(paths([later, LINE]).map(p => p.kind)).toEqual(['align']);
   });

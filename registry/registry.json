@@ -257,6 +257,11 @@
           "target": "components/lineweight/icons/lock.tsx"
         },
         {
+          "path": "src/components/icons/magnet.tsx",
+          "type": "registry:file",
+          "target": "components/lineweight/icons/magnet.tsx"
+        },
+        {
           "path": "src/components/icons/merge.tsx",
           "type": "registry:file",
           "target": "components/lineweight/icons/merge.tsx"
@@ -1053,7 +1058,7 @@
       "name": "zoom-control",
       "type": "registry:component",
       "title": "Zoom control",
-      "description": "Zoom out, the zoom as a menu of zooms and fit, zoom in and fit, from useViewport.",
+      "description": "Zoom out, the zoom as a menu of zooms and fit, zoom in and fit, from useViewport, and the editor’s Snap switch when it offers one.",
       "dependencies": ["@drawsmith/react"],
       "files": [
         {
@@ -1068,6 +1073,25 @@
         "@lineweight/icons",
         "@lineweight/lw-dropdown-menu",
         "@lineweight/lw-toolbar",
+        "@lineweight/lw-utils"
+      ]
+    },
+    {
+      "name": "writing-bar",
+      "type": "registry:component",
+      "title": "Writing bar",
+      "description": "The count of what text arriving into the editor has added so far and a Stop button, shown while it arrives, from useStreaming and the action stopStreaming, with a status region that says when it starts and how it ended.",
+      "dependencies": ["@drawsmith/react"],
+      "files": [
+        {
+          "path": "src/components/editor/writing-bar.tsx",
+          "type": "registry:file",
+          "target": "components/lineweight/editor/writing-bar.tsx"
+        }
+      ],
+      "registryDependencies": [
+        "@lineweight/editor-labels",
+        "@lineweight/lw-button",
         "@lineweight/lw-utils"
       ]
     },
@@ -1111,6 +1135,31 @@
         "@lineweight/lw-popover",
         "@lineweight/lw-utils",
         "@lineweight/tool-rail"
+      ]
+    },
+    {
+      "name": "text-bar",
+      "type": "registry:component",
+      "title": "Text bar",
+      "description": "A small bar of looks that floats above an open text field, for the words selected in it: bold, italic, underline, a line through, a palette colour and a link, following the view through useAnchor.",
+      "dependencies": ["@drawsmith/core", "@drawsmith/react", "radix-ui"],
+      "files": [
+        {
+          "path": "src/components/editor/text-bar.tsx",
+          "type": "registry:file",
+          "target": "components/lineweight/editor/text-bar.tsx"
+        }
+      ],
+      "registryDependencies": [
+        "@lineweight/editor-labels",
+        "@lineweight/editor-parts",
+        "@lineweight/icons",
+        "@lineweight/inspector",
+        "@lineweight/lw-button",
+        "@lineweight/lw-popover",
+        "@lineweight/lw-portal-container",
+        "@lineweight/lw-toolbar",
+        "@lineweight/lw-utils"
       ]
     },
     {
@@ -1208,7 +1257,7 @@
       "name": "inspector",
       "type": "registry:component",
       "title": "Inspector",
-      "description": "A panel for the selection, or the diagram when nothing is selected: label, shape, place and size, colour, opacity and shadow, text, line and arrowheads, corner radius, frame, link and arranging, each shown only when the selection has it.",
+      "description": "A panel for the selection, or the diagram when nothing is selected: label, shape, the rows of a table or a class, place and size, colour, opacity and shadow, text, line and arrowheads, corner radius, frame, link and arranging, each shown only when the selection has it.",
       "dependencies": ["@drawsmith/core", "@drawsmith/react", "radix-ui"],
       "files": [
         {
@@ -1237,6 +1286,11 @@
           "target": "components/lineweight/editor/inspector-group.tsx"
         },
         {
+          "path": "src/components/editor/inspector-kind.tsx",
+          "type": "registry:file",
+          "target": "components/lineweight/editor/inspector-kind.tsx"
+        },
+        {
           "path": "src/components/editor/inspector-diagram.tsx",
           "type": "registry:file",
           "target": "components/lineweight/editor/inspector-diagram.tsx"
@@ -1245,6 +1299,11 @@
           "path": "src/components/editor/colour-field.tsx",
           "type": "registry:file",
           "target": "components/lineweight/editor/colour-field.tsx"
+        },
+        {
+          "path": "src/components/editor/rows-panel.tsx",
+          "type": "registry:file",
+          "target": "components/lineweight/editor/rows-panel.tsx"
         }
       ],
       "registryDependencies": [
@@ -1257,6 +1316,7 @@
         "@lineweight/lw-button",
         "@lineweight/lw-dropdown-menu",
         "@lineweight/lw-popover",
+        "@lineweight/lw-select",
         "@lineweight/lw-slider",
         "@lineweight/lw-toggle",
         "@lineweight/lw-toggle-group",
@@ -1433,7 +1493,7 @@
       "name": "editor",
       "type": "registry:block",
       "title": "Editor",
-      "description": "The whole editor in the host’s box: a header slot, the document bar, the tool rail, the canvas with its zoom control, and columns for lists and panels that collapse and open over the canvas when narrow.",
+      "description": "The whole editor in the host’s box: a header slot, the document bar, the tool rail, the canvas with its zoom control and the bar shown while text arrives, and columns for lists and panels that collapse and open over the canvas when narrow.",
       "dependencies": ["@drawsmith/core", "@drawsmith/react"],
       "files": [
         {
@@ -1460,7 +1520,9 @@
         "@lineweight/node-picker",
         "@lineweight/selection-bar",
         "@lineweight/template-dialog",
+        "@lineweight/text-bar",
         "@lineweight/tool-rail",
+        "@lineweight/writing-bar",
         "@lineweight/zoom-control"
       ]
     },
@@ -1491,7 +1553,7 @@
       "name": "step-card",
       "type": "registry:component",
       "title": "Step card",
-      "description": "A step of a workflow drawn as a card through renderNode: its kind's icon and name, its own name, a line on what it is set to do, its status as an icon and a word following the step's mark, its outs' names beside them, and a switch that turns it off. It reads everything through the step kinds it is given and names no kind of its own.",
+      "description": "A step of a workflow drawn as a card through renderNode: its type's icon and name, its own name, a line on what it is set to do, its status as an icon and a word following the step's mark, its outs' names beside them, and a switch that turns it off. It reads everything through the step types it is given and names no type of its own.",
       "dependencies": [
         "@drawsmith/core",
         "@drawsmith/react",
@@ -1510,7 +1572,7 @@
       "name": "step-inspector",
       "type": "registry:component",
       "title": "Step inspector",
-      "description": "A selected step's name and settings as text, number and choice fields, each change one undo step, with the inspector's own sections under a disclosure; and a new step named by its kind, numbered where that name is taken, with the focus in its name field.",
+      "description": "A selected step's name and settings as text, number and choice fields, each change one undo step, with the inspector's own sections under a disclosure; and a new step named by its type, numbered where that name is taken, with the focus in its name field.",
       "dependencies": [
         "@drawsmith/core",
         "@drawsmith/react",
@@ -1534,7 +1596,7 @@
       "name": "next-step",
       "type": "registry:component",
       "title": "Next step",
-      "description": "A button that floats below the one selected step and adds the step chosen after it, from its first out with room to the new step's first in, on the side the flow goes to, as one undo step that the kinds' connection rule decides.",
+      "description": "A button that floats below the one selected step and adds the step chosen after it, from its first out with room to the new step's first in, on the side the flow goes to, as one undo step that the step types' connection rule decides.",
       "dependencies": [
         "@drawsmith/core",
         "@drawsmith/react",
@@ -1583,7 +1645,7 @@
       "name": "workflow-labels-ar",
       "type": "registry:component",
       "title": "Workflow words in Arabic",
-      "description": "Every refusal and finding of the step kinds in Arabic, as WorkflowLabels for defineStepKinds, with the page's own kind and port names given beside them.",
+      "description": "Every refusal and finding of the step types in Arabic, as WorkflowLabels for defineSteps, with the page's own step type and port names given beside them.",
       "dependencies": ["@drawsmith/workflow"],
       "registryDependencies": [],
       "files": [

@@ -1,4 +1,5 @@
 import type { EdgePath, Geometry, Sizes } from '../geometry/types';
+import type { Kind } from '../kinds/kind';
 import type { DiagramDoc, DiagramKind, Id, LayoutName } from '../model/types';
 import type { ShapeRegistry } from '../shapes/registry';
 import {
@@ -82,7 +83,9 @@ export interface LayoutResult {
  * How a document drawn by a layout is edited, for the facets a layout
  * decides. The editor offers only what the layout keeps: with `byPosition`
  * false nothing places a node at a point, and with `bends` false no line
- * has bend, end or label handles.
+ * has bend, end or label handles. A layout given on its own says it in
+ * its `editing`, and a kind says it in the kind's `editing`, under the
+ * same names: the layout inside a kind has none of its own.
  */
 export interface LayoutEditing {
   /** Whether the places a person gives nodes are written and kept. False
@@ -113,21 +116,26 @@ export interface LayoutEngine {
 
 /**
  * The layout a host gives documents that name none: one layout for every
- * kind of diagram, or one for each kind it lists, the kinds left out
- * keeping the engine's own choice. A built-in name or one of the host's
- * own `layouts`. A document's own `layout` always wins, and a sequence
- * diagram is always laid out as one.
+ * kind of diagram, or one for each built-in kind it lists, the kinds left
+ * out keeping the engine's own choice. A built-in name or one of the
+ * host's own `layouts`. A document's own `layout` always wins, and a
+ * sequence diagram is always laid out as one. A document of a host's
+ * kind is read as `free` here, and one whose kind has a layout is laid
+ * out by that whatever this says.
  */
 export type DefaultLayout =
   | LayoutName
   | { readonly [K in DiagramKind]?: LayoutName };
 
 /**
- * What a host says about layout: its own layouts, and the layout a
- * document that names none gets. Every options object that draws or edits
- * carries both, and `layoutOf` and `editingOf` read them from it.
+ * What a host says about layout: its own layouts, the layout a document
+ * that names none gets, and its own kinds, each of which may place and
+ * edit its documents its own way. Every options object that draws or
+ * edits carries them, and `layoutOf` and `editingOf` read them from it.
  */
 export interface HostLayouts {
+  /** The host's own kinds, `custom:<name>` (see `Kind`). Absent: none. */
+  readonly kinds?: readonly Kind[] | undefined;
   /** The host's own layouts, `custom:<name>`. Absent: none. */
   readonly layouts?: readonly LayoutEngine[] | undefined;
   /** The layout of a document that names none; see `DefaultLayout`.

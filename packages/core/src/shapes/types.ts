@@ -28,6 +28,13 @@ export type ShapePaint = 'body' | 'line' | 'ink' | 'solid' | 'none';
  * from 0 to 1: a tinted band, a faint rule. It is the part's own, on top of
  * the node's `style.opacity`, which fades the whole node. Absent, or not a
  * number from 0 to 1: 1.
+ *
+ * A path or a line may also take `name`, which makes it a part a press
+ * finds: the node is hit on it, outside the outline too, and hit testing
+ * reports the name (`Hit.shapePart`), so a kind's move whose `grip` is the
+ * name starts there (a person's line under their name, a handle drawn in
+ * the shape). Absent: the part is only drawn, and a press on it outside
+ * the outline finds nothing of the node.
  */
 export type ShapePart =
   | {
@@ -38,6 +45,8 @@ export type ShapePart =
       paint?: ShapePaint;
       /** How opaque the part is drawn, from 0 to 1. Absent: 1. */
       opacity?: number;
+      /** The name a press on it is reported by. Absent: none. */
+      name?: string;
     }
   | {
       type: 'line';
@@ -47,6 +56,8 @@ export type ShapePart =
       y2: number;
       /** How opaque the part is drawn, from 0 to 1. Absent: 1. */
       opacity?: number;
+      /** The name a press on it is reported by. Absent: none. */
+      name?: string;
     }
   | {
       type: 'text';

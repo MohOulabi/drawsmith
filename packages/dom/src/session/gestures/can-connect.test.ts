@@ -2,9 +2,9 @@
 import type { DiagramDoc, Point } from '@drawsmith/core';
 import type { CanConnect, CanConnectQuestion } from '@drawsmith/core/edit';
 import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_FEEL } from '../feel';
 import type { EditorSession } from '../session';
 import { setUpSessions } from '../test-session';
-import { PORT_OFFSET } from './ports';
 
 const s = setUpSessions();
 
@@ -33,7 +33,7 @@ function center(editor: EditorSession, id: string): Point {
 function right(editor: EditorSession, id: string): Point {
   const b = box(editor, id);
   return {
-    x: b.x + b.w + PORT_OFFSET / editor.viewport.get().zoom,
+    x: b.x + b.w + DEFAULT_FEEL.connect.offset / editor.viewport.get().zoom,
     y: b.y + b.h / 2,
   };
 }

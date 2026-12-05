@@ -32,6 +32,27 @@ A group with `layout` places its members by a rule of its own, and is then a reg
 | `stack: { "axis": "down" }` | The older form, read as `layout: { "name": "stack", "axis": "down" }` with a `converted` note. |
 | A rule a reader does not know | The whole `layout` is kept under `meta`, and the group is read as a plain group. |
 
+## The rows of a class or entity box
+
+A node with `compartments` is drawn as a box with a title and parts under it. Each part is a list of rows, and each row is one string.
+
+| A row | How it is read |
+| --- | --- |
+| `"PK\tid\tbigint"` | A table row. A tab parts its cells, so this row has three: `PK`, `id` and `bigint`. |
+| `"\temail\ttext"` | A table row with no key. It starts with a tab, so its first cell is empty. |
+| `"PK\t"` | A key alone. A table row always holds a tab. |
+| `"PK\t\tint"` | An empty middle cell, written as two tabs. |
+| `"PK  id    uuid"` | The older padded form. Rows with no tab whose words are parted by two or more spaces are a table too. When they line up, they are cut where the columns start. When they do not, each row is cut at its own runs of spaces. |
+| `"+name: String"` | Any other row is one line, wrapped when it is long. |
+
+Write new tables with tabs. An empty cell keeps its place, so the columns after it never move, and a name may hold two spaces in a row.
+
+In an entity document (`"kind": "er"`) the cells of a table row are the key, the name, the type and the comment, in that order. Empty cells at the end of a row may be left off. Keys are `PK`, `FK` and `UK`, alone or with commas, such as `PK, FK`. A first column of keys is drawn muted and bold.
+
+`readRows` and `writeRows` in `@drawsmith/core/svg` read a part's rows as cells and write cells back as rows, by these rules. `readMember` and `writeMember` read the visibility mark at the start of a class member, such as `+` or `-`, and keep the rest as written.
+
+<Example name='read-rows' />
+
 ## Limits
 
 `validateDoc` refuses a value past these limits, and `coerceDoc` cuts it short or leaves it out, with a note. They are `LIMITS` in `@drawsmith/core`.
@@ -40,7 +61,7 @@ A group with `layout` places its members by a rule of its own, and is then a reg
 | --- | --- | --- |
 | `idLength` | 256 | The longest id, in UTF-16 code units |
 | `textLength` | 10,000 | The longest label, row, guard or name |
-| `coordinate` | 10,000,000 | The largest position from the origin, either way |
+| `coordinate` | 10,000,000 | The largest position from the origin, either way, and the largest `room` or `drop` |
 | `size` | 1,000,000 | The largest width, height or lifeline stem |
 | `fontSize` | 1,000 | The largest font size |
 | `strokeWidth` | 100 | The largest stroke width |
@@ -54,6 +75,9 @@ A group with `layout` places its members by a rule of its own, and is then a reg
 | `docIcons` | 256 | The most icons one document carries |
 | `iconPaths` | 64 | The most paths in one icon |
 | `iconPathLength` | 32,768 | The longest path data of one path, in characters |
+| `textRuns` | 256 | The most runs in one label |
+| `fontScaleMin` | 0.25 | The smallest share of its element's size a run is drawn at |
+| `fontScaleMax` | 4 | The largest share of its element's size a run is drawn at |
 
 How far apart things are placed does not change how long a drawing takes. A PNG of a very large diagram at full size is refused with a note that names the size, so draw it at a smaller `scale`.
 

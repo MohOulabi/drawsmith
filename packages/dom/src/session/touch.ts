@@ -6,6 +6,7 @@ import type { Id, Point } from '@drawsmith/core';
 import type { DiagramStore } from '@drawsmith/core/edit';
 import { cosSin } from '@drawsmith/core/svg';
 import type { ViewportController } from '@drawsmith/dom';
+import type { Feel } from './feel';
 import type {
   PointerInput,
   PressInput,
@@ -25,34 +26,14 @@ import {
  *  mouse does; a finger does neither. */
 export type PointerKind = 'mouse' | 'pen' | 'touch';
 
-/** How far a finger moves before a press becomes a drag, in screen
- *  pixels: a finger rolls a little as it lands and lifts. */
-export const TOUCH_SLOP = 10;
-
-/** How long a finger rests without moving past `TOUCH_SLOP` before it is
- *  a long press, in milliseconds. */
-export const LONG_PRESS_MS = 500;
-
-/** The least side of a handle's hit area for a finger, in screen
- *  pixels. */
-export const TOUCH_HIT = 44;
-
-/** Two taps closer than this in time, in milliseconds, and in space, in
- *  screen pixels, are a double tap. */
-export const DOUBLE_TAP_MS = 300;
-export const DOUBLE_TAP_SLOP = 24;
-
-/** How far the hit area of a resize handle reaches into its box for a
- *  finger, in screen pixels: as far as for a mouse, so the middle of a
- *  small node still drags it, while the rest of the area lies outside. */
-const HANDLE_INSIDE = 8;
-
 /**
  * The handle a finger at `at` (canvas units) lands on, among every handle
- * the overlay shows: each has a hit area `TOUCH_HIT` pixels square, centred
- * on it except for a resize handle's, which reaches outward from its box.
- * Where areas overlap the nearest handle wins. `resolve` gives the target
- * a press at a handle's middle has, or null to pass it over.
+ * the overlay shows: each has a hit area `feel.touch.hit` pixels square,
+ * centred on it except for a resize handle's, which reaches outward from
+ * its box and into it only as far as a mouse's does, so the middle of a
+ * small node still drags it. Where areas overlap the nearest handle wins.
+ * `resolve` gives the target a press at a handle's middle has, or null to
+ * pass it over.
  */
 export function touchHandleAt(
   overlay: Overlay,
@@ -60,8 +41,9 @@ export function touchHandleAt(
   zoom: number,
   resolve: (p: Point) => Target | null
 ): Target | null {
-  const half = TOUCH_HIT / 2 / zoom;
-  const out = half - HANDLE_INSIDE / zoom;
+  const { touch, resize } = overlay.feel;
+  const half = touch.hit / 2 / zoom;
+  const out = half - Math.min(resize.hit / 2, touch.hit / 2) / zoom;
   let best: Target | null = null;
   let far = Number.POSITIVE_INFINITY;
   const consider = (x: number, y: number, ox = 0, oy = 0, angle = 0): void => {
@@ -93,12 +75,11 @@ export function touchHandleAt(
   for (const m of overlay.connect?.ports ?? []) consider(m.x, m.y);
   for (const m of overlay.connect?.ends ?? []) consider(m.x, m.y);
   for (const m of overlay.bends) consider(m.x, m.y);
+  for (const m of overlay.kindHandles) consider(m.x, m.y);
   if (overlay.rotate) consider(overlay.rotate.x, overlay.rotate.y);
   return best;
 }
 
-/** How long the ring of a long press stays, in milliseconds. */
-const HOLD_RING_MS = 600;
 /** A `dblclick` or `contextmenu` this soon after a finger lifted is the
  *  browser's own reading of that touch, which the session has read
  *  already, in milliseconds. */
@@ -132,6 +113,8 @@ export interface FingersDeps {
   destroyed(): boolean;
   tool(): string;
   pointerType(): PointerKind;
+  /** How the editor feels in the hand now. */
+  feel(): Feel;
   /** The press running, if any. */
   press(): FingerPress | null;
   /** Ends the press running without letting its gesture know. */
@@ -304,7 +287,7 @@ export function createFingers(deps: FingersDeps): Fingers {
       holdRingTimer = 0;
       holdRing = null;
       if (deps.refreshOverlay()) deps.notify();
-    }, HOLD_RING_MS);
+    }, deps.feel().motion.hold);
     if (deps.refreshOverlay()) deps.notify();
   }
 
@@ -320,8 +303,8 @@ export function createFingers(deps: FingersDeps): Fingers {
     lastTap = { at: input.client, time: t };
     if (
       !was ||
-      t - was.time > DOUBLE_TAP_MS ||
-      pastThreshold(was.at, input.client, DOUBLE_TAP_SLOP)
+      t - was.time > deps.feel().touch.doubleTap ||
+      pastThreshold(was.at, input.client, deps.feel().touch.doubleTapReach)
     )
       return;
     lastTap = null;
@@ -337,7 +320,7 @@ export function createFingers(deps: FingersDeps): Fingers {
     pressed(press) {
       panLast = press.start;
       if (deps.tool() === 'select')
-        holdTimer = win.setTimeout(onHold, LONG_PRESS_MS);
+        holdTimer = win.setTimeout(onHold, deps.feel().touch.longPress);
     },
     clearHold,
     lifted: tapped,

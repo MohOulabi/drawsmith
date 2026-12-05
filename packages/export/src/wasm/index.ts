@@ -6,9 +6,11 @@
  * module or where to load it from.
  */
 
+import { leansRuns } from '../fonts/files';
 import { withFamiliesOf } from '../fonts/names';
+import { obliqueFont } from '../fonts/oblique';
 import { isWoff, isWoff2 } from '../fonts/woff';
-import type { Sfnt } from '../pdf/font/sfnt';
+import { readFontFile, type Sfnt } from '../pdf/font/sfnt';
 import {
   missingGlyphs,
   namedFonts,
@@ -219,8 +221,42 @@ export async function renderPng(
   const missing = missingGlyphs(prepared.svg, faces, 'fonts');
   if (missing) warnings.push(missing);
   await initPng(options.wasm);
+  const drawn = leansRuns(prepared.svg)
+    ? [...fonts, ...obliques(fonts)]
+    : fonts;
   return {
-    ...draw(await (started as Promise<ResvgWasm>), prepared, fonts),
+    ...draw(await (started as Promise<ResvgWasm>), prepared, drawn),
     warnings,
   };
+}
+
+/** The oblique faces made from given fonts, by their bytes. */
+const LEANT = new WeakMap<Uint8Array, Uint8Array | null>();
+
+/** The oblique face of each upright TrueType font of the bundled family
+ *  or of Inter Arabic among `fonts`, as the server's files are, for a
+ *  flat SVG holding a run in italic. */
+function obliques(fonts: readonly Uint8Array[]): Uint8Array[] {
+  const out: Uint8Array[] = [];
+  for (const bytes of fonts) {
+    let leant = LEANT.get(bytes);
+    if (leant === undefined) {
+      leant = null;
+      try {
+        const face = readFontFile(bytes)[0];
+        if (
+          face &&
+          !face.italic &&
+          face.outlines === 'glyf' &&
+          face.families.some(f => f === 'Fustat' || f === 'Inter Arabic')
+        )
+          leant = obliqueFont(bytes);
+      } catch {
+        leant = null;
+      }
+      LEANT.set(bytes, leant);
+    }
+    if (leant) out.push(leant);
+  }
+  return out;
 }

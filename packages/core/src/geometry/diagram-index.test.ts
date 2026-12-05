@@ -470,3 +470,79 @@ describe('a sequence fragment', () => {
     }
   });
 });
+
+describe('a named part of a host shape', () => {
+  /** A name box on top of a line down the middle: the outline is the box
+   *  alone, and the line is a part named `stem`. */
+  const PIN = {
+    name: 'custom:pin',
+    size: { w: 100, h: 40 },
+    outline: (w: number) => `M0 0H${w}V40H0Z`,
+    parts: (w: number, h: number) => [
+      {
+        type: 'line' as const,
+        x1: w / 2,
+        y1: 40,
+        x2: w / 2,
+        y2: h,
+        name: 'stem',
+      },
+      { type: 'line' as const, x1: 0, y1: 20, x2: w, y2: 20 },
+    ],
+  };
+  const doc: DiagramDoc = {
+    version: 1,
+    nodes: [
+      { id: 'p', label: 'Pin', shape: 'custom:pin' },
+      { id: 'q', label: 'Plain' },
+    ],
+    edges: [],
+  };
+  const g: Geometry = {
+    nodes: [
+      { id: 'p', x: 0, y: 0, w: 100, h: 200 },
+      { id: 'q', x: 300, y: 0, w: 100, h: 40 },
+    ],
+    groups: [],
+    edges: [],
+    bounds: { x: 0, y: 0, w: 400, h: 200 },
+  };
+  const named = createDiagramIndex(doc, g, {
+    shapes: shapeRegistry([PIN]),
+  });
+
+  it('is hit outside the outline, reported by its name', () => {
+    expect(named.hitTest({ x: 50, y: 150 })).toEqual({
+      kind: 'node',
+      id: 'p',
+      part: 'node',
+      shapePart: 'stem',
+    });
+    // Within the slack of the line, and not beside it.
+    expect(named.hitTest({ x: 53, y: 150 })?.shapePart).toBe('stem');
+    expect(named.hitTest({ x: 70, y: 150 })).toBeUndefined();
+  });
+
+  it('leaves the body and an unnamed part as the node', () => {
+    expect(named.hitTest({ x: 20, y: 10 })).toEqual({
+      kind: 'node',
+      id: 'p',
+      part: 'node',
+    });
+    expect(named.hitTest({ x: 20, y: 20 })?.shapePart).toBeUndefined();
+    expect(named.hitTest({ x: 350, y: 20 })).toEqual({
+      kind: 'node',
+      id: 'q',
+      part: 'node',
+    });
+  });
+
+  it('is found by a rectangle and by every hit under a point', () => {
+    expect(named.inRect({ x: 40, y: 120, w: 20, h: 20 })).toEqual([
+      { kind: 'node', id: 'p' },
+    ]);
+    expect(named.hitTestAll({ x: 50, y: 150 })).toEqual([
+      { kind: 'node', id: 'p', part: 'node', shapePart: 'stem' },
+    ]);
+  });
+});

@@ -21,7 +21,6 @@ import {
   renameGroup,
   resize,
   type StylePatch,
-  sequenceSnap,
   setLabelAt,
   styleReach,
 } from '@drawsmith/core/edit';
@@ -39,7 +38,6 @@ import {
   useBoxes,
   useDiagramStore,
   useEdge,
-  useEditorSession,
   useGroup,
   useIcons,
   useLabels,
@@ -592,7 +590,8 @@ const PLACE = ['x', 'y', 'w', 'h'] as const;
  *  where it has them, else where the canvas drew it. Not shown for a
  *  member of a stack or a stack itself, which the stack places, nor in a
  *  diagram whose layout sets every place (`editingOf(doc, id).byPosition`
- *  false: a mind map, a sequence diagram). */
+ *  false: a mind map, a sequence diagram, whose lifelines' rows the
+ *  sequence kind gives). */
 export function PlaceSection({ id }: { id: Id }): React.JSX.Element | null {
   const words = useEditorLabels();
   const run = useRun();
@@ -604,17 +603,8 @@ export function PlaceSection({ id }: { id: Id }): React.JSX.Element | null {
   const found = useRead(s => lookup(s.doc, id)?.el);
   const stacked = useRead(s => stackOf(s.doc, id) !== undefined);
   const placed = useRead(s => editingOf(s.doc, id, s).byPosition);
-  const lifeline = useRead(s => {
-    const f = lookup(s.doc, id);
-    return (
-      f?.kind === 'node' &&
-      f.el.shape === 'lifeline' &&
-      editingOf(s.doc, id, s).model === 'sequence'
-    );
-  });
   // A locked element is not moved or resized: its place reads as it is.
   const locked = useRead(s => lockedBy(s.doc, id) !== undefined);
-  if (lifeline) return <LifelineSection id={id} />;
   if (!found || !kind || kind === 'edge' || stacked || !placed) return null;
   // A stack sizes itself round what it holds, and a region is drawn from
   // its rule's origin at the size its rule gives it.
@@ -662,154 +652,6 @@ export function PlaceSection({ id }: { id: Id }): React.JSX.Element | null {
           </Allowed>
         ))}
       </div>
-    </InspectorSection>
-  );
-}
-
-/** The tail's length of lifeline `id` as the canvas drew it. */
-function useTailLength(id: Id): number | undefined {
-  const session = useEditorSession();
-  return React.useSyncExternalStore(
-    session?.subscribe ?? NO_SUBSCRIBE,
-    () => session?.getGeometry()?.nodes.find(n => n.id === id)?.stem,
-    () => undefined
-  );
-}
-
-const NO_SUBSCRIBE = (): (() => void) => () => {};
-
-/** A row that says whether a setting is the layout's or set by hand, with
- *  a button that gives it back while it is set. */
-function SetRow(props: {
-  field: string;
-  name: string;
-  set: boolean;
-  resetName: string;
-  disabled: boolean;
-  onReset(): void;
-  children: React.ReactNode;
-}): React.JSX.Element {
-  const words = useEditorLabels();
-  return (
-    <div
-      data-slot='inspector-field'
-      data-field={props.field}
-      data-set={props.set ? '' : undefined}
-      className='grid gap-1'
-    >
-      <span className='flex min-h-6 items-center justify-between gap-2'>
-        <span className={FIELD_LABEL}>
-          {props.name}
-          <span className='text-ink-soft'>
-            {' · '}
-            {props.set ? words.labelPlaceSet : words.labelPlaceAutomatic}
-          </span>
-        </span>
-        {props.set ? (
-          <Button
-            variant='plain'
-            size='sm'
-            data-action={`reset-${props.field}`}
-            aria-label={props.resetName}
-            disabled={props.disabled}
-            onClick={props.onReset}
-          >
-            {words.reset}
-          </Button>
-        ) : null}
-      </span>
-      {props.children}
-    </div>
-  );
-}
-
-/** A lifeline's place and size: its header's width and height and its
- *  tail's length, which the layout gives until a person sets them, each
- *  with a way back. Its place is the diagram's, so it has no X and Y. */
-export function LifelineSection({ id }: { id: Id }): React.JSX.Element | null {
-  const words = useEditorLabels();
-  const run = useRun();
-  const can = useAbilities();
-  const node = useNode(id);
-  const ids = React.useMemo(() => [id], [id]);
-  const drawn = useBoxes(ids)[id];
-  const tail = useTailLength(id);
-  const store = useDiagramStore();
-  const session = useEditorSession();
-  const locked = useRead(s => lockedBy(s.doc, id) !== undefined);
-  if (!node || !drawn) return null;
-  const off = !can.resize || locked;
-  const box: Box = {
-    ...drawn,
-    w: node.w ?? drawn.w,
-    h: node.h ?? drawn.h,
-  };
-  const length = node.stem ?? tail ?? 0;
-  return (
-    <InspectorSection title={words.placeAndSize} data-section='place'>
-      <SetRow
-        field='header-size'
-        name={words.headerSize}
-        set={node.w !== undefined || node.h !== undefined}
-        resetName={words.resetHeaderSize}
-        disabled={off}
-        onReset={() => run(patch, { id, set: { w: null, h: null } })}
-      >
-        <div className='grid grid-cols-2 gap-2'>
-          {(['w', 'h'] as const).map(key => (
-            <Allowed key={key} on={!off}>
-              <NumberField
-                data-field={key}
-                label={key === 'w' ? words.width : words.height}
-                axis={key === 'w' ? words.axisW : words.axisH}
-                value={box[key]}
-                min={1}
-                onCommit={(v, more) => {
-                  if (v !== null)
-                    run(resize, { id, box: { ...box, [key]: v } }, more);
-                }}
-              />
-            </Allowed>
-          ))}
-        </div>
-      </SetRow>
-      <SetRow
-        field='tail'
-        name={words.tail}
-        set={node.stem !== undefined}
-        resetName={words.resetTail}
-        disabled={off}
-        onReset={() => run(resize, { id, stem: null })}
-      >
-        <Allowed on={!off}>
-          <NumberField
-            data-field='stem'
-            label={words.tail}
-            value={length}
-            min={0}
-            className='w-24'
-            onCommit={(v, more) => {
-              if (v === null) return;
-              // Never shorter than the last thing on the lifeline, as a
-              // drag of its handle stops there.
-              const g = session?.getGeometry();
-              const stem = g
-                ? sequenceSnap(
-                    store.getState().doc,
-                    { kind: 'tail', id, length: v },
-                    {
-                      boxes: Object.fromEntries(g.nodes.map(n => [n.id, n])),
-                      lines: Object.fromEntries(
-                        g.edges.map(e => [e.id, e.points])
-                      ),
-                    }
-                  ).length
-                : v;
-              run(resize, { id, stem }, more);
-            }}
-          />
-        </Allowed>
-      </SetRow>
     </InspectorSection>
   );
 }

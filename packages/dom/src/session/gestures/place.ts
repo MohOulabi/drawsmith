@@ -16,7 +16,14 @@
 // a finger will drive it as a mouse does. `add` places a node at the free
 // spot nearest the middle of what is in view, for a key or a host button.
 
-import type { DiagramDoc, DiagramNode, Id, Point, Rect } from '@drawsmith/core';
+import type {
+  DiagramDoc,
+  DiagramNode,
+  Id,
+  Landing,
+  Point,
+  Rect,
+} from '@drawsmith/core';
 import { addNode, freeSpot, lookup } from '@drawsmith/core/edit';
 import {
   lockedBy,
@@ -26,12 +33,13 @@ import {
   visibility,
 } from '@drawsmith/core/svg';
 import { createSnap, type SnapGuide, type Snapper } from '../../snap';
+import { landingMarks } from '../kind-landing';
 import { type NodeSpec, specSize } from '../node-spec';
 import type { Ghost, Outline } from '../overlay';
 import type { Picture } from '../picture';
 import { pastThreshold } from '../selection';
 import { frameUnder } from './drop';
-import { addInRegion } from './region-place';
+import { addInRegion, addLandingAt } from './region-place';
 import { guideList, shownGuides, snapOptions, stillBoxes } from './snapping';
 import { type Gap, gapAt, membersOf } from './stack';
 import type { GestureContext, SessionGesture } from './types';
@@ -91,9 +99,6 @@ const NO_GUIDES: readonly SnapGuide[] = [];
 /** The room a node added without a pointer keeps from what is drawn: the
  *  layout keeper's gap between boxes. */
 const ADD_ROOM = 40;
-/** How far above a finger a node dragged in by touch is held, in screen
- *  pixels, so the finger does not hide where it will land. */
-export const TOUCH_LIFT = 48;
 
 interface Aim {
   ghost: Ghost;
@@ -103,6 +108,9 @@ interface Aim {
   frame: Id | undefined;
   /** The node's turn in `frame` when it stacks. */
   gap: Gap | null;
+  /** What the kind of the unit under the pointer says adding there
+   *  does, when it says. */
+  landing: Landing | null;
 }
 
 interface DragIn {
@@ -204,7 +212,10 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
       (old.angle ?? 0) === angle
         ? old
         : { box, d, ...(angle !== 0 ? { angle } : {}) };
-    return { ghost, point: at, frame, gap };
+    // Over a unit of a kind that says where a new node lands: its marks.
+    const { w: _w, h: _h, ...content } = spec;
+    const landing = addLandingAt(ctx, content, at)?.landing ?? null;
+    return { ghost, point: at, frame, gap, landing };
   }
 
   /** The turn a node let go of at `at` takes in `frame`, when it stacks. */
@@ -231,7 +242,7 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
     field: boolean
   ): Id | null | undefined {
     const { w: _w, h: _h, ...content } = spec;
-    const id = addInRegion(ctx.store, ctx.picture(), content, point);
+    const id = addInRegion(ctx, content, point);
     if (id && field) ctx.text.nameAdded(id);
     return id;
   }
@@ -363,7 +374,7 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
       const signal = stop.signal;
       const mine = (e: PointerEvent) => drag?.pointerId === e.pointerId;
       const start = { x: event.clientX, y: event.clientY };
-      const lift = event.pointerType === 'touch' ? TOUCH_LIFT : 0;
+      const lift = event.pointerType === 'touch' ? ctx.feel().touch.lift : 0;
       const aimFor = (e: PointerEvent, spec: NodeSpec) =>
         aimAt(
           spec,
@@ -542,7 +553,7 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
     },
     cursor(target) {
       return active() && (target !== null || pressing || drag)
-        ? 'crosshair'
+        ? ctx.feel().cursors.place
         : null;
     },
     overlay() {
@@ -552,13 +563,14 @@ export function createPlace(ctx: GestureContext): PlaceGesture {
           ? null
           : (() => {
               const b = ctx.picture()?.box(aim.frame);
-              return b ? { kind: 'group', id: aim.frame, box: b } : null;
+              return b ? { type: 'group', id: aim.frame, box: b } : null;
             })();
       return {
         ghost: aim.ghost,
         ...(guides.shown.length > 0 ? { guides: guides.shown } : {}),
         ...(drop ? { drop } : {}),
         ...(aim.gap ? { insert: aim.gap.line } : {}),
+        ...landingMarks(ctx, aim.landing, aim.point, { x: 0, y: 0 }),
       };
     },
   };

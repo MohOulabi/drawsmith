@@ -15,8 +15,8 @@ import { innerDoc } from './region-doc';
 import type { DiagramDoc, DiagramEdge, DiagramNode, Id } from './types';
 
 /** What the readers here take of a host: the layout it gives documents
- *  that name none, as `layoutOf` reads it. */
-export type LayoutDefault = Pick<HostLayouts, 'defaultLayout'>;
+ *  that name none, and its kinds, as `layoutOf` reads them. */
+export type LayoutDefault = Pick<HostLayouts, 'defaultLayout' | 'kinds'>;
 
 /** The rule that draws the element `id` of `doc`, or the canvas where
  *  `id` is null: its region's, else the document's layout. */

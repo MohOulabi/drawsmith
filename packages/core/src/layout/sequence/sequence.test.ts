@@ -93,7 +93,7 @@ describe('sequence documents', () => {
     const out = await layout(d);
     if (!out.ok) throw new Error(`not laid out: ${out.reason}`);
     expect(out.method).toBe('sequence');
-    const placed = name.endsWith('sample.json');
+    const placed = name.endsWith('sample.json') || name.includes('/placed-');
     expect(sequenceProblems(d, out.geometry, placed)).toEqual([]);
   });
 

@@ -15,6 +15,8 @@
  * - no object has an own `__proto__` key.
  */
 
+import { hasRunStyle, isNormalRuns, RUN_FIELDS, runsText } from '../model/runs';
+import type { TextRun } from '../model/types';
 import type { Issue } from './issues';
 import { formatPath } from './issues';
 
@@ -79,6 +81,59 @@ function forbiddenKeys(input: unknown, issues: Issue[]): void {
           path: [...path, key],
         });
     }
+  }
+}
+
+/** The look fields of a run a node's or group's style says as well. */
+const STYLE_SAYS = [
+  'fontWeight',
+  'italic',
+  'underline',
+  'strikethrough',
+  'textColor',
+  'font',
+];
+
+/** Each label's runs against their label and their one form (`runs.ts` in
+ *  `model`, which coercion keeps them to). */
+function checkRuns(
+  el: Record<string, unknown>,
+  kind: Kind,
+  coll: Coll,
+  index: number,
+  issues: Issue[]
+): void {
+  for (const [field, runsField] of RUN_FIELDS) {
+    const runs = own(el, runsField);
+    if (
+      !Array.isArray(runs) ||
+      !runs.every(r => isRecord(r) && typeof r.text === 'string')
+    )
+      continue;
+    const list = runs as TextRun[];
+    const label = own(el, field);
+    const problem =
+      runsText(list) !== label
+        ? `The runs must spell "${field}" exactly.`
+        : !isNormalRuns(list)
+          ? 'Neighbouring runs must look different, and no run may start on a mark or a joiner.'
+          : !list.some(hasRunStyle)
+            ? 'At least one run must look other than its element; leave the runs out instead.'
+            : kind !== 'edge' &&
+                list.length === 1 &&
+                STYLE_SAYS.some(
+                  k =>
+                    own(list[0] as unknown as Record<string, unknown>, k) !==
+                    undefined
+                )
+              ? 'A look over the whole label is said in style.'
+              : undefined;
+    if (problem)
+      issues.push({
+        path: at(coll, index, runsField),
+        code: 'invalid-runs',
+        message: problem,
+      });
   }
 }
 
@@ -169,6 +224,12 @@ export function checkStructure(input: unknown): Issue[] {
     }
     return entry;
   }
+
+  // Runs, element by element in nodes, groups, edges order.
+  for (const [coll, kind] of COLLECTIONS)
+    items[coll].forEach((el, index) => {
+      if (el) checkRuns(el, kind, coll, index, issues);
+    });
 
   // Nodes.
   items.nodes.forEach((node, index) => {

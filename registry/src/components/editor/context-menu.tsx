@@ -20,6 +20,7 @@ import {
   useEdgeEnds,
   useEditorSession,
   useKeymap,
+  useKindMenu,
   useStyle,
   useViewport,
 } from '@drawsmith/react/edit';
@@ -94,11 +95,14 @@ function CommandRow({
   );
 }
 
-/** A row that does one of the session's own actions. */
+/** A row that does one of the session's own actions, in `label` when
+ *  given, else in the action's own words. */
 function ActionRow({
   action,
+  label,
 }: {
   action: SessionActionName | SessionKeyActionName;
+  label?: string | undefined;
 }): React.JSX.Element {
   const value = useAction(action);
   return (
@@ -108,7 +112,7 @@ function ActionRow({
       aria-keyshortcuts={value.shortcut?.aria}
       onSelect={() => value.run()}
     >
-      {value.label}
+      {label ?? value.label}
       {value.shortcut ? (
         <ContextMenuShortcut>{value.shortcut.label}</ContextMenuShortcut>
       ) : null}
@@ -368,6 +372,39 @@ function TreeRows(): React.JSX.Element | null {
   );
 }
 
+/** The rows a kind adds for its things (`Kind.menu`), shown only when
+ *  what the menu is about lies in one unit of the kind, each worded by
+ *  the kind and turned off while its command or action would do nothing.
+ *  `actions` keeps only the rows that change the selection alone, for a
+ *  read-only editor. */
+function KindRows({
+  selection,
+  actions = false,
+}: {
+  selection: readonly string[];
+  actions?: boolean;
+}): React.JSX.Element | null {
+  const rows = useKindMenu(selection).filter(r => !actions || r.action);
+  if (rows.length === 0) return null;
+  return (
+    <>
+      {rows.map(row =>
+        row.action ? (
+          <ActionRow key={row.action} action={row.action} label={row.label} />
+        ) : (
+          <CommandRow
+            key={`${row.command}:${row.label ?? ''}:${JSON.stringify(row.args) ?? ''}`}
+            command={row.command as string}
+            args={row.args}
+            {...(row.label === undefined ? {} : { label: row.label })}
+          />
+        )
+      )}
+      {actions ? null : <ContextMenuSeparator />}
+    </>
+  );
+}
+
 /** The order of the lanes `id` is one of as they are read: top to
  *  bottom, or for columns left to right, or right to left in a document
  *  that reads that way. Empty when `id` is not a swimlane. */
@@ -566,6 +603,7 @@ function ReadOnlyRows({
       <ContextMenuSeparator />
       <ActionRow action='selectConnected' />
       <ActionRow action='selectReachable' />
+      <KindRows selection={selection} actions />
       {groups ? <ActionRow action='selectContents' /> : null}
       <ContextMenuSeparator />
       <FitSelectionRow />
@@ -605,6 +643,7 @@ function Rows({ request }: { request: ContextMenuRequest }): React.JSX.Element {
     const only = request.selection[0] as string;
     return (
       <>
+        <KindRows selection={request.selection} />
         <ClipboardRows />
         {row('duplicate')}
         <ContextMenuSeparator />
@@ -630,6 +669,7 @@ function Rows({ request }: { request: ContextMenuRequest }): React.JSX.Element {
   const lifelineFrames = framesLifelines(doc, request.selection);
   return (
     <>
+      <KindRows selection={request.selection} />
       <TreeRows />
       <LaneRows selection={request.selection} />
       <ClipboardRows />

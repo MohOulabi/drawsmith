@@ -203,19 +203,38 @@ describe.each([
     expect(names).toEqual(['e', 's', 'se', 'sw', 'tail', 'w']);
   });
 
-  it('grows about its middle and writes its size, never a place', async () => {
+  it('grows from the side dragged and writes its size, never a place', async () => {
     const { store, editor } = await sessions.open(doc);
     store.select(['b']);
     sessions.runFrames();
     const b = head(editor, 'b');
+    const a = head(editor, 'a');
+    const c = head(editor, 'c');
     const e = editor.getOverlay().handles.find(h => h.handle === 'e');
     if (!e) throw new Error('no handle');
     sessions.drag(editor, e, { x: e.x + 30, y: e.y + 20 }, { mod: true });
     await settled(editor, store);
     const n = node(store, 'b');
-    expect(n?.w).toBe(Math.round(b.w + 60));
+    expect(n?.w).toBe(Math.round(b.w + 30));
     expect(n?.x).toBeUndefined();
     expect(n?.y).toBeUndefined();
+    // Only the side dragged moves: the other side and the other lifelines
+    // stay where they were drawn.
+    expect(head(editor, 'b').x).toBe(b.x);
+    expect(head(editor, 'a')).toMatchObject({ x: a.x, y: a.y });
+    expect(head(editor, 'c')).toMatchObject({ x: c.x, y: c.y });
+    // And from the left side the same, the right side staying.
+    store.select(['b']);
+    sessions.runFrames();
+    const b1 = head(editor, 'b');
+    const w = editor.getOverlay().handles.find(h => h.handle === 'w');
+    if (!w) throw new Error('no handle');
+    sessions.drag(editor, w, { x: w.x - 20, y: w.y }, { mod: true });
+    await settled(editor, store);
+    expect(head(editor, 'b').x + head(editor, 'b').w).toBe(b1.x + b1.w);
+    expect(head(editor, 'b').w).toBe(b1.w + 20);
+    expect(head(editor, 'c')).toMatchObject({ x: c.x, y: c.y });
+    expect(store.undo()).toBe(true);
     // The tail hangs from the new bottom.
     const s = editor.getOverlay().handles.find(h => h.handle === 's');
     if (!s) throw new Error('no handle');

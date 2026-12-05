@@ -103,7 +103,7 @@ export async function run(page: EditPage): Promise<void> {
   /** What the session says it shows, and what the canvas drew of it. */
   const shown = () =>
     evaluate<Shown>(`(() => ({
-      guides: ${ED()}.getOverlay().guides.map(g => g.kind + ' ' + g.axis),
+      guides: ${ED()}.getOverlay().guides.map(g => g.type + ' ' + g.axis),
       paths: [...document.querySelectorAll('.drawsmith-guides path')].map(p => ({
         kind: p.getAttribute('data-drawsmith-guide'),
         moves: (p.getAttribute('d').match(/M/g) ?? []).length,
@@ -200,7 +200,7 @@ export async function run(page: EditPage): Promise<void> {
     // The line it snapped to: the top of that neighbour, or another line
     // even nearer.
     const lines = await evaluate<{ at: number; boxes: string[] }[]>(
-      `${ED()}.getOverlay().guides.filter(g => g.kind === 'align' && g.axis === 'y').map(g => ({ at: g.at, boxes: g.boxes.map(r => r.id) }))`
+      `${ED()}.getOverlay().guides.filter(g => g.type === 'align' && g.axis === 'y').map(g => ({ at: g.at, boxes: g.boxes.map(r => r.id) }))`
     );
     const ord = (await geometry()).nodes.find(n => n.id === 'ORD');
     const onLine =
@@ -336,7 +336,7 @@ export async function run(page: EditPage): Promise<void> {
     const held = await shown();
     const at = await nodeOf('size');
     const marked = await evaluate<(string | null)[]>(
-      `${ED()}.getOverlay().guides.flatMap(g => g.kind === 'size' ? g.boxes.map(b => b.id) : [])`
+      `${ED()}.getOverlay().guides.flatMap(g => g.type === 'size' ? g.boxes.map(b => b.id) : [])`
     );
     const axis = name === 'width' ? 'x' : 'y';
     check(
@@ -588,7 +588,7 @@ export async function run(page: EditPage): Promise<void> {
     /** The ids on the shown lines of `axis`, by side. */
     const linesOf = (axis: 'x' | 'y') =>
       evaluate<string[]>(
-        `${ED()}.getOverlay().guides.filter(g => g.kind === 'align' && g.axis === '${axis}').map(g => g.side + ' ' + g.boxes.map(b => b.id).join(' '))`
+        `${ED()}.getOverlay().guides.filter(g => g.type === 'align' && g.axis === '${axis}').map(g => g.side + ' ' + g.boxes.map(b => b.id).join(' '))`
       );
 
     // A member set in the middle of a frame with bounds of its own.

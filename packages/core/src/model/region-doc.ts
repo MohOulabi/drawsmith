@@ -19,6 +19,7 @@ import type {
   DiagramNode,
   GroupLayoutName,
   Id,
+  KindName,
   LayoutName,
 } from './types';
 
@@ -50,7 +51,7 @@ function layoutOfRule(rule: GroupLayoutName): LayoutName | undefined {
 export function kindWithin(
   doc: DiagramDoc,
   group: Id | undefined
-): DiagramKind | undefined {
+): KindName | undefined {
   if (group === undefined) return doc.kind;
   const plan = regionsOf(doc);
   const region = plan.byId.get(group) ?? plan.at.get(group);

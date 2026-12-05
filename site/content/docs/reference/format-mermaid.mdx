@@ -34,6 +34,10 @@ Other types, such as `gantt` and `pie`, are recognised by their header and give 
 
 Ids in the text are kept as they are. What Mermaid does not name gets an id that says what it is: `link:<n>` for an edge, `subgraph:<n>` for a group without a title, and `message:<n>`, `note:<n>` and the like in a sequence diagram, each counted in the order of the text, so ids are stable while the text grows.
 
+### Rows of entities and classes
+
+An entity's attributes become one compartment of rows. Each row holds its cells parted by a tab, always in the order key, name, type and comment. A row with no key starts with a tab, so `int id PK` and `text email` become `"PK\tid\tint"` and `"\temail\ttext"`. Spaces inside a comment are kept as written. A class member becomes one row as written, with each run of blanks made one space, as Mermaid draws it ([The document format](/docs/reference/document-format#the-rows-of-a-class-or-entity-box)).
+
 ## Writing it back
 
 `toMermaid(doc, { type })` from `@drawsmith/core/mermaid/write` writes a document as Mermaid text, the way a person would write it, with warnings, and never throws. It is an entry of its own, so a page that only reads never loads it.

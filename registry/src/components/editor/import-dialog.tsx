@@ -1,6 +1,11 @@
 'use client';
 
-import { coerceDoc, type DiagramDoc } from '@drawsmith/core';
+import {
+  coerceDoc,
+  type DiagramDoc,
+  type Kind,
+  readKindText,
+} from '@drawsmith/core';
 import type { DrawioFont, DrawioWarning } from '@drawsmith/core/drawio';
 import type { DiagramStore } from '@drawsmith/core/edit';
 import {
@@ -212,8 +217,9 @@ export function importWarningLines(
 export type ReadImportResult =
   | {
       readonly status: 'ok';
-      /** How it was written. */
-      readonly format: 'mermaid' | 'json' | 'drawio' | 'plantuml';
+      /** How it was written: `kind` is text a kind given read with its
+       *  own `read`. */
+      readonly format: 'mermaid' | 'json' | 'drawio' | 'plantuml' | 'kind';
       /** The diagram's type: the Mermaid or PlantUML type read, or the
        *  document's `kind` (`free` when it has none). */
       readonly kind: string;
@@ -243,14 +249,18 @@ export type ReadImportResult =
   | { readonly status: 'too-large' };
 
 /**
- * Reads text as Drawsmith JSON (when it starts with `{`), as a draw.io
+ * Reads text as Drawsmith JSON (when it starts with `{`), as the text of
+ * the first of `kinds` whose `read` takes it, as a draw.io
  * diagram (when it starts with `<`, or with `%3C` as draw.io copies it),
  * as PlantUML (when a line starts with `@start`), or as Mermaid, found
  * inside prose or a fence as a chat reply holds it; the draw.io reader,
  * and the PlantUML or Mermaid reader for the type in hand, are loaded
  * only then. Never throws.
  */
-export async function readImport(text: string): Promise<ReadImportResult> {
+export async function readImport(
+  text: string,
+  kinds?: readonly Kind[]
+): Promise<ReadImportResult> {
   if (text.length > MAX_PASTE_CHARS) return { status: 'too-large' };
   const trimmed = text.trim();
   if (!trimmed) return { status: 'empty' };
@@ -275,6 +285,17 @@ export async function readImport(text: string): Promise<ReadImportResult> {
       })),
     };
   }
+  const own = readKindText(text, kinds);
+  if (own)
+    return {
+      status: 'ok',
+      format: 'kind',
+      kind: own.kind.name,
+      doc: own.doc,
+      warnings: own.warnings.map(w => ({
+        text: w.line === undefined ? w.message : `${w.line} ${w.message}`,
+      })),
+    };
   if (/^(<|%3C)/i.test(trimmed)) {
     const { fromDrawio } = await import('@drawsmith/core/drawio');
     const read = await fromDrawio(trimmed);
@@ -401,7 +422,7 @@ function ImportBody({ onDone }: { onDone(): void }): React.JSX.Element {
       setReading(null);
       return;
     }
-    readImport(text).then(
+    readImport(text, store.getState().kinds).then(
       r => {
         if (live) setReading(r);
       },
@@ -412,7 +433,7 @@ function ImportBody({ onDone }: { onDone(): void }): React.JSX.Element {
     return () => {
       live = false;
     };
-  }, [text]);
+  }, [text, store]);
 
   const readFile = (file: File | undefined) => {
     if (!file) return;
@@ -436,11 +457,15 @@ function ImportBody({ onDone }: { onDone(): void }): React.JSX.Element {
   const go = (how: 'replace' | 'beside') => {
     if (!found || busy) return;
     setBusy(true);
-    bring[how](found.doc).then(
+    bring[how](found.doc, { format: found.format }).then(
       out => {
         setBusy(false);
         if (out.status === 'error') {
-          setFailed(words.importFailed(out.message));
+          setFailed(
+            words.importFailed(
+              out.message === 'refused' ? words.importRefused : out.message
+            )
+          );
           return;
         }
         onDone();
@@ -462,7 +487,9 @@ function ImportBody({ onDone }: { onDone(): void }): React.JSX.Element {
   if (reading?.status === 'ok')
     summary = words.importFound({
       format: reading.format,
-      kind: words.diagramKind(reading.kind),
+      // A kind of the app's own is called by its name in words.
+      kind:
+        labels.kinds[reading.kind]?.label ?? words.diagramKind(reading.kind),
       nodes: reading.doc.nodes.length,
       edges: reading.doc.edges.length,
     });

@@ -6,10 +6,17 @@ import type { Notes } from '../coerce/notes';
 import { describe, finishNotes, note } from '../coerce/notes';
 import { LIMITS } from '../model/constants';
 import { END_FIELDS, ENDS } from '../model/ends';
+import { RUN_FIELDS } from '../model/runs';
 import type { DiagramDoc } from '../model/types';
 import { formatPath } from '../schema/issues';
 import type { Kind } from './content';
-import { applySet, readElement, unsetPath, without } from './content';
+import {
+  applySet,
+  readElement,
+  settleRuns,
+  unsetPath,
+  without,
+} from './content';
 import type { Shift } from './messages';
 import { shiftAt, shiftPoint, shiftRange } from './messages';
 import type { ApplyOpsResult, CreatedId, OpCode, OpIssue } from './result';
@@ -732,6 +739,21 @@ function connect(s: State, raw: Rec, i: number): void {
   add(s, raw, i, 'edge', edge, where([i, 'edge'], extra, ['from', 'to']));
 }
 
+/**
+ * Keeps each label and its runs in step through an update, before they
+ * are fitted: clearing a label clears its runs, and runs set without
+ * their label write it. A label set alone keeps the runs it had, which
+ * are then fitted to the new text, so its looks stay on what is left.
+ */
+function syncRuns(next: Rec, set: Rec | undefined, unset: string[]): void {
+  for (const [field, runsField] of RUN_FIELDS) {
+    const sets = (key: string): boolean => !!set && Object.hasOwn(set, key);
+    if (unset.includes(field) && !sets(runsField)) delete next[runsField];
+    if (sets(runsField) && !sets(field) && next[runsField] !== undefined)
+      delete next[field];
+  }
+}
+
 function update(s: State, raw: Rec, i: number): void {
   const id = readId(raw.id, [i, 'id'], s);
   const slot = find(s, id, [i, 'id']);
@@ -779,6 +801,8 @@ function update(s: State, raw: Rec, i: number): void {
     // The bends belonged to the route to the old element.
     if (moved && !sets('waypoints')) delete next.waypoints;
   }
+  syncRuns(next, set, unset);
+  settleRuns(next, kind, [i, 'set'], s.copy);
   check(
     s,
     kind,

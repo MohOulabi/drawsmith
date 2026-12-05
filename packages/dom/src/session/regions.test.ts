@@ -263,3 +263,75 @@ describe('a document with regions on a free canvas', () => {
     expect(spy).not.toHaveBeenCalled();
   });
 });
+
+describe('a copy of a topic in a mind map region', () => {
+  /** The children of `id`, in line order. */
+  const kids = (store: DiagramStore, id: string) =>
+    store
+      .getState()
+      .doc.edges.filter(e => e.from === id && e.variant !== 'message')
+      .map(e => e.to);
+
+  /** Waits until `id` is drawn, and gives its box. */
+  async function drawn(editor: EditorSession, id: string): Promise<Rect> {
+    await vi.waitFor(() => {
+      sessions.runFrames();
+      expect(editor.getGeometry()?.nodes.some(n => n.id === id)).toBe(true);
+    });
+    sessions.runFrames();
+    return box(editor, id);
+  }
+
+  it('lands as the next sibling, inside the map, selected and editable', async () => {
+    const { store, editor } = await sessions.open(MIXED);
+    store.select(['t3']);
+    sessions.key('d', { metaKey: true });
+    sessions.key('d', { ctrlKey: true });
+    const copy = store.getState().selection[0] as string;
+    expect(copy).not.toBe('t3');
+    expect(kids(store, 't1')).toEqual(['t3', copy, 't4']);
+    expect(node(store, copy)).toMatchObject({
+      label: 'This year',
+      group: 'map',
+    });
+    const b = await drawn(editor, copy);
+    const map = box(editor, 'map');
+    expect(b.x).toBeGreaterThanOrEqual(map.x);
+    expect(b.x + b.w).toBeLessThanOrEqual(map.x + map.w);
+    expect(b.y + b.h).toBeLessThanOrEqual(map.y + map.h);
+    // It is drawn beside its source, on the same side of the root.
+    expect(b.x).toBe(box(editor, 't3').x);
+    sessions.key('F2');
+    expect(editor.getOverlay().field?.id).toBe(copy);
+  });
+
+  it('of the root is a child of the root', async () => {
+    const { store, editor } = await sessions.open(MIXED);
+    store.select(['root']);
+    sessions.key('d', { metaKey: true });
+    sessions.key('d', { ctrlKey: true });
+    const copy = store.getState().selection[0] as string;
+    expect(kids(store, 'root')).toEqual(['t1', 't2', copy]);
+    await drawn(editor, copy);
+  });
+
+  it('is made by an Alt drag onto another topic, which leaves the topic', async () => {
+    const { store, editor } = await sessions.open(MIXED);
+    const from = box(editor, 't2');
+    const onto = box(editor, 't3');
+    sessions.drag(
+      editor,
+      { x: from.x + from.w / 2, y: from.y + from.h / 2 },
+      { x: onto.x + onto.w / 2, y: onto.y + onto.h / 2 },
+      { init: { altKey: true } }
+    );
+    const copy = store.getState().selection[0] as string;
+    expect(copy).not.toBe('t2');
+    expect(kids(store, 'root')).toEqual(['t1', 't2']);
+    expect(kids(store, 't3')).toEqual([copy]);
+    expect(node(store, copy)).toMatchObject({ label: 'People', group: 'map' });
+    await drawn(editor, copy);
+    expect(store.undo()).toBe(true);
+    expect(store.getState().doc.nodes.length).toBe(MIXED.nodes.length);
+  });
+});

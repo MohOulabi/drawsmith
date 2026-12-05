@@ -370,7 +370,7 @@ function draw(d: Drawn): string {
   let x1 = Math.max(...all.map(r => r.x + r.w));
   let y1 = Math.max(...all.map(r => r.y + r.h));
   for (const g of d.guides)
-    if (g.kind === 'align') {
+    if (g.type === 'align') {
       const [lx, ly, hx, hy] =
         g.axis === 'x'
           ? [g.at, g.from, g.at, g.to]
@@ -381,7 +381,7 @@ function draw(d: Drawn): string {
       y1 = Math.max(y1, hy);
     }
   for (const g of d.guides)
-    if (g.kind === 'size')
+    if (g.type === 'size')
       for (const b of g.boxes) {
         if (g.axis === 'x') y1 = Math.max(y1, b.at + 15);
         else x1 = Math.max(x1, b.at + 15);
@@ -403,7 +403,7 @@ function draw(d: Drawn): string {
   for (const r of d.snapped)
     parts.push(rect(r, 'fill="#3b82f6" fill-opacity="0.35" stroke="#1d4ed8"'));
   for (const g of d.guides) {
-    if (g.kind === 'align') {
+    if (g.type === 'align') {
       const [ax, ay, bx, by] =
         g.axis === 'x'
           ? [g.at, g.from, g.at, g.to]
@@ -411,7 +411,7 @@ function draw(d: Drawn): string {
       parts.push(
         `<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" class="align"/>`
       );
-    } else if (g.kind === 'size')
+    } else if (g.type === 'size')
       for (const b of g.boxes) {
         const at = b.at + 10;
         const ticks = [b.start, (b.start + b.end) / 2, b.end];
@@ -421,7 +421,7 @@ function draw(d: Drawn): string {
             : `M${at} ${b.start}V${b.end}${ticks.map(y => `M${at - 5} ${y}h10`).join('')}`;
         parts.push(`<path d="${d}" class="sized"/>`);
       }
-    else if (g.kind === 'gap')
+    else if (g.type === 'gap')
       // A kind this script does not know is not drawn.
       for (const gap of g.gaps) {
         const [ax, ay, bx, by] =
@@ -462,11 +462,11 @@ const sections = CASES.map(c => {
   const d = c.run();
   const list = d.guides
     .map(g =>
-      g.kind === 'align'
+      g.type === 'align'
         ? `align ${g.axis} at ${g.at} (${g.side}): ${g.boxes.map(b => `${b.id} ${b.side}`).join(', ')}`
-        : g.kind === 'gap'
+        : g.type === 'gap'
           ? `gap ${g.axis} ${g.size}: ${g.gaps.map(x => `${x.before ?? 'moving'}→${x.after ?? 'moving'}`).join(', ')}`
-          : g.kind === 'size'
+          : g.type === 'size'
             ? `size ${g.axis} ${g.size}: ${g.boxes.map(b => b.id ?? 'resized').join(', ')}`
             : `a guide of a kind not drawn here, on ${(g as SnapGuide).axis}`
     )

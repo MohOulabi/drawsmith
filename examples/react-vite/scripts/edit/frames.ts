@@ -480,7 +480,7 @@ export async function run(page: EditPage): Promise<void> {
         n => n.id === 'q'
       )?.y;
       const lines = await evaluate<string[]>(
-        `${ED()}.getOverlay().guides.filter(g => g.kind === 'align' && g.axis === 'y').map(g => g.side + '@' + g.at)`
+        `${ED()}.getOverlay().guides.filter(g => g.type === 'align' && g.axis === 'y').map(g => g.side + '@' + g.at)`
       );
       await key('Escape', 'Escape', 27);
       await mouse('mouseReleased', to);

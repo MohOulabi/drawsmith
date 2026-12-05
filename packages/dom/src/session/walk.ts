@@ -11,32 +11,38 @@
 // right (right to left when the diagram runs that way), every edge just
 // after the element it leaves; a sequence diagram reads its lifelines
 // left to right and then everything else from the top, so messages come
-// in time order; a mind map reads its tree from the root, each branch
-// line just before the topic it leads to. A level is read by the diagram
-// its members belong to, so a mind map or a sequence diagram that is a
-// region of a free canvas is read inside as the whole diagram is. Only what is drawn is reached:
-// hidden elements and the members of a collapsed frame are not. In a mind
-// map the directions follow the tree as drawn: outwards to the nearest
-// child, inwards to the parent, up and down to the nearest sibling drawn
-// that way, and only then to whatever is nearest.
+// in time order; a kind that says its order (`editing.order`) is read in
+// it, as a mind map reads its tree from the root, each branch line just
+// before the topic it leads to. A level is read by the diagram its
+// members belong to, so a mind map or a sequence diagram that is a region
+// of a free canvas is read inside as the whole diagram is. Only what is
+// drawn is reached: hidden elements and the members of a collapsed frame
+// are not. A kind that says where a direction goes (`editing.walk`) is
+// asked first, as a mind map follows its tree as drawn: outwards to the
+// nearest child, inwards to the parent, up and down to the nearest
+// sibling drawn that way, and only then to whatever is nearest.
 
 import type {
   DiagramDoc,
-  DiagramEdge,
   Geometry,
   HostLayouts,
   Id,
+  Kind,
+  KindDrawn,
   Point,
   Rect,
+  Way,
 } from '@drawsmith/core';
 import {
   ancestors,
   type EditingModel,
   editingOf,
   lookup,
+  SEQUENTIAL_IDS,
   unitOf,
 } from '@drawsmith/core/edit';
-import { seatsMembers } from '@drawsmith/core/svg';
+import { regionOf, seatsMembers } from '@drawsmith/core/svg';
+import { kindInForce } from './own-kinds';
 
 /** A way the selection can move. */
 export type WalkMove =
@@ -168,47 +174,33 @@ export function readingOrder(
   };
   const stops = once([...g.nodes, ...g.groups, ...g.edges].map(b => b.id));
   const model = modelAt(doc, level, stops, host);
-  if (model === 'sequence') {
-    const heads = new Set(
-      doc.nodes.filter(n => n.shape === 'lifeline').map(n => n.id)
-    );
-    return [
-      ...inRows(
-        stops
-          .filter(id => heads.has(id))
-          .map(id => ({ ...item(id), y: 0, h: 0 })),
-        rtl
-      ),
-      ...inRows(stops.filter(id => !heads.has(id)).map(item), rtl),
-    ];
-  }
-  if (model === 'mindmap') {
-    // The tree from each root, as the radial layout reads it, along the
-    // lines drawn at this level: a line from outside a map region does
-    // not make the topic it ends on a branch.
-    const drawn = new Set(g.edges.map(e => e.id));
-    const leaving = new Map<Id, DiagramEdge[]>();
-    const pointed = new Set<Id>();
-    for (const e of doc.edges)
-      if (drawn.has(e.id) && levelOf(doc, e.id) === level) {
-        leaving.set(e.from, [...(leaving.get(e.from) ?? []), e]);
-        if (e.from !== e.to) pointed.add(e.to);
+  // A kind that says its order is read in it, what it leaves out after.
+  const order = kindFor(model, host)?.editing?.order;
+  if (order) {
+    try {
+      // Where each stop is drawn, for an order that follows the drawing.
+      const boxes = new Map<Id, Rect>();
+      const lines = new Map<Id, readonly Point[]>();
+      const drawnLines = new Map(g.edges.map(e => [e.id, e.points]));
+      for (const id of stops) {
+        const points = drawnLines.get(id);
+        if (points) lines.set(id, points);
+        else boxes.set(id, item(id));
       }
-    const out: Id[] = [];
-    const seen = new Set<Id>();
-    const visit = (id: Id): void => {
-      if (seen.has(id)) return;
-      seen.add(id);
-      out.push(id);
-      for (const e of leaving.get(id) ?? [])
-        if (!seen.has(e.to)) {
-          out.push(e.id);
-          visit(e.to);
-        }
-    };
-    for (const b of g.nodes) if (!pointed.has(b.id)) visit(b.id);
-    for (const b of g.nodes) visit(b.id);
-    return once([...out, ...stops]);
+      const said: unknown = order(drawnAt(doc, places, level), {
+        boxes,
+        lines,
+      });
+      if (Array.isArray(said)) {
+        const at = new Set(stops);
+        const read = once(
+          said.filter((id): id is Id => typeof id === 'string')
+        ).filter(id => at.has(id));
+        return [...new Set([...read, ...stops])];
+      }
+    } catch {
+      // A kind that cannot say is read as drawn.
+    }
   }
   // Boxes in rows, each edge just after the stop it leaves.
   const after = new Map<Id, Id[]>();
@@ -254,66 +246,81 @@ export function boxesOf(places: WalkPlaces): (id: Id) => Rect | undefined {
   };
 }
 
+/** The kind the things edited as `model` are of, among those the host
+ *  gave and the library's own. */
+function kindFor(
+  model: EditingModel | null,
+  host: HostLayouts | undefined
+): Kind | undefined {
+  return kindInForce(model, host?.kinds)?.kind;
+}
+
+/** What is drawn at `level` as a document: the nodes drawn, and the
+ *  lines drawn that sit at that level, so a line from outside a region
+ *  is none of its own. */
+function drawnAt(
+  doc: DiagramDoc,
+  places: WalkPlaces,
+  level: Id | null
+): DiagramDoc {
+  const nodes = new Set(places.geometry.nodes.map(n => n.id));
+  const edges = new Set(places.geometry.edges.map(e => e.id));
+  return {
+    ...doc,
+    nodes: doc.nodes.filter(n => nodes.has(n.id)),
+    edges: doc.edges.filter(
+      e => edges.has(e.id) && levelOf(doc, e.id) === level
+    ),
+  };
+}
+
 /**
- * In a mind map, where a move in direction `way` from node `here` goes by
- * the tree: away from its parent to the child drawn nearest level with
- * it, towards its parent to the parent, and up or down to the nearest
- * sibling drawn that way on the same side. Undefined when the tree has
- * nowhere that way, so the move goes to whatever is nearest.
+ * Where the kind the node `here` is edited by says a move in the
+ * direction `way` goes (`editing.walk`), given what is drawn at the
+ * node's level. Undefined when it says nothing, so the move goes to
+ * whatever is nearest.
  */
-function treeStep(
+function kindStep(
   doc: DiagramDoc,
   places: WalkPlaces,
   here: Id,
-  way: readonly [number, number]
+  way: Way,
+  host: HostLayouts | undefined
 ): Id | undefined {
-  const drawn = new Set(places.geometry.edges.map(e => e.id));
-  const nodes = new Set(places.geometry.nodes.map(n => n.id));
-  const kids = new Map<Id, Id[]>();
-  const up = new Map<Id, Id>();
-  const level = levelOf(doc, here);
-  for (const e of doc.edges) {
-    if (!drawn.has(e.id) || e.from === e.to || !nodes.has(e.to)) continue;
-    // Only the tree's own lines: one from outside its region is no branch.
-    if (levelOf(doc, e.id) !== level) continue;
-    if (up.has(e.to) || !nodes.has(e.from)) continue;
-    up.set(e.to, e.from);
-    kids.set(e.from, [...(kids.get(e.from) ?? []), e.to]);
-  }
-  const parent = up.get(here);
-  const children = kids.get(here) ?? [];
-  const box = (id: Id) => places.box(id);
-  const a = box(here);
-  if (!a) return undefined;
-  const cx = (r: Rect) => r.x + r.w / 2;
-  const cy = (r: Rect) => r.y + r.h / 2;
-  const pb = parent === undefined ? undefined : box(parent);
-  const nearest = (ids: readonly Id[], keep: (b: Rect) => boolean) => {
-    let best: Id | undefined;
-    let d = Number.POSITIVE_INFINITY;
-    for (const id of ids) {
-      const b = box(id);
-      if (!b || !keep(b)) continue;
-      // The nearest level with it; of two as near, the first in order.
-      const dist = Math.abs(cy(b) - cy(a));
-      if (dist < d - 0.5) {
-        d = dist;
-        best = id;
-      }
-    }
-    return best;
+  const walk = kindFor(editingOf(doc, here, host).model, host)?.editing?.walk;
+  if (!walk || lookup(doc, here)?.kind !== 'node') return undefined;
+  const drawn = drawnAt(doc, places, levelOf(doc, here));
+  const boxes = new Map<Id, Rect>();
+  for (const n of places.geometry.nodes)
+    boxes.set(n.id, { x: n.x, y: n.y, w: n.w, h: n.h });
+  const kept = new Set(drawn.edges.map(e => e.id));
+  const lines = new Map<Id, readonly Point[]>();
+  for (const e of places.geometry.edges)
+    if (kept.has(e.id)) lines.set(e.id, e.points);
+  const region = regionOf(doc, here);
+  let newId: ReturnType<typeof SEQUENTIAL_IDS> | undefined;
+  const at: KindDrawn = {
+    doc: drawn,
+    nodes: drawn.nodes,
+    edges: drawn.edges,
+    node: id => drawn.nodes.find(n => n.id === id),
+    edge: id => drawn.edges.find(e => e.id === id),
+    selection: [],
+    region: region?.id ?? null,
+    direction: region?.layout?.direction ?? doc.direction ?? 'TB',
+    newId(type) {
+      newId ??= SEQUENTIAL_IDS(doc);
+      return newId(type);
+    },
+    boxes,
+    lines,
   };
-  if (way[0] !== 0) {
-    if (pb && Math.sign(cx(pb) - cx(a)) === way[0]) return parent;
-    return nearest(children, b => Math.sign(cx(b) - cx(a)) === way[0]);
+  try {
+    const to: unknown = walk(at, here, way);
+    return typeof to === 'string' && boxes.has(to) ? to : undefined;
+  } catch {
+    return undefined;
   }
-  if (parent === undefined || !pb) return undefined;
-  const side = Math.sign(cx(a) - cx(pb));
-  const sibs = (kids.get(parent) ?? []).filter(id => id !== here);
-  return nearest(
-    sibs,
-    b => Math.sign(cx(b) - cx(pb)) === side && (cy(b) - cy(a)) * way[1] > 0
-  );
 }
 
 const DIRECTIONS: Partial<Record<WalkMove, [number, number]>> = {
@@ -350,8 +357,8 @@ function enteredAt(doc: DiagramDoc, level: Id | null): Id | null {
  * every move but `outside` selects the first stop (`previous`, the last).
  * With `extend`, the stop is added to the selection. Null when the
  * selection would not move. `host` is what the host says about layout
- * (the store's state), which decides whether the diagram is walked as a
- * mind map.
+ * (the store's state, with the kinds it gave), which decides the kind
+ * the diagram is walked by.
  */
 export function walkSelection(
   doc: DiagramDoc,
@@ -421,11 +428,7 @@ export function walkSelection(
     } else {
       const boxOf = boxesOf(places);
       const a = boxOf(here);
-      if (
-        editingOf(doc, here, host).model === 'mindmap' &&
-        lookup(doc, here)?.kind === 'node'
-      )
-        to = treeStep(doc, places, here, way);
+      to = kindStep(doc, places, here, move as Way, host);
       let best = to === undefined ? Number.POSITIVE_INFINITY : -1;
       for (const id of stops) {
         const b = id === here || !a ? undefined : boxOf(id);

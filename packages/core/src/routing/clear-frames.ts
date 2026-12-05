@@ -446,7 +446,9 @@ function fits(
  *  clear of its drawn frames round its nodes. `groups` are the boxes of
  *  every group an edge may end on; `onOutline` says whether a point is on
  *  a node's outline, so an end may slide along a straight side, and an end
- *  a port fixes never moves. */
+ *  a port fixes never moves. With `only`, just those edges are slid, and
+ *  of them none that shares a bus run with an edge outside it, so every
+ *  other path is left exactly as it is. */
 export function clearDocOfFrames(
   doc: DiagramDoc,
   g: {
@@ -456,7 +458,8 @@ export function clearDocOfFrames(
   },
   groups: readonly GroupBox[],
   shapes: ShapeRegistry,
-  onOutline?: (node: Id, p: Point) => boolean
+  onOutline?: (node: Id, p: Point) => boolean,
+  only?: ReadonlySet<Id>
 ): Cleared {
   const orthogonal = new Set<Id>();
   const ends = new Map<Id, readonly [Id, Id]>();
@@ -464,9 +467,19 @@ export function clearDocOfFrames(
   for (const e of doc.edges) {
     ends.set(e.id, [e.from, e.to]);
     byId.set(e.id, e);
-    if (routingOf(doc, e) === 'orthogonal') orthogonal.add(e.id);
+    if (routingOf(doc, e) === 'orthogonal' && (!only || only.has(e.id)))
+      orthogonal.add(e.id);
   }
   const runs = busRuns(doc, g, shapes);
+  if (only && runs.size > 0) {
+    // A bus's shared run slides whole or not at all, so a bus with a
+    // member left as it is keeps all its members where they are.
+    const held = new Set<string>();
+    for (const [id, list] of runs)
+      if (!orthogonal.has(id)) for (const r of list) held.add(r.bus);
+    for (const [id, list] of runs)
+      if (list.some(r => held.has(r.bus))) orthogonal.delete(id);
+  }
   return clearOfFrames({
     paths: g.edges,
     orthogonal,

@@ -21,6 +21,7 @@ import type {
   NodeStyle,
   Point,
   Routing,
+  TextRun,
 } from '../../model/types';
 import { prepareRender } from '../../render';
 import {
@@ -38,7 +39,15 @@ import {
 } from '../../svg';
 import type { TextMeasurer } from '../../text/interface';
 import { writeHead, writeRouting, writeShape } from '../tables';
-import { attr, fraction, hasNonXml, htmlLabel, num, StyleText } from './text';
+import {
+  attr,
+  fraction,
+  hasNonXml,
+  htmlAttr,
+  htmlLabel,
+  num,
+  StyleText,
+} from './text';
 import { type DrawioWriteWarning, WriteNotes } from './warnings';
 
 /** Options for `toDrawio`: what drawing the document takes, since it is
@@ -245,7 +254,8 @@ class Writer {
   /** A label as draw.io's HTML label, saying once when reading it back
    *  will not keep its spaces: draw.io shows a run of spaces as one and
    *  trims each line, and so does the reader. */
-  label(text: string, id: string): string {
+  label(text: string, id: string, runs?: readonly TextRun[]): string {
+    if (runs) return this.runsLabel(runs, id);
     const html = htmlLabel(text);
     if (html !== text && !this.spaced) {
       const lines = text.replace(/\r\n?/g, '\n').split('\n');
@@ -264,6 +274,51 @@ class Writer {
       }
     }
     return html;
+  }
+
+  /** A label's runs as draw.io's HTML: bold, italic, underline and line
+   *  through as `b`, `i`, `u` and `strike`, a colour and a font as `font`,
+   *  a size as a `span` of its own size in pixels, a link as `a`. */
+  runsLabel(runs: readonly TextRun[], id: string): string {
+    let out = '';
+    for (const r of runs) {
+      const open: string[] = [];
+      const close: string[] = [];
+      const wrap = (o: string, c: string) => {
+        open.push(o);
+        close.unshift(c);
+      };
+      if (r.link !== undefined) wrap(`<a href="${htmlAttr(r.link)}">`, '</a>');
+      if (r.textColor !== undefined || r.font !== undefined) {
+        const color =
+          r.textColor === undefined
+            ? ''
+            : ` color="${this.color(r.textColor, id).hex}"`;
+        const face = r.font === undefined ? '' : ` face="${htmlAttr(r.font)}"`;
+        wrap(`<font${color}${face}>`, '</font>');
+      }
+      if (r.fontScale !== undefined)
+        wrap(
+          `<span style="font-size:${num(Math.round(this.theme.node.fontSize * r.fontScale * 100) / 100)}px">`,
+          '</span>'
+        );
+      if ((r.fontWeight ?? 0) >= 600) wrap('<b>', '</b>');
+      if (r.italic) wrap('<i>', '</i>');
+      if (r.underline) wrap('<u>', '</u>');
+      if (r.strikethrough) wrap('<strike>', '</strike>');
+      if (
+        r.italic === false ||
+        r.underline === false ||
+        r.strikethrough === false ||
+        (r.fontWeight !== undefined && r.fontWeight < 600)
+      )
+        this.notes.approx(
+          "A run that takes away its label's slant, line or weight is written as the rest of the label",
+          id
+        );
+      out += `${open.join('')}${htmlLabel(r.text)}${close.join('')}`;
+    }
+    return out;
   }
 
   // Colours.
@@ -317,12 +372,24 @@ class Writer {
   /** The font fields node, frame and line styles share. */
   font(
     style: StyleText,
-    s: { font?: FontName; fontSize?: number; fontWeight?: FontWeight },
+    s: {
+      font?: FontName;
+      fontSize?: number;
+      fontWeight?: FontWeight;
+      italic?: boolean;
+      underline?: boolean;
+      strikethrough?: boolean;
+    },
     id: string
   ): void {
     if (s.fontSize !== undefined) style.set('fontSize', s.fontSize);
+    const bits =
+      ((s.fontWeight ?? 0) >= 600 ? 1 : 0) |
+      (s.italic ? 2 : 0) |
+      (s.underline ? 4 : 0) |
+      (s.strikethrough ? 8 : 0);
+    if (bits) style.set('fontStyle', bits);
     if (s.fontWeight !== undefined) {
-      if (s.fontWeight >= 600) style.set('fontStyle', 1);
       if (s.fontWeight === 500 || s.fontWeight === 600)
         this.notes.approx(
           'Font weights between regular and bold are written as the nearer of the two',
@@ -557,7 +624,7 @@ class Writer {
         );
       this.vertex(
         g.id,
-        framed ? this.label(g.label ?? '', g.id) : '',
+        framed ? this.label(g.label ?? '', g.id, g.labelRuns) : '',
         style,
         parent,
         at,
@@ -715,10 +782,17 @@ class Writer {
     const angle = this.nodeBox.get(n.id)?.angle;
     if (angle) style.set('rotation', angle);
     if (n.locked) style.set('locked', '1');
-    this.vertex(n.id, this.label(label, n.id), style, parent, box, {
-      ...(n.hidden ? { hidden: true } : {}),
-      ...(n.link !== undefined ? { link: n.link } : {}),
-    });
+    this.vertex(
+      n.id,
+      this.label(label, n.id, n.labelRuns),
+      style,
+      parent,
+      box,
+      {
+        ...(n.hidden ? { hidden: true } : {}),
+        ...(n.link !== undefined ? { link: n.link } : {}),
+      }
+    );
     this.placed.set(n.id, { cell: n.id, box: this.boxOfNode(n) });
   }
 
@@ -831,7 +905,9 @@ class Writer {
               `${n.id}-row-${i}-${j}`,
               `${n.id}-row-${i}-${j}`
             );
-            if (row !== row.trim() && !this.rowSpaced) {
+            // The reader keeps a tab at either end, which parts cells.
+            const ends = row.replace(/^[ \r\n]+|[ \r\n]+$/g, '');
+            if (row !== ends && !this.rowSpaced) {
               this.rowSpaced = true;
               this.notes.add(
                 'not-reimported',
@@ -939,7 +1015,7 @@ class Writer {
         ? placeLabel(points, path.label, 'middle')
         : undefined;
     this.lines.push(
-      `${indent}<mxCell id="${id}" value="${this.text(this.label(e.label ?? '', e.id), e.id)}" style="${attr(style.toString())}"${e.hidden ? ' visible="0"' : ''} edge="1" parent="${this.text(this.layer, e.id)}" source="${this.text(e.from, e.id)}" target="${this.text(e.to, e.id)}">`
+      `${indent}<mxCell id="${id}" value="${this.text(this.label(e.label ?? '', e.id, e.labelRuns), e.id)}" style="${attr(style.toString())}"${e.hidden ? ' visible="0"' : ''} edge="1" parent="${this.text(this.layer, e.id)}" source="${this.text(e.from, e.id)}" target="${this.text(e.to, e.id)}">`
     );
     const inner: string[] = [];
     const bends = points.slice(1, -1);
@@ -967,9 +1043,9 @@ class Writer {
     this.lines.push(`${indent}</mxCell>`);
 
     // The labels at the ends, as draw.io's label cells along the line.
-    for (const [which, text, rect] of [
-      ['from', e.fromLabel, path?.fromLabel],
-      ['to', e.toLabel, path?.toLabel],
+    for (const [which, text, rect, runs] of [
+      ['from', e.fromLabel, path?.fromLabel, e.fromLabelRuns],
+      ['to', e.toLabel, path?.toLabel, e.toLabelRuns],
     ] as const) {
       if (text === undefined) continue;
       const place =
@@ -986,7 +1062,7 @@ class Writer {
         back: 'labelBackgroundColor',
       });
       this.lines.push(
-        `${indent}<mxCell id="${this.text(cell, e.id)}" value="${this.text(this.label(text, e.id), e.id)}" style="${attr(labelStyle.toString())}"${e.hidden ? ' visible="0"' : ''} vertex="1" connectable="0" parent="${id}">`,
+        `${indent}<mxCell id="${this.text(cell, e.id)}" value="${this.text(this.label(text, e.id, runs), e.id)}" style="${attr(labelStyle.toString())}"${e.hidden ? ' visible="0"' : ''} vertex="1" connectable="0" parent="${id}">`,
         place.dx || place.dy
           ? `${indent}  <mxGeometry x="${num4(place.x)}" relative="1" as="geometry">`
           : `${indent}  <mxGeometry x="${num4(place.x)}" relative="1" as="geometry" />`,

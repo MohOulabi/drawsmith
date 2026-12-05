@@ -16,18 +16,26 @@
       "const": 1
     },
     "kind": {
-      "description": "What kind of diagram this is. A hint for layout, routing and defaults; it never changes what is valid. Absent: `free`.",
-      "type": "string",
-      "enum": [
-        "flowchart",
-        "sequence",
-        "class",
-        "er",
-        "state",
-        "mindmap",
-        "org",
-        "network",
-        "free"
+      "description": "What kind of diagram this is: one of `DIAGRAM_KINDS`, or `custom:<name>` for a kind of the host's own, given as `kinds`. A built-in kind chooses the layout and the defaults of a document that names none. A host's kind is laid out and edited as the kind says, and its layout is used whatever `layout` says. It never changes what is valid, and a reader that was not given the kind draws the document as `free`, by its `layout`, and keeps the name. Absent: `free`.",
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "flowchart",
+            "sequence",
+            "class",
+            "er",
+            "state",
+            "mindmap",
+            "org",
+            "network",
+            "free"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^custom:[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$"
+        }
       ]
     },
     "notation": {
@@ -169,15 +177,42 @@
           "type": "string",
           "maxLength": 10000
         },
+        "labelRuns": {
+          "description": "`label` cut into runs that each look their own way: bold, italic, underlined, struck through, in a colour, size or font, or linked. The runs' texts joined are exactly `label`, which always holds the whole text; when they differ, `label` wins and the runs are fitted to it by the text the two still share, or dropped when they share none. Neighbouring runs look different, and at least one run looks other than the element. A look over every label of the edge is said in `style`, not here. At most 256 runs. Absent: the label is drawn in one look.",
+          "minItems": 1,
+          "maxItems": 256,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TextRun"
+          }
+        },
         "fromLabel": {
           "description": "Label at the `from` end, such as a cardinality (`1`, `0..*`). Absent: none.",
           "type": "string",
           "maxLength": 10000
         },
+        "fromLabelRuns": {
+          "description": "`fromLabel` cut into runs, as `labelRuns` cuts `label`. Absent: one look.",
+          "minItems": 1,
+          "maxItems": 256,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TextRun"
+          }
+        },
         "toLabel": {
           "description": "Label at the `to` end. Absent: none.",
           "type": "string",
           "maxLength": 10000
+        },
+        "toLabelRuns": {
+          "description": "`toLabel` cut into runs, as `labelRuns` cuts `label`. Absent: one look.",
+          "minItems": 1,
+          "maxItems": 256,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TextRun"
+          }
         },
         "fromPort": {
           "description": "Flow edges: where the edge leaves the `from` node, a side or a port of its shape. Ignored on messages and on edges that start at a group. Absent, or a port the shape does not define: the router picks.",
@@ -271,6 +306,12 @@
           "minimum": -10000000,
           "maximum": 10000000
         },
+        "room": {
+          "description": "Messages only: how much more space stands above this message than layout gives it, in canvas units, so it and every message after it move down together. Less than none counts only when the message before it also has `room`, and never draws its line above what comes before it. Written by an editor when a person spaces a message by hand. A program that writes a diagram leaves it out. Not read when every lifeline and message has a position. Absent: the space layout gives.",
+          "type": "number",
+          "minimum": -10000000,
+          "maximum": 10000000
+        },
         "loopSide": {
           "description": "Self-loops only: the side of the page the loop bows out to; `direction: 'RL'` does not swap the sides. Absent: `right`.",
           "type": "string",
@@ -303,6 +344,15 @@
           "description": "The frame's title. Absent: no title.",
           "type": "string",
           "maxLength": 10000
+        },
+        "labelRuns": {
+          "description": "`label` cut into runs that each look their own way: bold, italic, underlined, struck through, in a colour, size or font, or linked. The runs' texts joined are exactly `label`, which always holds the whole text; when they differ, `label` wins and the runs are fitted to it by the text the two still share, or dropped when they share none. Neighbouring runs look different, and at least one run looks other than the element. A look over the whole title is said in `style`, not here. At most 256 runs. Absent: the label is drawn in one look.",
+          "minItems": 1,
+          "maxItems": 256,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TextRun"
+          }
         },
         "group": {
           "description": "Id of the group this one is nested in, named as a node names its group. The nesting must not form a cycle. Absent: a top-level group.",
@@ -384,6 +434,15 @@
           "type": "string",
           "maxLength": 10000
         },
+        "labelRuns": {
+          "description": "`label` cut into runs that each look their own way: bold, italic, underlined, struck through, in a colour, size or font, or linked. The runs' texts joined are exactly `label`, which always holds the whole text; when they differ, `label` wins and the runs are fitted to it by the text the two still share, or dropped when they share none. Neighbouring runs look different, and at least one run looks other than the element. A look over the whole label is said in `style`, not here. At most 256 runs. For example, `\"label\": \"Orders API v2\"` with `\"labelRuns\": [{ \"text\": \"Orders API\", \"fontWeight\": 700 }, { \"text\": \" v2\" }]` draws \"Orders API\" bold and \" v2\" as the rest of the node. Absent: the label is drawn in one look.",
+          "minItems": 1,
+          "maxItems": 256,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TextRun"
+          }
+        },
         "shape": {
           "description": "The node's outline. Absent: `rect`.",
           "$ref": "#/$defs/ShapeName"
@@ -432,7 +491,7 @@
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$"
         },
         "compartments": {
-          "description": "UML and ER compartments: each inner array is one compartment's rows, drawn under the title and separated by rules. A class has fields and methods; an entity has one compartment of attribute rows. Present: the node is drawn as a class or entity box whatever its shape. Absent: no compartments.",
+          "description": "UML and ER compartments: each inner array is one compartment's rows, drawn under the title and separated by rules. A class has fields and methods; an entity has one compartment of attribute rows. Present: the node is drawn as a class or entity box whatever its shape. Absent: no compartments.\n\nA row is one string. A tab parts its cells, so a compartment where some row holds a tab is a table: `\"PK\\tid\\tbigint\"`, and `\"\\temail\\ttext\"` for a row with no key. A table row always holds a tab (`\"PK\\t\"` is a key alone), and empty cells at its end may be left off. Rows with no tab whose words are parted by two or more spaces are read as a table too: cut where the columns start when the rows line up, else each row at its own runs of spaces. Any other row is one line, wrapped when long. In an entity document (`kind: 'er'`) a table's cells are key, name, type and comment, in that order. Keys are `PK`, `FK` and `UK`, alone or with commas, and a first column of keys is drawn muted.",
           "type": "array",
           "items": {
             "type": "array",
@@ -475,10 +534,22 @@
           "type": "boolean"
         },
         "stem": {
-          "description": "Lifelines only: length of the dashed stem below the header box, in canvas units. Absent: layout sizes it to the last message.",
+          "description": "Lifelines only: length of the dashed stem below the header box, in canvas units. It never ends above the last thing on its lifeline (its lowest message end or activation bar), where a shorter one is drawn as long as that. Absent: layout sizes it to the last message.",
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 1000000
+        },
+        "room": {
+          "description": "Lifelines only: how much more space stands before this lifeline in its row than layout gives it, in canvas units, so it and every lifeline after it move along. Less than none counts only when the lifeline before it also has `room`, and never brings two stems closer than an activation bar's width. Written by an editor when a person spaces a lifeline by hand. A program that writes a diagram leaves it out. Not read when every lifeline and message has a position. Absent: the space layout gives.",
+          "type": "number",
+          "minimum": -10000000,
+          "maximum": 10000000
+        },
+        "drop": {
+          "description": "Lifelines only: how far the header starts below the top row, in canvas units, above it when less than none. No message moves with it. Not read for a lifeline a message creates, or when every lifeline and message has a position. Written by an editor when a person drags a header up or down. A program that writes a diagram leaves it out. Absent: on the top row.",
+          "type": "number",
+          "minimum": -10000000,
+          "maximum": 10000000
         },
         "createAt": {
           "description": "Lifelines only (Mermaid `create`): index of the message at which this participant appears, usually the message that creates it; layout puts the header there instead of the top row. Absent: present from the start.",
@@ -637,6 +708,18 @@
             600,
             700
           ]
+        },
+        "italic": {
+          "description": "Every label of the edge slanted. Absent: upright.",
+          "type": "boolean"
+        },
+        "underline": {
+          "description": "Every label of the edge with a line under it. Absent: none.",
+          "type": "boolean"
+        },
+        "strikethrough": {
+          "description": "Every label of the edge with a line through it. Absent: none.",
+          "type": "boolean"
         }
       },
       "additionalProperties": false
@@ -801,6 +884,18 @@
             600,
             700
           ]
+        },
+        "italic": {
+          "description": "The whole title slanted. Absent: upright.",
+          "type": "boolean"
+        },
+        "underline": {
+          "description": "The whole title with a line under it. Absent: none.",
+          "type": "boolean"
+        },
+        "strikethrough": {
+          "description": "The whole title with a line through it. Absent: none.",
+          "type": "boolean"
         }
       },
       "additionalProperties": false
@@ -991,6 +1086,18 @@
             600,
             700
           ]
+        },
+        "italic": {
+          "description": "The whole label slanted. Absent: upright.",
+          "type": "boolean"
+        },
+        "underline": {
+          "description": "The whole label with a line under it. Absent: none.",
+          "type": "boolean"
+        },
+        "strikethrough": {
+          "description": "The whole label with a line through it. Absent: none.",
+          "type": "boolean"
         },
         "iconColor": {
           "description": "Icon glyph colour. Absent: `color`. An icon the document carries with `colors: 'keep'`, and a path of a set's icon that keeps a colour, are drawn in their own colours whatever this says.",
@@ -1188,6 +1295,64 @@
           "pattern": "^custom:[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$"
         }
       ]
+    },
+    "TextRun": {
+      "description": "A stretch of a label with one look: its characters and how they look. A label with runs (`labelRuns`, `fromLabelRuns`, `toLabelRuns`) is its plain text cut into runs, in reading order as typed. Every field but `text` is optional, and a field left out takes the element's: a run's `fontWeight` wins over `style.fontWeight` for its characters only.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "description": "The characters, never empty. `\\n` breaks the line, as in the label itself. Required.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 10000
+        },
+        "fontWeight": {
+          "description": "The weight of these characters. Absent: the element's.",
+          "type": "number",
+          "enum": [
+            400,
+            500,
+            600,
+            700
+          ]
+        },
+        "italic": {
+          "description": "Slanted, or with `false` upright in an element whose style is italic. Absent: as the element's.",
+          "type": "boolean"
+        },
+        "underline": {
+          "description": "A line under these characters, or with `false` none where the element's style has one. Absent: as the element's.",
+          "type": "boolean"
+        },
+        "strikethrough": {
+          "description": "A line through these characters, or with `false` none where the element's style has one. Absent: as the element's.",
+          "type": "boolean"
+        },
+        "textColor": {
+          "description": "The colour of these characters. Absent: the element's text colour.",
+          "$ref": "#/$defs/Color"
+        },
+        "fontScale": {
+          "description": "The size of these characters as a share of the element's label size, from 0.25 to 4 (1.5 is half as large again), so they keep their proportion when the element's size or the theme's changes. Absent: 1.",
+          "type": "number",
+          "minimum": 0.25,
+          "maximum": 4
+        },
+        "font": {
+          "description": "The font of these characters. Absent: the element's.",
+          "$ref": "#/$defs/FontName"
+        },
+        "link": {
+          "description": "A link these characters open in the viewer, read as a node's `link` is: an `http`, `https` or `mailto` URL, or a relative reference. The element's own `link`, where it has one, then covers its shape and not these characters. Absent: none.",
+          "type": "string",
+          "maxLength": 2048,
+          "pattern": "^(?:(?:https?|mailto):|(?![A-Za-z][A-Za-z0-9+.-]*:))[^\\p{Cc}\\p{Z}]+$"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
     }
   }
 }

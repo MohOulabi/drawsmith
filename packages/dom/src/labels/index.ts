@@ -5,6 +5,9 @@ export {
   DEFAULT_LABELS,
   type ElementCounts,
   type HintWords,
+  type KindLabels,
+  kindCommandWord,
+  kindWord,
   type Labels,
   type LabelsInput,
   mergeLabels,
@@ -16,5 +19,6 @@ export {
   stepLabel,
   type ToolName,
   type WalkActionName,
+  withKinds,
   wordsOf,
 } from './labels';

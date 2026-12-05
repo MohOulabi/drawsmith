@@ -31,6 +31,7 @@ import {
   DEFAULT_LABELS,
   drawnBoxes,
   type EditorSession,
+  kindCommandWord,
   type Labels,
   withDrawnBoxes,
   wordsOf,
@@ -108,8 +109,9 @@ const CROSSING: Readonly<Record<string, Crossing>> = {
 const NO_ARGS: object = Object.freeze({});
 
 /** What a menu calls a command with no title of its own: its title in
- *  `labels` for a built-in, else one made from its name (`custom:`
- *  dropped, words split at capitals and separators, the first word
+ *  `labels` for a built-in, the kind's word for a kind's command
+ *  (`labels.kinds`), else one made from its name (`custom:` dropped,
+ *  words split at capitals and separators, the first word
  *  capitalised). */
 export function commandLabel(
   name: string,
@@ -117,7 +119,7 @@ export function commandLabel(
 ): string {
   return Object.hasOwn(labels.commands, name)
     ? ((labels.commands as Record<string, string>)[name] as string)
-    : wordsOf(name);
+    : (kindCommandWord(labels, name) ?? wordsOf(name));
 }
 
 /** The context a command would run in on `state`, with the store's
@@ -129,6 +131,7 @@ function contextOf(state: StoreState): CommandContext {
     policy: state.policy,
     layouts: state.layouts,
     defaultLayout: state.defaultLayout,
+    kinds: state.kinds,
   });
 }
 
@@ -298,7 +301,11 @@ function infoOf(
   args?: unknown
 ): CommandInfo {
   const keys = shortcut(entry.name, args);
-  const label = entry.label ?? commandLabel(entry.name, labels);
+  // A kind's command is named in the dictionary's language first.
+  const label =
+    kindCommandWord(labels, entry.name) ??
+    entry.label ??
+    commandLabel(entry.name, labels);
   const side = builtinCrossing(entry);
   return {
     name: entry.name,

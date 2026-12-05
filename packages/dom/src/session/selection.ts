@@ -152,10 +152,10 @@ export function pressClick(press: Press, hit: Id | undefined): SelectionChange {
 }
 
 /**
- * What a selection rectangle selects: for every element `inRect` found
- * wholly inside it, nodes and lines alike, what a click on it would
- * select, when that lies wholly inside too (a group that is not drawn
- * counts when everything of it that is drawn was found), less anything
+ * What a selection rectangle selects: for every element `found` in it
+ * (wholly inside it, or touched as the rectangle's rule says), what a
+ * click on it would select, when that was found too (a group that is not
+ * drawn counts when everything of it that is drawn was found), less anything
  * held by another unit taken, which carries it: a frame inside the
  * rectangle is selected and its members are not, while members of a frame
  * that is not wholly inside are selected as themselves. `drawn` says

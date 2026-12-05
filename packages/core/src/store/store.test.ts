@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { moveBy, relabel, setDirection } from '../commands';
 import { doc } from '../commands/test-commands';
@@ -6,7 +6,7 @@ import type { DiagramDoc } from '../model/types';
 import { applyOps } from '../ops/apply';
 import type { Op } from '../ops/types';
 import type { DiagramStore } from './store';
-import { createDiagramStore } from './store';
+import { createDiagramStore, historyOf } from './store';
 
 const FLOW: DiagramDoc = doc({
   nodes: [
@@ -609,5 +609,94 @@ describe('an editor placing what the document left unplaced', () => {
     store.apply(PLACE, { source: 'layout', merge: true });
     store.run(relabel, { id: 'b', label: 'B2' });
     expect(copy).toEqual(store.getState().doc);
+  });
+});
+
+/* A stored step that no longer applies, which only a document changed
+   outside the store's ops can make: here the step's ops are swapped for
+   ones that cannot apply. */
+describe('a stored step that cannot be applied', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  type Stored = { ops: readonly object[]; entry: { id: number } };
+  const stacks = (store: DiagramStore) =>
+    historyOf(store) as [Stored[], Stored[]];
+  const ids = (list: readonly { id: number }[]) => list.map(s => s.id);
+
+  /** A store with four steps, relabelling a, b, c and d in turn, and one
+   *  undone, so both lists hold steps. */
+  function fourSteps(): DiagramStore {
+    const store = createDiagramStore({ doc: FLOW });
+    for (const id of ['a', 'b', 'c', 'd'])
+      store.run(relabel, { id, label: `${id}2` });
+    store.undo();
+    return store;
+  }
+
+  /** Makes the stored undo step `at` from the newest unappliable. */
+  function spoil(store: DiagramStore, at: number): number {
+    const undo = stacks(store)[0];
+    const i = undo.length - 1 - at;
+    const step = undo[i] as Stored;
+    undo[i] = {
+      ...step,
+      ops: [{ op: 'update', id: 'gone', set: { label: 'x' } }],
+    };
+    return step.entry.id;
+  }
+
+  const labels = (store: DiagramStore) =>
+    store
+      .getState()
+      .doc.nodes.map(n => n.label)
+      .join();
+
+  it('drops that step alone and leaves both lists standing', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const store = fourSteps();
+    const { history } = store.getState();
+    const bad = spoil(store, 0);
+    const before = store.getState().doc;
+    expect(store.undo()).toBe(false);
+    expect(store.getState().doc).toBe(before);
+    const after = store.getState().history;
+    expect(ids(after.undo)).toEqual(ids(history.undo).filter(id => id !== bad));
+    expect(after.redo).toEqual(history.redo);
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn.mock.calls[0]?.[0]).toContain(`undo step ${bad}`);
+    expect(warn.mock.calls[0]?.[0]).toContain('[0]');
+    expect(store.undo()).toBe(true);
+    expect(labels(store)).toBe('a2,B,c2,D');
+    expect(store.getState().history.redo).toHaveLength(2);
+  });
+
+  it('stops a goTo at that step, keeping the steps it applied before it', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const store = fourSteps();
+    const bad = spoil(store, 1);
+    expect(labels(store)).toBe('a2,b2,c2,D');
+    expect(store.goTo(null)).toBe(false);
+    expect(labels(store)).toBe('a2,b2,C,D');
+    const { history } = store.getState();
+    expect(history.undo).toHaveLength(1);
+    expect(ids(history.undo)).not.toContain(bad);
+    expect(history.redo).toHaveLength(2);
+    expect(store.undo()).toBe(true);
+    expect(labels(store)).toBe('A,b2,C,D');
+  });
+
+  it('puts a deleted last element back at the end when its list is shorter', () => {
+    const store = createDiagramStore({ doc: FLOW });
+    store.apply([{ op: 'remove', id: 'd' }]);
+    expect(store.apply([{ op: 'remove', id: 'c' }])).toMatchObject({
+      ok: true,
+    });
+    stacks(store)[0].pop();
+    expect(store.undo()).toBe(true);
+    expect(store.getState().doc.nodes.map(n => n.id)).toEqual(['a', 'b', 'd']);
+    expect(store.redo()).toBe(true);
+    expect(store.getState().doc.nodes.map(n => n.id)).toEqual(['a', 'b']);
   });
 });

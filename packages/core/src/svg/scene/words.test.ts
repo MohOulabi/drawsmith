@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { DiagramDoc } from '../../model/types';
-import { HOST_SHAPE_WORDS } from '../scene-words.losses';
-import { hostShapes, sceneWords } from '../test-docs';
+import {
+  HOST_SHAPE_WORDS,
+  RICH_TEXT_LOSSES,
+  RICH_TEXT_WORDS,
+} from '../scene-words.losses';
+import { hostShapes, richText, sceneWords } from '../test-docs';
 import { drawDoc } from '../test-setup';
 import { TEST_SHAPE_SETS } from '../test-shapes';
 import { isShadowCopies } from './copies';
@@ -384,5 +388,37 @@ describe('the host shapes document', () => {
     expect(svg).not.toContain(' opacity="0.25"');
     expect(scene.items.filter(i => i.kind === 'node')).toHaveLength(3);
     expect(notDrawn(measured.notes)).toEqual(HOST_SHAPE_WORDS.notDrawn.bare);
+  });
+});
+
+describe('labels in several looks', () => {
+  const sample = richText();
+  const { svg, measured } = drawDoc(sample.doc);
+
+  it('writes each run with its look, as the losses list says', () => {
+    expect(RICH_TEXT_LOSSES.svg.loses).toEqual([]);
+    const tspans = svg.match(/<tspan[^>]*>/g) ?? [];
+    expect(tspans).toHaveLength(RICH_TEXT_WORDS.runs);
+    for (const [name, count] of Object.entries(RICH_TEXT_WORDS.attributes))
+      expect(
+        tspans.filter(t => t.includes(` ${name}=`)),
+        name
+      ).toHaveLength(count);
+    expect(svg.match(/"underline/g)).toHaveLength(RICH_TEXT_WORDS.underlines);
+    expect(svg.match(/line-through/g)).toHaveLength(RICH_TEXT_WORDS.strikes);
+    expect(svg.match(/‍/g)).toHaveLength(RICH_TEXT_WORDS.joiners);
+  });
+
+  it("writes a run's link outside its node's own", () => {
+    // The node's link and the run's, never one inside the other.
+    expect(svg.match(/<a href/g)).toHaveLength(1 + RICH_TEXT_WORDS.links);
+    expect(svg).not.toMatch(/<a href[^>]*>(?:(?!<\/a>).)*<a href/);
+    expect(svg).toContain(
+      '<a href="https://example.com/guide?a=1&amp;b=2"><tspan text-decoration="underline">guide</tspan></a>'
+    );
+  });
+
+  it('measures the font a run names that no face measures, and says so', () => {
+    expect(measured.notes.map(n => n.code)).toEqual(['font-not-measured']);
   });
 });

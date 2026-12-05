@@ -1,11 +1,11 @@
-// Each kind's icon as a shape's parts, so a picture of a workflow (SVG,
+// Each type's icon as a shape's parts, so a picture of a workflow (SVG,
 // PNG) draws on each step what its card shows on screen. The paths are
 // the registry's icons (`PlayIcon`, `CodeIcon`, `BranchIcon`,
 // `HistoryIcon`, `StopIcon`), drawn on their 20-unit grid; the page's
 // check holds them equal to the icons the cards draw.
 
 import type { ShapePart } from '@drawsmith/core';
-import type { Kind } from './kinds';
+import type { StepTypeName } from './step-types';
 
 /** One path of an icon: stroked, or filled when `solid`. */
 interface GlyphPath {
@@ -20,7 +20,7 @@ interface Glyph {
   mirror?: boolean;
 }
 
-export const KIND_GLYPHS: Record<Kind, Glyph> = {
+export const STEP_TYPE_GLYPHS: Record<StepTypeName, Glyph> = {
   trigger: { paths: [{ d: 'M6.3 4.2L15.5 10L6.3 15.8Z' }] },
   action: {
     paths: [{ d: 'M7.2 5.5L2.7 10L7.2 14.5M12.8 5.5L17.3 10L12.8 14.5' }],
@@ -90,17 +90,17 @@ export function placePath(
   return out.join('');
 }
 
-/** The icon of `kind` as parts, `size` units square at `x`, `y`; turned
+/** The icon of `type` as parts, `size` units square at `x`, `y`; turned
  *  round in a page that reads from the right when the icon is one that
  *  turns. */
 export function glyphParts(
-  kind: Kind,
+  stepType: StepTypeName,
   x: number,
   y: number,
   size: number,
   rtl: boolean
 ): ShapePart[] {
-  const glyph = KIND_GLYPHS[kind];
+  const glyph = STEP_TYPE_GLYPHS[stepType];
   const flip = rtl && glyph.mirror === true;
   return glyph.paths.map(p => ({
     type: 'path',

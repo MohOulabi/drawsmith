@@ -323,12 +323,70 @@ function visit(el: XmlElement, parent: Ctx, settings: Settings): void {
   for (const c of el.children)
     if (c.kind === 'element') visit(c, ctx, settings);
   // after the children, so the tspans made here keep the family given
-  if (el.name === 'text' && ctx.family.startsWith(BUNDLED_STACK)) {
+  if (el.name === 'tspan' && ctx.family.startsWith(BUNDLED_STACK))
+    BUNDLED_RUNS.add(el);
+  if (el.name === 'text' || el.name === 'a')
     el.children = el.children.flatMap(c =>
-      c.kind === 'text' ? splitFallback(c.text, FALLBACK_STACK) : [c]
+      c.kind === 'text'
+        ? el.name === 'text' && ctx.family.startsWith(BUNDLED_STACK)
+          ? splitFallback(c.text, FALLBACK_STACK)
+          : [c]
+        : c.kind === 'element' && BUNDLED_RUNS.has(c)
+          ? splitRun(c)
+          : [c]
     );
-    if (ctx.italic && attr(el, 'transform') === undefined) slant(el);
-  }
+  /* A line whose runs set their own slant leans each italic run by the
+     oblique face its family is given (`fonts/oblique.ts`), since a
+     `<tspan>` cannot be skewed; any other italic line of the bundled
+     family is skewed whole, as before. */
+  if (
+    el.name === 'text' &&
+    ctx.family.startsWith(BUNDLED_STACK) &&
+    ctx.italic &&
+    attr(el, 'transform') === undefined &&
+    !slantsRuns(el)
+  )
+    slant(el);
+}
+
+/** The runs of a line in the bundled family, found while it is visited,
+ *  each split by `splitRun` once its line is done. */
+const BUNDLED_RUNS = new WeakSet<XmlElement>();
+
+/** A run in the bundled family as runs side by side: each stretch of
+ *  characters Fustat lacks a run of its own naming Inter Arabic, with the
+ *  run's other attributes, never a run inside a run, which resvg draws
+ *  with its lines broken. */
+function splitRun(run: XmlElement): XmlNode[] {
+  if (!run.children.every(c => c.kind === 'text')) return [run];
+  const text = run.children
+    .map(c => (c.kind === 'text' ? c.text : ''))
+    .join('');
+  const pieces = splitFallback(text, FALLBACK_STACK);
+  if (pieces.length === 1 && pieces[0]?.kind === 'text') return [run];
+  return pieces.map(piece => {
+    const attrs =
+      piece.kind === 'element'
+        ? [...run.attrs.filter(a => a.name !== 'font-family'), ...piece.attrs]
+        : run.attrs;
+    return {
+      kind: 'element' as const,
+      name: 'tspan',
+      attrs,
+      children: piece.kind === 'element' ? piece.children : [piece],
+    };
+  });
+}
+
+/** Whether a line holds a run that sets its own slant. */
+function slantsRuns(text: XmlElement): boolean {
+  const walk = (el: XmlElement): boolean =>
+    el.children.some(
+      c =>
+        c.kind === 'element' &&
+        ((c.name === 'tspan' && attr(c, 'font-style') !== undefined) || walk(c))
+    );
+  return walk(text);
 }
 
 /** How far a browser leans the upright face it draws for an italic it has

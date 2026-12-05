@@ -22,6 +22,8 @@ import {
   targets,
   withDescendants,
 } from './model';
+import { sequenceOf } from './sequence';
+import { alignLifelineTops, spaceLifelines } from './sequence-lifeline';
 import type { Command, CommandContext, CommandResult } from './types';
 
 const NOTHING: CommandResult = { ops: [] };
@@ -192,7 +194,8 @@ export interface ResizeArgs extends DrawnBoxesArgs {
  *  box written would move a topic out of its map or be drawn nowhere. A
  *  lifeline of a sequence diagram is the one exception: its header takes
  *  the width and height of `box` and never its place, which the layout
- *  gives, and its tail the length `stem` says. */
+ *  gives, and its tail the length `stem` says. A note pinned to a lifeline
+ *  takes the width and height of `box` the same way. */
 export const resize: Command<ResizeArgs> = (ctx, args) => {
   const { id, box } = args;
   const found = lookup(ctx.doc, id);
@@ -204,6 +207,14 @@ export const resize: Command<ResizeArgs> = (ctx, args) => {
     editing.model === 'sequence'
   )
     return lifelineSized(id, box, args.stem);
+  // A note pinned to a lifeline is sized by hand and placed by the layout.
+  if (
+    found.kind === 'node' &&
+    found.el.shape === 'note' &&
+    found.el.lifeline !== undefined &&
+    editing.model === 'sequence'
+  )
+    return lifelineSized(id, box, undefined);
   if (!editing.byPosition || !box) return NOTHING;
   if (stackOf(ctx.doc, id) || (found.kind === 'group' && isStack(found.el)))
     return NOTHING;
@@ -592,22 +603,6 @@ export const setLabelAt: Command<LabelAtArgs> = (ctx, args) => {
   };
 };
 
-/** Arguments of `setMessageY`. */
-export interface MessageYArgs {
-  /** The message edge. */
-  id: Id;
-  /** Vertical position of its line. */
-  y: number;
-}
-
-/** Drags a sequence message up or down. */
-export const setMessageY: Command<MessageYArgs> = (ctx, { id, y }) => {
-  const found = lookup(ctx.doc, id);
-  if (found?.kind !== 'edge' || found.el.variant !== 'message') return NOTHING;
-  if (isLocked(ctx, id) || found.el.y === y) return NOTHING;
-  return { ops: [{ op: 'update', id, set: { y } }] };
-};
-
 /** Arguments of `align` and `distribute`. */
 export interface ArrangeArgs extends TargetArgs, DrawnBoxesArgs {}
 
@@ -629,6 +624,40 @@ function boxed(ctx: CommandContext, args: ArrangeArgs): [Id, Rect][] {
     // A turned node is lined up by the box it is drawn in.
     const box = drawnBounds(ctx, args.boxes, id);
     if (box) out.push([id, box]);
+  }
+  return out;
+}
+
+/** The targets when every node among them is a lifeline of a sequence
+ *  diagram, which is spaced by room and lined up by its headers' drop,
+ *  not by places; else null. Lines among the targets are passed over. */
+function lifelineTargets(ctx: CommandContext, args: ArrangeArgs): Id[] | null {
+  const out: Id[] = [];
+  for (const id of targets(ctx, args.ids)) {
+    const found = lookup(ctx.doc, id);
+    if (!found || found.kind === 'edge') continue;
+    if (
+      found.kind !== 'node' ||
+      found.el.shape !== 'lifeline' ||
+      !sequenceOf(ctx.doc, id)
+    )
+      return null;
+    out.push(id);
+  }
+  return out.length > 0 ? out : null;
+}
+
+/** Where each lifeline of the diagram round `id` has its tail across, from
+ *  the middle of its drawn box; ids with no box are left out. */
+function stemsOf(
+  ctx: CommandContext,
+  id: Id,
+  boxes: DrawnBoxes | undefined
+): Record<Id, number> {
+  const out: Record<Id, number> = {};
+  for (const l of sequenceOf(ctx.doc, id)?.lifelines ?? []) {
+    const b = boxOf(ctx.doc, boxes, l.id);
+    if (b) out[l.id] = b.x + b.w / 2;
   }
   return out;
 }
@@ -686,8 +715,15 @@ function average(xs: number[]): number {
 
 /** Lines up two or more nodes and groups on a side or a centre line, a
  *  turned node by the box it is drawn in. Centres are rounded to whole
- *  units. */
+ *  units. Lifelines of a sequence diagram are lined up by their headers
+ *  alone: `top` puts them on one row (`alignLifelineTops`), and the other
+ *  lines do nothing, since the order places them across. */
 export const align: Command<AlignArgs> = (ctx, args) => {
+  const lifelines = lifelineTargets(ctx, args);
+  if (lifelines)
+    return args.edge === 'top'
+      ? alignLifelineTops(ctx, { ids: lifelines })
+      : NOTHING;
   const units = boxed(ctx, args);
   if (units.length < 2) return NOTHING;
   const boxes = units.map(([, b]) => b);
@@ -731,8 +767,18 @@ export interface DistributeArgs extends ArrangeArgs {
 
 /** Spaces three or more nodes and groups so their centres are evenly apart
  *  between the outermost two, rounded to whole units, a turned node by the
- *  box it is drawn in. */
+ *  box it is drawn in. Lifelines of a sequence diagram are spaced across
+ *  by their tails (`spaceLifelines`, which needs the box of every lifeline
+ *  of their diagram in `boxes`), and `v` does nothing for them. */
 export const distribute: Command<DistributeArgs> = (ctx, args) => {
+  const lifelines = lifelineTargets(ctx, args);
+  if (lifelines)
+    return args.axis === 'h'
+      ? spaceLifelines(ctx, {
+          ids: lifelines,
+          stems: stemsOf(ctx, lifelines[0] as Id, args.boxes),
+        })
+      : NOTHING;
   const units = boxed(ctx, args);
   if (units.length < 3) return NOTHING;
   const h = args.axis === 'h';

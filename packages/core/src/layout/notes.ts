@@ -47,6 +47,14 @@ export const LAYOUT_CODES = [
    *  fewer than two points, or a point that is not a number. The edge
    *  router drew those lines instead. */
   'custom-route-unusable',
+  /** The document names a kind of the host's own (`kind:
+   *  'custom:<name>'`) that is not among the kinds given. It was laid out
+   *  and drawn as a plain document is, by its `layout`, and is kept as it
+   *  is. */
+  'kind-not-known',
+  /** The document names a layout, and its kind, one of the host's own,
+   *  has another: the kind's was used. */
+  'layout-ignored',
   /** A graph document where some visible nodes had a place and some did
    *  not: the nodes without one were placed beside their neighbours, and
    *  nodes kept from an earlier layout may have moved to make room. The

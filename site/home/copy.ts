@@ -41,7 +41,12 @@ export interface Copy {
     ended: string;
     see: string;
     canvas: string;
-    kinds: { trigger: string; condition: string; action: string; end: string };
+    stepTypes: {
+      trigger: string;
+      condition: string;
+      action: string;
+      end: string;
+    };
     states: { running: string; done: string; skipped: string };
     yes: string;
     no: string;
@@ -247,7 +252,7 @@ const en: Copy = {
     ended: 'The run took the yes branch and ended.',
     see: 'See the workflow builder',
     canvas: 'A small workflow, open in the editor',
-    kinds: {
+    stepTypes: {
       trigger: 'Trigger',
       condition: 'Condition',
       action: 'Action',
@@ -533,7 +538,7 @@ const ar: Copy = {
     ended: 'سلك التشغيل فرع «نعم» وانتهى.',
     see: 'شاهد أداة مسارات العمل',
     canvas: 'مسار عمل صغير مفتوحًا في المحرّر',
-    kinds: {
+    stepTypes: {
       trigger: 'مُطلِق',
       condition: 'شرط',
       action: 'إجراء',
