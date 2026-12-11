@@ -247,6 +247,7 @@ describe('the dagre layout of the docs', () => {
     ).toEqual({
       byPosition: true,
       model: 'custom:dagre',
+      drawnAs: null,
       bends: true,
       ends: true,
     });
@@ -407,6 +408,7 @@ describe('the d3-hierarchy layout of the docs', () => {
     ).toEqual({
       byPosition: false,
       model: 'custom:tidy-tree',
+      drawnAs: null,
       bends: false,
       ends: true,
     });
@@ -506,6 +508,7 @@ describe('the ELK layout of the docs', () => {
     ).toEqual({
       byPosition: true,
       model: 'custom:elk',
+      drawnAs: null,
       bends: true,
       ends: true,
     });
@@ -582,6 +585,7 @@ describe('the d3-force layout of the docs', () => {
     ).toEqual({
       byPosition: true,
       model: 'custom:force',
+      drawnAs: null,
       bends: true,
       ends: true,
     });

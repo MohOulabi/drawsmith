@@ -54,12 +54,10 @@ import { type HeadName, useEditorLabels } from '@/components/editor/labels';
 import { AlignBottomIcon } from '@/components/icons/align-bottom';
 import { AlignMiddleIcon } from '@/components/icons/align-middle';
 import { AlignTopIcon } from '@/components/icons/align-top';
-import { DashIcon } from '@/components/icons/dash';
 import { TextCenterIcon } from '@/components/icons/text-center';
 import { TextLeftIcon } from '@/components/icons/text-left';
 import { TextRightIcon } from '@/components/icons/text-right';
 import { Slider } from '@/components/ui/slider';
-import { Toggle } from '@/components/ui/toggle';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Toolbar } from '@/components/ui/toolbar';
 
@@ -512,6 +510,38 @@ const HEADS: readonly HeadName[] = [
   'zeroOrMany',
 ];
 
+/** How a line or an outline may be drawn, in the order offered. */
+const PATTERNS = ['solid', 'dashed', 'dotted'] as const;
+
+/** A short line drawn in `pattern`, for the pattern's button. */
+function PatternGlyph({
+  pattern,
+}: {
+  pattern: (typeof PATTERNS)[number];
+}): React.JSX.Element {
+  return (
+    <svg
+      aria-hidden='true'
+      width={18}
+      height={18}
+      viewBox='0 0 20 20'
+      fill='none'
+      stroke='currentColor'
+      strokeWidth={1.6}
+      strokeLinecap={pattern === 'dotted' ? 'round' : 'butt'}
+      strokeDasharray={
+        pattern === 'dashed'
+          ? '3 3'
+          : pattern === 'dotted'
+            ? '0 3.2'
+            : undefined
+      }
+    >
+      <path d={pattern === 'dashed' ? 'M2.5 10H17.5' : 'M3 10H17.5'} />
+    </svg>
+  );
+}
+
 /** The inspector's section for a line's routing and dash, and for the width of a line or an outline. */
 export function LineSection(): React.JSX.Element | null {
   const words = useEditorLabels();
@@ -519,6 +549,7 @@ export function LineSection(): React.JSX.Element | null {
   const defaults = useStyleDefaults();
   const set = useSetStyle();
   const routingId = React.useId();
+  const patternId = React.useId();
   const edges = 'fromHead' in values || 'routing' in values || 'dash' in values;
   // A weight is offered only where every selected shape draws an outline.
   const outlined = useDraws().outline;
@@ -526,6 +557,15 @@ export function LineSection(): React.JSX.Element | null {
   if (!edges && !weight) return null;
   const routing = values.routing;
   const dash = values.dash;
+  const dashStyle = values.dashStyle;
+  const pattern =
+    dash === MIXED || (dash === true && dashStyle === MIXED)
+      ? ''
+      : dash !== true
+        ? 'solid'
+        : dashStyle === 'dotted'
+          ? 'dotted'
+          : 'dashed';
   return (
     <InspectorSection title={words.line} data-section='line'>
       {'routing' in values ? (
@@ -555,8 +595,8 @@ export function LineSection(): React.JSX.Element | null {
           </ToggleGroup>
         </div>
       ) : null}
-      <div className='grid grid-cols-2 items-end gap-2'>
-        {weight ? (
+      {weight ? (
+        <div className='grid grid-cols-2 items-end gap-2'>
           <NumberField
             data-field='strokeWidth'
             label={words.lineWeight}
@@ -568,19 +608,39 @@ export function LineSection(): React.JSX.Element | null {
             clearable
             onCommit={(strokeWidth, more) => set({ strokeWidth }, more)}
           />
-        ) : null}
-        {'dash' in values ? (
-          <Toggle
-            data-field='dash'
-            pressed={dash === true}
-            onPressedChange={on => set({ dash: on || null })}
-            className='h-8 justify-start border-rule-strong edge-line px-2'
+        </div>
+      ) : null}
+      {'dash' in values ? (
+        <div className='grid gap-1' data-field='dash'>
+          <span id={patternId} className='text-meta leading-snug text-ink-soft'>
+            {words.pattern}
+          </span>
+          <ToggleGroup
+            type='single'
+            aria-labelledby={patternId}
+            value={pattern}
+            onValueChange={next => {
+              if (next === 'solid') set({ dash: null, dashStyle: null });
+              else if (next === 'dashed') set({ dash: true, dashStyle: null });
+              else if (next === 'dotted')
+                set({ dash: true, dashStyle: 'dotted' });
+            }}
+            className='w-full'
           >
-            <DashIcon size={18} />
-            {words.dashed}
-          </Toggle>
-        ) : null}
-      </div>
+            {PATTERNS.map(p => (
+              <ToggleGroupItem
+                key={p}
+                value={p}
+                data-value={p}
+                className='h-[30px] gap-1 px-1.5 text-meta'
+              >
+                <PatternGlyph pattern={p} />
+                {words.patterns[p]}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
+      ) : null}
       {'fromHead' in values || 'toHead' in values ? (
         <div className='grid grid-cols-2 gap-2'>
           {(['fromHead', 'toHead'] as const).map(key =>

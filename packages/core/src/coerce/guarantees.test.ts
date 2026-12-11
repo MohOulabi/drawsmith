@@ -40,6 +40,7 @@ const GENERATED = Array.from({ length: 1_500 }, () =>
     opacity: true,
     regions: true,
     shadows: true,
+    outlines: true,
     stacks: true,
     runs: true,
   })

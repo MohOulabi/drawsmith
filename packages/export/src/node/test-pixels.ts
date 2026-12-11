@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import type { ShapeDefinition } from '@drawsmith/core';
 import { renderDiagram } from '@drawsmith/core/render';
 import {
+  dashes,
   hostShapes,
   richText,
   rotated,
@@ -86,6 +87,14 @@ export const PIXEL_CASES: readonly PixelCase[] = [
     // across a bold stretch.
     name: 'rich text, light, 2x',
     source: JSON.stringify(richText().doc),
+    options: { scale: 2 },
+  },
+  {
+    // Lines and outlines dotted beside dashed ones: a frame, nodes, a
+    // thicker line with an open head, and dots on a solid outline that
+    // draw nothing.
+    name: 'dashes and dots, light, 2x',
+    source: JSON.stringify(dashes().doc),
     options: { scale: 2 },
   },
 ];

@@ -3,7 +3,7 @@
    name, and needs no DOM, so a run happens alike in a page, in Node and in
    Bun. Its stylesheet is `@drawsmith/workflow/run.css`. */
 
-export { eventMarks, RUN_MARKS, type RunMark } from './marks';
+export { eventMarks, RUN_MARKS, type RunMark, runMarks } from './marks';
 export {
   type FailReason,
   MAX_STEP_RUNS,

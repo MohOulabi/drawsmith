@@ -190,6 +190,25 @@ describe('fit and resize', () => {
     expect(c.get().zoom).toBeCloseTo(0.5, 9);
   });
 
+  it('stays fitted through a press and a drag that move nothing', () => {
+    const c = make({ padding: 0 });
+    const before = c.get();
+    pointer('pointerdown', 100, 100);
+    pointer('pointerup', 100, 100);
+    expect(c.isFitted()).toBe(true);
+    // The content fits, so a drag has nothing to pan.
+    pointer('pointerdown', 100, 100);
+    pointer('pointermove', 130, 120);
+    pointer('pointermove', 160, 140);
+    pointer('pointerup', 160, 140);
+    expect(c.get()).toEqual(before);
+    expect(c.isFitted()).toBe(true);
+    c.set(before);
+    expect(c.isFitted()).toBe(true);
+    c.set({ ...before, zoom: before.zoom * 2 });
+    expect(c.isFitted()).toBe(false);
+  });
+
   it('keeps the centre of a view the user moved', () => {
     const c = make({ mode: 'full-page', padding: 0 });
     c.set({ x: -100, y: -50, zoom: 2 });
@@ -251,6 +270,71 @@ describe('fit and resize', () => {
     c.set({ x: -30, y: -20, zoom: 2 });
     c.setBounds({ x: 0, y: 0, w: 800, h: 600 }, { animate: true });
     expect(c.get()).toEqual({ x: -30, y: -20, zoom: 2 });
+  });
+});
+
+describe('opening view', () => {
+  const WIDE: Rect = { x: 0, y: 0, w: 2000, h: 300 };
+
+  it('opens content too small to read at the least zoom, from the left', () => {
+    size = { width: 375, height: 600 };
+    const c = make({ bounds: WIDE, readableZoom: 0.8 });
+    expect(c.get()).toEqual({ x: 0, y: 300 - 120, zoom: 0.8 });
+    expect(c.isFitted()).toBe(true);
+  });
+
+  it('opens from the right where the page reads right to left', () => {
+    size = { width: 375, height: 600 };
+    // The drawing's own direction is left to right whatever the page's.
+    el.style.direction = 'ltr';
+    document.body.style.direction = 'rtl';
+    try {
+      const c = make({ bounds: WIDE, readableZoom: 0.8 });
+      expect(c.get().x + 2000 * 0.8).toBeCloseTo(375, 9);
+    } finally {
+      document.body.style.direction = '';
+    }
+  });
+
+  it('is off by default and shows the whole content', () => {
+    size = { width: 375, height: 600 };
+    const c = make({ bounds: WIDE });
+    expect(c.get().zoom).toBeCloseTo(375 / 2000, 9);
+  });
+
+  it('keeps a fit that is already readable', () => {
+    const c = make({ readableZoom: 0.5 });
+    expect(c.get().zoom).toBe(1);
+  });
+
+  it('keeps the opening view through a resize, and fit shows the whole', () => {
+    size = { width: 375, height: 600 };
+    const c = make({ bounds: WIDE, readableZoom: 0.8 });
+    resize(360, 600);
+    expect(c.get().zoom).toBe(0.8);
+    c.fit();
+    expect(c.get().zoom).toBeCloseTo(360 / 2000, 9);
+    c.fit({ opening: true });
+    expect(c.get().zoom).toBe(0.8);
+    key('0');
+    expect(c.get().zoom).toBeCloseTo(360 / 2000, 9);
+  });
+
+  it('lets the reader scroll the part not in view', () => {
+    size = { width: 375, height: 600 };
+    const c = make({ bounds: WIDE, readableZoom: 0.8 });
+    const e = wheel({ deltaX: 60, deltaY: 0 });
+    expect(e.defaultPrevented).toBe(true);
+    expect(c.get().x).toBeLessThan(0);
+  });
+
+  it('takes a new least zoom in place', () => {
+    size = { width: 375, height: 600 };
+    const c = make({ bounds: WIDE, readableZoom: 0.8 });
+    c.setOptions({ readableZoom: 0.6 });
+    expect(c.get().zoom).toBe(0.6);
+    c.setOptions({ readableZoom: 0 });
+    expect(c.get().zoom).toBeCloseTo(375 / 2000, 9);
   });
 });
 

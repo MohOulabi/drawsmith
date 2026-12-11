@@ -8,7 +8,7 @@
  * worker boundary, cache well and compare byte for byte.
  */
 
-import type { Id, Point } from '../model/types';
+import type { Id, Padding, Point } from '../model/types';
 
 /** A width and a height in canvas units. */
 export interface Size {
@@ -75,6 +75,9 @@ export interface Sizes {
   groupTitles: GroupTitleSize[];
   /** Every visible edge that has at least one label, in document order. */
   edgeLabels: EdgeLabelSizes[];
+  /** The room inside a frame where its group gives no `style.padding`:
+   *  the theme's `frame.padding`. Absent: the default room. */
+  framePadding?: number | Padding;
 }
 
 /** Where one node's box is drawn: the box before turning, and how far it
@@ -86,6 +89,13 @@ export interface NodeBox extends Rect {
    *  centre: the node's angle where it may turn (`angleOf`). Absent: not
    *  turned. */
   angle?: number;
+  /** Whether the box's content is drawn mirrored left to right about its
+   *  centre, before it is turned: the node's `flipX` where it may flip
+   *  (`flipOf`). The box itself is the same either way. Absent: not
+   *  mirrored. */
+  flipX?: true;
+  /** As `flipX`, top to bottom. Absent: not mirrored. */
+  flipY?: true;
   /** Sequence lifelines: how far the dashed stem runs below the header box,
    *  in canvas units. Absent: the node's own `stem`, or to the bottom of the
    *  drawing. */

@@ -31,9 +31,11 @@ import { isKindCommand } from '../parts/commands';
 import type {
   DefaultLayout,
   HostLayouts,
+  HostShapes,
   LayoutEngine,
 } from '../parts/layouts';
-import { builtinName, runUnderPolicy } from './gate';
+import type { ShapeDefinition } from '../shapes/types';
+import { builtinName, type PolicyRefusal, runUnderPolicy } from './gate';
 import type { Open, Packed, WritingRecord } from './history';
 import {
   absorb,
@@ -111,6 +113,10 @@ export interface StoreState {
    *  how each is edited, its own commands and what its things need from
    *  them. Absent: none. */
   readonly kinds?: readonly Kind[] | undefined;
+  /** The host's own shapes, as last given (`setLayouts`): commands read
+   *  a shape's definition from them, with those the kinds bring.
+   *  Absent: none. */
+  readonly shapes?: readonly ShapeDefinition[] | undefined;
 }
 
 /**
@@ -150,7 +156,9 @@ export interface StepName {
    *  left every element in the group it was in and gave it another turn
    *  there (a card moved within its column), `'reordered'`. For
    *  `moveLifeline` and `moveMessage` that left it (and each of its
-   *  `others`) at its turn, moved by room or drop alone, `'kept'`. */
+   *  `others`) at its turn, moved by room or drop alone, `'kept'`. For a
+   *  `moveLifeline` that took its lifeline into a frame, `'joined'`, and
+   *  out of one, `'left'`, with the frame's name second in `names`. */
   readonly value?: string | number | boolean | null;
   /** For a step that moves, resizes or lays out nodes (`moveBy`,
    *  `resize`, `resizeBy`, `matchSize`, `rotate`, `align`, `distribute`, `tidy`,
@@ -311,6 +319,9 @@ export type ApplyResult =
       readonly created: readonly CreatedId[];
       /** What was repaired in the ops' content. */
       readonly notes: readonly CoerceNote[];
+      /** Why the editor's policy kept a command run through the store
+       *  from running, when it did: nothing changed. Absent otherwise. */
+      readonly refusal?: PolicyRefusal | undefined;
     }
   | {
       readonly ok: false;
@@ -365,7 +376,7 @@ export interface Gesture {
  *  about layout (`layouts`, `defaultLayout`, `kinds`), which `setLayouts`
  *  changes later. An editor given either writes it here, so a host that makes an
  *  editor gives them to the editor alone. */
-export interface StoreOptions extends EditPolicy, HostLayouts {
+export interface StoreOptions extends EditPolicy, HostLayouts, HostShapes {
   /** The first document; it must be valid, as `coerceDoc` returns. Absent:
    *  an empty document. */
   doc?: DiagramDoc;
@@ -411,7 +422,7 @@ export interface DiagramStore {
    *  with (`editingOf`, `setLayout`, the tree commands) and for the kind
    *  it names. The same lists and a default that says the same change
    *  nothing. */
-  setLayouts(host: HostLayouts): void;
+  setLayouts(host: HostLayouts & HostShapes): void;
   /** Replaces the document with a valid one. A history boundary: both
    *  stacks are emptied, the selection is cleared. False when `ifVersion`
    *  is given and stale. */
@@ -683,6 +694,26 @@ function describe(n: Naming, doc: DiagramDoc): StepName {
       return out;
     }
   }
+  // A lifeline that went into a frame or out of one says so, with the
+  // frame's name after its own.
+  if (command === 'moveLifeline' && str(a.id) && a.into !== undefined) {
+    const now = el(a.id)?.group;
+    const was = (lookup(n.before, a.id)?.el as Rec | undefined)?.group;
+    if (now !== was) {
+      const joined = typeof now === 'string' && now === a.into;
+      const frame = joined ? now : was;
+      const named = (d: DiagramDoc, id: unknown) => {
+        const e =
+          typeof id === 'string'
+            ? (lookup(d, id)?.el as Rec | undefined)
+            : undefined;
+        return String(e?.name ?? e?.label ?? '');
+      };
+      out.names = [named(doc, a.id), named(joined ? doc : n.before, frame)];
+      out.value = joined ? 'joined' : 'left';
+      return out;
+    }
+  }
   // Lifelines or messages moved by their room alone, each keeping its
   // turn, say so.
   if (
@@ -753,13 +784,23 @@ const EMPTY_DOC: DiagramDoc = { version: 1, nodes: [], edges: [] };
 
 /** The policy in `options`, as a record of its own. */
 function policyFrom(options: EditPolicy): EditPolicy {
-  const { abilities, readOnly, canConnect, onImport, onExport } = options;
+  const {
+    abilities,
+    readOnly,
+    canConnect,
+    onImport,
+    onExport,
+    onMove,
+    onResize,
+  } = options;
   if (
     abilities === undefined &&
     readOnly === undefined &&
     !canConnect &&
     !onImport &&
-    !onExport
+    !onExport &&
+    !onMove &&
+    !onResize
   )
     return OPEN_POLICY;
   return {
@@ -768,6 +809,8 @@ function policyFrom(options: EditPolicy): EditPolicy {
     ...(canConnect ? { canConnect } : {}),
     ...(onImport ? { onImport } : {}),
     ...(onExport ? { onExport } : {}),
+    ...(onMove ? { onMove } : {}),
+    ...(onResize ? { onResize } : {}),
   };
 }
 
@@ -847,6 +890,7 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
     layouts: options.layouts,
     defaultLayout: options.defaultLayout,
     kinds: options.kinds,
+    shapes: options.shapes,
   };
   let undoStack: Step[] = [];
   let dropped = 0;
@@ -972,6 +1016,7 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
       defaultLayout:
         'defaultLayout' in next ? next.defaultLayout : prev.defaultLayout,
       kinds: 'kinds' in next ? next.kinds : prev.kinds,
+      shapes: 'shapes' in next ? next.shapes : prev.shapes,
     };
     if (doc !== prev.doc && source)
       notice.change = {
@@ -999,6 +1044,7 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
       state.layouts === prev.layouts &&
       state.defaultLayout === prev.defaultLayout &&
       state.kinds === prev.kinds &&
+      state.shapes === prev.shapes &&
       history === was;
     if (quiet) state = prev;
     else queue.push(notice);
@@ -1322,6 +1368,7 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
       layouts: state.layouts,
       defaultLayout: state.defaultLayout,
       kinds: state.kinds,
+      shapes: state.shapes,
     });
     const result = runUnderPolicy(ctx, command, args, opts.needs);
     const select = opts.select ?? result.select;
@@ -1329,7 +1376,7 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
     // step is stored, and the group entered stays entered.
     if (result.ops.length === 0 && result.select && isKindCommand(command))
       setSelection(result.select, state.entered);
-    return apply(
+    const out = apply(
       result.ops,
       source,
       select ? { ...opts, select } : opts,
@@ -1337,6 +1384,7 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
       args,
       result.row
     );
+    return result.refusal && out.ok ? { ...out, refusal: result.refusal } : out;
   }
 
   /** Applies `count` stored steps, moving each to the other stack, as one
@@ -1485,12 +1533,14 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
         if (
           host.layouts !== state.layouts ||
           host.kinds !== state.kinds ||
+          host.shapes !== state.shapes ||
           !same
         )
           commit({
             layouts: host.layouts,
             defaultLayout: same ? state.defaultLayout : host.defaultLayout,
             kinds: host.kinds,
+            shapes: host.shapes,
           });
       }),
 

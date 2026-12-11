@@ -238,6 +238,7 @@ function placeLabelsOn(
       nodes: p.nodes,
       labels: middle,
       titles: p.titles,
+      padding: p.padding,
       routingOf: e => routingOf(doc, e),
     }
   );

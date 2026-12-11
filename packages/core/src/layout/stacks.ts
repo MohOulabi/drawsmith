@@ -1,14 +1,14 @@
 /* Seating: where the members of a stack (a group whose `layout` is the
    `stack` rule) go. A stack places
    its members one after another, in document order, inside the room a
-   frame leaves round its members (`frameInsets`), so the frame `fitFrames`
+   frame leaves round its members (`frameRoom`), so the frame `fitFrames`
    then fits round them is exactly the box worked out here. Only + - and
    comparisons are used, so the boxes are the same in every engine. */
 
+import { frameLeast, frameRoom } from '../geometry/frame-room';
 import type { Rect, Size } from '../geometry/types';
 import { isStack, stackOf } from '../model/stack';
 import type { DiagramDoc, DiagramGroup, Id } from '../model/types';
-import { frameInsets, frameMinWidth } from '../routing/frames';
 import type { Prepared } from './graph';
 
 /** Space between one member of a stack and the next when the stack does
@@ -108,11 +108,12 @@ export function seatStacks(
       : { w: along, h: across };
     if (count === 0) content = EMPTY_STACK;
     const title = p.titles.get(g.id);
-    const [t, r, b, l] = frameInsets(title);
+    const pad = p.padding.get(g.id);
+    const [t, r, b, l] = frameRoom(title, pad);
     const size = {
       w: Math.max(
         l + content.w + r,
-        frameMinWidth(title),
+        frameLeast(title, pad),
         count === 0 ? widestSibling(g) : 0
       ),
       h: t + content.h + b,
@@ -177,7 +178,8 @@ export function seatStacks(
       box = { x: g.x ?? 0, y: g.y ?? 0, w: g.w ?? 0, h: g.h ?? 0 };
     else if (content.length > 0) {
       const title = p.titles.get(g.id);
-      const [t, r, b, l] = frameInsets(title);
+      const pad = p.padding.get(g.id);
+      const [t, r, b, l] = frameRoom(title, pad);
       let x0 = Number.POSITIVE_INFINITY;
       let y0 = Number.POSITIVE_INFINITY;
       let x1 = Number.NEGATIVE_INFINITY;
@@ -191,7 +193,7 @@ export function seatStacks(
       box = {
         x: x0 - l,
         y: y0 - t,
-        w: Math.max(x1 - x0 + l + r, frameMinWidth(title)),
+        w: Math.max(x1 - x0 + l + r, frameLeast(title, pad)),
         h: y1 - y0 + t + b,
       };
     }
@@ -230,7 +232,7 @@ export function seatStacks(
     boxes.set(g.id, box);
     const down = g.layout?.axis !== 'across';
     const gap = g.layout?.gap ?? STACK_GAP;
-    const [t, , , l] = frameInsets(p.titles.get(g.id));
+    const [t, , , l] = frameRoom(p.titles.get(g.id), p.padding.get(g.id));
     const list: [Id, Size][] = [];
     let along = 0;
     for (const id of members(g)) {

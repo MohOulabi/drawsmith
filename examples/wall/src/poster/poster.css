@@ -1,0 +1,340 @@
+/* The poster's own panels. Every colour here is read from the theme the
+   cards are drawn in (set on .poster by the page), so a look is one theme
+   object. The words are set in the engine's bundled family, Fustat, with
+   Inter Arabic behind it. */
+
+:root {
+  --sans: Fustat, 'Inter Arabic', system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: var(--sans);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.poster {
+  --page: color-mix(in oklab, var(--ground) 86%, var(--shade));
+  --hairline: color-mix(in oklab, var(--line) 42%, var(--ground));
+  --grid: color-mix(in oklab, var(--line) 9%, transparent);
+  min-height: 100vh;
+  padding: 72px 56px 40px;
+  color: var(--ink);
+  background-color: var(--page);
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 28px 28px;
+  background-position: -1px -1px;
+}
+
+.masthead,
+main,
+.footer {
+  max-width: 1720px;
+  margin-inline: auto;
+}
+
+h1 {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  font-size: clamp(2.25rem, 1.2rem + 3.4vw, 4.5rem);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.025em;
+}
+
+[dir='rtl'] h1 {
+  letter-spacing: 0;
+  line-height: 1.25;
+}
+
+h1 .accent {
+  color: var(--accent);
+}
+
+.lead {
+  max-width: 46rem;
+  margin: 22px 0 0;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin-top: 28px;
+}
+
+.switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: var(--ground);
+}
+
+.switch legend {
+  float: inline-start;
+  padding: 6px 10px 6px 8px;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.switch label {
+  position: relative;
+  padding: 6px 12px;
+  border-radius: 7px;
+  font-size: 0.875rem;
+  cursor: pointer;
+  color: var(--ink);
+}
+
+/* The look chosen: a wash and a ring of the accent, the words in ink. */
+.switch label[data-on] {
+  background: color-mix(in oklab, var(--accent) 14%, var(--ground));
+  box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.switch input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.switch label:has(input:focus-visible),
+.language:focus-visible,
+.whole:focus-visible,
+.card-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.language,
+.whole {
+  padding: 8px 14px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: var(--ground);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.whole {
+  color: var(--accent);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: 48px;
+}
+
+@media (max-width: 1180px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .poster {
+    padding: 40px 16px 32px;
+  }
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    margin-top: 32px;
+  }
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 18px 20px 18px;
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  background: var(--ground);
+}
+
+.card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.card h3 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.card-number {
+  margin-inline-end: 10px;
+  font-weight: 400;
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.card-open {
+  flex: none;
+  font-size: 0.75rem;
+  color: var(--quiet);
+  text-decoration: none;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.card-open:hover {
+  color: var(--accent);
+  border-color: currentColor;
+}
+
+.card-diagram {
+  margin: 14px 0 12px;
+}
+
+.card-caption {
+  margin: auto 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.footer {
+  margin-top: 48px;
+  font-size: 0.8125rem;
+  color: var(--quiet);
+}
+
+/* The compact header, on a narrow window or inside another page's frame:
+   the heading in two short lines and the controls in one row, so the
+   first card is in view at once. The lead sits below the first card, the
+   whole width of the grid, and the cards after it fill in round it. */
+.poster[data-compact] {
+  padding: 20px 16px 32px;
+}
+
+.poster[data-compact] h1 {
+  font-size: clamp(1.25rem, 0.9rem + 1.6vw, 1.75rem);
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+}
+
+[dir='rtl'] .poster[data-compact] h1 {
+  letter-spacing: 0;
+  line-height: 1.35;
+}
+
+.poster[data-compact] .controls {
+  flex-wrap: nowrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.poster[data-compact] .grid {
+  grid-auto-flow: row dense;
+  margin-top: 16px;
+}
+
+.grid-lead {
+  grid-column: 1 / -1;
+}
+
+.grid-lead .lead {
+  margin: 4px 0;
+  font-size: 0.9375rem;
+}
+
+.look-pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 4px 0 10px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: var(--ground);
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.look-pick select {
+  min-width: 0;
+  padding: 7px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.look-pick select option {
+  background: var(--ground);
+  color: var(--ink);
+}
+
+.look-pick:has(select:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.look-pick select:focus-visible {
+  outline: none;
+}
+
+.poster[data-compact] .language,
+.poster[data-compact] .whole {
+  flex: none;
+  padding: 7px 12px;
+}
+
+/* Arabic in the bundled face reads loose at the Latin line height: its
+   paragraphs sit a little closer. */
+[dir='rtl'] .lead {
+  line-height: 1.5;
+}
+
+[dir='rtl'] .card-caption {
+  line-height: 1.4;
+}
+
+/* Less room round a card leaves its diagram larger on a phone. */
+@media (max-width: 720px) {
+  .card {
+    padding: 16px 12px;
+  }
+}

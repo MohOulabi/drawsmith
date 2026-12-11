@@ -43,7 +43,7 @@ It exits with 1 and prints the findings when the file breaks a rule. The example
 
 ## 2. Translate it into your engine's format
 
-If you already run an engine, translate the document into what it reads and let it run. [src/workflow/to-machine.ts](src/workflow/to-machine.ts) writes the workflow as a plain state machine, in the shape many engines take, with no dependency on any of them: each step a state, each out an event, each line a transition, an end a final state.
+If you already run an engine, translate the document into what it reads and let it run. [src/workflow/to-machine.ts](src/workflow/to-machine.ts) writes the workflow as a plain state machine, in the shape many engines take, with no dependency on any of them: each step a state, each out an event, each line a transition, an end a final state. It asks `stepTypes.lineOf` which out each line leaves by, since a saved line may name its port, a side or nothing.
 
 ```ts
 toMachine(stepTypes, sampleWorkflow('en'), 'order').states.stock;

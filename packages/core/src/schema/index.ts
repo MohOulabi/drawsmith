@@ -5,6 +5,12 @@
    does not tie hosts to zod's types. */
 export type { Issue, IssueCode } from './issues';
 export { ISSUE_CODES, MAX_ISSUES } from './issues';
-export { JSON_SCHEMA_BASE_URL, JSON_SCHEMA_ID } from './schema-id';
+export {
+  FILE_JSON_SCHEMA_ID,
+  JSON_SCHEMA_BASE_URL,
+  JSON_SCHEMA_ID,
+} from './schema-id';
 export type { ValidateResult } from './validate';
 export { validateDoc } from './validate';
+export type { ValidateFileResult } from './validate-file';
+export { validateFile } from './validate-file';

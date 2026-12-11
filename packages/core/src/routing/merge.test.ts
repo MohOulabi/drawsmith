@@ -57,6 +57,27 @@ describe('unlikeEnds', () => {
     ).toBe(code);
   });
 
+  it('names dots against dashes, and leaves dots on a solid line alone', () => {
+    const dashed = arrow('x', 'a', { dash: true });
+    const dotted = arrow('y', 'b', { dash: true, dashStyle: 'dotted' });
+    expect(unlikeEnds(doc(), to(dashed), to(dotted))).toBe('dash');
+    expect(
+      unlikeEnds(
+        doc(),
+        to(dotted),
+        to(arrow('z', 'b', { dash: true, dashStyle: 'dotted' }))
+      )
+    ).toBeNull();
+    // Dots change nothing on a line that is not dashed.
+    expect(
+      unlikeEnds(
+        doc(),
+        to(arrow('x', 'a')),
+        to(arrow('y', 'b', { dashStyle: 'dotted' }))
+      )
+    ).toBeNull();
+  });
+
   it("tells an arrow's tail from the end of a line with no heads", () => {
     const tail = arrow('x', 'a', { toHead: 'none', fromHead: 'solid' });
     const plain = arrow('y', 'b', { toHead: 'none' });
@@ -90,6 +111,20 @@ describe('unlikeEnds', () => {
 describe('like ends on one point', () => {
   const key = (e: DiagramEdge, d: DiagramDoc = doc([e])) =>
     busKey(e, 'to', d, shapes);
+
+  it('keep dotted lines off the bus of dashed ones', () => {
+    const dashed = key(arrow('x', 'a', { dash: true }));
+    const dotted = key(arrow('y', 'b', { dash: true, dashStyle: 'dotted' }));
+    expect(dashed).toBeDefined();
+    expect(dotted).toBeDefined();
+    expect(dotted).not.toBe(dashed);
+    expect(key(arrow('z', 'b', { dash: true, dashStyle: 'dashed' }))).toBe(
+      dashed
+    );
+    expect(key(arrow('w', 'b', { dashStyle: 'dotted' }))).toBe(
+      key(arrow('v', 'a'))
+    );
+  });
 
   it('name a bus for an arrowhead at a place on a side', () => {
     expect(key(arrow('x', 'a'))).toBeDefined();

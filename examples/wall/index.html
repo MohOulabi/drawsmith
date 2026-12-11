@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Front end patterns</title>
+    <script>
+      // The language comes from the address before the first paint, so
+      // the page never flashes the other direction.
+      (() => {
+        if (new URLSearchParams(location.search).get('lang') === 'ar') {
+          document.documentElement.lang = 'ar';
+          document.documentElement.dir = 'rtl';
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/poster/main.tsx"></script>
+  </body>
+</html>

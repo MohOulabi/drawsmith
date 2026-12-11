@@ -9,14 +9,24 @@ import {
 import { connectRuleOf } from '../commands/connect-rule';
 import type { TargetArgs } from '../commands/elements';
 import { type MergeEndsArgs, mergeable, reversible } from '../commands/ends';
+import {
+  type AskedResizeArgs,
+  type MoveArgs,
+  moveQuestion,
+  resizeQuestion,
+} from '../commands/geometry';
 import { contextFor, lookup, targets } from '../commands/model';
 import {
   ABILITIES,
   ABILITY_COMMANDS,
   type Ability,
   askCanConnect,
+  askOnMove,
+  askOnResize,
   type CanConnectQuestion,
   type ConnectionEnd,
+  type OnMove,
+  type OnResize,
   PATCH_FIELDS,
   policyAllows,
 } from '../commands/policy';
@@ -37,7 +47,11 @@ export type PolicyRefusal =
       readonly to: ConnectionEnd;
       /** The host's reason, if it gave one. */
       readonly reason: string | undefined;
-    };
+    }
+  /** The host's `onMove` refused the move. */
+  | { readonly by: 'onMove' }
+  /** The host's `onResize` refused the resize. */
+  | { readonly by: 'onResize' };
 
 let builtinNames: Map<unknown, string> | undefined;
 
@@ -328,6 +342,10 @@ function policyGate(
   if (ability === undefined) return { args };
   if (!policyAllows(policy, ability))
     return { refusal: { by: 'ability', ability } };
+  if (name === 'moveBy' && policy.onMove)
+    return movePlaced(ctx, policy.onMove, args);
+  if (ability === 'resize' && policy.onResize)
+    return resizePlaced(ctx, policy.onResize, name, args);
   // The editor's own rule, then the rules of the kinds the line is in.
   const rule = connectRuleOf(policy.canConnect, ctx.kinds);
   if (ability !== 'connect' || !rule) return { args };
@@ -355,13 +373,59 @@ function policyGate(
   };
 }
 
+/** `moveBy` with `args` as the host's `onMove` places it: refused, or
+ *  moved by the offset from where it starts to the place it answers, in
+ *  whole units. A drag's frames are not asked again: the editor asked
+ *  about the drag's place itself. */
+function movePlaced(
+  ctx: CommandContext,
+  onMove: OnMove,
+  args: unknown
+): { refusal: PolicyRefusal } | { args: unknown } {
+  const a = record(args) as unknown as MoveArgs;
+  if (a.source === 'pointer') return { args };
+  const q = moveQuestion(ctx, a);
+  if (!q) return { args };
+  const said = askOnMove(onMove, { ...q, via: a.source ?? 'command' });
+  if (said === false) return { refusal: { by: 'onMove' } };
+  if (said.x === q.to.x && said.y === q.to.y) return { args };
+  const by = {
+    x: Math.round(said.x - q.from.x),
+    y: Math.round(said.y - q.from.y),
+  };
+  return { args: { ...a, by, grid: false } };
+}
+
+/** The resize command `name` with `args` as the host's `onResize` sizes
+ *  it: refused, or run with the boxes it answers. A drag's frames are not
+ *  asked again: the editor asked about the drag's boxes itself. Commands
+ *  the resize switch governs that `onResize` does not ask about (a
+ *  sequence diagram's bars and fragments) run as given. */
+function resizePlaced(
+  ctx: CommandContext,
+  onResize: OnResize,
+  name: string,
+  args: unknown
+): { refusal: PolicyRefusal } | { args: unknown } {
+  const a = record(args) as AskedResizeArgs;
+  if (a.source === 'pointer') return { args };
+  const q = resizeQuestion(ctx, name, args);
+  if (!q) return { args };
+  const said = askOnResize(onResize, { ...q, via: a.source ?? 'command' });
+  if (said === false) return { refusal: { by: 'onResize' } };
+  if (Object.keys(said).length === 0) return { args };
+  return { args: { ...record(args), answered: said } };
+}
+
 /**
  * Why the editor's policy keeps `command` from running with `args` in
  * `ctx`, or null when it may run (always, when the context ignores the
  * policy). A command it refuses gives no ops. Read-only refuses every
  * command; a built-in command is refused while the switch that governs it
  * is off (`patch` by the fields it sets), and a connecting one when the
- * host's `canConnect` says no. `reverseEdge` asks for each line and is
+ * host's `canConnect` says no. `moveBy` is refused when the host's
+ * `onMove` says no, and runs by the place it answers otherwise; a resize
+ * command likewise by the host's `onResize`. `reverseEdge` asks for each line and is
  * refused only when every line is; `runUnderPolicy` runs it on the lines
  * allowed. A host's command is refused the same way while a switch it
  * says it needs (`needs`, its entry's) is off, and by nothing but
@@ -380,19 +444,18 @@ export function policyRefusal(
   return 'refusal' in g ? g.refusal : null;
 }
 
-const NOTHING: CommandResult = { ops: [] };
-
-/** Runs `command` in `ctx` as `store.run` does: nothing when the policy
- *  refuses it (see `policyRefusal`), else what the command gives, or
- *  what a kind's own form of it gives where one applies (`KindCommands`).
+/** Runs `command` in `ctx` as `store.run` does: nothing, with the
+ *  reason, when the policy refuses it (see `policyRefusal`), else what
+ *  the command gives, or what a kind's own form of it gives where one
+ *  applies (`KindCommands`).
  *  @internal */
 export function runUnderPolicy<A>(
   ctx: CommandContext,
   command: Command<A>,
   args: A,
   needs?: readonly Ability[]
-): CommandResult {
+): CommandResult & { readonly refusal?: PolicyRefusal } {
   const g = gate(ctx, command, args, needs);
-  if ('refusal' in g) return NOTHING;
+  if ('refusal' in g) return { ops: [], refusal: g.refusal };
   return ((g.run as Command<A> | undefined) ?? command)(ctx, g.args as A);
 }

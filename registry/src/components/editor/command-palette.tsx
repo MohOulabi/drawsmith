@@ -23,6 +23,7 @@ import * as React from 'react';
 import {
   ALIGN_CALLS,
   CONNECTED_CALLS,
+  FLIP_CALLS,
   FRAME_CALLS,
   LAYOUT_CALLS,
   LINE_CALLS,
@@ -110,6 +111,7 @@ const NAMED: readonly (readonly [NamedCall, CommandGroupName])[] = [
   ...TREE_CALLS.map(c => [c, 'edit'] as const),
   ...FRAME_CALLS.map(c => [c, 'arrange'] as const),
   ...ALIGN_CALLS.map(c => [c, 'arrange'] as const),
+  ...FLIP_CALLS.map(c => [c, 'arrange'] as const),
   ...LAYOUT_CALLS.map(c => [c, 'layout'] as const),
   ...LINE_CALLS.map(c => [c, 'lines'] as const),
 ];

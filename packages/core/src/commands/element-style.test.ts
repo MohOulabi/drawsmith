@@ -45,6 +45,8 @@ describe('elementStyle', () => {
       radius: 4,
       shadow: null,
       padding: null,
+      dash: null,
+      dashStyle: null,
     });
     expect(elementStyle(DOC, 'ab')).toMatchObject({
       color: 'amber',
@@ -52,6 +54,7 @@ describe('elementStyle', () => {
       fromHead: null,
       toHead: 'circle',
       dash: true,
+      dashStyle: null,
     });
     expect(elementStyle(DOC, 'nothing')).toBeNull();
   });

@@ -15,8 +15,8 @@ export interface FontFaceInput {
   face: FaceData;
   /** Where a page loads each file from, for `fontFaceCss`. */
   url?: string | readonly string[];
-  /** Each file as TrueType, OpenType or WOFF bytes, or a path a server
-   *  reads, for PNG export. A variable font is drawn by the PNG renderer
+  /** Each file as TrueType, OpenType or WOFF bytes, or a path or `file:`
+   *  URL a server reads, for PNG export. A variable font is drawn by the PNG renderer
    *  at its default instance only, so give a static instance of the face's
    *  weight here (`drawsmith font add --instance`). */
   file?: Uint8Array | string | readonly (Uint8Array | string)[];
@@ -44,7 +44,8 @@ export interface FontSetFace {
   unicodeRange?: readonly string[];
   /** For each table, where a page loads its file. */
   urls?: readonly string[];
-  /** For each table, its file as bytes or a path, for PNG export. */
+  /** For each table, its file as bytes, or a path or `file:` URL, for PNG
+   *  export. */
   files?: readonly (Uint8Array | string)[];
 }
 

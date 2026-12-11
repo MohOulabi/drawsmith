@@ -330,16 +330,35 @@ function adjacency(
 
 /** Flowcharts, class, ER and state diagrams, and anything else drawn as
  *  boxes and lines. */
-/** How far a node is drawn turned, in words ("turned 30 degrees"), or
- *  empty where it is drawn upright: no angle, a fork or join bar, a member
- *  of a stack, or a mind map, which place their nodes upright. */
+/** How a node is drawn mirrored and turned, in words ("mirrored left to
+ *  right and turned 30 degrees"), or empty where it is drawn upright and
+ *  unmirrored: no angle or flip, a fork or join bar, a member of a stack,
+ *  or a mind map, which place their nodes upright. Words alone, an icon
+ *  and a box with compartments are never mirrored. */
 function turnOf(ctx: Ctx, kind: string, n: DiagramNode): string {
-  const a = n.angle;
-  if (a === undefined || !(a > 0 && a < 360)) return '';
   if (kind === 'mindmap' || ctx.doc.layout === 'radial') return '';
   if (n.shape === 'bar') return '';
   if (n.group !== undefined && isStack(ctx.groups.get(n.group))) return '';
-  return `turned ${a} degree${a === 1 ? '' : 's'}`;
+  const a = n.angle;
+  const turn =
+    a !== undefined && a > 0 && a < 360
+      ? `turned ${a} degree${a === 1 ? '' : 's'}`
+      : '';
+  const x = n.flipX === true;
+  const y = n.flipY === true;
+  const mirrors =
+    (x || y) &&
+    n.shape !== 'text' &&
+    n.shape !== 'icon' &&
+    n.compartments === undefined;
+  const mirror = !mirrors
+    ? ''
+    : x && y
+      ? 'mirrored both ways'
+      : x
+        ? 'mirrored left to right'
+        : 'mirrored top to bottom';
+  return [mirror, turn].filter(Boolean).join(' and ');
 }
 
 function describeGraph(
@@ -781,7 +800,7 @@ function describeRegions(
   doc: DiagramDoc,
   kinds: readonly Kind[] | undefined
 ): Built {
-  const { canvas, parts: found } = regionParts(doc);
+  const { canvas, parts: found } = regionParts(doc, kinds);
   if (found.length === 0) {
     const kind = kindCalled(kinds, doc.kind);
     const whole = describePart(kind ? inOrder(doc, kind) : doc, doc);
@@ -806,7 +825,7 @@ function describeRegions(
     return only.built;
   const counted = new Map<string, number>();
   for (const { g } of parts) {
-    const k = regionKind(g) as string;
+    const k = regionKind(g, kinds) as string;
     counted.set(k, (counted.get(k) ?? 0) + 1);
   }
   const words = [...counted].map(([k, n]) => {

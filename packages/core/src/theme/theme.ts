@@ -1,4 +1,5 @@
-import type { FontKey, FontWeight, PaletteKey } from '../model/types';
+import { PALETTE_KEYS } from '../model/constants';
+import type { FontKey, FontWeight, Padding, PaletteKey } from '../model/types';
 import { DEFAULT_CORNERS, type ShapeCorners } from '../shapes/corners';
 import { alphaOf, contrast, mixOklab, over } from './color';
 import type { MarkStyle } from './marks';
@@ -106,6 +107,9 @@ export interface EdgeTheme extends TextRole {
   cornerRadius: number;
   /** Dash pattern of dashed edges, as `stroke-dasharray`. */
   dash: string;
+  /** Dot pattern of dotted edges (`dashStyle: 'dotted'`), as
+   *  `stroke-dasharray`; also of dotted outlines. */
+  dot: string;
   /** Inset of a label from its backing, across and down. */
   labelPadX: number;
   labelPadY: number;
@@ -129,6 +133,9 @@ export interface FrameTheme extends TextRole {
   radius: number;
   /** Dash pattern of the frame outline; empty for a solid outline. */
   dash: string;
+  /** Dot pattern of a dotted frame outline; empty takes the edges'
+   *  `dot`. */
+  dot: string;
   /** Inset of the title from the frame's top-left corner. */
   titleInset: number;
   /** The colour of a group that names none. */
@@ -137,6 +144,11 @@ export interface FrameTheme extends TextRole {
   titlePad: number;
   /** How far the second card behind a collapsed group stands out. */
   stackOffset: number;
+  /** The room inside a frame round its members, as a group's own
+   *  `style.padding` gives it: one number for every side, or the sides
+   *  named. A group's own padding wins. Absent: the default room, with the
+   *  space above and below a title. */
+  padding?: number | Padding;
 }
 
 /** Class and entity boxes. */
@@ -231,6 +243,11 @@ export interface Theme {
    *  first family its stack names and drawn with the stack; when the
    *  measurer has no such face it is measured and drawn in `sans`. */
   fonts: Record<FontKey, string>;
+  /** The font key node labels, edge labels and frame titles are set in
+   *  where the document names no font, so a theme can be all `mono`
+   *  without a word in the document. A font the document names, on the
+   *  element or on a run, wins. Absent: `sans`. */
+  font?: FontKey;
   node: NodeTheme;
   edge: EdgeTheme;
   frame: FrameTheme;
@@ -331,6 +348,7 @@ export const DEFAULT_THEME: Theme = {
     strokeWidth: 1.4,
     cornerRadius: 10,
     dash: '4 4',
+    dot: '1.5 3',
     labelPadX: 6,
     labelPadY: 3,
     labelRadius: 2,
@@ -346,6 +364,7 @@ export const DEFAULT_THEME: Theme = {
     strokeWidth: 1,
     radius: 0,
     dash: '',
+    dot: '',
     titleInset: 10,
     color: 'slate',
     titlePad: 3,
@@ -449,7 +468,7 @@ export const DEFAULT_THEME: Theme = {
 
 /** Any part of a theme, at any depth. */
 export type ThemeOverrides = {
-  [K in keyof Theme]?: Theme[K] extends string | number
+  [K in keyof Theme]?: NonNullable<Theme[K]> extends string | number
     ? Theme[K]
     : DeepPartial<Theme[K]>;
 };
@@ -605,6 +624,54 @@ export function onTint(theme: Theme, mode: ColorMode, key: PaletteKey): string {
   const dark = theme.light.ink;
   const light = theme.dark.ink;
   return contrast(light, fill) > contrast(dark, fill) ? light : dark;
+}
+
+/** One palette colour as a mode draws it, in plain hex values. */
+export interface SwatchColors {
+  /** The colour itself (`--drawsmith-<key>`). */
+  color: string;
+  /** Its text form, for words in the colour (`--drawsmith-<key>-ink`). */
+  ink: string;
+  /** The ink that reads on the colour used as a solid fill
+   *  (`--drawsmith-<key>-on`). */
+  on: string;
+}
+
+/** One palette colour of a theme, for a page that draws its swatches. */
+export interface Swatch {
+  /** The palette key a document names. */
+  key: PaletteKey;
+  /** The name a person reads for it: the theme's `paletteNames`, else
+   *  the key. */
+  name: string;
+  /** The colour in the light mode. */
+  light: SwatchColors;
+  /** The colour in the dark mode. */
+  dark: SwatchColors;
+}
+
+/**
+ * The theme's palette as data, in `PALETTE_KEYS` order: each key with its
+ * name and the values its variables take in both modes, worked out as the
+ * stylesheet works them out, so a swatch drawn from it matches the
+ * diagram.
+ *
+ * ```ts
+ * for (const s of themeSwatches(theme)) drawSwatch(s.name, s.light.color, s.light.on);
+ * ```
+ */
+export function themeSwatches(theme: Theme): Swatch[] {
+  const colors = (mode: ColorMode, key: PaletteKey): SwatchColors => ({
+    color: theme[mode].palette[key],
+    ink: inkTint(theme, mode, key),
+    on: onTint(theme, mode, key),
+  });
+  return PALETTE_KEYS.map(key => ({
+    key,
+    name: theme.paletteNames?.[key] ?? key,
+    light: colors('light', key),
+    dark: colors('dark', key),
+  }));
 }
 
 /** Text colours for a fill that does not follow the theme. */

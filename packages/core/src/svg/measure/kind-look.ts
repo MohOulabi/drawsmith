@@ -93,6 +93,35 @@ export function kindLookOf(
   kinds: readonly Kind[] | undefined,
   theme: Theme = DEFAULT_THEME
 ): KindLook | undefined {
+  return lookAndKind(doc, node, kinds, theme)?.look;
+}
+
+/**
+ * Whether the shape of `node` is its kind's look's to give, so choosing
+ * one would change nothing drawn: its kind's look gives it a shape, and
+ * the kind does not say `editing.reshape`. False for a node no kind with
+ * a look holds.
+ * @internal
+ */
+export function shapeByKind(
+  doc: DiagramDoc,
+  node: DiagramNode,
+  kinds: readonly Kind[] | undefined
+): boolean {
+  const found = lookAndKind(doc, node, kinds, DEFAULT_THEME);
+  return (
+    found !== undefined &&
+    found.look.shape !== undefined &&
+    found.kind.editing?.reshape !== true
+  );
+}
+
+function lookAndKind(
+  doc: DiagramDoc,
+  node: DiagramNode,
+  kinds: readonly Kind[] | undefined,
+  theme: Theme
+): { kind: Kind; look: KindLook } | undefined {
   const looking = kinds?.filter(k => typeof k.look === 'function');
   if (!looking?.length) return undefined;
   const plan = regionsOf(doc);
@@ -106,5 +135,5 @@ export function kindLookOf(
   const kind = looking.find(k => k.name === name);
   const unit = kind ? innerDoc(doc, r.group?.id ?? null) : undefined;
   if (!kind || !unit) return undefined;
-  return ask(kind, node, contextOf(unit, theme));
+  return { kind, look: ask(kind, node, contextOf(unit, theme)) };
 }

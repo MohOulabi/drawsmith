@@ -187,7 +187,6 @@ export function c4ToDoc(d: C4Diagram, w: Warnings): DiagramDoc {
   const rels: Rel[] = [];
   const elementStyles: [C4Call, Map<string, C4Arg>][] = [];
   const relStyles: [C4Call, Map<string, C4Arg>][] = [];
-  let said = { dashed: false, bold: false };
 
   configNotes(say, d);
 
@@ -296,15 +295,6 @@ export function c4ToDoc(d: C4Diagram, w: Warnings): DiagramDoc {
           link.span
         );
     }
-    if (!said.bold && args.get('label')?.value) {
-      said = { ...said, bold: true };
-      say(
-        'formatting-dropped',
-        'info',
-        'Mermaid draws an element name in bold; here it is in the label font.',
-        (args.get('label') as C4Arg).span
-      );
-    }
     byAlias.set(id, node);
     nodes.push(node);
   };
@@ -333,15 +323,6 @@ export function c4ToDoc(d: C4Diagram, w: Warnings): DiagramDoc {
     );
     if (title) g.label = title;
     if (group !== undefined) g.group = group;
-    if (!said.dashed) {
-      said = { ...said, dashed: true };
-      say(
-        'unsupported-feature',
-        'info',
-        'Mermaid draws a boundary with a dashed outline; here it is a frame with a solid one.',
-        call.nameSpan
-      );
-    }
     byAlias.set(id, g);
     groups.push(g);
     return g.id;

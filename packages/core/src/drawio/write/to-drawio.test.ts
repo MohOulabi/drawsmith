@@ -374,6 +374,38 @@ describe('shapes', () => {
     );
     expect(read.doc.nodes[0]?.angle).toBe(30);
   });
+
+  it('writes a mirrored node with its flips, beside its rotation', async () => {
+    const out = await toDrawio(
+      placed([
+        { id: 'a', shape: 'trapezoid', x: 0, y: 0, w: 100, h: 50, flipX: true },
+        {
+          id: 'b',
+          shape: 'trapezoid',
+          x: 200,
+          y: 0,
+          w: 100,
+          h: 50,
+          flipY: true,
+          angle: 30,
+        },
+        { id: 'c', x: 400, y: 0, w: 100, h: 50, flipX: false },
+      ]),
+      { themeColors: false }
+    );
+    const all = cells(out.text);
+    expect(styleOf(all.get('a')).get('flipH')).toBe('1');
+    expect(styleOf(all.get('a')).has('flipV')).toBe(false);
+    expect(styleOf(all.get('b')).get('flipV')).toBe('1');
+    expect(styleOf(all.get('b')).get('rotation')).toBe('30');
+    expect(styleOf(all.get('c')).has('flipH')).toBe(false);
+    const read = (await fromDrawio(out.text)) as DrawioImported;
+    expect(read.doc.nodes.map(n => [n.flipX, n.flipY, n.angle])).toEqual([
+      [true, undefined, undefined],
+      [undefined, true, 30],
+      [undefined, undefined, undefined],
+    ]);
+  });
 });
 
 describe('styles', () => {
@@ -546,6 +578,24 @@ describe('lines', () => {
     // line leaving to the right leaves from its top or bottom before
     // turning.
     expect(y === 0 || y === 1 || x === 0 || x === 1).toBe(true);
+  });
+
+  it('fixes an end on a mirrored node on the side its content names', async () => {
+    const out = await toDrawio({
+      version: 1,
+      nodes: [
+        { id: 'a', x: 0, y: 0, w: 100, h: 60, flipX: true },
+        { id: 'b', x: 300, y: 0, w: 100, h: 60 },
+      ],
+      edges: [{ id: 'e', from: 'a', to: 'b', fromPort: 'left', fromAt: 0.25 }],
+    });
+    // Drawn on the right of the box, written on the left of the content,
+    // which draw.io mirrors as the picture does.
+    const style = styleOf(cells(out.text).get('e'));
+    expect(style.get('exitX')).toBe('0');
+    expect(style.get('exitY')).toBe('0.25');
+    const read = (await fromDrawio(out.text)) as DrawioImported;
+    expect(read.doc.edges[0]).toMatchObject({ fromPort: 'left', fromAt: 0.25 });
   });
 
   it('writes the labels of a line where they sit, middle and ends', async () => {

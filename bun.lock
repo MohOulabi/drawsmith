@@ -9,6 +9,7 @@
         "@changesets/cli": "^3.0.3",
         "@drawsmith/core": "workspace:*",
         "@drawsmith/react": "workspace:*",
+        "@drawsmith/workflow": "workspace:*",
         "@testing-library/dom": "^10.4.2",
         "@testing-library/react": "^16.3.3",
         "@types/bun": "^1.4.4",
@@ -18,6 +19,32 @@
         "react": "^19.2.7",
         "react-dom": "^19.2.7",
         "typescript": "^5.9.3",
+        "vitest": "^4.1.10",
+      },
+    },
+    "examples/approvals": {
+      "name": "@drawsmith/example-approvals",
+      "version": "0.0.0",
+      "dependencies": {
+        "@drawsmith/core": "workspace:*",
+        "@drawsmith/icons": "workspace:*",
+        "@drawsmith/react": "workspace:*",
+        "@drawsmith/registry": "workspace:*",
+        "@drawsmith/workflow": "workspace:*",
+        "@fontsource-variable/fustat": "^5.3.0",
+        "react": "^19.2.7",
+        "react-dom": "^19.2.7",
+      },
+      "devDependencies": {
+        "@drawsmith/checks": "workspace:*",
+        "@tailwindcss/vite": "^4.3.5",
+        "@types/bun": "^1.4.4",
+        "@types/react": "^19.3.0",
+        "@types/react-dom": "^19.3.0",
+        "@vitejs/plugin-react": "^6.3.0",
+        "tailwindcss": "^4.3.5",
+        "typescript": "^5.9.3",
+        "vite": "^8.3.8",
         "vitest": "^4.1.10",
       },
     },
@@ -85,7 +112,13 @@
       "version": "0.0.0",
       "dependencies": {
         "@drawsmith/core": "workspace:*",
+        "@drawsmith/export": "workspace:*",
+        "@drawsmith/markdown": "workspace:*",
         "@drawsmith/react": "workspace:*",
+        "@mdx-js/loader": "^3.1.1",
+        "@next/mdx": "16.4.6",
+        "@resvg/resvg-js": "2.6.2",
+        "harfbuzzjs": "1.6.4",
         "next": "^16.4.6",
         "react": "^19.2.7",
         "react-dom": "^19.2.7",
@@ -93,10 +126,12 @@
       "devDependencies": {
         "@drawsmith/checks": "workspace:*",
         "@types/bun": "^1.4.4",
+        "@types/mdx": "2.0.14",
         "@types/node": "^26.6.6",
         "@types/react": "^19.3.0",
         "@types/react-dom": "^19.3.0",
         "axe-core": "^4.14.0",
+        "playwright-core": "1.48.2",
         "typescript": "^5.9.3",
       },
     },
@@ -134,6 +169,33 @@
         "axe-core": "^4.14.0",
         "typescript": "^5.9.3",
         "vite": "^8.3.8",
+      },
+    },
+    "examples/wall": {
+      "name": "@drawsmith/example-wall",
+      "version": "0.0.0",
+      "dependencies": {
+        "@drawsmith/core": "workspace:*",
+        "@drawsmith/export": "workspace:*",
+        "@drawsmith/icons": "workspace:*",
+        "@drawsmith/react": "workspace:*",
+        "@drawsmith/registry": "workspace:*",
+        "@fontsource/cascadia-mono": "^5.3.0",
+        "harfbuzzjs": "1.6.4",
+        "react": "^19.2.7",
+        "react-dom": "^19.2.7",
+      },
+      "devDependencies": {
+        "@drawsmith/checks": "workspace:*",
+        "@tailwindcss/vite": "^4.3.5",
+        "@types/bun": "^1.4.4",
+        "@types/react": "^19.3.0",
+        "@types/react-dom": "^19.3.0",
+        "@vitejs/plugin-react": "^6.3.0",
+        "tailwindcss": "^4.3.5",
+        "typescript": "^5.9.3",
+        "vite": "^8.3.8",
+        "vitest": "^4.1.10",
       },
     },
     "examples/workflow": {
@@ -185,7 +247,7 @@
         "vitest": "^4.1.10",
       },
       "peerDependencies": {
-        "@drawsmith/export": "workspace:*",
+        "@drawsmith/export": "workspace:^",
         "harfbuzzjs": "1.6.4",
       },
       "optionalPeers": [
@@ -204,6 +266,7 @@
       "devDependencies": {
         "@arethetypeswrong/cli": "^0.18.5",
         "@fontsource-variable/fustat": "5.3.0",
+        "@fontsource/cascadia-mono": "5.3.0",
         "@types/bun": "^1.4.4",
         "bunup": "^0.16.32",
         "harfbuzzjs": "1.6.4",
@@ -295,20 +358,6 @@
         "remark-parse": "^11.0.0",
         "remark-rehype": "^11.1.2",
         "unified": "^11.0.5",
-        "vitest": "^4.1.10",
-      },
-    },
-    "packages/mcp": {
-      "name": "@drawsmith/mcp",
-      "version": "0.0.0",
-      "dependencies": {
-        "@drawsmith/core": "workspace:*",
-        "@drawsmith/export": "workspace:*",
-      },
-      "devDependencies": {
-        "@arethetypeswrong/cli": "^0.18.5",
-        "bunup": "^0.16.32",
-        "publint": "^0.3.25",
         "vitest": "^4.1.10",
       },
     },
@@ -425,6 +474,7 @@
         "tailwindcss": "^4.3.5",
         "typescript": "^5.9.3",
         "vite": "^8.3.8",
+        "vitest": "^4.1.10",
       },
     },
   },
@@ -535,6 +585,8 @@
 
     "@drawsmith/dom": ["@drawsmith/dom@workspace:packages/dom"],
 
+    "@drawsmith/example-approvals": ["@drawsmith/example-approvals@workspace:examples/approvals"],
+
     "@drawsmith/example-kinds": ["@drawsmith/example-kinds@workspace:examples/kinds"],
 
     "@drawsmith/example-lineweight": ["@drawsmith/example-lineweight@workspace:examples/lineweight"],
@@ -545,6 +597,8 @@
 
     "@drawsmith/example-react-vite": ["@drawsmith/example-react-vite@workspace:examples/react-vite"],
 
+    "@drawsmith/example-wall": ["@drawsmith/example-wall@workspace:examples/wall"],
+
     "@drawsmith/example-workflow": ["@drawsmith/example-workflow@workspace:examples/workflow"],
 
     "@drawsmith/export": ["@drawsmith/export@workspace:packages/export"],
@@ -552,8 +606,6 @@
     "@drawsmith/icons": ["@drawsmith/icons@workspace:packages/icons"],
 
     "@drawsmith/markdown": ["@drawsmith/markdown@workspace:packages/markdown"],
-
-    "@drawsmith/mcp": ["@drawsmith/mcp@workspace:packages/mcp"],
 
     "@drawsmith/react": ["@drawsmith/react@workspace:packages/react"],
 
@@ -710,6 +762,8 @@
     "@manypkg/get-packages": ["@manypkg/get-packages@3.1.0", "", { "dependencies": { "@manypkg/find-root": "^3.1.0", "@manypkg/tools": "^2.1.0" } }, "sha512-0TbBVyvPrP7xGYBI/cP8UP+yl/z+HtbTttAD7FMAJgn/kXOTwh5/60TsqP9ZYY710forNfyV0N8P/IE/ujGZJg=="],
 
     "@manypkg/tools": ["@manypkg/tools@2.1.2", "", { "dependencies": { "jju": "^1.4.0", "tinyglobby": "^0.2.13", "yaml": "^2.9.0" } }, "sha512-6QEf6yqFbETdwGITKq57aYoPfX/3K8XFNwsAlx0C1M7o8cb79sv1M3w+tWuWvIcSbNqrLF7OD7YpZMVVz335hQ=="],
+
+    "@mdx-js/loader": ["@mdx-js/loader@3.1.1", "", { "dependencies": { "@mdx-js/mdx": "^3.0.0", "source-map": "^0.7.0" }, "peerDependencies": { "webpack": ">=5" }, "optionalPeers": ["webpack"] }, "sha512-0TTacJyZ9mDmY+VefuthVshaNIyCGZHJG2fMnGaDttCt8HmjUF7SizlHJpaCDoGnN635nK1wpzfpx/Xx5S4WnQ=="],
 
     "@mdx-js/mdx": ["@mdx-js/mdx@3.1.1", "", { "dependencies": { "@types/estree": "^1.0.0", "@types/estree-jsx": "^1.0.0", "@types/hast": "^3.0.0", "@types/mdx": "^2.0.0", "acorn": "^8.0.0", "collapse-white-space": "^2.0.0", "devlop": "^1.0.0", "estree-util-is-identifier-name": "^3.0.0", "estree-util-scope": "^1.0.0", "estree-walker": "^3.0.0", "hast-util-to-jsx-runtime": "^2.0.0", "markdown-extensions": "^2.0.0", "recma-build-jsx": "^1.0.0", "recma-jsx": "^1.0.0", "recma-stringify": "^1.0.0", "rehype-recma": "^1.0.0", "remark-mdx": "^3.0.0", "remark-parse": "^11.0.0", "remark-rehype": "^11.0.0", "source-map": "^0.7.0", "unified": "^11.0.0", "unist-util-position-from-estree": "^2.0.0", "unist-util-stringify-position": "^4.0.0", "unist-util-visit": "^5.0.0", "vfile": "^6.0.0" } }, "sha512-f6ZO2ifpwAQIpzGWaBQT2TXxPv6z3RBzQKpVftEWN78Vl/YweF1uwussDx8ECAXVtr3Rs89fKyG9YlzUs9DyGQ=="],
 

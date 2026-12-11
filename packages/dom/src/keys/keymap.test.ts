@@ -98,10 +98,12 @@ describe('every default binding', () => {
       const keymap = createKeymap(DEFAULT_BINDINGS, { platform });
       for (const b of DEFAULT_BINDINGS) {
         if (b.platform && b.platform !== platform) continue;
-        // A mind map's own key is pressed in a mind map.
+        // A mind map's own key is pressed in a mind map, and a row's with
+        // a row selected.
         const got = keymap({
           ...press(b.keys, platform),
           ...(b.kind ? { kind: b.kind } : {}),
+          ...(b.when === 'row' ? { row: true } : {}),
         });
         if ('command' in b)
           expect(got, b.keys).toEqual({
@@ -129,6 +131,50 @@ describe('every default binding', () => {
         if (platform === 'apple' && c.meta && !c.shift && !c.alt)
           expect('hm', b.keys).not.toContain(c.key);
       }
+  });
+});
+
+describe('bindings for a selected row', () => {
+  const keymap = createKeymap(DEFAULT_BINDINGS, { platform: 'other' });
+  const key = (k: string, more: Partial<KeyInput> = {}): KeyInput => ({
+    key: k,
+    shiftKey: false,
+    altKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    ...more,
+  });
+
+  it('win over the others on their chords only while a row is selected', () => {
+    expect(keymap(key('ArrowDown'))).toMatchObject({ name: 'moveBy' });
+    expect(keymap(key('ArrowDown', { row: true }))).toEqual({
+      type: 'selectDown',
+    });
+    expect(keymap(key('Delete'))).toMatchObject({ name: 'deleteElements' });
+    expect(keymap(key('Delete', { row: true }))).toMatchObject({
+      name: 'removeRow',
+    });
+    expect(keymap(key('ArrowDown', { altKey: true, row: true }))).toEqual({
+      type: 'command',
+      name: 'moveRow',
+      args: { dir: 'after' },
+    });
+    // A chord no row binding takes keeps its own.
+    expect(keymap(key('z', { ctrlKey: true, row: true }))).toEqual({
+      type: 'undo',
+    });
+  });
+
+  it('are left to a text field, and to a host that unbinds them', () => {
+    expect(
+      keymap({ ...key('Enter', { row: true }), editable: true })
+    ).toBeNull();
+    const own = createKeymap(unbindKeys(DEFAULT_BINDINGS, 'Enter'), {
+      platform: 'other',
+    });
+    expect(own(key('Enter', { row: true }))).toBeNull();
+    expect(keymap.shortcut('addRow', { cells: [] })).toBe('Enter');
+    expect(keymap.shortcut('removeRow')).toBe('Delete');
   });
 });
 
@@ -212,10 +258,8 @@ describe('command registry', () => {
   // value) or that a session action already reaches.
   const NOT_BOUND: Record<string, string> = {
     addNode: 'needs what to add and where: a tool or a palette chooses',
-    addRow: 'needs a table node and a row index',
-    moveRow: 'needs a table node and a row index',
-    removeRow: 'needs a table node and a row index',
-    setRow: 'needs a table node, a row index and its text',
+    setRow:
+      "needs the row's text: typing in a cell on the canvas is not offered yet, and the inspector's Rows section edits it",
     addWaypoint: 'needs an edge and a point: a pointer gesture',
     moveWaypoint: 'needs an edge and a point: a pointer gesture',
     removeWaypoint: 'needs an edge and a waypoint index',
@@ -230,6 +274,7 @@ describe('command registry', () => {
     renameGroup: 'needs the name: the element list or the text editor',
     resize: 'needs a box: a pointer gesture',
     rotate: 'needs an angle: the rotate handle',
+    flip: 'needs a way to mirror: the inspector, the menu and the palette',
     resizeSelection:
       'needs a box to scale to: the handles round several selected',
     reorderElement: 'needs two ids: a drag in the element list',

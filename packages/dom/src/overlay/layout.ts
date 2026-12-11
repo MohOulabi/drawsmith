@@ -283,6 +283,25 @@ export function layOutOverlay(
     for (const o of selection)
       out.push(outline(o, 'selected', `${o.type}:${o.id}`));
 
+  if (overlay.row) {
+    const r = overlay.row;
+    const { box, node } = r;
+    // From the row's own corner, turned with its node about the node's
+    // middle.
+    const place = r.angle
+      ? `translate(${box.x} ${box.y}) rotate(${r.angle} ${node.x + node.w / 2 - box.x} ${node.y + node.h / 2 - box.y})`
+      : `translate(${box.x} ${box.y})`;
+    out.push(
+      piece(
+        'selectedRow',
+        `row:${r.id}`,
+        { ...r, zoom },
+        stateWords(r.cell !== undefined && 'cell'),
+        place
+      )
+    );
+  }
+
   if (overlay.focus) out.push(outline(overlay.focus, 'focused', 'focus'));
 
   if (overlay.marquee)

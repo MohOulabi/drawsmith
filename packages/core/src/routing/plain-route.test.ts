@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
+import { curvePieces } from '../geometry/curve';
+import type { DiagramDoc, DiagramEdge, Point } from '../model/types';
+import { endRuns } from './ends';
 import { simpleRoute } from './plain-route';
+import { routeDoc } from './route-doc';
 
 const A = { x: 0, y: 0, w: 100, h: 50 };
 
@@ -113,5 +117,83 @@ describe('the plain route', () => {
       { x: 138, y: 145 },
       { x: 160, y: 145 },
     ]);
+  });
+});
+
+describe('plain lines merged at one point', () => {
+  const box = (id: string, x: number, y: number) => ({
+    id,
+    label: id,
+    x,
+    y,
+    w: 120,
+    h: 50,
+  });
+  const nodes = [
+    box('s1', 0, 0),
+    box('s2', 200, 0),
+    box('s3', 400, 0),
+    box('t', 300, 400),
+  ];
+  const boxes = { nodes, groups: [] };
+  const sizes = { edgeLabels: [], groupTitles: [] };
+  const lines = (
+    routing: 'straight' | 'curved',
+    more: Partial<DiagramEdge> = {}
+  ): DiagramDoc => ({
+    version: 1,
+    nodes,
+    edges: ['s1', 's2', 's3'].map((from, i) => ({
+      id: `e${i}`,
+      from,
+      to: 't',
+      toPort: 'top' as const,
+      toAt: 0.5,
+      toHead: 'diamond' as const,
+      routing,
+      ...more,
+    })),
+  });
+
+  it('run a curved line straight into the point, the last piece shared', () => {
+    const paths = routeDoc(lines('curved'), boxes, sizes);
+    const end = { x: 360, y: 400 };
+    const last = paths.map(p => curvePieces(p.points).at(-1));
+    for (const p of paths) expect(p.points.at(-1)).toEqual(end);
+    // The last piece is straight down the line into the point.
+    for (const piece of last) {
+      expect(piece?.c1.x).toBe(end.x);
+      expect(piece?.c2.x).toBe(end.x);
+      expect(piece?.c1.y).toBeLessThan(end.y);
+    }
+    expect(last[1]).toEqual(last[0]);
+    expect(last[2]).toEqual(last[0]);
+  });
+
+  it("keep the head's run straight before a merged end", () => {
+    // From the right, square into the left side of the box below, the
+    // corner stays the head's run away, wider here than a plain stub.
+    const placed = [box('a', 0, 0), box('b', 0, 100), box('t', 200, 300)];
+    const d: DiagramDoc = {
+      version: 1,
+      nodes: placed,
+      edges: ['a', 'b'].map((from, i) => ({
+        id: `e${i}`,
+        from,
+        fromPort: 'right' as const,
+        to: 't',
+        toPort: 'left' as const,
+        toAt: 0.5,
+        toHead: 'zeroOrMany' as const,
+        routing: 'straight' as const,
+      })),
+    };
+    const run = endRuns(d.edges[0] as DiagramEdge).to;
+    expect(run).toBeGreaterThan(22);
+    for (const p of routeDoc(d, { nodes: placed, groups: [] }, sizes)) {
+      const [corner, end] = p.points.slice(-2) as [Point, Point];
+      expect(end).toEqual({ x: 200, y: 325 });
+      expect(corner).toEqual({ x: 200 - run, y: 325 });
+    }
   });
 });

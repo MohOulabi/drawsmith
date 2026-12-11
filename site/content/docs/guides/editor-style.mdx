@@ -26,9 +26,9 @@ By the end of this page your ready-made editor shows the selection and focus in 
 
 **2. Give the editor a class of yours.** `className` puts your class beside `lineweight` on the editor's root. Every part of the editor takes `className` the same way, merged after its own classes.
 
-**3. Change the tokens there.** `--lw-hand` is the colour of what a person is doing: focus rings and the selected row of a list. `--lw-hand-ink` is its text form and `--lw-hand-wash` its pale ground. Set on your class, in <Lines example='editor-style-guide' file='app/editor/brand.css' mark='light' />, they change the editor alone. `--lw-radius-soft` is the corner of its controls.
+**3. Change the tokens there.** `--lw-hand` is the colour of what a person is doing: focus rings, the selected row of a list, and on the canvas the selection outline, its handles and the snapping guides. `--lw-hand-ink` is its text form and `--lw-hand-wash` its pale ground. Set on your class, in <Lines example='editor-style-guide' file='app/editor/brand.css' mark='light' />, they change the editor alone. `--lw-radius-soft` is the corner of its controls.
 
-**4. Give the canvas the same colour.** The canvas draws the selection outline, its handles and the snapping guides from the diagram's theme, not from the tokens. `createTheme` makes one from `LINEWEIGHT_THEME`, the editor's own, with your `selection` and `guide` colours for each mode, in <Lines example='editor-style-guide' file='app/editor/diagram-editor.tsx' mark='theme' />. `theme` gives it to the editor, beside your class, in <Lines example='editor-style-guide' file='app/editor/diagram-editor.tsx' mark='class' />. Make it once, outside your components.
+**4. Keep the canvas in step.** The canvas reads the selection and guide colours from `--drawsmith-selection` and `--drawsmith-guide`, which `lineweight.css` sets from `--lw-hand`. So the canvas follows your token with nothing more. A theme passed to the editor changes them only when it gives its own `selection` or `guide` colours, which is the way to give the canvas a colour other than the panels'. Your class goes on the editor's root, in <Lines example='editor-style-guide' file='app/editor/diagram-editor.tsx' mark='class' />.
 
 **5. Give dark mode its own values.** Lineweight has a light mode and a dark one, chosen as your page chooses. That is `.dark` or `data-theme="dark"` on any element round the editor, or on its root when you pass `colors`. The second rule sets lighter values there, in <Lines example='editor-style-guide' file='app/editor/brand.css' mark='dark' />.
 
@@ -51,7 +51,7 @@ By the end of this page your ready-made editor shows the selection and focus in 
 
 ## What this does not do
 
-- The tokens do not reach the canvas's selection and guides, which follow the diagram's theme. That is why step 4 is needed.
+- A theme that gives its own `selection` or `guide` colours wins over the token on the canvas. The default theme and `LINEWEIGHT_THEME` keep the default ones, so the token wins with them.
 - Tokens set on your class do not reach a menu or dialog drawn outside the editor's root. The editor draws its own menus and dialogs inside it, so this matters only for parts of yours drawn elsewhere.
 - It does not change the diagram's palette. The diagram's colours come from its theme and the `--drawsmith-*` variables ([Colours, dark mode and your brand](/docs/guides/theme)).
 

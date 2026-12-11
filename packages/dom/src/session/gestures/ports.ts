@@ -12,7 +12,15 @@ import {
   type ShapeRegistry,
 } from '@drawsmith/core';
 import { lookup } from '@drawsmith/core/edit';
-import { lockedBy, type Rotated, toPage, turnedWay } from '@drawsmith/core/svg';
+import {
+  contentToPage,
+  type Flips,
+  isFlipped,
+  lockedBy,
+  mirrorWay,
+  type Rotated,
+  turnedWay,
+} from '@drawsmith/core/svg';
 import type { Picture } from '../picture';
 import { ownFrame, SIDE_OUT } from '../sides';
 
@@ -49,19 +57,20 @@ export interface PortPlace {
 }
 
 /** The connection points of node `node` drawn in `box`: the middle of
- *  each side, then the ports its shape names. On a turned box, each is
- *  found on the box before turning and turned with it, its way out turned
- *  too, so it stands off the turned side. */
+ *  each side, then the ports its shape names. On a mirrored or turned box,
+ *  each is found on the box before mirroring and turning and mirrored and
+ *  turned with it, its way out too, so it stands off the side it is drawn
+ *  on; it keeps the name of the content's own side. */
 export function portPlaces(
   shapes: ShapeRegistry,
   node: DiagramNode,
-  box: Rotated,
+  box: Rotated & Flips,
   offset: number
 ): PortPlace[] {
-  if (box.angle) {
+  if (box.angle || isFlipped(box)) {
     return portPlaces(shapes, node, ownFrame(box), 0).map(p => {
-      const at = toPage(box, p.at);
-      const out = turnedWay(box, p.out);
+      const at = contentToPage(box, box, p.at);
+      const out = turnedWay(box, mirrorWay(box, p.out));
       return {
         ...p,
         at,

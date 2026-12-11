@@ -467,3 +467,43 @@ describe('a press on a named part of a shape', () => {
     });
   });
 });
+
+describe("a kind's drag ghost", () => {
+  it('is drawn mirrored as a flipped node is drawn', async () => {
+    // The timeline left to place its events by hand, so a flip is drawn.
+    const byHand = defineKind({
+      extends: EDITED_TIMELINE,
+      name: EDITED_TIMELINE.name,
+      editing: { byPosition: true },
+    });
+    const doc = timelineDoc();
+    const placed: DiagramDoc = {
+      ...doc,
+      nodes: doc.nodes.map((n, i) => ({
+        ...n,
+        shape: 'delay' as const,
+        x: i * EVENT_GAP,
+        y: 0,
+        ...(n.id === 'founded' ? { flipX: true } : {}),
+      })),
+    };
+    const { editor } = await s.open(placed, { kinds: [byHand] });
+    const ghostAt = (turn: number) => {
+      s.drag(editor, mid(turn), { x: 350, y: 30 }, { release: false });
+      const d = editor.getOverlay().ghost?.d;
+      s.key('Escape');
+      s.pointer(editor, window, 'pointerup', { x: 350, y: 30 });
+      return d;
+    };
+    const flipped = ghostAt(0);
+    const upright = ghostAt(1);
+    expect(flipped).toBeDefined();
+    expect(upright).toBeDefined();
+    // The delay's round side is on its right; mirrored, on its left: the
+    // ghost starts its outline from the other side of the box.
+    expect(flipped).not.toBe(upright);
+    const firstX = (d: string | undefined) =>
+      Number(/-?[0-9.]+/.exec(d ?? '')?.[0]);
+    expect(firstX(flipped)).toBeCloseTo(120 - firstX(upright), 3);
+  });
+});

@@ -35,6 +35,8 @@ import {
   type Rect,
 } from '@drawsmith/core';
 import {
+  isSequenceRule,
+  kindIdFields,
   type NewId,
   nextRegionId,
   type Op,
@@ -402,6 +404,8 @@ export function createStream(
       // What a kind says its things need keeps an element out until it
       // is there.
       ...(kinds?.length ? { lacking: ops => unmetAfter(doc, ops, kinds) } : {}),
+      // Ids a kind keeps in its own fields follow a renamed element.
+      ...(kinds?.length ? { idFields: kindIdFields(kinds) } : {}),
       ids: storeIds,
     });
     base = r.base;
@@ -576,10 +580,13 @@ export function createStream(
       else step.stop();
     }
     // A region that grew from the picture on screen (a mind map) takes its
-    // rule's fresh layout once at a complete end, whatever `settle` says.
+    // rule's fresh layout once at a complete end, whatever `settle` says;
+    // a sequence diagram, a host's kind made from one too, was laid out
+    // fresh on every batch.
     const id = region === undefined ? undefined : base.ids.get(region);
-    const g = store.getState().doc.groups?.find(x => x.id === id);
-    if (how === 'complete' && g?.layout && g.layout.name !== 'sequence')
+    const st = store.getState();
+    const rule = st.doc.groups?.find(x => x.id === id)?.layout?.name;
+    if (how === 'complete' && rule && !isSequenceRule(rule, st.kinds))
       session.regrow();
     set({
       streaming: false,

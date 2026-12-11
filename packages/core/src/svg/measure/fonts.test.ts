@@ -6,7 +6,7 @@ import { FUSTAT_700 } from '../../text/faces/700';
 import { DEFAULT_FACES } from '../../text/faces/default';
 import { createTableMeasurer } from '../../text/measure';
 import type { FaceData } from '../../text/types';
-import { DEFAULT_THEME } from '../../theme/theme';
+import { createTheme, DEFAULT_THEME } from '../../theme/theme';
 import { firstFamily, quotedFamily } from './fonts';
 import { measure } from './measure';
 
@@ -212,5 +212,70 @@ describe('a face given for another family', () => {
     expect(new Set(asked)).toEqual(new Set(['mono', 'Courier New']));
     expect(m.notes).toEqual([]);
     expect(m.deterministic).toBe(false);
+  });
+});
+
+describe("a theme's own font", () => {
+  const mono = createTheme({
+    font: 'mono',
+    fonts: { mono: "'Slanted Face', monospace" },
+  });
+  const all: DiagramDoc = {
+    version: 1,
+    nodes: [
+      { id: 'a', label: LABEL, group: 'g' },
+      { id: 'b', label: LABEL, style: { font: 'sans' } },
+    ],
+    edges: [{ id: 'ab', from: 'a', to: 'b', label: LABEL }],
+    groups: [{ id: 'g', label: LABEL }],
+  };
+
+  it('sets node labels, edge labels and frame titles the document leaves alone', async () => {
+    const r = await renderDiagram(all, { measurer: withSlanted, theme: mono });
+    if (r.status !== 'ok') throw new Error(r.status);
+    const families = [
+      ...r.svg.matchAll(/<text [^>]*>Payment service<\/text>/g),
+    ].map(m => /font-family="([^"]*)"/.exec(m[0])?.[1]);
+    // the frame's title, the edge's label and the first node take the
+    // theme's font; the node that names `sans` keeps it
+    expect(
+      families.filter(f => f === 'var(--drawsmith-font-mono)')
+    ).toHaveLength(3);
+    expect(families.filter(f => f === undefined)).toHaveLength(1);
+    expect(r.warnings).toEqual([]);
+    expect(r.deterministic).toBe(true);
+  });
+
+  it('is measured in the face it is drawn in', () => {
+    const m = measure(all, {
+      shapes: shapeRegistry(),
+      measurer: withSlanted,
+      theme: mono,
+    });
+    const [a, b] = m.nodes.map(n => n.label.w);
+    expect(a).toBe(
+      withSlanted.measure(LABEL, {
+        size: 14.5,
+        weight: 500,
+        family: 'Slanted Face',
+      })
+    );
+    expect(b).not.toBe(a);
+  });
+
+  it('falls back to the default font where no face draws it', async () => {
+    const r = await renderDiagram(all, {
+      measurer: tables,
+      theme: createTheme({ font: 'mono' }),
+    });
+    if (r.status !== 'ok') throw new Error(r.status);
+    // the default theme's mono stack names a family no table has, so the
+    // labels are measured and drawn in the default font
+    expect(r.svg).not.toContain('font-family="var(--drawsmith-font-mono)"');
+    expect(r.deterministic).toBe(true);
+  });
+
+  it('leaves the default theme as it was', () => {
+    expect(Object.hasOwn(DEFAULT_THEME, 'font')).toBe(false);
   });
 });

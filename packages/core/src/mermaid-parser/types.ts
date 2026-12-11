@@ -81,6 +81,11 @@ export const PARSE_WARNING_CODES = [
   /** A kanban card nested under a card, read as a card of the same
    *  column. */
   'flattened-nesting',
+  /** A timeline period holds a colon with no blank after it
+   *  (`2024:Launch`). The line was read as one period, since only a colon
+   *  followed by a blank or the end of the line parts a period from its
+   *  events. */
+  'unspaced-colon',
   /** More warnings were found than are reported. */
   'too-many-warnings',
   /** The parser failed unexpectedly. Reported instead of throwing. */

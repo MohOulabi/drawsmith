@@ -5,10 +5,17 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  DASH_STYLE_PATTERNS,
+  OUTLINE_DASHES,
   RICH_TEXT_LOSSES,
   SCENE_WORD_LOSSES,
 } from '../../../core/src/svg/scene-words.losses';
-import { richText, rotated, sceneWords } from '../../../core/src/svg/test-docs';
+import {
+  dashes,
+  richText,
+  rotated,
+  sceneWords,
+} from '../../../core/src/svg/test-docs';
 import { flattenSvg } from '../flatten/flatten';
 import { sceneOf, svgOf } from '../flatten/test-corpus';
 import { renderPdf } from './index';
@@ -31,10 +38,23 @@ describe('the words of a scene item, in a PDF', () => {
     ).toBe(true);
     // the shadow, as copies with their own alpha
     expect(contentOf(pdf)).toMatch(/\/GS\d+ gs/);
+    // the dashed outlines, each its own dash pattern
+    for (const dash of OUTLINE_DASHES)
+      expect(contentOf(pdf)).toContain(`[${dash}] 0 d`);
     // the turn
     expect(contentOf(pdf)).toMatch(
       /0\.866 0\.5 -0\.5 0\.866 [-\d.]+ [-\d.]+ cm/
     );
+  });
+
+  it('keeps each dotted line and outline, each in its own pattern', async () => {
+    const scene = await sceneOf(dashes().doc);
+    if (!scene) throw new Error('not laid out');
+    const content = contentOf((await renderPdf(svgOf(scene))).pdf);
+    const drawn = [...content.matchAll(/\[([\d. ]+)\] [\d.]+ d/g)].map(
+      m => m[1]
+    );
+    expect(drawn).toEqual(DASH_STYLE_PATTERNS);
   });
 
   it('turns turned nodes with their text', async () => {

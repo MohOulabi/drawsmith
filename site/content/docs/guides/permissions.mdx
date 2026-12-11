@@ -1,9 +1,9 @@
 ---
 title: Limit what people can change
-description: Give viewers an editor that changes nothing, turn single actions such as deleting off, refuse some lines with a reason, and lock stages in place.
+description: Give viewers an editor that changes nothing, turn single actions such as deleting off, refuse some lines with a reason, keep moves and sizes to your own rules, and lock stages in place.
 ---
 
-By the end of this page your editor follows what each person may do. A viewer can look but change nothing. An editor cannot delete, cannot draw a line the rule refuses, and cannot move a locked stage.
+By the end of this page your editor follows what each person may do. A viewer can look but change nothing. An editor cannot delete, cannot draw a line the rule refuses, cannot move a stage where your rule says no, cannot make a stage a size your rule does not allow, and cannot move a locked stage.
 
 ## Is this the one you want?
 
@@ -31,9 +31,13 @@ By the end of this page your editor follows what each person may do. A viewer ca
 
 **4. Refuse some lines.** `canConnect` is asked about each line a person would draw, in <Lines example='permissions' file='app/review/flow-editor.tsx' mark='rule' />. It answers `true`, `false`, or `{ allowed: false, reason }`. Only the points a line may reach are offered, and a refused line is drawn refused with its reason under it.
 
-**5. Lock a stage.** `locked: true` on a node in the diagram's JSON holds that one node still. No action applies to it, so it cannot be moved, resized, renamed or deleted, even by someone who may edit everything else. Card payment is locked here.
+**5. Keep moves to your rules.** `onMove` is asked about every move a person makes, in <Lines example='permissions' file='app/review/flow-editor.tsx' mark='moves' />. A drag asks it on every frame, and an arrow key on every press. It is told what moves in `ids`, the box round it where the move started in `from`, and where the editor would put that box after its own snapping in `to`. It answers the place for the top left corner of the box, which may be `to` itself, or `false` to refuse. Here Cart and Order placed slide along their row only, and no other stage may go left of Cart. A refused drag stays where it last was allowed, and a refused arrow key or typed place moves nothing. Either says so once for a screen reader. The picture, the lines and the undo step all follow the place it answers.
 
-**6. Say what is allowed.** `useAbilities` gives each switch as it stands now, for controls and words that are not commands, in <Lines example='permissions' file='app/review/flow-editor.tsx' mark='notice' />. While `readOnly` is on, every switch reads off.
+**6. Keep sizes to your rules.** `onResize` is asked about every resize a person makes, in <Lines example='permissions' file='app/review/flow-editor.tsx' mark='sizes' />. A drag of a resize handle asks it on every frame, a key that sizes on every press, and the inspector's width and height when they are changed. It is told what is resized in `ids`, the box each had where the resize started in `from`, and the box each would have after the editor's own snapping in `to`, each by id. It answers a box for each, which may be the one in `to`, or `false` to refuse. Here every stage stays 120 to 240 wide in whole steps of 20, and no taller than 120. While a handle is held, the outline shows the size your rule keeps. A refused drag stays at the last size allowed, a refused key changes nothing, and either says so once for a screen reader.
+
+**7. Lock a stage.** `locked: true` on a node in the diagram's JSON holds that one node still. No action applies to it, so it cannot be moved, resized, renamed or deleted, even by someone who may edit everything else. Card payment is locked here.
+
+**8. Say what is allowed.** `useAbilities` gives each switch as it stands now, for controls and words that are not commands, in <Lines example='permissions' file='app/review/flow-editor.tsx' mark='notice' />. While `readOnly` is on, every switch reads off.
 
 ## Check it works
 
@@ -41,11 +45,16 @@ By the end of this page your editor follows what each person may do. A viewer ca
 2. Select Send an invoice and press Delete. It stays.
 3. Drag a line from Pay now? to Cart. It is refused, with "The cart is where an order starts" under it.
 4. Try to drag Card payment. It stays where it is.
-5. In `lib/session.ts`, return `'viewer'` and reload. The page says you can look. Dragging a stage does nothing, and a click still selects it.
+5. Drag Order placed up and to the right. It slides to the right and stays on its row.
+6. Drag Send an invoice to the left of Cart. It stops where it last was allowed, and the arrow keys take it no further left.
+7. Select Send an invoice and drag its right handle far to the right. It stops at 240 wide, and snaps in steps of 20 as you go. Drag it far to the left and it stops at 120.
+8. In `lib/session.ts`, return `'viewer'` and reload. The page says you can look. Dragging a stage does nothing, and a click still selects it.
 
 ## If it does not work
 
 - **A viewer can still change the diagram.** `readOnly` was given a value that is not `true`. Check the role your server read.
+- **A stage moves past your `onMove`.** Resizing, turning, align, tidy and auto layout are not moves, so `onMove` is not asked about them. Resizing has `onResize`. Turn the rest off with `abilities` if your rule must hold there too.
+- **A stage grows past your `onResize`.** A frame that fits round what it holds grows with it without asking, and so do the sizes a diagram gives its own parts, such as a sequence diagram's headers. Give the frame a size of its own, or hold its members' sizes.
 - **The rule is not asked.** Your own code changed the diagram with `applyOps`, or ran a command with `ignorePolicy`. Those go round every rule, which is what a program's own edits are for.
 
 ## Options
@@ -56,7 +65,7 @@ The six switches of `abilities`, each on unless you give it as `false`:
 | --- | --- |
 | `move` | Dragging, the arrow keys, bends, align, tidy and auto layout |
 | `resize` | The resize handles and the resize commands |
-| `rotate` | The rotate handle, the angle field and the `rotate` command ([Turn nodes](/docs/guides/rotate)) |
+| `rotate` | The rotate handle, the angle field, the flip buttons and rows, and the `rotate` and `flip` commands ([Turn and flip nodes](/docs/guides/rotate)) |
 | `connect` | Drawing lines from the points, moving a line's ends, and Alt+C |
 | `editText` | Text fields on the canvas, renaming, and the rows of a table |
 | `delete` | Delete, Backspace and the `deleteElements` command |
@@ -64,7 +73,11 @@ The six switches of `abilities`, each on unless you give it as `false`:
 Adding, grouping, styling, hiding and locking are not switches. Only `readOnly` turns them off.
 
 - **A locked group.** `locked` on a group, a frame, a [stack](/docs/learn/glossary#stack) or a [region](/docs/learn/glossary#region) holds everything inside it, at any depth. Its members cannot be moved, restyled, renamed, reconnected or deleted. Nothing can be added into it or dragged in or out, and a pasted copy of a member lands outside it. Members can still be selected, and each keeps its own `locked`, so unlocking the group leaves locked only what was locked on its own. `lockedBy(doc, id)` from `@drawsmith/core/svg` says what holds an element still.
-- **Change the rules while it runs.** A new `readOnly`, `abilities` or `canConnect` reaches the running editor in place, keeping the selection and the history. A new `canConnect` on every render is fine, since the last one given is asked.
+- **Several things at once.** When several things are selected they move as one. `ids` names every node and group that moves, with what each group holds, and `from` and `to` are the box round them all.
+- **Arrow keys and code.** A press of an arrow key goes one unit, or one grid cell when the diagram shows a grid, so a rule that rounds to a grid of its own should round in the way the key went. `via` says who asks: `pointer`, `keys`, or `command` for `moveBy` run through the store, which the inspector's place fields use too.
+- **Several things resized at once.** Match size, and the handles round several selected things, ask once with a box for each. A box your answer leaves out keeps the editor's own. Boxes are taken to whole units, at least one unit wide and tall. A turned node is told its own box, before turning, which is what its `x`, `y`, `w` and `h` are.
+- **Who resizes.** `via` says who asks: `pointer` for a handle, `keys` for a key that sizes, or `command` for `resize`, `resizeBy`, `matchSize` and `resizeSelection` run through the store, which the inspector's width and height use too.
+- **Change the rules while it runs.** A new `readOnly`, `abilities`, `canConnect`, `onMove` or `onResize` reaches the running editor in place, keeping the selection and the history. A new function on every render is fine, since the last one given is asked.
 - **Commands of your own.** A command you add names the switches it needs in `needs`. One that names none is governed only by `readOnly`, even when it calls a built-in command inside ([Commands of your own](/docs/reference/command-list#commands-of-your-own)).
 
 ## What this does not do
@@ -72,10 +85,14 @@ Adding, grouping, styling, hiding and locking are not switches. Only `readOnly` 
 - It does not keep anyone from saving. Your save route must check the role again on the server, since a browser can send anything.
 - A program's own edits are never asked: `applyOps`, or `store.run` with `ignorePolicy`.
 - A function given as `canConnect` that throws counts as yes, with one warning on the console.
+- A function given as `onMove` that throws, or answers anything but a place or `false`, leaves the editor's own place, with one warning on the console.
+- `onMove` is not asked about things a diagram places itself, such as a mind map's topics or a sequence diagram's lifelines and messages. Their moves are the diagram's own.
+- A function given as `onResize` that throws, or answers anything but boxes or `false`, leaves the editor's own sizes, with one warning on the console.
+- `onResize` is not asked about layout, a frame fitted round what it holds, or the sizes a diagram gives its own parts, such as a sequence diagram's headers, bars and notes.
 
 ## Reference used
 
-- [`EditorRoot`](/docs/reference/react-edit/editor-root#EditorRoot): `readOnly`, `abilities` and `canConnect`
+- [`EditorRoot`](/docs/reference/react-edit/editor-root#EditorRoot): `readOnly`, `abilities`, `canConnect`, `onMove` and `onResize`
 - [`useAbilities`](/docs/reference/react-edit/hooks#useAbilities)
 - [Which commands each switch governs](/docs/reference/command-list)
 

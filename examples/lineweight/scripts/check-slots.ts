@@ -40,6 +40,7 @@ const HERE = join(import.meta.dir, '..');
 const WIDTH = 1440;
 const HEIGHT = 900;
 const F2 = { key: 'F2', code: 'F2', keyCode: 113 };
+const DELETE = { key: 'Delete', code: 'Delete', keyCode: 46 };
 
 const ENGINE = engineArgument();
 const absent = await missing(ENGINE);
@@ -112,9 +113,9 @@ async function harvest(): Promise<void> {
   }
 }
 
-async function open(query: string): Promise<boolean> {
+async function open(query: string, nodes?: number): Promise<boolean> {
   await harvest().catch(() => {});
-  const ok = await page.load(query);
+  const ok = await page.load(query, nodes);
   await evaluate(WATCH);
   return ok;
 }
@@ -518,6 +519,36 @@ try {
     mobile: false,
   });
   await Bun.sleep(300);
+
+  // A file of pages: the strip and its tabs, a name being written, a
+  // page deleted with the line that brings it back, a tab being dragged.
+  check('the editor page loads with pages', await open('?pages', 3));
+  await click(await centreOf('[data-slot=page-tab][data-page=checkout]'));
+  await evaluate(
+    'document.querySelector("[data-slot=page-tab][data-page=checkout]").focus()'
+  );
+  await key(F2);
+  await need('!!document.querySelector("[data-slot=page-name-field]")', 3000);
+  await key(KEYS.Escape);
+  const tabFrom = await centreOf('[data-slot=page-tab][data-page=overview]');
+  const tabTo = await centreOf('[data-slot=page-tab][data-page=payments]');
+  await browser.mouse('move', tabFrom);
+  await browser.mouse('down', tabFrom, { clickCount: 1 });
+  for (let i = 1; i <= 6; i++)
+    await browser.mouse(
+      'move',
+      { x: tabFrom.x + ((tabTo.x - tabFrom.x) * i) / 6, y: tabFrom.y },
+      { pressed: true }
+    );
+  await need('!!document.querySelector("[data-slot=page-landing]")', 3000);
+  await browser.mouse('move', tabFrom, { pressed: true });
+  await browser.mouse('up', tabFrom, { clickCount: 1 });
+  await evaluate(
+    'document.querySelector("[data-slot=page-tab][data-page=checkout]").focus()'
+  );
+  await key(DELETE);
+  await need('!!document.querySelector("[data-slot=page-deleted]")', 3000);
+  await click(await centreOf('[data-action=undo-delete-page]'));
   await harvest();
 
   const missingParts: string[] = [];

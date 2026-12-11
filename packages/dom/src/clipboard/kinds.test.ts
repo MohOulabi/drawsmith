@@ -270,3 +270,30 @@ describe('onExport', () => {
     expect(s.store.getState().doc).toEqual(DOC);
   });
 });
+
+describe('a copy of a kind that keeps ids in its own fields', () => {
+  it('takes along what names a copied thing', async () => {
+    const { leavingFragment } = await import('./fragment');
+    const noted = defineKind({
+      name: 'custom:noted',
+      editing: { idFields: ['meta.about'] },
+    });
+    const doc: DiagramDoc = {
+      version: 1,
+      kind: 'custom:noted',
+      nodes: [
+        { id: 'event', label: 'Launch' },
+        { id: 'note', label: 'Press day', meta: { about: 'event' } },
+      ],
+      edges: [],
+    };
+    const copied = leavingFragment(doc, ['event'], {}, [noted]);
+    expect((copied || { nodes: [] }).nodes.map(n => n.id)).toEqual([
+      'event',
+      'note',
+    ]);
+    expect(
+      (leavingFragment(doc, ['event'], {}) || { nodes: [] }).nodes
+    ).toHaveLength(1);
+  });
+});

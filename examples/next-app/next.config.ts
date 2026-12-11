@@ -1,5 +1,6 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import createMDX from '@next/mdx';
 import type { NextConfig } from 'next';
 
 // The example lives in the Drawsmith repository, two folders below its
@@ -14,10 +15,32 @@ const config: NextConfig = {
      ServerDiagram and StaticDiagram to that with no wrapper of their own. */
   cacheComponents: true,
   partialPrefetching: true,
+  pageExtensions: ['ts', 'tsx', 'mdx'],
+  /* The PNG renderer is native code, which Node loads as it is installed.
+     Under webpack Next.js leaves a package to Node only when the app
+     itself can load it, so the app lists it among its own dependencies. */
+  serverExternalPackages: ['@resvg/resvg-js'],
   // `next dev` would otherwise write instruction files into the example.
   agentRules: false,
   outputFileTracingRoot: root,
-  turbopack: { root },
+  /* harfbuzzjs, which sets a PDF's text, names Node's `module` for
+     servers; a page has none, so the page's bundle gets an empty file. */
+  turbopack: { root, resolveAlias: { module: { browser: './empty.js' } } },
+  webpack(bundle, { isServer }) {
+    if (!isServer)
+      bundle.resolve.fallback = { ...bundle.resolve.fallback, module: false };
+    return bundle;
+  },
 };
 
-export default config;
+/* The Markdown plugin named by its package's name, with plain options,
+   as Turbopack asks; webpack takes the same. */
+const withMDX = createMDX({
+  options: {
+    remarkPlugins: [
+      ['@drawsmith/markdown', { colors: 'system', failure: 'throw' }],
+    ],
+  },
+});
+
+export default withMDX(config);

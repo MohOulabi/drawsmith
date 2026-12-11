@@ -503,7 +503,7 @@ describe('styles', () => {
   it('reports what it cannot keep, once per definition', () => {
     const r = read(
       flow(
-        'A:::x\n  B:::x\n  classDef x fill:#fff,opacity:0.5,stroke-dasharray:4\n  style A stroke:var(--c)'
+        'A:::x\n  B:::x\n  classDef x fill:#fff,opacity:0.5,stroke-dasharray:4\n  style A stroke:var(--c),stroke-dasharray:0'
       )
     );
     expect(r.warnings.map(w => [w.code, w.line])).toEqual([
@@ -511,7 +511,9 @@ describe('styles', () => {
       ['invalid-value', 5],
     ]);
     expect(r.warnings[0]?.message).toContain('opacity');
-    expect(node(r.doc, 'B')?.style).toEqual({ fill: '#fff' });
+    // A dashed outline is the node's own, and `0` draws it solid.
+    expect(node(r.doc, 'B')?.style).toEqual({ fill: '#fff', dash: true });
+    expect(node(r.doc, 'A')?.style).toEqual({ fill: '#fff', dash: false });
   });
 
   it('reports an undefined class and a style for a missing node', () => {

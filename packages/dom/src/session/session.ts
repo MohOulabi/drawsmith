@@ -22,6 +22,7 @@ import {
   definitionsError,
   type EdgePath,
   type Geometry,
+  type HostLayouts,
   type Id,
   type Kind,
   type NodeBox,
@@ -56,6 +57,7 @@ import {
   contextFor,
   type DiagramStore,
   type EditPolicy,
+  editingOf,
   editingReader,
   editorGrid,
   elementStyle,
@@ -63,6 +65,7 @@ import {
   frameSelection,
   type Gesture,
   holds,
+  isSequenceRule,
   kindSelection,
   lookup,
   type MovedBox,
@@ -104,6 +107,9 @@ import {
   anglesOf,
   type BuildSceneOptions,
   DEFAULT_THEME,
+  type Flips,
+  flipFields,
+  flipsOf,
   fontSetTheme,
   hasSeatingRegions,
   isSeated,
@@ -121,6 +127,7 @@ import {
   type SceneItem,
   type SceneTransform,
   sameBox,
+  sameFlips,
   seatsMembers,
   stackOf,
   type Theme,
@@ -134,6 +141,7 @@ import {
   lowestZoom,
   type MarkStore,
   type Marks,
+  readableZoom,
   type Viewport,
   type ViewportController,
 } from '@drawsmith/dom';
@@ -229,6 +237,7 @@ import {
   type DoubleClickRequest,
 } from './reports';
 import { createRouteMemory } from './routes';
+import { createRows } from './rows';
 import { createSaid } from './said';
 import {
   describeSelection,
@@ -249,8 +258,8 @@ import { boxesOf, type WalkMove, walkSelection } from './walk';
 /** Options of `createEditor`: the options every editing consumer takes
  *  (see `EditorBaseOptions`; `theme`, `fontSet`, `transformScene` and the definitions
  *  in `SessionDefinitions` can be changed later, in place), what a person may
- *  do and what may come in and go out (see `EditPolicy`, `onImport` and
- *  `onExport` among it: given here, it is written into the store, which
+ *  do, where things may move and what may come in and go out (see
+ *  `EditPolicy`, `onMove`, `onResize`, `onImport` and `onExport` among it: given here, it is written into the store, which
  *  holds it; absent, the store's stands), and the session's own. */
 export interface EditorOptions extends EditorBaseOptions, EditPolicy {
   /** The document and its history. */
@@ -286,6 +295,14 @@ export interface EditorOptions extends EditorBaseOptions, EditPolicy {
    *  while it pans, for the page to show a hint. Read when the session
    *  starts. Default false: the canvas takes every wheel event. */
   pressToPan?: boolean;
+  /** The least size, in pixels on screen, of a node's label in the first
+   *  view of a document. A diagram that fitted whole would draw its labels
+   *  smaller, as a wide flow on a phone does, opens at that size instead,
+   *  from its top and its reading start (the left, or the right where the
+   *  canvas reads right to left), and the person pans to the rest. Fit
+   *  still shows the whole diagram. Read when the session starts. Default
+   *  none: the first view shows the whole diagram. */
+  readableFit?: number;
   /** An end of a line dragged onto the end of another line lands on the
    *  same point of its node, the side and place that line's end has, so
    *  the two merge when they look alike. A ring and a short hint show the
@@ -542,7 +559,8 @@ export interface EditorSession {
   onAction(name: string, listener: () => unknown): () => void;
   /** The colours the canvas draws with where its element sits: the
    *  nearest `data-drawsmith-mode` (which the canvas writes for its
-   *  `colors`) or `data-theme`, or `dark` or `light` class, else light, as
+   *  `colors`, `system` until the page is live, read as the reader's
+   *  setting) or `data-theme`, or `dark` or `light` class, else light, as
    *  `theme.css` reads them. */
   getColorMode(): 'light' | 'dark';
   /** True while an auto layout is being laid out; the canvas stays live
@@ -639,6 +657,10 @@ const NO_RULES: readonly Rule[] = [];
 
 const NO_ARGS: object = Object.freeze({});
 
+/** Whether `v` is a plain record of arguments. */
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
 /** How the session performs a command it does more for than run it (see
  *  `PERFORMERS` in `createEditor`); each gives whether anything changed. */
 interface Performer {
@@ -721,10 +743,34 @@ function replacesPlace(op: ReplaceOp, doc: DiagramDoc): boolean {
   for (const k in was) if (!free.includes(k) && !(k in el)) return false;
   return true;
 }
-/** The sequence region a node or a message of `doc` is drawn in, if any. */
-function sequenceRegion(doc: DiagramDoc, id: Id): Id | undefined {
+/** `deltas` without the nodes of the sequence regions `regions` of
+ *  `doc`. */
+function outsideRegions(
+  deltas: ReadonlyMap<Id, Point>,
+  doc: DiagramDoc,
+  regions: ReadonlySet<Id>,
+  kinds: readonly Kind[] | undefined
+): ReadonlyMap<Id, Point> {
+  const out = new Map<Id, Point>();
+  for (const [id, d] of deltas) {
+    const region = isSeated(doc, id)
+      ? sequenceRegion(doc, id, kinds)
+      : undefined;
+    if (region === undefined || !regions.has(region)) out.set(id, d);
+  }
+  return out;
+}
+
+/** The sequence region a node or a message of `doc` is drawn in, if any:
+ *  one with the built-in rule, or one of a host's kind among `kinds` laid
+ *  out as a sequence diagram. */
+function sequenceRegion(
+  doc: DiagramDoc,
+  id: Id,
+  kinds: readonly Kind[] | undefined
+): Id | undefined {
   const g = regionOf(doc, id);
-  return g?.layout?.name === 'sequence' ? g.id : undefined;
+  return g && isSequenceRule(g.layout?.name, kinds) ? g.id : undefined;
 }
 
 /**
@@ -734,7 +780,11 @@ function sequenceRegion(doc: DiagramDoc, id: Id): Id | undefined {
  * label, or something added or taken away), which only a drawing from
  * the document does.
  */
-function respaced(was: DiagramDoc, doc: DiagramDoc): Set<Id> | null {
+function respaced(
+  was: DiagramDoc,
+  doc: DiagramDoc,
+  kinds: readonly Kind[] | undefined
+): Set<Id> | null {
   const out = new Set<Id>();
   let relabelled = false;
   if (was.nodes !== doc.nodes) {
@@ -743,7 +793,7 @@ function respaced(was: DiagramDoc, doc: DiagramDoc): Set<Id> | null {
     doc.nodes.forEach((n, i) => {
       if (was.nodes[i] === n) return;
       const region = isSeated(doc, n.id)
-        ? sequenceRegion(doc, n.id)
+        ? sequenceRegion(doc, n.id, kinds)
         : undefined;
       if (region === undefined) return;
       const o = before.get(n.id);
@@ -756,7 +806,7 @@ function respaced(was: DiagramDoc, doc: DiagramDoc): Set<Id> | null {
     const before = new Map(was.edges.map(e => [e.id, e]));
     doc.edges.forEach((e, i) => {
       if (was.edges[i] === e || e.variant !== 'message') return;
-      const region = sequenceRegion(doc, e.from);
+      const region = sequenceRegion(doc, e.from, kinds);
       if (region === undefined) return;
       const o = before.get(e.id);
       if (!o || o.label !== e.label) relabelled = true;
@@ -782,9 +832,9 @@ type Rec = Record<string, unknown>;
 const BOX_PLACE: readonly string[] = ['x', 'y'];
 const EDGE_PLACE: readonly string[] = ['waypoints', 'fromAt', 'toAt'];
 
-/** Whether `a` is drawn as `b`: the same place, size and angle. */
+/** Whether `a` is drawn as `b`: the same place, size, angle and flips. */
 function sameRect(a: Rect | undefined, b: Rect): boolean {
-  return !!a && sameBox(a, b);
+  return !!a && sameBox(a, b) && sameFlips(a as Flips, b as Flips);
 }
 
 /** Whether every visible node has a position of its own, or is seated by
@@ -802,26 +852,58 @@ function allPlaced(doc: DiagramDoc): boolean {
   );
 }
 
-const ROUTABLE = new WeakMap<DiagramDoc, DiagramDoc>();
+const ROUTABLE = new WeakMap<
+  DiagramDoc,
+  { host: HostLayouts; doc: DiagramDoc }
+>();
+const LAID_WHOLE = new WeakMap<
+  DiagramDoc,
+  { host: HostLayouts; lines: ReadonlySet<Id> }
+>();
 
-/** `doc` without the lines regions draw themselves (`regionLines`): what
- *  the editing router is given, so it never routes a mind map's branches
- *  or a sequence diagram's messages again. `doc` itself when it has none. */
-function routable(doc: DiagramDoc): DiagramDoc {
-  const own = regionLines(doc);
+/** Whether `doc` is laid out whole by a layout that sets every place, a
+ *  host's or a kind's (`editing.byPosition` false on the canvas): each
+ *  drawing places its nodes and draws its lines afresh. */
+function laidWhole(doc: DiagramDoc, host: HostLayouts): boolean {
+  return editingOf(doc, null, host).byPosition === false;
+}
+
+/** The lines the layout draws itself, which the session never routes:
+ *  those regions draw (`regionLines`), and every line of a document laid
+ *  out whole by a layout that sets every place (`laidWhole`), which draws
+ *  them again with the boxes on every drawing. */
+function ownLines(doc: DiagramDoc, host: HostLayouts): ReadonlySet<Id> {
+  const known = LAID_WHOLE.get(doc);
+  if (known?.host === host) return known.lines;
+  const lines = laidWhole(doc, host)
+    ? new Set(doc.edges.map(e => e.id))
+    : regionLines(doc);
+  LAID_WHOLE.set(doc, { host, lines });
+  return lines;
+}
+
+/** `doc` without the lines the layout draws itself (`ownLines`): what the
+ *  editing router is given, so it never routes a mind map's branches, a
+ *  sequence diagram's messages or a kind's own lines again. `doc` itself
+ *  when it has none. */
+function routable(doc: DiagramDoc, host: HostLayouts): DiagramDoc {
+  const own = ownLines(doc, host);
   if (own.size === 0) return doc;
-  let out = ROUTABLE.get(doc);
-  if (!out) {
-    out = { ...doc, edges: doc.edges.filter(e => !own.has(e.id)) };
-    ROUTABLE.set(doc, out);
-  }
+  const known = ROUTABLE.get(doc);
+  if (known?.host === host) return known.doc;
+  const out = { ...doc, edges: doc.edges.filter(e => !own.has(e.id)) };
+  ROUTABLE.set(doc, { host, doc: out });
   return out;
 }
 
 /** How many of the lines `geometry` draws for `doc` the session routes:
- *  the lines regions draw themselves are not counted. */
-function routedCount(doc: DiagramDoc, geometry: Geometry): number {
-  const own = regionLines(doc);
+ *  the lines the layout draws itself are not counted. */
+function routedCount(
+  doc: DiagramDoc,
+  geometry: Geometry,
+  host: HostLayouts
+): number {
+  const own = ownLines(doc, host);
   if (own.size === 0) return geometry.edges.length;
   let n = 0;
   for (const e of geometry.edges) if (!own.has(e.id)) n++;
@@ -1068,7 +1150,9 @@ export function createEditor(
     options.readOnly !== undefined ||
     options.canConnect !== undefined ||
     options.onImport !== undefined ||
-    options.onExport !== undefined
+    options.onExport !== undefined ||
+    options.onMove !== undefined ||
+    options.onResize !== undefined
   )
     store.setPolicy({
       abilities: options.abilities,
@@ -1076,18 +1160,22 @@ export function createEditor(
       canConnect: options.canConnect,
       onImport: options.onImport,
       onExport: options.onExport,
+      onMove: options.onMove,
+      onResize: options.onResize,
     });
-  // What the host says about layout is the store's too, where commands
-  // read it; given here, it is written there.
+  // What the host says about layout, and its own shapes, are the store's
+  // too, where commands read them; given here, they are written there.
   if (
     options.layouts !== undefined ||
     options.defaultLayout !== undefined ||
-    options.kinds !== undefined
+    options.kinds !== undefined ||
+    options.shapes !== undefined
   )
     store.setLayouts({
       layouts: options.layouts,
       defaultLayout: options.defaultLayout,
       kinds: options.kinds,
+      shapes: options.shapes,
     });
   const givenMarks = options.marks;
   const marks =
@@ -1124,6 +1212,13 @@ export function createEditor(
     ...(given.kinds ? { kinds: given.kinds } : {}),
   });
   const win = element.ownerDocument.defaultView ?? window;
+  /** Whether the page round the canvas reads right to left, which a
+   *  host's layout and a kind's are told (`LayoutOptions.reading`). The
+   *  svg's own direction is not asked: a drawing sets its own. */
+  function readsRtl(): boolean {
+    const around = element.parentElement ?? element;
+    return win.getComputedStyle?.(around).direction === 'rtl';
+  }
   const now = (): number => win.performance.now();
   const listeners = new Set<() => void>();
   const abort = new AbortController();
@@ -1263,6 +1358,9 @@ export function createEditor(
   let wanted = false;
   let running = false;
   let fitNext = true;
+  /** A press while text arrived: the view no longer follows what is
+   *  written, and stops being fitted at the next change of bounds. */
+  let letGo = false;
   /** What the last picture drawn as text arrived took, in ms. */
   let growthCost = 0;
 
@@ -1295,6 +1393,11 @@ export function createEditor(
     else if (change.type === 'clear') store.clearSelection();
     else if (change.type === 'set')
       store.select(change.ids, { entered: store.getState().entered });
+    else if (change.type === 'row')
+      store.select([change.row.id], {
+        entered: store.getState().entered,
+        row: change.row,
+      });
   }
 
   /** Recomputes the overlay; true when it changed. */
@@ -1327,7 +1430,7 @@ export function createEditor(
       parts = rest;
     }
     if (shown !== ALL_OVERLAYS) parts = shownParts(parts);
-    const { selection, entered } = store.getState();
+    const { selection, entered, row } = store.getState();
     if (walkAt !== null && !selection.includes(walkAt)) walkAt = null;
     // A gesture's own words while it runs (the angle while turning), else
     // what the handle under a resting pointer is.
@@ -1349,6 +1452,7 @@ export function createEditor(
         ...parts,
         focus: shown.selection ? walkAt : null,
         entered: shown.selection ? entered : null,
+        row: shown.selectedRow && !parts.selecting ? row : null,
         hint: shown.hint ? hint : null,
         dragging,
         pointed: held ? { target: held, pressed: press !== null } : null,
@@ -1455,6 +1559,7 @@ export function createEditor(
   const viewport = createViewport(element, {
     mode: 'full-page',
     pressToPan: options.pressToPan === true,
+    readableZoom: readableZoom(options.readableFit, theme?.node.fontSize),
     ...viewOf(feel),
     bounds: null,
     // The viewport pans with the presses a gesture leaves to it (touch,
@@ -1492,11 +1597,11 @@ export function createEditor(
     frames(region) {
       // Only a region the built-in sequence layout places is laid out
       // again frame by frame here (`relayRegions`).
-      const group =
-        region === null ? undefined : lookup(store.getState().doc, region);
+      const st = store.getState();
+      const group = region === null ? undefined : lookup(st.doc, region);
       const follows =
         group?.kind === 'group' &&
-        group.el.layout?.name === 'sequence' &&
+        isSequenceRule(group.el.layout?.name, st.kinds) &&
         regionLayout !== null;
       return (follows ? openEdit() : null) ?? store.gesture();
     },
@@ -1532,17 +1637,26 @@ export function createEditor(
       // A region the built-in sequence layout places is laid out at once
       // by that layout, once it is loaded.
       const group = region === null ? undefined : lookup(p.doc, region);
-      if (group?.kind === 'group' && group.el.layout?.name === 'sequence') {
+      const st = store.getState();
+      if (
+        group?.kind === 'group' &&
+        isSequenceRule(group.el.layout?.name, st.kinds)
+      ) {
         if (!regionLayout || region === null) return undefined;
-        return regionLayout(store.getState().doc, region, sizes, {
+        return regionLayout(st.doc, region, sizes, {
           shapes,
           inner,
+          kinds: st.kinds,
         })?.geometry;
       }
       const layout = kind.layout;
       if (typeof layout !== 'object' || !layout.runNow) return undefined;
       try {
-        const out = layout.runNow(inner, { shapes, sizes });
+        const out = layout.runNow(inner, {
+          shapes,
+          sizes,
+          ...(readsRtl() ? { reading: 'rtl' as const } : {}),
+        });
         const origin =
           region === null ? { x: 0, y: 0 } : p.region(region)?.origin;
         if (!origin) return undefined;
@@ -1598,6 +1712,7 @@ export function createEditor(
       if (action?.type === 'tool' && textGesture.types()) return false;
       return action !== null || keymap.find?.(key) != null;
     },
+    rowAt: (id, at) => rows.at(id, at),
     labels: () => labels,
     snapping: () => snapping,
     feel: () => feel,
@@ -1632,7 +1747,7 @@ export function createEditor(
       labelAfter(doc, id) {
         const p = picture;
         if (!p) return null;
-        if (!routed || routedCount(p.doc, p.geometry) > limit) {
+        if (!routed || routedCount(p.doc, p.geometry, given) > limit) {
           // Nothing is routed: a label given back sits in the middle of its
           // line, as a line drawn here afresh has it.
           const path = p.edge(id);
@@ -1647,13 +1762,13 @@ export function createEditor(
           geometry: p.geometry,
         };
         const r = createEditRouter(
-          routable(doc),
+          routable(doc, given),
           p.geometry,
           p.measured.sizes,
           {
             ...drawnWith(),
             drawn: {
-              doc: routable(shown.doc),
+              doc: routable(shown.doc, given),
               boxes: shown.geometry,
               paths: shown.geometry.edges,
             },
@@ -1694,15 +1809,21 @@ export function createEditor(
    *  nothing is routed while editing. */
   function pathsAfter(doc: DiagramDoc): readonly EdgePath[] | null {
     const p = picture;
-    if (!p || !routed || routedCount(p.doc, p.geometry) > limit) return null;
-    return createEditRouter(routable(doc), p.geometry, p.measured.sizes, {
-      ...drawnWith(),
-      drawn: {
-        doc: routable(p.doc),
-        boxes: p.geometry,
-        paths: p.geometry.edges,
-      },
-    }).paths();
+    if (!p || !routed || routedCount(p.doc, p.geometry, given) > limit)
+      return null;
+    return createEditRouter(
+      routable(doc, given),
+      p.geometry,
+      p.measured.sizes,
+      {
+        ...drawnWith(),
+        drawn: {
+          doc: routable(p.doc, given),
+          boxes: p.geometry,
+          paths: p.geometry.edges,
+        },
+      }
+    ).paths();
   }
 
   /** Keeps a refused connection for the host and says why. */
@@ -1758,6 +1879,7 @@ export function createEditor(
       ...(given.layouts ? { layouts: given.layouts } : {}),
       ...(given.defaultLayout ? { defaultLayout: given.defaultLayout } : {}),
       ...(given.kinds ? { kinds: given.kinds } : {}),
+      ...(readsRtl() ? { reading: 'rtl' as const } : {}),
     }),
     glideFrom(p) {
       glideFrom = p;
@@ -1793,6 +1915,13 @@ export function createEditor(
       announcement = text;
       notify();
     },
+  });
+  /** The rows of a table or a class box, on the canvas. */
+  const rows = createRows({
+    store,
+    picture: () => picture,
+    allows: ability => policyAllows(store.getState().policy, ability),
+    reveal: box => revealBox(box),
   });
   const placing = made.place.controls;
   placed = () => placing.get();
@@ -1899,7 +2028,8 @@ export function createEditor(
       store.getState().doc,
       event.selection,
       labels,
-      event.entered
+      event.entered,
+      event.row
     );
     refreshOverlay();
     notify();
@@ -1963,6 +2093,7 @@ export function createEditor(
       ...(options.stackLeaves !== undefined
         ? { stackLeaves: options.stackLeaves }
         : {}),
+      ...(readsRtl() ? { reading: 'rtl' as const } : {}),
       signal: layoutAbort.signal,
       ...(options.worker !== undefined ? { worker: options.worker } : {}),
     });
@@ -2117,6 +2248,7 @@ export function createEditor(
     const sizes = new Map(measured.sizes.nodes.map(s => [s.id, s]));
     const nodes: NodeBox[] = [];
     const angles = anglesOf(doc, doc.nodes, given);
+    const flips = flipsOf(doc, doc.nodes, given, sceneOptions.shapes);
     for (const n of doc.nodes) {
       const s = sizes.get(n.id);
       if (!vis.nodes.has(n.id) || !s || n.x === undefined || n.y === undefined)
@@ -2129,6 +2261,7 @@ export function createEditor(
         w: s.w,
         h: s.h,
         ...(angle ? { angle } : {}),
+        ...flipFields(flips.get(n.id)),
       });
     }
     const seed = new Picture(
@@ -2401,22 +2534,27 @@ export function createEditor(
     const was = picture;
     if (fresh || !was) return null;
     // With no line to route on a canvas of regions that draw their own,
-    // there is nothing to keep and no router to build.
-    const count = routedCount(next.doc, next.geometry);
-    if (count > limit || (count === 0 && hasSeatingRegions(next.doc)))
+    // or laid out whole by a layout that draws every line, there is
+    // nothing to keep and no router to build.
+    const count = routedCount(next.doc, next.geometry, given);
+    if (
+      count > limit ||
+      (count === 0 &&
+        (hasSeatingRegions(next.doc) || laidWhole(next.doc, given)))
+    )
       return null;
     const shown = memory.recall(next.doc) ?? {
       doc: was.doc,
       geometry: was.geometry,
     };
     const r = createEditRouter(
-      routable(next.doc),
+      routable(next.doc, given),
       next.geometry,
       next.measured.sizes,
       {
         ...drawnWith(),
         drawn: {
-          doc: routable(shown.doc),
+          doc: routable(shown.doc, given),
           boxes: shown.geometry,
           paths: shown.geometry.edges,
         },
@@ -2454,7 +2592,7 @@ export function createEditor(
       glideOnly = undefined;
     }
     picture = next;
-    routed = routedCount(next.doc, next.geometry) <= limit;
+    routed = routedCount(next.doc, next.geometry, given) <= limit;
     router = routed ? kept : null;
     routerFor = router ? next : null;
     fresh = false;
@@ -2487,18 +2625,21 @@ export function createEditor(
     const bounds = picture.scene.viewBox;
     if (fitNext) {
       fitNext = false;
+      letGo = false;
       viewport.setBounds(bounds);
-      viewport.fit();
+      viewport.fit({ opening: true });
       return;
     }
-    const follow = store.getState().streaming || settled;
+    const follow = (store.getState().streaming || settled) && !letGo;
     settled = false;
     if (follow && viewport.isFitted()) {
       viewport.setBounds(bounds, { animate: true });
       return;
     }
-    if (viewport.isFitted()) viewport.set(viewport.get());
-    viewport.setBounds(bounds);
+    // The view stays where it is, and stops being the fitted one only when
+    // the picture's bounds changed.
+    viewport.setBounds(bounds, { keep: true });
+    if (!viewport.isFitted()) letGo = false;
   }
 
   /** Builds the router while nothing else is happening, so the first drag
@@ -2513,24 +2654,24 @@ export function createEditor(
 
   function ensureRouter(): EditRouter | null {
     if (!picture || !routed) return null;
-    // A canvas of regions whose every line a region draws has nothing to
-    // route.
+    // A canvas of regions whose every line a region draws, or one laid out
+    // whole by a layout that draws every line, has nothing to route.
     if (
-      hasSeatingRegions(picture.doc) &&
-      routedCount(picture.doc, picture.geometry) === 0
+      (hasSeatingRegions(picture.doc) || laidWhole(picture.doc, given)) &&
+      routedCount(picture.doc, picture.geometry, given) === 0
     )
       return null;
     if (router && routerFor === picture) return router;
     // Seeded with the picture's own paths, it keeps every one of them
     // until an edit has to change it.
     router = createEditRouter(
-      routable(picture.doc),
+      routable(picture.doc, given),
       picture.geometry,
       picture.measured.sizes,
       {
         ...drawnWith(),
         drawn: {
-          doc: routable(picture.doc),
+          doc: routable(picture.doc, given),
           boxes: picture.geometry,
           paths: picture.geometry.edges,
         },
@@ -2676,7 +2817,10 @@ export function createEditor(
         p.remeasure(n, measureNode);
     }
     for (const id of regions) {
-      const drawn = lay(doc, id, p.measured.sizes, { shapes });
+      const drawn = lay(doc, id, p.measured.sizes, {
+        shapes,
+        kinds: store.getState().kinds,
+      });
       if (!drawn) {
         redraw();
         return;
@@ -2696,8 +2840,14 @@ export function createEditor(
     const m = p.move(doc, measureNode);
     const r = routed ? ensureRouter() : null;
     // A sequence region whose members were spaced, sized or put in another
-    // order is laid out again on its own, the rest of the picture kept.
-    const spaced = respaced(was, doc);
+    // order is laid out again on its own, the rest of the picture kept. A
+    // document laid out whole by a layout that sets every place has nothing
+    // a person moves by hand: any change to its things is drawn again.
+    const spaced =
+      laidWhole(doc, given) &&
+      (was.nodes !== doc.nodes || was.edges !== doc.edges)
+        ? null
+        : respaced(was, doc, store.getState().kinds);
     // A drawing already running sees this change when it ends: it is
     // drawn again unless only what is held moved, which the picture then
     // takes from the store.
@@ -2717,6 +2867,12 @@ export function createEditor(
           dirty.add(id);
     }
     if (m.ids.size === 0) return;
+    // What a region laid out again just now holds is drawn where that
+    // layout put it: its lines are not carried on top of it.
+    const deltas =
+      spaced && spaced.size > 0
+        ? outsideRegions(m.deltas, doc, spaced, store.getState().kinds)
+        : m.deltas;
     // Labels and hollow heads over a backdrop that moved take another
     // colour: they are built again.
     for (const id of m.over) dirty.add(id);
@@ -2725,8 +2881,8 @@ export function createEditor(
       r.move(m.changes);
       // The lines regions draw are never the router's: they go with their
       // ends, which only move together, with their region.
-      const own = regionLines(p.doc);
-      if (own.size > 0) for (const id of p.carry(m.deltas, own)) dirty.add(id);
+      const own = ownLines(p.doc, given);
+      if (own.size > 0) for (const id of p.carry(deltas, own)) dirty.add(id);
       if (current) {
         waiting = true;
         restLater();
@@ -2741,7 +2897,7 @@ export function createEditor(
     } else {
       for (const id of m.deltas.keys()) movedSince.add(id);
       for (const id of m.ids) dirty.add(id);
-      for (const id of p.carry(m.deltas)) dirty.add(id);
+      for (const id of p.carry(deltas)) dirty.add(id);
     }
   }
 
@@ -2868,7 +3024,7 @@ export function createEditor(
     if (!reroute) {
       if (movedSince.size === 0) return;
       const ids: Id[] = [];
-      const own = regionLines(p.doc);
+      const own = ownLines(p.doc, given);
       for (const e of p.doc.edges)
         if (
           (movedSince.has(e.from) || movedSince.has(e.to)) &&
@@ -3187,9 +3343,12 @@ export function createEditor(
         ) ?? (touch ? fingers.gesture : undefined);
     if (!gesture) return false;
     // A view that followed what was written lets go at the first press,
-    // so nothing moves under the pointer.
-    if (store.getState().streaming && viewport.isFitted())
+    // so nothing moves under the pointer: a glide stops where it is. It
+    // stays fitted until the picture's bounds change.
+    if (store.getState().streaming && viewport.isFitted()) {
+      letGo = true;
       viewport.set(viewport.get());
+    }
     press = {
       gesture,
       pointerId: e.pointerId,
@@ -3567,6 +3726,8 @@ export function createEditor(
           return true;
         }
         commitNudge();
+        // Out of a row of a table or a class box, back to the box.
+        if (rows.leave()) return true;
         if (st.selection.length === 0 && st.entered === null) return false;
         if (st.entered !== null && lookup(st.doc, st.entered)) {
           // Out one level: the entered group is selected, inside the
@@ -3618,7 +3779,15 @@ export function createEditor(
           commitNudge();
           return own.first(action.args);
         }
-        const args = withBoxes(action.args ?? NO_ARGS);
+        const given = withBoxes(action.args ?? NO_ARGS);
+        // An arrow key's move, or a key that sizes, is told to the host's
+        // `onMove` or `onResize` as one.
+        const args =
+          fromKey &&
+          (entry.run === moveBy || entry.run === resizeBy) &&
+          isRecord(given)
+            ? { ...given, source: 'keys' }
+            : given;
         // The policy is asked first, so nothing starts that it refuses (a
         // run of nudges, an auto layout), and a connection it refuses says
         // why.
@@ -3634,6 +3803,15 @@ export function createEditor(
         if (no) {
           if (no.by === 'canConnect')
             refuse({ from: no.from, to: no.to, reason: no.reason });
+          // A move or resize the host refuses is said, once for a run of
+          // presses, and is still the key's: nothing changes, and the view
+          // does not pan instead.
+          if (no.by === 'onMove' || no.by === 'onResize') {
+            const word =
+              no.by === 'onMove' ? labels.moveRefused : labels.resizeRefused;
+            if (announcement !== word) context.announce(word);
+            return true;
+          }
           return false;
         }
         if (own?.byKey && fromKey) return own.byKey(args);
@@ -3686,7 +3864,7 @@ export function createEditor(
         return true;
       }
       case 'selectFollowing': {
-        const next = followingSelection(st.doc, st.selection);
+        const next = followingSelection(st.doc, st.selection, st.kinds);
         if (!next) return false;
         commitNudge();
         store.select(next, { entered: st.entered });
@@ -3761,6 +3939,10 @@ export function createEditor(
     const how = WALKS[name];
     if (!how || !p || press) return false;
     const [move, extend] = how;
+    if (!extend && rows.walk(move)) {
+      commitNudge();
+      return true;
+    }
     const st = store.getState();
     const out = walkSelection(st.doc, p, st, walkAt, move, extend, turns, st);
     if (!out) return false;
@@ -3917,6 +4099,9 @@ export function createEditor(
     sceneOptions.shapes = shapes;
     if (next) sceneOptions.theme = next;
     else delete sceneOptions.theme;
+    viewport.setOptions({
+      readableZoom: readableZoom(options.readableFit, next?.node.fontSize),
+    });
     // Every size may change: routes kept from the old sizes do not fit.
     if (current) perform({ type: 'escape' });
     endPress();
@@ -4066,7 +4251,7 @@ export function createEditor(
         if (ownKeys) ownKeys = ownKeymap();
         labels = withKinds(hostLabels, merged.kinds);
       }
-      if (laidOutAnew) {
+      if (laidOutAnew || merged.shapes !== store.getState().shapes) {
         if (merged.defaultLayout)
           sceneOptions.defaultLayout = merged.defaultLayout;
         else delete sceneOptions.defaultLayout;
@@ -4076,6 +4261,7 @@ export function createEditor(
           layouts: merged.layouts,
           defaultLayout: merged.defaultLayout,
           kinds: merged.kinds,
+          shapes: merged.shapes,
         });
       }
       if (extensionsChanged)
@@ -4101,7 +4287,8 @@ export function createEditor(
           store.getState().doc,
           store.getState().selection,
           labels,
-          store.getState().entered
+          store.getState().entered,
+          store.getState().row
         );
       // A region's chip says its name in the new words.
       refreshOverlay();
@@ -4181,6 +4368,11 @@ export function createEditor(
         near?.getAttribute('data-drawsmith-mode') ??
         near?.getAttribute('data-theme');
       if (named === 'dark' || named === 'light') return named;
+      if (named === 'system')
+        return typeof matchMedia === 'function' &&
+          matchMedia('(prefers-color-scheme: dark)').matches
+          ? 'dark'
+          : 'light';
       return near?.classList.contains('dark') ? 'dark' : 'light';
     },
     isBusy: () => rearrange.busy(),

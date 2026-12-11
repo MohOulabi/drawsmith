@@ -9,7 +9,7 @@ export async function GET() {
   if (result.status !== 'ok') {
     return new Response('The diagram could not be drawn.', { status: 500 });
   }
-  // [!note A copy of the bytes in a buffer of their own, which is the type Response takes.]
+  // [!note The PNG's bytes go into the Response as they come back, with no copy.]
   return new Response(result.png, {
     headers: {
       'content-type': 'image/png',

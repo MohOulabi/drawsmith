@@ -144,6 +144,34 @@ describe('marks in a scene', () => {
     ).toBeUndefined();
   });
 
+  it('break a dashed line or outline in dots by `dashStyle`, as the document does', () => {
+    const theme = createTheme({
+      marks: {
+        dotted: { dash: true, dashStyle: 'dotted' },
+        dashed: { dash: true, dashStyle: 'dashed' },
+        dots: { dashStyle: 'dotted' },
+      },
+    });
+    expect(markLook(theme, 'dotted')).toEqual({ dash: theme.edge.dot });
+    expect(markLook(theme, 'dashed')).toEqual({ dash: theme.edge.dash });
+    // Alone it changes nothing, as on a solid line in a document.
+    expect(markLook(theme, 'dots')).toBeUndefined();
+    const marked = markScene(
+      scene(theme),
+      { a: 'dotted', bc: 'dotted' },
+      theme
+    );
+    expect(
+      attr(pieces(marked, 'a')[0] as SceneElement, 'strokeDasharray')
+    ).toBe(theme.edge.dot);
+    expect(
+      attr(pieces(marked, 'bc')[0] as SceneElement, 'strokeDasharray')
+    ).toBe(theme.edge.dot);
+    expect(markCss(theme)).toContain(
+      `[data-drawsmith-mark~="dotted"] [data-drawsmith-piece~="line"]{stroke-dasharray:${theme.edge.dot}}`
+    );
+  });
+
   it('give a label on a marked fill the ink that reads on it, as a document fill does', () => {
     const marked = markScene(scene(), { a: 'filled', ab: 'filled' }, THEME);
     expect(pieces(marked, 'a')[1]).toMatchObject({

@@ -63,3 +63,61 @@ export async function readPdf(bytes: Uint8Array): Promise<{
     view: page.view,
   };
 }
+
+interface PdfJsRef {
+  num: number;
+  gen: number;
+}
+
+interface PdfJsDoc {
+  numPages: number;
+  getPage(n: number): Promise<{
+    view: number[];
+    getAnnotations(): Promise<
+      { subtype: string; url?: string; dest?: unknown }[]
+    >;
+  }>;
+  getPageIndex(ref: PdfJsRef): Promise<number>;
+  getOutline(): Promise<{ title: string; dest: unknown }[] | null>;
+}
+
+/** The page a destination opens, counted from 0. */
+async function destPage(doc: PdfJsDoc, dest: unknown): Promise<number> {
+  const first = Array.isArray(dest) ? (dest[0] as PdfJsRef) : undefined;
+  return first ? doc.getPageIndex(first) : -1;
+}
+
+/** What pdf.js reads from every page of a PDF: each page's size and
+ *  links (an address, or the page a jump opens, counted from 0), and the
+ *  outline's bookmarks with the page each opens. */
+export async function readPdfPages(bytes: Uint8Array): Promise<{
+  pages: {
+    view: number[];
+    links: ({ url: string } | { page: number })[];
+  }[];
+  outline: { title: string; page: number }[];
+}> {
+  const lib = await load();
+  const doc = (await lib.getDocument({ data: bytes.slice(), verbosity: 0 })
+    .promise) as unknown as PdfJsDoc;
+  const pages: {
+    view: number[];
+    links: ({ url: string } | { page: number })[];
+  }[] = [];
+  for (let n = 1; n <= doc.numPages; n++) {
+    const page = await doc.getPage(n);
+    const links: ({ url: string } | { page: number })[] = [];
+    for (const a of await page.getAnnotations())
+      if (a.subtype === 'Link')
+        links.push(
+          a.dest !== undefined
+            ? { page: await destPage(doc, a.dest) }
+            : { url: a.url ?? '' }
+        );
+    pages.push({ view: page.view, links });
+  }
+  const outline: { title: string; page: number }[] = [];
+  for (const item of (await doc.getOutline()) ?? [])
+    outline.push({ title: item.title, page: await destPage(doc, item.dest) });
+  return { pages, outline };
+}

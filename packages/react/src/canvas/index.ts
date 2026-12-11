@@ -19,6 +19,7 @@ export type {
   RegionItem,
   ResizeHandleItem,
   RotateHandleItem,
+  SelectedRowItem,
   SelectionItem,
 } from './overlays';
 export { type ThemeScope, useThemeScope } from './theme-scope';

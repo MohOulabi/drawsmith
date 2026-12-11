@@ -11,6 +11,7 @@ import {
   writeKindText,
 } from '@drawsmith/core';
 import { collectElements } from '@drawsmith/core/edit';
+import type { DiagramFile } from '@drawsmith/core/file';
 import type {
   MermaidWriteType,
   MermaidWriteWarning,
@@ -35,6 +36,7 @@ import {
   type ExportNote,
   useEditorLabels,
 } from '@/components/editor/labels';
+import { usePages } from '@/components/editor/pages';
 import { CopyIcon } from '@/components/icons/copy';
 import { ExportIcon } from '@/components/icons/export';
 import { Button } from '@/components/ui/button';
@@ -108,7 +110,17 @@ export interface ExportContext {
    *  `Exporter.inputs`), by the input's id; empty when it declares
    *  none. */
   readonly inputs: Readonly<Record<string, ExportInputValue>>;
+  /** The file of pages the document is a page of, given only to an
+   *  exporter whose `pages` is `every`, and only when the whole diagram
+   *  is exported; absent when the editor shows one document. Such an
+   *  exporter writes every page of it, each drawn from its document. */
+  readonly file?: DiagramFile | undefined;
 }
+
+/** What of a file of pages an exporter writes: `every` page, from the
+ *  context's `file`. An exporter that leaves it out writes the page
+ *  shown. */
+export type ExportPages = 'every';
 
 /** One value a choice input offers, and the words it is shown as. */
 export interface ExportInputChoice {
@@ -215,6 +227,11 @@ export interface Exporter {
   readonly maxPixels?: number;
   /** The longest side a picture may have, in pixels, likewise. */
   readonly maxSide?: number;
+  /** `every`: it writes every page of a file of pages, from the
+   *  context's `file`. An editor with pages then offers this page or
+   *  every page, and gives a file of one page too unless it was opened
+   *  from a plain document. Absent: it is given the page shown. */
+  readonly pages?: ExportPages;
   /** Makes the text or the file. */
   create(
     context: ExportContext
@@ -496,7 +513,8 @@ export function defaultExporters(
       extension: 'json',
       type: 'application/json',
       grade: 'whole',
-      create: ({ doc }) => `${JSON.stringify(doc, null, 2)}\n`,
+      pages: 'every',
+      create: ({ doc, file }) => `${JSON.stringify(file ?? doc, null, 2)}\n`,
     },
     {
       id: 'mermaid',
@@ -542,11 +560,12 @@ export function defaultExporters(
       extension: 'drawio',
       type: 'application/vnd.jgraph.mxfile',
       grade: 'nearest',
+      pages: 'every',
       // Laid out as the canvas lays it out, with the canvas's theme and
       // fonts, each host shape written as its stand-in.
-      create: async ({ doc, shapes, session }) => {
+      create: async ({ doc, file, shapes, session }) => {
         const { toDrawio } = await import('@drawsmith/core/drawio/write');
-        const out = await toDrawio(doc, {
+        const out = await toDrawio(file ?? doc, {
           ...(shapes ? { shapes } : {}),
           ...(session?.theme ? { theme: session.theme } : {}),
           ...(session?.fontSet ? { fontSet: session.fontSet } : {}),
@@ -833,6 +852,9 @@ function ExportBody({
   );
   const session = useEditorSession();
   const { ids } = useSelection();
+  const pages = usePages();
+  // Every page, or only the one shown, for a format that takes a file.
+  const [every, setEvery] = React.useState(true);
   const id = React.useId();
   // The host's own shapes, as the canvas draws them, for an exporter that
   // writes each as its stand-in.
@@ -903,6 +925,17 @@ function ExportBody({
     let live = true;
     setMade(was => (was.status === 'busy' ? was : { status: 'busy' }));
     const selection = scope === 'selection' ? opened.ids : [];
+    // The file, for a format that takes one, when the whole of it is
+    // asked for: every page, or the one page of a file that was not read
+    // from a plain document.
+    const count = pages?.file.pages.length ?? 0;
+    const whole =
+      pages &&
+      exporter.pages === 'every' &&
+      selection.length === 0 &&
+      (count > 1 ? every : !pages.plainDocument)
+        ? pages.file
+        : undefined;
     (async (): Promise<Made> => {
       const scene = await sceneOf(session, opened.doc, selection, marks);
       const view: ExportSession | null = session
@@ -936,7 +969,23 @@ function ExportBody({
         format: exporter.id,
       });
       if (!leaving) return { status: 'failed', reason: words.exportRefused };
+      // Each page is handed over as the page shown is.
+      let file: DiagramFile | undefined;
+      if (whole) {
+        const policy = store.getState().policy;
+        const checked = whole.pages.map(p => {
+          const doc =
+            p.id === pages?.current
+              ? leaving
+              : admitExport(policy, { doc: p.doc, format: exporter.id });
+          return doc ? { ...p, doc } : null;
+        });
+        if (checked.some(p => p === null))
+          return { status: 'failed', reason: words.exportRefused };
+        file = { ...whole, pages: checked as DiagramFile['pages'] };
+      }
       const context = {
+        ...(file ? { file } : {}),
         doc: leaving,
         session: view,
         scene,
@@ -984,6 +1033,8 @@ function ExportBody({
     ownInputs,
     store,
     words,
+    pages,
+    every,
   ]);
 
   const text =
@@ -1046,6 +1097,7 @@ function ExportBody({
         </RadioGroup>
       </fieldset>
       {opened.ids.length > 0 ||
+      (pages && exporter?.pages === 'every' && pages.file.pages.length > 1) ||
       takes('background') ||
       takes('colors') ||
       exporter?.inputs?.length ? (
@@ -1075,6 +1127,25 @@ function ExportBody({
                 {words.exportScopeNote}
               </p>
             </div>
+          ) : null}
+          {pages &&
+          exporter?.pages === 'every' &&
+          scope === 'diagram' &&
+          pages.file.pages.length > 1 ? (
+            <ChoiceRow
+              option='pages'
+              name={words.exportPages}
+              value={every ? 'every' : 'this'}
+              choices={[
+                {
+                  value: 'every',
+                  label: words.exportEveryPage(pages.file.pages.length),
+                },
+                { value: 'this', label: words.exportThisPage },
+              ]}
+              onChange={v => setEvery(v === 'every')}
+              says='data-pages'
+            />
           ) : null}
           {takes('background') ? (
             <ChoiceRow

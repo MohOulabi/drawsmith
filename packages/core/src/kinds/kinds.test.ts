@@ -198,7 +198,9 @@ describe('a kind that names a built-in layout', () => {
     const doc = { ...mindMap(6), kind: 'custom:map' as const };
     expect(editingOf(doc, null, { kinds: [MAP] })).toEqual({
       byPosition: false,
+      bySize: false,
       model: 'custom:map',
+      drawnAs: 'mindmap',
       bends: false,
       ends: false,
     });
@@ -273,7 +275,9 @@ describe('how a kind is edited', () => {
     const doc = timelineDoc();
     expect(editingOf(doc, null, HOST)).toEqual({
       byPosition: false,
+      bySize: false,
       model: 'custom:timeline',
+      drawnAs: null,
       bends: false,
       ends: true,
     });
@@ -288,7 +292,9 @@ describe('how a kind is edited', () => {
     expect(editingOf(doc, 'e1', HOST).bends).toBe(false);
     expect(editingOf(doc, 'note', HOST)).toEqual({
       byPosition: true,
+      bySize: true,
       model: null,
+      drawnAs: null,
       bends: true,
       ends: true,
     });
@@ -305,7 +311,9 @@ describe('how a kind is edited', () => {
     const doc = timelineDoc({ kind: 'custom:plain' });
     expect(editingOf(doc, null, { kinds: [plain] })).toEqual({
       byPosition: true,
+      bySize: true,
       model: 'custom:plain',
+      drawnAs: null,
       bends: true,
       ends: true,
     });
@@ -337,7 +345,9 @@ describe('a document whose kind was not given', () => {
     expect(out.notes.map(n => n.code)).toEqual(['kind-not-known']);
     expect(editingOf(doc, null)).toEqual({
       byPosition: true,
+      bySize: true,
       model: null,
+      drawnAs: null,
       bends: true,
       ends: true,
     });

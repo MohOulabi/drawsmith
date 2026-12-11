@@ -184,6 +184,8 @@ const IMPORT_NOTES_AR: EditorLabels['importWarningCodes'] = {
   'second-root': () =>
     'للمخطط جذر واحد، وهذا السطر لا يقع تحته كما ينبغي، فقُرئ على أقرب وجه',
   'mixed-indentation': () => 'بعض الأسطر تبدأ بمسافات وبعضها بعلامات جدولة',
+  'unspaced-colon': () =>
+    'نقطتان بلا مسافة بعدهما، فقُرئ السطر فترة واحدة دون أحداث',
   'flattened-nesting': () =>
     'تداخل أعمق مما يحمله هذا النوع، فقُرئ في مستوى واحد',
   preprocessor: () => 'لم يُنفّذ سطر المعالج المسبق، ولا يُجلب شيء أبدًا',
@@ -446,7 +448,7 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   addRow: 'إضافة صف',
   addPart: 'إضافة جزء',
   cannotTurn: {
-    off: 'تدوير العقد مُعطَّل في هذا المحرر.',
+    off: 'تدوير العقد وقلبها مُعطَّل في هذا المحرر.',
     sequence: 'عقد مخطط التسلسل يضعها المخطط، فلا يمكن تدويرها.',
     mindmap: 'عقد الخريطة الذهنية تضعها الخريطة، فلا يمكن تدويرها.',
     'host-layout': 'عقد هذا المخطط يضعها تخطيطه، فلا يمكن تدويرها.',
@@ -467,6 +469,8 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   resetAngle: 'إعادة ضبط الزاوية',
   turnLeft: 'تدوير ربع دورة عكس عقارب الساعة',
   turnRight: 'تدوير ربع دورة مع عقارب الساعة',
+  flipAcross: 'قلب أفقيًا',
+  flipDown: 'قلب رأسيًا',
   placeX: 'الموضع الأفقي',
   placeY: 'الموضع العمودي',
   width: 'العرض',
@@ -515,7 +519,8 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   lineWeight: 'السماكة',
   routing: 'المسار',
   routings: { straight: 'مستقيم', orthogonal: 'بزوايا قائمة', curved: 'منحنٍ' },
-  dashed: 'متقطّع',
+  pattern: 'النمط',
+  patterns: { solid: 'متّصل', dashed: 'متقطّع', dotted: 'منقّط' },
   startHead: 'البداية',
   endHead: 'النهاية',
   lineEnds: 'الطرفان',
@@ -879,4 +884,45 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   elementCard: name => `عن ${name}`,
   nothingToArrange:
     'التخطيط أو الأعمدة المرتّبة تضع كل شيء هنا في مكانه، فلا شيء يُرتَّب.',
+  pages: 'الصفحات',
+  pageName: n => `الصفحة ${arabicNumber(n)}`,
+  pageTab: (at, count) => `${arabicNumber(at)} من ${arabicNumber(count)}`,
+  pageKeys:
+    'يعرض Enter الصفحة. ويعيد F2 تسميتها، ويحذفها Delete، وينقلها Alt مع Shift وسهم.',
+  addPage: 'إضافة صفحة',
+  pageActions: name => `إجراءات ${name}`,
+  renamePage: 'إعادة التسمية',
+  duplicatePage: 'تكرار',
+  movePageEarlier: 'نقل إلى الأمام',
+  movePageLater: 'نقل إلى الخلف',
+  deletePage: 'حذف الصفحة',
+  pageNameField: name => `اسم ${name}`,
+  lastPage: 'يبقى في الملف صفحة واحدة على الأقل.',
+  pageShown: (name, at, count) =>
+    `${name}، الصفحة ${arabicNumber(at)} من ${arabicNumber(count)}`,
+  pageAdded: name => `أُضيفت ${name}.`,
+  pageRenamed: name => `صار اسمها ${name}.`,
+  pageMoved: (name, at, count) =>
+    `نُقلت ${name} إلى الموضع ${arabicNumber(at)} من ${arabicNumber(count)}.`,
+  pageDeleted: name => `حُذفت ${name}.`,
+  pageRestored: name => `أُعيدت ${name}.`,
+  undoDelete: 'تراجع',
+  importPagesFound: n =>
+    `ملف فيه ${arabicCount(n, {
+      one: 'صفحة واحدة',
+      two: 'صفحتان',
+      few: '# صفحات',
+      many: '# صفحة',
+      other: '# صفحة',
+    })}.`,
+  importOpenPages: 'فتح صفحاته',
+  importAddPages: 'إضافة صفحاته',
+  importReplacePage: 'استبدال هذه الصفحة',
+  importNewPage: 'إضافته صفحةً جديدة',
+  exportPages: 'الصفحات',
+  exportThisPage: 'هذه الصفحة',
+  exportEveryPage: n => `كل الصفحات (${arabicNumber(n)})`,
+  linkToPage: 'رابط إلى صفحة',
+  linkNoPage: 'بلا صفحة',
+  goToPage: name => `الانتقال إلى ${name}`,
 };

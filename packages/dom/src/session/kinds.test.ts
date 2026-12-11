@@ -55,6 +55,7 @@ describe('an editor given a kind', () => {
     expect(st.kinds).toBe(KINDS);
     expect(editingOf(st.doc, null, st)).toMatchObject({
       byPosition: false,
+      bySize: false,
       model: 'custom:timeline',
       bends: false,
     });
@@ -308,5 +309,42 @@ describe("the keys a kind's keys make", () => {
     expect(
       kindBindings([kind]).map(b => (b as { command?: string }).command)
     ).toEqual(['deleteElements', 'duplicate']);
+  });
+});
+
+describe('an editor given shapes', () => {
+  it('writes them to the store its commands read, and again when they change', async () => {
+    const plate = {
+      name: 'custom:plate',
+      size: { w: 100, h: 50 },
+      outline: (w: number, h: number) => `M0 0H${w}V${h}H0Z`,
+      flips: false,
+    };
+    const shapes = [plate];
+    const placed: DiagramDoc = {
+      version: 1,
+      nodes: [
+        { id: 'p', x: 0, y: 0, w: 100, h: 50, shape: 'custom:plate' },
+        { id: 'a', x: 300, y: 0, w: 100, h: 50 },
+      ],
+      edges: [{ id: 'pa', from: 'p', to: 'a', fromPort: 'right' }],
+    };
+    const { store, editor } = await s.open(placed, { shapes });
+    expect(store.getState().shapes).toBe(shapes);
+    expect(
+      editor.perform({
+        type: 'command',
+        name: 'flip',
+        args: { ids: ['p', 'a'], axis: 'h' },
+      })
+    ).toBe(true);
+    const d = store.getState().doc;
+    expect(d.nodes.find(n => n.id === 'p')).not.toHaveProperty('flipX');
+    expect(d.edges[0]?.fromPort).toBe('left');
+    const more = [plate, { ...plate, name: 'custom:other' }];
+    editor.setDefinitions({ shapes: more });
+    expect(store.getState().shapes).toBe(more);
+    editor.setDefinitions({ shapes: undefined });
+    expect(store.getState().shapes).toBeUndefined();
   });
 });

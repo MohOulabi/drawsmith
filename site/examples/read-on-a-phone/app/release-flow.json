@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "kind": "flowchart",
+  "direction": "LR",
+  "nodes": [
+    { "id": "open", "label": "Pull request opened", "shape": "stadium" },
+    { "id": "lint", "label": "Lint and type check" },
+    { "id": "test", "label": "Run the tests" },
+    {
+      "id": "review",
+      "label": "Approved?",
+      "shape": "diamond",
+      "style": { "color": "amber" }
+    },
+    { "id": "fix", "label": "Fix the comments", "style": { "color": "rose" } },
+    { "id": "merge", "label": "Merge to main", "style": { "color": "teal" } },
+    { "id": "build", "label": "Build the release" },
+    { "id": "staging", "label": "Deploy to staging" },
+    { "id": "smoke", "label": "Smoke tests pass" },
+    {
+      "id": "live",
+      "label": "Live for everyone",
+      "shape": "stadium",
+      "style": { "color": "emerald" }
+    }
+  ],
+  "edges": [
+    { "id": "e1", "from": "open", "to": "lint" },
+    { "id": "e2", "from": "lint", "to": "test" },
+    { "id": "e3", "from": "test", "to": "review" },
+    { "id": "e4", "from": "review", "to": "fix", "label": "no" },
+    { "id": "e5", "from": "fix", "to": "lint", "dash": true },
+    { "id": "e6", "from": "review", "to": "merge", "label": "yes" },
+    { "id": "e7", "from": "merge", "to": "build" },
+    { "id": "e8", "from": "build", "to": "staging" },
+    { "id": "e9", "from": "staging", "to": "smoke" },
+    { "id": "e10", "from": "smoke", "to": "live" }
+  ]
+}

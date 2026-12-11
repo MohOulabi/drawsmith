@@ -30,6 +30,7 @@ import {
 } from '@/components/editor/arrange';
 import { BarButton } from '@/components/editor/bar-button';
 import {
+  ChoiceField,
   InspectorSection,
   NumberField,
   TextField,
@@ -41,6 +42,7 @@ import {
   useSetStyle,
 } from '@/components/editor/inspector-parts';
 import { useEditorLabels } from '@/components/editor/labels';
+import { usePages } from '@/components/editor/pages';
 import { AlignBottomIcon } from '@/components/icons/align-bottom';
 import { AlignMiddleIcon } from '@/components/icons/align-middle';
 import { AlignTopIcon } from '@/components/icons/align-top';
@@ -256,8 +258,12 @@ export function LinkSection(): React.JSX.Element | null {
   const locked = useRead(s =>
     s.selection.some(id => lockedBy(s.doc, id) !== undefined)
   );
+  const pages = usePages();
   if (!('link' in values)) return null;
   const link = values.link === MIXED ? '' : (values.link ?? '');
+  // With pages, the file's pages are offered by name, and a link to one
+  // is followed from here, as the canvas follows none while editing.
+  const linked = pages ? pages.linkedPage(link) : undefined;
   return (
     <InspectorSection data-section='link'>
       <Allowed on={!locked}>
@@ -273,7 +279,35 @@ export function LinkSection(): React.JSX.Element | null {
           }
           onCommit={text => set({ link: text.trim() || null })}
         />
+        {pages ? (
+          <ChoiceField
+            field='link-page'
+            label={words.linkToPage}
+            className='mt-2'
+            value={values.link === MIXED ? MIXED : (linked?.id ?? null)}
+            byDefault={words.linkNoPage}
+            options={pages.file.pages.map(p => ({
+              value: p.id,
+              label: pages.nameOf(p),
+            }))}
+            onChange={id => {
+              if (id !== null) set({ link: pages.linkTo(id) });
+              else if (linked) set({ link: null });
+            }}
+          />
+        ) : null}
       </Allowed>
+      {pages && linked ? (
+        <Button
+          variant='plain'
+          size='sm'
+          data-action='go-to-page'
+          className='mt-2 justify-self-start'
+          onClick={() => pages.follow(link)}
+        >
+          {words.goToPage(pages.nameOf(linked))}
+        </Button>
+      ) : null}
     </InspectorSection>
   );
 }

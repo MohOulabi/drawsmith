@@ -277,6 +277,36 @@ describe('a backdrop, written out', () => {
   });
 });
 
+describe('a flipped node, written out', () => {
+  it('warns once, naming the first node with a flip set, and comes back unflipped', () => {
+    const doc: DiagramDoc = {
+      version: 1,
+      kind: 'flowchart',
+      notation: { name: 'mermaid', type: 'flowchart' },
+      nodes: [
+        { id: 'a', label: 'A', flipX: true },
+        { id: 'b', label: 'B', flipX: true, flipY: true },
+        { id: 'c', label: 'C', flipY: false },
+      ],
+      edges: [],
+    };
+    const written = toMermaid(doc);
+    expect(
+      written.warnings
+        .filter(w => w.message.startsWith('A flip'))
+        .map(w => [w.code, w.id])
+    ).toEqual([['dropped', 'a']]);
+    const again = fromMermaid(written.text);
+    if (again.status !== 'ok') throw new Error(again.status);
+    expect(differences(doc, again.doc)).toEqual([
+      'node a.flipX: true -> undefined',
+      'node b.flipX: true -> undefined',
+      'node b.flipY: true -> undefined',
+      'node c.flipY: false -> undefined',
+    ]);
+  });
+});
+
 describe('a mind map with a folded branch, written out', () => {
   it('keeps the tree and its look, and warns once that the fold is lost', () => {
     const doc: DiagramDoc = {

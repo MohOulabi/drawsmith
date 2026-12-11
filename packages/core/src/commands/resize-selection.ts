@@ -18,8 +18,9 @@ import { bendOp } from './bends';
 import { boxOf, type DrawnBoxesArgs, wholeBox } from './boxes';
 import { editorGrid } from './document';
 import type { TargetArgs } from './elements';
+import type { AskedResizeArgs, Resized } from './geometry';
 import { ancestors, childrenOf, isLocked, lookup, targets } from './model';
-import type { Command, CommandResult } from './types';
+import type { Command, CommandContext, CommandResult } from './types';
 
 const NOTHING: CommandResult = { ops: [] };
 
@@ -107,7 +108,10 @@ export function resizeParts(
 }
 
 /** Arguments of `resizeSelection`. */
-export interface ResizeSelectionArgs extends TargetArgs, DrawnBoxesArgs {
+export interface ResizeSelectionArgs
+  extends TargetArgs,
+    DrawnBoxesArgs,
+    AskedResizeArgs {
   /** The new box round what is resized. */
   to: Rect;
   /** The box round what is resized before the change. Absent: the box
@@ -157,27 +161,35 @@ function axis(
   return [still + (from0 - still) * k, fromSize * k];
 }
 
-/**
- * Scales the selected nodes and groups (or `ids`) from the box round them
- * to `to`: each node's place and size, and each frame's with bounds of its
- * own, is mapped by the change, rounded to whole units at its edges, so
- * gaps and sizes keep their proportions. A turned node is mapped by the
- * box it is drawn in and keeps its angle; one off a quarter turn only
- * moves with the change, keeping its size. Frames fitted round what they
- * hold are fitted again; a group that is not drawn stands for its members;
- * locked nodes, and frames holding one, stay as they are. A node placed or
- * sized by layout takes a stored box from `boxes`. Bend points of lines
- * with both ends resized are scaled with them; a line with one end
- * resized keeps the bend points a move of that end would keep. Text
- * size is not scaled. Running it again with the same box changes nothing.
- */
-export const resizeSelection: Command<ResizeSelectionArgs> = (ctx, args) => {
+/** One part as `resizeSelection` plans it: its own box before and
+ *  after, and the box it is drawn in on the page before and after. */
+interface Planned extends Resized {
+  readonly was: Rect;
+  readonly now: Rect;
+}
+
+/** What `resizeSelection` plans: the parts, each part's change, the
+ *  angles of turned parts and how a point is mapped. */
+interface Plan {
+  readonly parts: ResizeParts;
+  readonly sized: readonly Planned[];
+  readonly angles: ReadonlyMap<Id, number>;
+  readonly mapPoint: (p: Point) => Point;
+}
+
+/** What `resizeSelection` with `args` does in `ctx`, worked out once for
+ *  the command and for the host's `onResize`; undefined when it resizes
+ *  nothing. */
+function planned(
+  ctx: CommandContext,
+  args: ResizeSelectionArgs
+): Plan | undefined {
   const doc = ctx.doc;
   // What a region's rule places is the rule's to size.
   const editing = editingReader(doc, ctx);
   const ids = targets(ctx, args.ids).filter(id => editing(id).byPosition);
   const parts = resizeParts(doc, ids, ctx.ignorePolicy);
-  if (parts.scaled.length === 0) return NOTHING;
+  if (parts.scaled.length === 0) return undefined;
   // A turned node takes part by the box it is drawn in.
   const start = new Map<Id, Rect>();
   const angles = new Map<Id, number>();
@@ -196,7 +208,7 @@ export const resizeSelection: Command<ResizeSelectionArgs> = (ctx, args) => {
     const angle = angles.get(id);
     return l && (angle === 90 || angle === 270) ? { w: l.h, h: l.w } : l;
   };
-  if (start.size === 0) return NOTHING;
+  if (start.size === 0) return undefined;
   let from = args.from;
   if (!from) {
     let x0 = Number.POSITIVE_INFINITY;
@@ -228,7 +240,7 @@ export const resizeSelection: Command<ResizeSelectionArgs> = (ctx, args) => {
     const b = on(to.y + to.h, from.y + from.h);
     to = { x: l, y: t, w: Math.max(0, r - l), h: Math.max(0, b - t) };
   }
-  if (from.w <= 0 || from.h <= 0) return NOTHING;
+  if (from.w <= 0 || from.h <= 0) return undefined;
   // The least scale on each axis that keeps every part at its least.
   let leastX = 0;
   let leastY = 0;
@@ -264,9 +276,7 @@ export const resizeSelection: Command<ResizeSelectionArgs> = (ctx, args) => {
     return { x: round2(cx - w / 2), y: round2(cy - h / 2), w, h };
   }
 
-  const ops: Op[] = [];
-  const moved = new Set<Id>();
-  const changed = new Map<Id, MovedBox>();
+  const sized: Planned[] = [];
   for (const [id, b] of start) {
     const x = mapX(b.x);
     const y = mapY(b.y);
@@ -274,19 +284,77 @@ export const resizeSelection: Command<ResizeSelectionArgs> = (ctx, args) => {
     const l = leastOf(id);
     const w = Math.max(1, Math.ceil((l?.w ?? 1) - 1e-6), mapX(b.x + b.w) - x);
     const h = Math.max(1, Math.ceil((l?.h ?? 1) - 1e-6), mapY(b.y + b.h) - y);
+    const now = { x, y, w, h };
+    sized.push({
+      id,
+      from: boxOf(doc, args.boxes, id),
+      to: ownBox(id, now),
+      was: b,
+      now,
+    });
+  }
+  return { parts, sized, angles, mapPoint };
+}
+
+/** Each part `resizeSelection` resizes, with its own box (before turning)
+ *  before and after. @internal */
+export function selectionResized(
+  ctx: CommandContext,
+  args: ResizeSelectionArgs
+): readonly Resized[] {
+  const to = (args as Partial<ResizeSelectionArgs>).to;
+  if (typeof to !== 'object' || to === null) return [];
+  return planned(ctx, args)?.sized ?? [];
+}
+
+/**
+ * Scales the selected nodes and groups (or `ids`) from the box round them
+ * to `to`: each node's place and size, and each frame's with bounds of its
+ * own, is mapped by the change, rounded to whole units at its edges, so
+ * gaps and sizes keep their proportions. A turned node is mapped by the
+ * box it is drawn in and keeps its angle; one off a quarter turn only
+ * moves with the change, keeping its size. Frames fitted round what they
+ * hold are fitted again; a group that is not drawn stands for its members;
+ * locked nodes, and frames holding one, stay as they are. A node placed or
+ * sized by layout takes a stored box from `boxes`. Bend points of lines
+ * with both ends resized are scaled with them; a line with one end
+ * resized keeps the bend points a move of that end would keep. Text
+ * size is not scaled. Running it again with the same box changes nothing.
+ */
+export const resizeSelection: Command<ResizeSelectionArgs> = (ctx, args) => {
+  const plan = planned(ctx, args);
+  if (!plan) return NOTHING;
+  const doc = ctx.doc;
+  const { parts, mapPoint } = plan;
+  const ops: Op[] = [];
+  const moved = new Set<Id>();
+  const changed = new Map<Id, MovedBox>();
+  for (const { id, to, was, now } of plan.sized) {
+    const answer = args.answered?.[id];
+    const set = answer ?? to;
     const el = lookup(doc, id)?.el as {
       x?: number;
       y?: number;
       w?: number;
       h?: number;
     };
-    const now = { x, y, w, h };
-    const set = ownBox(id, now);
     if (el.x === set.x && el.y === set.y && el.w === set.w && el.h === set.h)
       continue;
-    ops.push({ op: 'update', id, set: { ...set } });
+    ops.push({
+      op: 'update',
+      id,
+      set: { x: set.x, y: set.y, w: set.w, h: set.h },
+    });
     moved.add(id);
-    changed.set(id, { was: b, now });
+    const angle = plan.angles.get(id);
+    changed.set(id, {
+      was,
+      now: !answer
+        ? now
+        : angle === undefined
+          ? answer
+          : rotatedBounds({ ...answer, angle }),
+    });
   }
   if (ops.length === 0) return NOTHING;
   // Frames fitted round what changed change with it.

@@ -15,6 +15,7 @@ import {
   ALIGNS,
   ARROW_HEADS,
   BUILTIN_SHAPES,
+  DASH_STYLES,
   DIAGRAM_KINDS,
   DIRECTIONS,
   EDGE_VARIANTS,
@@ -207,6 +208,8 @@ export const NodeStyleSchema: z.ZodMiniType<NodeStyle> = z.strictObject({
   strokeWidth: z.optional(
     z.number().check(z.gte(0), z.lte(LIMITS.strokeWidth))
   ),
+  dash: z.optional(z.boolean()),
+  dashStyle: z.optional(z.enum(DASH_STYLES)),
   radius: z.optional(inset),
   opacity: z.optional(fraction),
   shadow: z.optional(shadowName),
@@ -245,6 +248,9 @@ export const GroupStyleSchema: z.ZodMiniType<GroupStyle> = z.strictObject({
   strokeWidth: z.optional(
     z.number().check(z.gte(0), z.lte(LIMITS.strokeWidth))
   ),
+  dash: z.optional(z.boolean()),
+  dashStyle: z.optional(z.enum(DASH_STYLES)),
+  padding: z.optional(z.union([inset, PaddingSchema])),
   radius: z.optional(inset),
   opacity: z.optional(fraction),
   shadow: z.optional(shadowName),
@@ -294,6 +300,8 @@ export const NodeSchema: z.ZodMiniType<DiagramNode> = z.strictObject({
   w: z.optional(size),
   h: z.optional(size),
   angle: z.optional(z.number().check(z.gte(0), z.lt(360))),
+  flipX: z.optional(z.boolean()),
+  flipY: z.optional(z.boolean()),
   group: z.optional(IdSchema),
   style: z.optional(NodeStyleSchema),
   icon: z.optional(icon),
@@ -340,6 +348,7 @@ export const EdgeSchema: z.ZodMiniType<DiagramEdge> = z.strictObject({
   fromHead: z.optional(ArrowHeadSchema),
   toHead: z.optional(ArrowHeadSchema),
   dash: z.optional(z.boolean()),
+  dashStyle: z.optional(z.enum(DASH_STYLES)),
   waypoints: z.optional(z.array(PointSchema)),
   style: z.optional(EdgeStyleSchema),
   name: z.optional(text),

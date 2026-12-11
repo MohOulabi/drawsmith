@@ -92,6 +92,28 @@ describe('tidy', () => {
     expect(at(out, 'a')?.[1]).toBe(at(out, 'b')?.[1]);
   });
 
+  it("fits a frame with the theme's padding where its group gives none", () => {
+    const framed = doc({
+      nodes: [
+        { id: 'a', x: 20, y: 50, w: 100, h: 40, group: 'g' },
+        { id: 'b', x: 140, y: 52, w: 100, h: 40, group: 'g' },
+        { id: 'out', x: 250, y: 60, w: 100, h: 40 },
+      ],
+      groups: [{ id: 'g', label: 'G', x: 0, y: 0, w: 260, h: 110 }],
+    });
+    const out = pure(framed, tidy, {
+      titles: { g: { w: 20, h: 17 } },
+      framePadding: 40,
+    }).doc;
+    const g = out.groups?.[0] as { x: number; y: number; w: number };
+    const [ax] = at(out, 'a') as [number, number];
+    const [bx] = at(out, 'b') as [number, number];
+    const [ox] = at(out, 'out') as [number, number];
+    expect(ax - g.x).toBe(40);
+    expect(g.x + g.w - (bx + 100)).toBe(40);
+    expect(ox).toBeGreaterThanOrEqual(g.x + g.w);
+  });
+
   it('carries the bends of an edge whose ends moved together and keeps the others in place', () => {
     // e lies over the right of frame g: they part sideways, the frame
     // (carrying three) moving a quarter of the way and e the rest.

@@ -77,6 +77,10 @@ export default defineConfig({
         replacement: core('text/build/index.ts'),
       },
       {
+        find: '@drawsmith/core/font-set/mono',
+        replacement: core('font-set/mono.ts'),
+      },
+      {
         find: '@drawsmith/core/font-set',
         replacement: core('font-set/index.ts'),
       },

@@ -86,7 +86,8 @@ export function textStyle(font: TextFont): TextStyle {
   return style;
 }
 
-/** A font from a theme role, with a node's or edge's own choices on top. */
+/** A font from a theme role, with a node's or edge's own choices on top;
+ *  `fallback` is the font where the element names none (`defaultFont`). */
 export function fontFor(
   role: TextRole,
   own: {
@@ -94,13 +95,15 @@ export function fontFor(
     fontSize?: number;
     fontWeight?: number;
     italic?: boolean;
-  } = {}
+  },
+  fallback: FontName
 ): TextFont {
   const font: TextFont = {
     size: own.fontSize ?? role.fontSize,
     weight: own.fontWeight ?? role.fontWeight,
   };
-  if (own.font !== undefined && own.font !== 'sans') font.family = own.font;
+  const name = own.font ?? fallback;
+  if (name !== 'sans') font.family = name;
   if (own.italic) font.italic = true;
   return font;
 }

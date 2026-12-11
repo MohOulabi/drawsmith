@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DiagramDoc } from '../../model/types';
 import {
   HOST_SHAPE_WORDS,
+  OUTLINE_DASHES,
   RICH_TEXT_LOSSES,
   RICH_TEXT_WORDS,
 } from '../scene-words.losses';
@@ -276,6 +277,29 @@ describe('the scene words document', () => {
   });
 });
 
+describe('the dashed outlines of the scene words document', () => {
+  const sample = sceneWords();
+  const { scene, svg } = drawDoc(sample.doc);
+
+  it("are the outline paths of the frame and the node, in the theme's dash", () => {
+    const dashes = (svg.match(/<path [^>]*stroke-dasharray="[^"]*"/g) ?? [])
+      .filter(p => !p.includes('fill="none"'))
+      .map(p => /stroke-dasharray="([^"]*)"/.exec(p)?.[1]);
+    expect(dashes).toEqual(OUTLINE_DASHES);
+    const frame = scene.items.find(i => i.part === 'frame' && i.id === 'cast');
+    expect(JSON.stringify(frame)).toContain('"strokeDasharray":"4 4"');
+    const plain = scene.items.find(i => i.id === 'plain');
+    expect(JSON.stringify(plain)).toContain('"strokeDasharray":"4 4"');
+  });
+
+  it("leave the shadow's copies solid", () => {
+    const frame = scene.items.find(i => i.part === 'frame' && i.id === 'cast');
+    const copies = frame?.elements[0];
+    expect(copies && isShadowCopies(copies)).toBe(true);
+    expect(JSON.stringify(copies)).not.toContain('strokeDasharray');
+  });
+});
+
 describe('the shadows of the scene words document', () => {
   const sample = sceneWords();
   const { scene, svg, measured } = drawDoc(sample.doc);
@@ -329,7 +353,10 @@ describe('the shadows of the scene words document', () => {
   it("make the picture take in the frame's reach at its right and bottom", () => {
     const bare = {
       ...sample.doc,
-      groups: sample.doc.groups?.map(g => ({ ...g, style: {} })),
+      groups: sample.doc.groups?.map(({ style, ...g }) => {
+        const { shadow: _shadow, ...rest } = style ?? {};
+        return { ...g, style: rest };
+      }),
     };
     const without = drawDoc(bare).scene.viewBox;
     const view = scene.viewBox;

@@ -1,25 +1,41 @@
 // Takes the picture on each card of the examples gallery: the example's
 // own page, built, in headless Chrome, its live part as it first shows,
 // in light and in dark. A few examples are first put in the state their
-// card is about (a box selected for the floating toolbar, say). Each is
-// written as WebP to public/gallery/<name>-<mode>.webp, which the site's
-// check holds every card to.
+// card is about (a box selected for the floating toolbar, say), and a
+// whole app shows its cards, in the look its frame opens in for the mode.
+// Each is written as WebP to public/gallery/<name>-<mode>.webp, and only
+// when it differs from the file there, so a second run changes nothing.
+//
+// The picture is made the same way every time: one window size and pixel
+// scale, motion reduced, the page's fonts loaded, no caret, and each
+// picture taken twice and kept only when both agree. The site's check
+// takes every picture again the same way and holds it to the file, so a
+// card's picture is always the example as it is.
 //
 //   bun run build && bun scripts/gallery-pictures.ts      (from site/)
 //   bun scripts/gallery-pictures.ts --only themes,drawio
 
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { openBrowser } from '@drawsmith/checks/browser';
+import { type Driver, openBrowser } from '@drawsmith/checks/browser';
 import { needOf, waitInPage } from '@drawsmith/checks/chrome';
 import { argument } from '@drawsmith/checks/command-line';
-import { GALLERY } from '../gallery/entries.ts';
+import { GALLERY, type GalleryEntry } from '../gallery/entries.ts';
 import { serveSite } from './serve.ts';
 
 const HERE = join(import.meta.dir, '..');
-const OUT = join(HERE, 'public/gallery');
+export const PICTURES = join(HERE, 'public/gallery');
 /** The width of a picture, in pixels: about twice a card's. */
 const WIDTH = 720;
+/** A picture's shape, as the card shows it. */
+const ASPECT = 10 / 16;
+/** The window every picture is taken in. */
+export const PICTURE_SCREEN = {
+  width: 1000,
+  height: 900,
+  scale: 1,
+  mobile: false,
+} as const;
 
 /** What to do before a picture is taken, by the gallery's name: a press
  *  on the middle of a node, by its id. */
@@ -28,62 +44,168 @@ const PRESS: Record<string, string> = {
   'connected-copy': 'pay',
 };
 
-const only = argument('only')?.split(',');
-mkdirSync(OUT, { recursive: true });
-const server = serveSite(join(HERE, 'out'));
-const browser = await openBrowser('chrome', { width: 1000, height: 900 });
-const until = waitInPage(e => browser.evaluate(e));
-const need = needOf(until);
-try {
-  for (const entry of GALLERY) {
-    if (only && !only.includes(entry.name)) continue;
-    for (const mode of ['light', 'dark'] as const) {
-      await browser.emulateMedia({ colorScheme: mode });
-      await browser.goto(`${server.origin}/examples/${entry.name}`);
-      await need("document.readyState === 'complete'");
-      await browser.evaluate(
-        `(document.documentElement.classList.toggle('dark', ${mode === 'dark'}), document.documentElement.classList.toggle('light', ${mode === 'light'}), true)`
-      );
-      await need(
-        "!!document.querySelector('.gallery-stage svg') && [...document.querySelectorAll('[data-drawsmith-status]')].every(d => d.dataset.drawsmithStatus !== 'loading')"
-      );
-      await browser.evaluate(
-        "(document.querySelector('.gallery-stage').scrollIntoView({ block: 'center' }), true)"
-      );
-      // Text that arrives, and runs that play, are given time to finish.
-      await Bun.sleep(entry.name === 'from-a-model' ? 4000 : 1500);
-      const node = PRESS[entry.name];
-      if (node) {
-        const at = await browser.evaluate<{ x: number; y: number }>(
-          `(() => { const r = document.querySelector('.gallery-stage [data-drawsmith-id="${node}"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`
-        );
-        await browser.mouse('move', at);
-        if (entry.name === 'floating-parts') {
-          await browser.mouse('down', at);
-          await browser.mouse('up', at);
-        }
-        await Bun.sleep(600);
-      }
-      // The stage inside its border, in the page's own coordinates. The
-      // card fits it whole, so nothing at its sides is cut off.
-      const clip = await browser.evaluate<{
-        x: number;
-        y: number;
-        width: number;
-        height: number;
-      }>(
-        `(() => { const b = document.querySelector('.gallery-stage').getBoundingClientRect(); const r = { x: b.x + 2, y: b.y + 2, width: b.width - 4, height: b.height - 4 }; return { x: scrollX + r.x, y: scrollY + r.y, width: r.width, height: r.height }; })()`
-      );
-      const png = await browser.screenshot(clip, 2);
-      const webp = await browser.evaluate<string>(
-        `(async () => { const img = new Image(); img.src = 'data:image/png;base64,${Buffer.from(png).toString('base64')}'; await img.decode(); const c = document.createElement('canvas'); c.width = ${WIDTH}; c.height = Math.round(${WIDTH} * img.height / img.width); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/webp', 0.86).split(',')[1]; })()`
-      );
-      const file = join(OUT, `${entry.name}-${mode}.webp`);
-      writeFileSync(file, Buffer.from(webp, 'base64'));
-      console.log(`${entry.name}-${mode}.webp`);
-    }
+/** How long to let an example settle, by the gallery's name: text that
+ *  arrives and runs that play are given time to finish. */
+const SETTLE: Record<string, number> = { 'from-a-model': 4000 };
+
+/** A WebP file's name for an entry and a mode. */
+export function pictureFile(name: string, mode: 'light' | 'dark'): string {
+  return `${name}-${mode}.webp`;
+}
+
+/** The part of the page a picture shows, in the page's coordinates: the
+ *  stage inside its border, or for a whole app its frame, cut to the
+ *  card's shape from the top. */
+const CLIP = `(() => {
+  const app = document.querySelector('.gallery-stage .app-frame');
+  const b = (app ?? document.querySelector('.gallery-stage')).getBoundingClientRect();
+  const width = b.width - 4;
+  const height = app ? Math.min(b.height - 4, Math.round(width * ${ASPECT})) : b.height - 4;
+  return { x: scrollX + b.x + 2, y: scrollY + b.y + 2, width, height };
+})()`;
+
+/** Takes one picture of an entry: its page opened at `origin`, in `mode`,
+ *  as WebP bytes. The browser's window is set to `PICTURE_SCREEN`. */
+export async function takePicture(
+  browser: Driver,
+  origin: string,
+  entry: GalleryEntry,
+  mode: 'light' | 'dark'
+): Promise<Uint8Array> {
+  const need = needOf(waitInPage(e => browser.evaluate(e)));
+  await browser.setScreen(PICTURE_SCREEN);
+  await browser.emulateMedia({ colorScheme: mode, reducedMotion: 'reduce' });
+  await browser.goto(`${origin}/examples/${entry.name}`);
+  await need("document.readyState === 'complete'");
+  await browser.evaluate(
+    `(document.documentElement.classList.toggle('dark', ${mode === 'dark'}), document.documentElement.classList.toggle('light', ${mode === 'light'}), true)`
+  );
+  await browser.evaluate(
+    "(document.querySelector('.gallery-stage').scrollIntoView({ block: 'center' }), true)"
+  );
+  if (entry.app) {
+    // The frame loads once the page has and it is in view, and shows once
+    // its page has drawn. The picture shows the poster's cards.
+    await need(
+      "document.querySelector('.gallery-stage .app-frame')?.dataset.appState === 'live'",
+      60_000
+    );
+    await browser.evaluate(
+      `(() => { const w = document.querySelector('.gallery-stage iframe').contentWindow; const d = w.document; const s = d.createElement('style'); s.textContent = '*{caret-color:transparent!important}'; d.head.append(s); const grid = d.querySelector('.grid'); w.scrollTo(0, grid ? grid.getBoundingClientRect().top + w.scrollY - 24 : 0); return true; })()`
+    );
+    await browser.evaluate(
+      "document.querySelector('.gallery-stage iframe').contentDocument.fonts.ready.then(() => true)"
+    );
+  } else {
+    await need(
+      "!!document.querySelector('.gallery-stage svg') && [...document.querySelectorAll('[data-drawsmith-status]')].every(d => d.dataset.drawsmithStatus !== 'loading')"
+    );
   }
-} finally {
-  await browser.close();
-  server.stop();
+  await browser.evaluate(
+    // The line that says how to use a framed app is the page's, not the
+    // app's, and stays out of its picture.
+    "(() => { const s = document.createElement('style'); s.textContent = '*{caret-color:transparent!important} .app-frame-hint{visibility:hidden!important}'; document.head.append(s); return document.fonts.ready.then(() => true); })()"
+  );
+  await Bun.sleep(SETTLE[entry.name] ?? 1500);
+  const node = PRESS[entry.name];
+  if (node) {
+    const at = await browser.evaluate<{ x: number; y: number }>(
+      `(() => { const r = document.querySelector('.gallery-stage [data-drawsmith-id="${node}"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`
+    );
+    await browser.mouse('move', at);
+    if (entry.name === 'floating-parts') {
+      await browser.mouse('down', at);
+      await browser.mouse('up', at);
+    }
+    await Bun.sleep(600);
+  }
+  const shot = async () => {
+    const clip = await browser.evaluate<{
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    }>(CLIP);
+    const png = await browser.screenshot(clip, 2);
+    const webp = await browser.evaluate<string>(
+      `(async () => { const img = new Image(); img.src = 'data:image/png;base64,${Buffer.from(png).toString('base64')}'; await img.decode(); const c = document.createElement('canvas'); c.width = ${WIDTH}; c.height = Math.round(${WIDTH} * img.height / img.width); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/webp', 0.86).split(',')[1]; })()`
+    );
+    return Buffer.from(webp, 'base64');
+  };
+  // Two pictures that agree: one taken while something still settled is
+  // taken again, for five seconds at most. Chrome draws a few edges of a busy
+  // page a shade differently from one frame to the next, so two that
+  // differ in a few scattered pixels agree.
+  let last = await shot();
+  let apart = 100;
+  for (let tries = 0; tries < 12; tries++) {
+    await Bun.sleep(400);
+    const next = await shot();
+    apart = next.equals(last)
+      ? 0
+      : await pictureDifference(browser, next, last, SETTLED_CHANNEL);
+    if (apart < SETTLED) return new Uint8Array(next);
+    last = next;
+  }
+  throw new Error(
+    `${entry.name}, ${mode}: the picture does not settle, ${apart.toFixed(3)}% of pixels apart`
+  );
+}
+
+/** How far two takes of one picture may differ and still agree, in
+ *  percent of pixels. */
+const SETTLED = 0.1;
+/** How far a pixel may move in a channel between two takes that agree:
+ *  a shade, which WebP spreads over its block from one changed edge. */
+const SETTLED_CHANNEL = 12;
+
+/** The share of pixels, in percent, that differ between two WebP
+ *  pictures by more than `channel` in any colour channel, read in the
+ *  page; 100 when their sizes differ. */
+export function pictureDifference(
+  browser: Driver,
+  a: Uint8Array,
+  b: Uint8Array,
+  channel = 0
+): Promise<number> {
+  return browser.evaluate<number>(
+    `(async () => {
+      const read = async b64 => { const img = new Image(); img.src = 'data:image/webp;base64,' + b64; await img.decode(); const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0); return g.getImageData(0, 0, c.width, c.height); };
+      const a = await read(${JSON.stringify(Buffer.from(a).toString('base64'))});
+      const b = await read(${JSON.stringify(Buffer.from(b).toString('base64'))});
+      if (a.width !== b.width || a.height !== b.height) return 100;
+      let n = 0;
+      for (let i = 0; i < a.data.length; i += 4)
+        if (Math.max(Math.abs(a.data[i] - b.data[i]), Math.abs(a.data[i + 1] - b.data[i + 1]), Math.abs(a.data[i + 2] - b.data[i + 2])) > ${channel}) n++;
+      return (100 * n) / (a.width * a.height);
+    })()`
+  );
+}
+
+if (import.meta.main) {
+  const only = argument('only')?.split(',');
+  mkdirSync(PICTURES, { recursive: true });
+  const server = serveSite(join(HERE, 'out'));
+  const browser = await openBrowser('chrome', {
+    width: PICTURE_SCREEN.width,
+    height: PICTURE_SCREEN.height,
+  });
+  try {
+    for (const entry of GALLERY) {
+      if (only && !only.includes(entry.name)) continue;
+      for (const mode of ['light', 'dark'] as const) {
+        const bytes = await takePicture(browser, server.origin, entry, mode);
+        const file = join(PICTURES, pictureFile(entry.name, mode));
+        const same =
+          existsSync(file) && Buffer.from(bytes).equals(readFileSync(file));
+        if (!same) writeFileSync(file, bytes);
+        console.log(
+          `${pictureFile(entry.name, mode)}${same ? ', the same' : ''}`
+        );
+      }
+    }
+  } finally {
+    await browser.close();
+    server.stop();
+  }
 }

@@ -6,6 +6,10 @@
  * `DecompressionStream`, which is why it answers with a promise.
  */
 import { inflatePage } from './inflate';
+
+export type { DrawioFileImported, DrawioFileResult } from './file';
+export { fromDrawioFile } from './file';
+
 import { type DrawioOptions, type DrawioResult, startDrawio } from './start';
 
 export type {
@@ -32,6 +36,8 @@ export { DRAWIO_WARNING_CODES } from './warnings';
  *   already has, is given another, with a warning.
  * - A compressed page is inflated with the platform's `DecompressionStream`
  *   (browsers, Node and Bun all have it); that is why it is asynchronous.
+ * - A link to another page is left out with a warning, since one page
+ *   cannot hold it: `fromDrawioFile` reads every page and keeps it.
  */
 export async function fromDrawio(
   text: string,

@@ -19,6 +19,7 @@ import { KEY_JOBS, type KeyJob } from './reference/keys';
 /** The job a binding does, for the group the page lists it in. */
 export function jobOf(binding: KeyBinding): KeyJob {
   if (binding.kind === 'mindmap') return 'mindmap';
+  if (binding.when === 'row') return 'rows';
   if ('command' in binding) {
     for (const [ability, names] of Object.entries(ABILITY_COMMANDS))
       if ((names as readonly string[]).includes(binding.command))

@@ -622,6 +622,9 @@ function actorHeads(): Sample {
  * lacks, which draws none and is reported. A frame with the high one
  * stands at the right and bottom edge of the picture, which must grow to
  * hold it, around a member with none.
+ *
+ * Two outlines are dashed, the plain node's and the frame that casts,
+ * whose padding of 24 also widens the room round its member.
  */
 export function sceneWords(): Sample {
   const box = { w: 150, h: 56 };
@@ -648,7 +651,7 @@ export function sceneWords(): Sample {
         {
           id: 'cast',
           label: 'A frame that casts',
-          style: { shadow: 'high' },
+          style: { shadow: 'high', dash: true, padding: 24 },
         },
       ],
       nodes: [
@@ -677,7 +680,14 @@ export function sceneWords(): Sample {
           ...box,
           style: { color: 'teal', opacity: 0.4 },
         },
-        { id: 'plain', label: 'Plain', x: 700, y: 56, ...box },
+        {
+          id: 'plain',
+          label: 'Plain',
+          x: 700,
+          y: 56,
+          ...box,
+          style: { dash: true },
+        },
         {
           id: 'inside',
           label: 'Inside',
@@ -824,8 +834,11 @@ export function hostShapes(): Sample {
  * turned a quarter, the port's line leaving from what is now its bottom;
  * an hourglass turned with its label below it, the label turned with it.
  * At the bottom a stack whose first member says 40 degrees, which a stack
- * ignores, and a manager with a report turned 15 degrees. Drawn with the
- * `card` shapes.
+ * ignores, and a manager with a report turned 15 degrees. On the right a
+ * delay mirrored across, its round side now on the left, with a line
+ * from a fixed place on its own left side, a trapezoid mirrored down, and
+ * a card mirrored both ways and turned 30 degrees, its cut corner now at
+ * the bottom right, its words upright. Drawn with the `card` shapes.
  */
 export function rotated(): Sample {
   const box = { w: 140, h: 56 };
@@ -900,6 +913,37 @@ export function rotated(): Sample {
         { id: 'second', label: 'Second', group: 'pile', w: 140, h: 48 },
         { id: 'lead', label: 'Lead', x: 640, y: 420, ...box },
         { id: 'report', label: 'Report', x: 640, y: 580, ...box, angle: 15 },
+        {
+          id: 'mirrored',
+          label: 'Mirrored',
+          shape: 'delay',
+          x: 860,
+          y: 240,
+          ...box,
+          flipX: true,
+          style: { shadow: 'high' },
+        },
+        {
+          id: 'over',
+          label: 'Upside down',
+          shape: 'trapezoid',
+          x: 860,
+          y: 420,
+          ...box,
+          flipY: true,
+        },
+        {
+          id: 'both',
+          label: 'Both ways',
+          shape: 'card',
+          x: 860,
+          y: 580,
+          ...box,
+          angle: 30,
+          flipX: true,
+          flipY: true,
+          style: { shadow: 'high' },
+        },
       ],
       edges: [
         {
@@ -916,6 +960,13 @@ export function rotated(): Sample {
           to: 'report',
           fromHead: 'none',
           toHead: 'none',
+        },
+        {
+          id: 'mirror-side',
+          from: 'mirrored',
+          to: 'over',
+          fromPort: 'left',
+          fromAt: 0.25,
         },
       ],
     },
@@ -1102,6 +1153,71 @@ export function richText(): Sample {
 }
 
 /** Every sample. */
+/**
+ * Lines and outlines dashed and dotted: a dotted frame, a dotted node, a
+ * dashed node beside them, a node whose dots change nothing because its
+ * outline is solid, a dotted line with an arrow and a dashed one. The
+ * dotted ones are drawn in the theme's dot pattern, the others as before.
+ */
+export function dashes(): Sample {
+  return {
+    name: 'dashes',
+    doc: {
+      version: 1,
+      kind: 'flowchart',
+      groups: [
+        {
+          id: 'later',
+          label: 'Planned',
+          style: { color: 'violet', dash: true, dashStyle: 'dotted' },
+        },
+      ],
+      nodes: [
+        { id: 'now', label: 'Shipped', style: { dash: true } },
+        {
+          id: 'next',
+          label: 'Planned',
+          group: 'later',
+          style: { color: 'violet', dash: true, dashStyle: 'dotted' },
+        },
+        {
+          id: 'maybe',
+          label: 'Solid',
+          shape: 'round',
+          style: { dashStyle: 'dotted' },
+        },
+        {
+          id: 'idea',
+          label: 'Idea',
+          shape: 'diamond',
+          style: { color: 'amber', dash: true, dashStyle: 'dotted' },
+        },
+      ],
+      edges: [
+        {
+          id: 'd1',
+          from: 'now',
+          to: 'next',
+          dash: true,
+          dashStyle: 'dotted',
+          label: 'soon',
+        },
+        { id: 'd2', from: 'now', to: 'maybe', dash: true },
+        {
+          id: 'd3',
+          from: 'maybe',
+          to: 'idea',
+          dash: true,
+          dashStyle: 'dotted',
+          toHead: 'open',
+          style: { strokeWidth: 2.4 },
+        },
+      ],
+    },
+    columns: 2,
+  };
+}
+
 export function samples(): Sample[] {
   return [
     shapes(),
@@ -1121,5 +1237,6 @@ export function samples(): Sample[] {
     rotated(),
     sequenceFree(),
     richText(),
+    dashes(),
   ];
 }

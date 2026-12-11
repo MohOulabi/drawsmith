@@ -21,7 +21,6 @@ import {
   defineKind,
   type EdgePath,
   type Id,
-  type Kind,
   type KindContext,
   type KindRead,
   type KindReadOptions,
@@ -35,7 +34,7 @@ import {
   type ShapeDefinition,
   type Sizes,
 } from '@drawsmith/core';
-import type { KindCommand, KindCommands, Op } from '@drawsmith/core/edit';
+import type { KindCommand, KindTypes, Op } from '@drawsmith/core/edit';
 import {
   between,
   fillWord,
@@ -510,7 +509,8 @@ function messageTurns(ctx: KindContext, moved: Id | undefined): Turn[] {
       line: { from: { x: left, y }, to: { x: right, y } },
       here: i === here,
       word: fillWord(
-        ctx.words[others[i - 1] ? 'messageAfter' : 'messageBefore'] ?? '',
+        ctx.words,
+        others[i - 1] ? 'messageAfter' : 'messageBefore',
         { name }
       ),
     });
@@ -552,7 +552,7 @@ function personTurns(ctx: KindContext, moved: Id | undefined): Turn[] {
       index: i,
       line: { from: { x, y: top }, to: { x, y: bottom } },
       here: i === here,
-      word: fillWord(ctx.words[a ? 'personAfter' : 'personBefore'] ?? '', {
+      word: fillWord(ctx.words, a ? 'personAfter' : 'personBefore', {
         name: near ? (unit.node(near.id)?.label ?? '') : '',
       }),
     });
@@ -589,7 +589,7 @@ function sending(ctx: KindContext, from: Id, pointer: Pointer): Landing | null {
     into: to,
     word: self
       ? (ctx.words.toSelf ?? '')
-      : fillWord(ctx.words.sends ?? '', {
+      : fillWord(ctx.words, 'sends', {
           name: ctx.node(to)?.label ?? '',
         }),
   };
@@ -697,7 +697,7 @@ function writeChat(doc: DiagramDoc): string {
 }
 
 /** The conversation. */
-export const chat: Kind = defineKind({
+export const chat = defineKind<KindTypes>({
   name: CHAT_KIND,
   label: 'Conversation',
   words: {
@@ -764,7 +764,7 @@ export const chat: Kind = defineKind({
     movePerson,
     setReply,
     replyTo,
-  } satisfies KindCommands,
+  },
   keys: {
     'Alt+ArrowUp': { command: 'reorderMessage', args: { by: -1 } },
     'Alt+ArrowDown': { command: 'reorderMessage', args: { by: 1 } },
@@ -830,7 +830,7 @@ export const chat: Kind = defineKind({
     if (doc.edges.length === 0) return [];
     const people = doc.nodes.map(n => n.label ?? n.id);
     return [
-      fillWord(words.tells ?? '', {
+      fillWord(words, 'tells', {
         count: doc.edges.length,
         people:
           people.length > 1

@@ -20,6 +20,7 @@ import {
   buildExample,
   type Need,
   needOf,
+  type Wait,
   waitInPage,
 } from '@drawsmith/checks/chrome';
 import { argument } from '@drawsmith/checks/command-line';
@@ -28,11 +29,22 @@ import { KNOWN_IN_WEBKIT } from '@drawsmith/checks/page-checks';
 export const STORE = 'window.editPage.stores[0]';
 export const SESSION = 'window.editPage.canvases[0].getSession()';
 
+/**
+ * An expression for the ids of the nodes or the lines drawn on the page,
+ * joined by commas in the order they stand along `axis` as a person sees
+ * them: read from the picture's own elements, never from the document.
+ */
+export function drawnOrder(kind: 'node' | 'edge', axis: 'x' | 'y'): string {
+  return `[...document.querySelectorAll('#editor g.drawsmith-${kind}[data-drawsmith-kind=${kind}]')].map(g => [g.getAttribute('data-drawsmith-id'), g.getBBox().${axis}]).sort((a, b) => a[1] - b[1]).map(p => p[0]).join()`;
+}
+
 export interface KindPage {
   readonly browser: Driver;
   readonly engine: Engine;
   readonly check: (name: string, ok: boolean, detail?: string) => void;
   readonly need: Need;
+  /** A wait that gives whether the expression came true in time. */
+  readonly wait: Wait;
   evaluate<T>(expression: string): Promise<T>;
   /** Opens the page and waits until `nodes` nodes are drawn. */
   open(page: string, nodes: number): Promise<void>;
@@ -44,6 +56,8 @@ export interface KindPage {
   linePoints(id: string): Promise<Point[]>;
   /** The middle of what `selector` finds, on screen. */
   centreOf(selector: string): Promise<Point>;
+  /** Waits until the view has stopped moving, as after a glide. */
+  still(): Promise<void>;
   /** A press and a let go at one place. */
   click(at: Point, modifiers?: number): Promise<void>;
   /** A drag in steps, the pointer held at the end until `held` is done. */
@@ -79,7 +93,8 @@ export async function kindPage(name: string): Promise<KindPage> {
   console.log(`${ENGINE_NAME[engine]}: ${browser.version}`);
 
   const evaluate = <T>(e: string): Promise<T> => browser.evaluate<T>(e);
-  const need = needOf(waitInPage(evaluate));
+  const wait = waitInPage(evaluate);
+  const need = needOf(wait);
   const toScreen = (at: Point) =>
     evaluate<Point>(
       `(() => { const p = ${SESSION}.viewport.toClient(${at.x}, ${at.y}); return { x: p.x, y: p.y }; })()`
@@ -89,6 +104,7 @@ export async function kindPage(name: string): Promise<KindPage> {
     engine,
     check: checks.check,
     need,
+    wait,
     evaluate,
     async open(file, nodes) {
       browser.errors.length = 0;
@@ -117,6 +133,17 @@ export async function kindPage(name: string): Promise<KindPage> {
       );
       if (!points) throw new Error(`${id} is not drawn`);
       return Promise.all(points.map(toScreen));
+    },
+    async still() {
+      const view = () =>
+        evaluate<string>(`JSON.stringify(${SESSION}.viewport.get())`);
+      let was = await view();
+      for (let i = 0; i < 40; i++) {
+        await Bun.sleep(100);
+        const now = await view();
+        if (now === was) return;
+        was = now;
+      }
     },
     centreOf: selector =>
       evaluate<Point>(`(() => {

@@ -21,7 +21,7 @@ export function say(
   key: string,
   fill: Readonly<Record<string, string>> = {}
 ): string {
-  return fillWord(ctx.words[key] ?? '', fill);
+  return fillWord(ctx.words, key, fill);
 }
 
 /** The words of element `id`: its name, else its label, on one line. */

@@ -13,6 +13,7 @@ import type { KindLookContext } from '../../svg/measure/kind-look';
 import { defineKind, type Kind } from '../kind';
 import type { KindHandle, KindLook, KindThing } from '../look';
 import type { KindContext, KindDrawn, Landing, Move, Way } from '../moves';
+import type { OwnKindTypes } from './types';
 
 /** How a topic looks where it hangs: the root bolder and larger, a
  *  first-level topic a pill filled with its colour, a leaf its text on a
@@ -313,7 +314,7 @@ function handles(ctx: KindContext, thing: KindThing): KindHandle[] {
  * kind given: a kind of the host's own name (`custom:<name>`) started
  * from this one is laid out and drawn by what it says.
  */
-export const mindMap: Kind = defineKind({
+export const mindMap: Kind<OwnKindTypes> = defineKind<OwnKindTypes>({
   name: 'mindmap',
   label: 'Mind map',
   words: {
@@ -322,7 +323,7 @@ export const mindMap: Kind = defineKind({
   },
   layout: 'radial',
   lines: 'branches',
-  look: look as Kind['look'],
+  look,
   editing: {
     byPosition: false,
     bends: false,

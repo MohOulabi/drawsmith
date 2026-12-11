@@ -12,19 +12,14 @@
 
 import type { DiagramDoc, Id } from '@drawsmith/core';
 import type { MarkStyle, Marks } from '@drawsmith/core/svg';
-import { eventMarks, RUN_MARKS, type RunEvent } from '@drawsmith/workflow/run';
+import { eventMarks, type RunEvent, runMarks } from '@drawsmith/workflow/run';
 import { isOff, type OrderStepTypes } from './step-types';
 
 /** The run's states, by the mark the page sets. */
 export const ORDER_MARKS: Readonly<Record<string, MarkStyle>> = {
   waiting: {},
-  running: { ...RUN_MARKS.running, color: 'indigo' },
-  held: { ...RUN_MARKS.held, color: 'indigo' },
-  done: { ...RUN_MARKS.done, color: 'indigo' },
-  failed: { ...RUN_MARKS.failed, color: 'indigo' },
+  ...runMarks('indigo'),
   skipped: { dash: true },
-  flowing: { ...RUN_MARKS.flowing, color: 'indigo' },
-  passed: { ...RUN_MARKS.passed, color: 'indigo' },
 };
 
 /** The marks a run starts with: every step waiting. */

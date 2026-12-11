@@ -12,14 +12,29 @@
   },
   "homepage": "https://github.com/MohOulabi/drawsmith#readme",
   "bugs": "https://github.com/MohOulabi/drawsmith/issues",
+  "keywords": [
+    "react",
+    "diagram",
+    "svg",
+    "mermaid",
+    "diagram-editor",
+    "flowchart",
+    "server-components"
+  ],
   "type": "module",
   "sideEffects": [
     "./dist/*.css"
   ],
+  "engines": {
+    "node": ">=22"
+  },
   "files": [
     "dist",
     "LICENSE"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",

@@ -207,6 +207,16 @@
           "target": "components/lineweight/icons/fit.tsx"
         },
         {
+          "path": "src/components/icons/flip-across.tsx",
+          "type": "registry:file",
+          "target": "components/lineweight/icons/flip-across.tsx"
+        },
+        {
+          "path": "src/components/icons/flip-down.tsx",
+          "type": "registry:file",
+          "target": "components/lineweight/icons/flip-down.tsx"
+        },
+        {
           "path": "src/components/icons/font.tsx",
           "type": "registry:file",
           "target": "components/lineweight/icons/font.tsx"
@@ -851,9 +861,12 @@
       "name": "swatch-picker",
       "type": "registry:component",
       "title": "Swatch picker",
-      "description": "The pigments as a row of swatches, a radio group read out by name, with their order, names and swatch classes, which the inspector’s colour fields and the context menu use.",
+      "description": "The pigments as a row of swatches, a radio group read out by name, with their order and names, and each swatch painted from the theme in force in the mode shown, which the inspector’s colour fields and the context menu use.",
       "dependencies": ["@drawsmith/core", "radix-ui"],
-      "registryDependencies": ["@lineweight/lw-utils"],
+      "registryDependencies": [
+        "@lineweight/lw-utils",
+        "@lineweight/lineweight-theme"
+      ],
       "files": [
         {
           "path": "src/components/swatch-picker.tsx",
@@ -1004,6 +1017,11 @@
           "path": "src/components/editor/floating.ts",
           "type": "registry:file",
           "target": "components/lineweight/editor/floating.ts"
+        },
+        {
+          "path": "src/components/editor/pages.ts",
+          "type": "registry:file",
+          "target": "components/lineweight/editor/pages.ts"
         }
       ]
     },
@@ -1419,7 +1437,7 @@
       "name": "import-dialog",
       "type": "registry:component",
       "title": "Import dialog",
-      "description": "Pasted, dropped or chosen Mermaid or JSON, read and described, then replacing the diagram or added beside it as one undo step.",
+      "description": "Pasted, dropped or chosen Mermaid or JSON, read and described, then replacing the diagram or added beside it as one undo step; in an editor with pages, a file of pages opened whole or added, and a diagram added as a page of its own.",
       "dependencies": ["@drawsmith/core", "@drawsmith/react"],
       "files": [
         {
@@ -1493,13 +1511,23 @@
       "name": "editor",
       "type": "registry:block",
       "title": "Editor",
-      "description": "The whole editor in the host’s box: a header slot, the document bar, the tool rail, the canvas with its zoom control and the bar shown while text arrives, and columns for lists and panels that collapse and open over the canvas when narrow.",
-      "dependencies": ["@drawsmith/core", "@drawsmith/react"],
+      "description": "The whole editor in the host’s box: a header slot, the document bar, the tool rail, the canvas with its zoom control and the bar shown while text arrives, columns for lists and panels that collapse and open over the canvas when narrow, and, given a file of pages, a strip of page tabs under the canvas.",
+      "dependencies": ["@drawsmith/core", "@drawsmith/react", "radix-ui"],
       "files": [
         {
           "path": "src/components/editor/editor-shell.tsx",
           "type": "registry:file",
           "target": "components/lineweight/editor/editor-shell.tsx"
+        },
+        {
+          "path": "src/components/editor/file-pages.tsx",
+          "type": "registry:file",
+          "target": "components/lineweight/editor/file-pages.tsx"
+        },
+        {
+          "path": "src/components/editor/page-strip.tsx",
+          "type": "registry:file",
+          "target": "components/lineweight/editor/page-strip.tsx"
         }
       ],
       "registryDependencies": [
@@ -1513,12 +1541,16 @@
         "@lineweight/icons",
         "@lineweight/import-dialog",
         "@lineweight/lineweight-theme",
+        "@lineweight/lw-button",
         "@lineweight/lw-direction",
+        "@lineweight/lw-dropdown-menu",
         "@lineweight/lw-portal-container",
+        "@lineweight/lw-toolbar",
         "@lineweight/lw-tooltip",
         "@lineweight/lw-utils",
         "@lineweight/node-picker",
         "@lineweight/selection-bar",
+        "@lineweight/swatch-picker",
         "@lineweight/template-dialog",
         "@lineweight/text-bar",
         "@lineweight/tool-rail",
@@ -1627,7 +1659,11 @@
         "@drawsmith/react",
         "@drawsmith/workflow"
       ],
-      "registryDependencies": ["@lineweight/icons", "@lineweight/lw-button"],
+      "registryDependencies": [
+        "@lineweight/icons",
+        "@lineweight/lw-button",
+        "@lineweight/lw-utils"
+      ],
       "files": [
         {
           "path": "src/components/workflow/run-panel.tsx",

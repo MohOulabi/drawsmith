@@ -178,4 +178,26 @@ describe('layout in a worker', () => {
       warn.mockRestore();
     }
   });
+
+  it("knows Vite's cache in a folder of the host's own, and says it once per page", async () => {
+    // A `cacheDir` outside node_modules: the files are still in `deps`,
+    // served with Vite's print.
+    const moved =
+      'http://localhost:5173/@fs/app/.cache/vite/deps/@drawsmith_core_internal_layout_layered.js?v=1629e950';
+    expect(inViteDevCache(moved)).toBe(true);
+    expect(inViteDevCache('http://localhost:5173/deps/layered.js')).toBe(false);
+    expect(mainThreadNote(moved).message, 'the note names the two lines').toBe(
+      VITE_WORKER_ADVICE
+    );
+    // A second copy of the module in the same page says nothing again.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      vi.resetModules();
+      const copy = await import('./elk-runner');
+      expect(copy.mainThreadNote(moved).message).toBe(VITE_WORKER_ADVICE);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });

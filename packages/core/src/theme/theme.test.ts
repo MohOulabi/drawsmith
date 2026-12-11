@@ -13,6 +13,7 @@ import {
   onTint,
   softTint,
   TEXT_CONTRAST,
+  themeSwatches,
 } from './theme';
 
 describe('mixOklab', () => {
@@ -90,6 +91,36 @@ describe('the theme', () => {
     );
   });
 
+  it("answers a root that says system with the reader's setting, in the colours of the named modes", () => {
+    const css = themeCss(DEFAULT_THEME);
+    const bodyAt = (at: number): string => {
+      const start = css.indexOf('{', at) + 1;
+      return css.slice(start, css.indexOf('}', start)).replace(/\s+/g, ' ');
+    };
+    const system = ':where([data-drawsmith-mode="system"]) {';
+    const light = css.indexOf(system);
+    const media = css.indexOf('@media (prefers-color-scheme: dark) {\n  ');
+    expect(light).toBeGreaterThan(css.indexOf('.dark,'));
+    expect(css.indexOf(system, media)).toBe(media + 40);
+    expect(bodyAt(light)).toBe(bodyAt(css.indexOf(':root,')));
+    expect(bodyAt(media + 40)).toBe(bodyAt(css.indexOf('.dark,')));
+  });
+
+  it('scopes a theme to a root that says system only when asked', () => {
+    const theme = createTheme({ dark: { palette: { teal: '#eeeeee' } } });
+    const plain = scopedThemeCss(theme, '[data-x]');
+    expect(scopedThemeCss(theme, '[data-x]', 'light')).toBe(plain);
+    expect(scopedThemeCss(theme, '[data-x]', 'page')).toBe(plain);
+    const css = scopedThemeCss(theme, '[data-x]', 'system');
+    const rule = '[data-x][data-drawsmith-mode="system"]{';
+    const at = css.indexOf(rule);
+    expect(at).toBeGreaterThan(-1);
+    expect(css.slice(0, at)).toBe(plain.slice(0, at));
+    expect(css.slice(at)).toMatch(
+      /^\[data-x\]\[data-drawsmith-mode="system"\]\{[^}]*--drawsmith-teal:#[0-9a-f]+;[^}]*\}@media \(prefers-color-scheme:dark\)\{\[data-x\]\[data-drawsmith-mode="system"\]\{[^}]*--drawsmith-teal:#eeeeee;[^}]*\}\}/
+    );
+  });
+
   it('scopes embedded colours to the diagram', () => {
     expect(embeddedCss(DEFAULT_THEME, 'page', 'x')).toBe('');
     const light = embeddedCss(DEFAULT_THEME, 'light', 'd1');
@@ -143,10 +174,33 @@ describe('the theme', () => {
     expect(rules[2]).toContain('--drawsmith-teal:#111111;');
     expect(rules[3]).toContain('--drawsmith-teal:#eeeeee;');
     // Every variable theme.css sets is set here too, so nothing of the
-    // page's theme shows through.
+    // page's theme shows through, but the editor's colours the theme keeps
+    // as the default's: the dark selection and the guides.
     const names = (text: string): string[] =>
       [...text.matchAll(/(--drawsmith-[a-z-]+)\s*:/g)].map(m => m[1] ?? '');
-    expect(new Set(names(css))).toEqual(new Set(names(themeCss(theme))));
+    const all = new Set(names(themeCss(theme)));
+    all.delete('--drawsmith-guide');
+    expect(new Set(names(css))).toEqual(all);
+    expect(rules[1]).not.toContain('--drawsmith-selection');
+    expect(rules[3]).not.toContain('--drawsmith-selection');
+  });
+
+  it("leaves the editor's colours to the page where the theme keeps the default ones", () => {
+    // A theme that chooses only other fonts lets a page's own selection
+    // colour, such as a design system's token, reach the editor.
+    const css = scopedThemeCss(
+      createTheme({ fonts: { mono: 'Menlo' } }),
+      '[data-x]'
+    );
+    expect(css).not.toContain('--drawsmith-selection');
+    expect(css).not.toContain('--drawsmith-guide');
+    const dark = scopedThemeCss(
+      createTheme({ dark: { selection: '#86b0d5', guide: '#86b0d5' } }),
+      '[data-x]'
+    ).split('}');
+    expect(dark[0]).not.toContain('--drawsmith-selection');
+    expect(dark[1]).toContain('--drawsmith-selection:#86b0d5;');
+    expect(dark[1]).toContain('--drawsmith-guide:#86b0d5;');
   });
 });
 
@@ -338,5 +392,25 @@ describe('text in a colour', () => {
     expect(onTint(DEFAULT_THEME, 'dark', 'indigo')).toBe(
       DEFAULT_THEME.light.ink
     );
+  });
+});
+
+describe("a theme's swatches", () => {
+  it('are each palette key with the values its variables take in both modes', () => {
+    const theme = createTheme({ paletteNames: { rose: 'Madder' } });
+    const swatches = themeSwatches(theme);
+    expect(swatches.map(s => s.key)).toEqual([...PALETTE_KEYS]);
+    for (const mode of ['light', 'dark'] as const) {
+      const vars = new Map(themeVariables(theme, mode));
+      for (const s of swatches) {
+        expect(s[mode]).toEqual({
+          color: vars.get(`--drawsmith-${s.key}`),
+          ink: vars.get(`--drawsmith-${s.key}-ink`),
+          on: vars.get(`--drawsmith-${s.key}-on`),
+        });
+      }
+    }
+    expect(swatches.find(s => s.key === 'rose')?.name).toBe('Madder');
+    expect(swatches.find(s => s.key === 'teal')?.name).toBe('teal');
   });
 });

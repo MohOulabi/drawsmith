@@ -3,13 +3,14 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   server: { port: 3156, strictPort: true },
   preview: { port: 3156, strictPort: true },
-  /* index.html links to the two pages, one kind each. */
+  /* index.html links to the three pages, one kind each. */
   build: {
     rolldownOptions: {
       input: {
         main: 'index.html',
         timeline: 'timeline.html',
         chat: 'chat.html',
+        callFlow: 'call-flow.html',
       },
     },
   },

@@ -274,3 +274,175 @@
     grid-column: 1;
   }
 }
+
+/* ---------------------------------------------------- the lead piece */
+.gallery-lead {
+  margin-top: var(--lw-space-7);
+}
+.gallery-lead-head {
+  display: grid;
+  gap: var(--lw-space-2);
+  margin-bottom: var(--lw-space-4);
+}
+.gallery-lead-head h2 {
+  font-size: var(--lw-type-h2);
+}
+.gallery-lead-title {
+  text-decoration: none;
+}
+.gallery-lead-title:hover {
+  text-decoration: underline;
+}
+.gallery-lead-head p {
+  max-width: 62ch;
+  color: var(--lw-ink-soft);
+}
+.gallery-lead-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lw-space-2) var(--lw-space-5);
+  font-size: var(--lw-type-ui);
+}
+.gallery-lead-links a {
+  color: var(--lw-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* A whole app in a frame, over the card's pictures of it until it has
+   drawn. Its height is the window's, short of the page's own bars, so
+   the reader scrolls the poster inside it and the gallery below stays
+   in reach. */
+.app-frame {
+  position: relative;
+  height: clamp(520px, 84vh, 900px);
+  border: var(--lw-stroke-hair) solid var(--lw-rule-strong);
+  border-radius: var(--lw-radius-soft);
+  overflow: hidden;
+  background: var(--drawsmith-bg);
+}
+.app-frame-tall {
+  height: clamp(560px, 88vh, 1040px);
+}
+.app-frame .app-frame-picture {
+  position: absolute;
+  inset: 0;
+  border: 0;
+}
+.app-frame .app-frame-picture img {
+  height: 100%;
+  aspect-ratio: auto;
+  object-fit: cover;
+  object-position: top center;
+}
+.app-frame iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  opacity: 0;
+}
+.app-frame iframe.app-frame-live {
+  opacity: 1;
+}
+/* While the frame leaves swipes and the wheel to the page a cover lies
+   over it, with a line at its foot that says how to use it. */
+.app-frame-cover {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+.app-frame-hint {
+  position: absolute;
+  inset-inline: 0;
+  bottom: var(--lw-space-3);
+  width: max-content;
+  max-width: calc(100% - 2 * var(--lw-space-3));
+  margin: 0 auto;
+  padding: var(--lw-space-1) var(--lw-space-3);
+  border: var(--lw-stroke-hair) solid var(--lw-rule-strong);
+  border-radius: var(--lw-radius-soft);
+  background: var(--lw-ground-float);
+  color: var(--lw-ink);
+  font-size: var(--lw-type-ui);
+  pointer-events: none;
+}
+/* The stage of a whole app is the frame itself, with no room round it. */
+.gallery-stage.app-stage {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.app-stage-foot {
+  margin-top: var(--lw-space-3);
+  font-size: var(--lw-type-ui);
+}
+.app-stage-foot a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ------------------------------------------------ how it is made */
+.made {
+  margin-top: var(--lw-space-8);
+  padding-top: var(--lw-space-6);
+  border-top: var(--lw-stroke-line) solid var(--lw-ink);
+}
+.made > h2 {
+  font-size: var(--lw-type-h2);
+}
+.made-lead {
+  max-width: 62ch;
+  margin-top: var(--lw-space-2);
+  color: var(--lw-ink-soft);
+}
+.made-points {
+  list-style: none;
+  counter-reset: made;
+  margin: var(--lw-space-6) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--lw-space-7);
+}
+.made-point {
+  counter-increment: made;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: var(--lw-space-4) var(--lw-space-7);
+  align-items: start;
+}
+.made-words {
+  position: sticky;
+  top: calc(var(--lw-space-9) + var(--lw-space-5));
+}
+.made-words h3 {
+  font-size: var(--lw-type-h3);
+  margin-bottom: var(--lw-space-2);
+}
+.made-words h3::before {
+  content: counter(made, decimal-leading-zero);
+  margin-inline-end: var(--lw-space-3);
+  font: 500 var(--lw-type-ui) var(--lw-font-code);
+  color: var(--lw-ink-soft);
+}
+.made-words p {
+  max-width: 46ch;
+  color: var(--lw-ink-soft);
+}
+.made-code {
+  min-width: 0;
+}
+.made-code .code-block {
+  margin: 0;
+}
+@media (max-width: 860px) {
+  .made-point {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .made-words {
+    position: static;
+  }
+}

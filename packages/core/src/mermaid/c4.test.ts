@@ -89,6 +89,19 @@ describe('the C4 parser', () => {
 });
 
 describe('C4 diagrams', () => {
+  it('reads a correct diagram with no warning', () => {
+    const r = read(
+      [
+        'Person(customer, "Customer", "Buys bread")',
+        'Enterprise_Boundary(shop, "Shop") {',
+        '  System(web, "Web shop", "Takes orders")',
+        '}',
+        'Rel(customer, web, "Orders from", "HTTPS")',
+      ].join('\n')
+    );
+    expect(r.warnings).toEqual([]);
+  });
+
   it('reads elements as nodes with their type, name, technology and description', () => {
     const r = read(
       [

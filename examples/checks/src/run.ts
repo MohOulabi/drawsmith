@@ -14,6 +14,11 @@
 // side by side, and then `--share timed` alone. `--jobs 1` runs every
 // script whole, one after another in the order given.
 //
+// A bar on time that missed while the machine was too busy to judge it
+// prints as `busy` and fails nothing (see timing.ts); the run ends by
+// listing every such check under its script, so a person knows what to run
+// again alone.
+//
 // Once a script fails no other is started, as `&&` between them would do,
 // and the run ends with that script's exit status. `--match` keeps only
 // the scripts whose names hold one of the words given. Other arguments,
@@ -27,6 +32,7 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { NOT_JUDGED } from './checks.ts';
 
 /** How many scripts run side by side unless `--jobs` says otherwise. */
 const JOBS = 3;
@@ -77,15 +83,30 @@ for (const script of scripts) {
 const build = mkdtempSync(join(tmpdir(), 'drawsmith-example-build-'));
 let code = 0;
 
+/** The checks not judged for a busy machine, by the job that printed
+ *  them. */
+const unjudged: [job: string, check: string][] = [];
+
+/** Keeps the name of each check `text` says was not judged. */
+function noteUnjudged(job: string, text: string): void {
+  for (const line of text.split('\n'))
+    if (line.startsWith(`${NOT_JUDGED} `))
+      unjudged.push([
+        job,
+        line.slice(NOT_JUDGED.length + 1).split('  (')[0] ?? '',
+      ]);
+}
+
 /** Runs one job and gives its exit status. `quiet` keeps what it prints
- *  until it ends, so scripts side by side do not print into each other. */
+ *  until it ends, so scripts side by side do not print into each other;
+ *  otherwise it is printed as it comes. Either way it is read for checks
+ *  that were not judged. */
 async function run([script, ...own]: Job, quiet: boolean): Promise<number> {
   const at = Date.now();
   const name = [script, ...own].join(' ');
-  const to = quiet ? 'pipe' : 'inherit';
   const child = Bun.spawn(
     ['bun', join('scripts', script), ...own, ...passed, '--build', build],
-    { cwd: here, stdout: to, stderr: to }
+    { cwd: here, stdout: 'pipe', stderr: quiet ? 'pipe' : 'inherit' }
   );
   if (quiet) {
     const [out, errors] = await Promise.all([
@@ -93,7 +114,18 @@ async function run([script, ...own]: Job, quiet: boolean): Promise<number> {
       new Response(child.stderr as ReadableStream).text(),
     ]);
     process.stdout.write(`\n== ${name}\n${out}${errors}`);
-  } else console.log(`\n== ${name}`);
+    noteUnjudged(name, out);
+  } else {
+    console.log(`\n== ${name}`);
+    const decoder = new TextDecoder();
+    let text = '';
+    const reader = (child.stdout as ReadableStream<Uint8Array>).getReader();
+    for (let r = await reader.read(); !r.done; r = await reader.read()) {
+      process.stdout.write(r.value);
+      text += decoder.decode(r.value, { stream: true });
+    }
+    noteUnjudged(name, text);
+  }
   const status = await child.exited;
   console.log(
     `${name}: ${status ? 'failed' : 'passed'} in ${((Date.now() - at) / 1000).toFixed(1)} s`
@@ -132,6 +164,13 @@ try {
     console.log(
       `${scripts.length} scripts passed in ${((Date.now() - started) / 1000).toFixed(1)} s`
     );
+  if (unjudged.length) {
+    console.log(
+      `\n--busy ${unjudged.length} not judged, the machine too busy to hold their bars; run each script again alone on a quiet machine:`
+    );
+    for (const [job, check] of unjudged)
+      console.log(`--busy   ${job}: ${check}`);
+  }
 } finally {
   rmSync(build, { recursive: true, force: true });
 }

@@ -5,6 +5,7 @@ import { cpSync, existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { argument } from './command-line.ts';
+import { MOST_STRETCHED, slownessLog, stretchedWords } from './machine.ts';
 
 const CANDIDATES = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -79,7 +80,7 @@ export class Cdp {
 
 /** How long a check waits for something in the page by default: long
  *  enough for a first load, the layout worker and the font tables on a
- *  machine busy with other builds. */
+ *  quiet machine. Every wait is stretched on a busy one (`waitInPage`). */
 export const WAIT_MS = 30_000;
 
 /** A wait for an expression to be true in the page, for at most `ms`:
@@ -92,22 +93,35 @@ export type Need = (expression: string, ms?: number) => Promise<void>;
 
 /**
  * A wait for an expression to be true in the page, polled, for at most
- * `ms`. A page that is still loading (or navigating) reads as not yet. On
- * running out it says what it waited for, so a check that fails after it
- * names the cause. A check that goes on after it uses what it returned;
- * one that cannot go on without it uses `needOf`.
+ * `ms` on a quiet machine. On a busy one it waits longer, by the mean of
+ * the machine's slowness read while it waits (once a second), at most
+ * `MOST_STRETCHED` times. A page that is still loading (or navigating)
+ * reads as not yet. On running out it says what it waited for and how
+ * long, stretched or not, so a check that fails after it names the cause.
+ * A check that goes on after it uses what it returned; one that cannot go
+ * on without it uses `needOf`.
  */
 export function waitInPage(
   evaluate: (expression: string) => Promise<unknown>
 ): Wait {
   return async (expression, ms = WAIT_MS) => {
-    const end = Date.now() + ms;
-    while (Date.now() < end) {
+    const start = Date.now();
+    const log = slownessLog();
+    let read = 0;
+    let stretch = 1;
+    for (;;) {
       if (await evaluate(expression).catch(() => false)) return true;
+      const now = Date.now();
+      if (now - read >= 1000) {
+        log.read();
+        read = now;
+      }
+      stretch = Math.min(MOST_STRETCHED, log.mean());
+      if (now - start >= ms * stretch) break;
       await Bun.sleep(25);
     }
     console.log(
-      `     gave up after ${ms / 1000} s waiting for: ${expression.slice(0, 200)}`
+      `     gave up after ${stretchedWords(ms, stretch)} waiting for: ${expression.slice(0, 200)}`
     );
     return false;
   };

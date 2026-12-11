@@ -12,8 +12,10 @@
    The one exception is an arc whose ellipse is rotated by an angle that is
    not a multiple of 90 degrees, which no built-in shape draws.
 
-   This file imports nothing, so any module can use it, and it is not
-   exported from the package's main entry. */
+   This file imports only the path reader beside it, so any module can use
+   it, and it is not exported from the package's main entry. */
+
+import { pathTokens } from './path-tokens';
 
 /** A point. */
 export interface OutlinePoint {
@@ -37,7 +39,6 @@ const TURNS: readonly [maxRadius: number, cos: number, sin: number][] = [
   [Number.POSITIVE_INFINITY, 0.9999952938095762, 0.003067956762965976],
 ];
 
-const NUMBER_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/;
 const ARGS: Record<string, number> = {
   M: 2,
   L: 2,
@@ -50,45 +51,6 @@ const ARGS: Record<string, number> = {
   A: 7,
   Z: 0,
 };
-
-/** Splits path data into commands and their numbers. Undefined when the
- *  data is not valid path data. */
-function tokens(d: string): { cmd: string; args: number[] }[] | undefined {
-  const out: { cmd: string; args: number[] }[] = [];
-  let i = 0;
-  let current: { cmd: string; args: number[] } | undefined;
-  while (i < d.length) {
-    const ch = d[i] as string;
-    if (ch === ' ' || ch === ',' || ch === '\n' || ch === '\t' || ch === '\r') {
-      i++;
-      continue;
-    }
-    if (/[MmLlHhVvCcSsQqTtAaZz]/.test(ch)) {
-      current = { cmd: ch, args: [] };
-      out.push(current);
-      i++;
-      continue;
-    }
-    if (!current) return undefined;
-    // Arc flags may be written as single digits with nothing between them.
-    const upper = current.cmd.toUpperCase();
-    const slot = current.args.length % 7;
-    if (
-      upper === 'A' &&
-      (slot === 3 || slot === 4) &&
-      (ch === '0' || ch === '1')
-    ) {
-      current.args.push(ch === '1' ? 1 : 0);
-      i++;
-      continue;
-    }
-    const m = NUMBER_RE.exec(d.slice(i));
-    if (!m) return undefined;
-    current.args.push(Number(m[0]));
-    i += m[0].length;
-  }
-  return out;
-}
 
 function turnFor(r: number): [number, number] {
   for (const [max, c, s] of TURNS) if (r <= max) return [c, s];
@@ -232,7 +194,7 @@ function quadratic(p: number[], out: OutlinePoint[]): void {
  * same order, for a reader that writes the polygons back as a path.
  */
 export function flattenPath(d: string, closed?: boolean[]): OutlinePolygon[] {
-  const list = tokens(d);
+  const list = pathTokens(d);
   if (!list) return [];
   const polygons: OutlinePolygon[] = [];
   let poly: OutlinePolygon = [];

@@ -89,6 +89,12 @@ export interface KindUnit {
  * else: the layout inside a kind carries no `editing` of its own.
  */
 export interface KindEditing extends LayoutEditing {
+  /** Whether a person may choose the shape of a node whose shape the
+   *  kind's `look` gives. Absent: no, since the look draws over any shape
+   *  chosen, and an inspector offers no shape for such a node; true for
+   *  a look that reads the node's own shape. A node the look gives no
+   *  shape keeps its shape picker either way. */
+  readonly reshape?: boolean;
   /** Whether a line's ends are drawn as the document says: its arrowheads,
    *  and the side and place where each end meets its node. False for a
    *  kind whose layout sets them itself, so nothing offers to set them.
@@ -112,6 +118,22 @@ export interface KindEditing extends LayoutEditing {
     unit: KindUnit,
     element: DiagramNode | DiagramEdge | DiagramGroup
   ): readonly Id[];
+  /**
+   * The fields of the kind's elements that hold the id of another element,
+   * each a dot path to an id or a list of ids (`'meta.stage'`, as a
+   * milestone names its stage). A copy names the copy of what it named:
+   * copying, `duplicate` and `paste` give the copies new ids and rename
+   * what these fields name to match, and text that arrives under ids
+   * already taken has them renamed the same way. Copying also takes
+   * along every element whose field names one copied, as a lifeline's
+   * bars come with it. A field naming something not copied keeps the id
+   * as written, so a copy pasted beside its source names the same thing;
+   * where that names nothing in the document it lands in, `needs` is
+   * what leaves the copy out. The fields of every kind given are read on
+   * every copy. Absent: none, and ids inside `meta` are copied as they
+   * are.
+   */
+  readonly idFields?: readonly string[];
   /**
    * The ways a person moves the kind's things by hand, by a name of the
    * kind's own. A press on a thing a move is for starts that move: the
@@ -294,6 +316,11 @@ export interface KindNode {
   readonly h?: number;
   /** Its look, as a node's own `style`. Absent: the theme's. */
   readonly style?: NodeStyle;
+  /** The icon a new one has, by its name in the icon sets the editor
+   *  draws with (a built-in such as `user`, or a set's `prefix:name`).
+   *  The rail shows it on the node's button. Absent: none, and the rail
+   *  shows the shape. */
+  readonly icon?: string;
 }
 
 /** The editor's own actions a kind's menu row may do in place of a
@@ -421,16 +448,50 @@ export interface KindRule {
   check(doc: DiagramDoc): readonly Finding[];
 }
 
+/** A built-in layout a kind may name as its `layout`: one a document may
+ *  name, or `sequence`, which only a kind and a group's rule name. */
+export type KindBuiltinLayout = BuiltinLayout | 'sequence';
+
+/**
+ * The types of the three parts of a kind that only the drawing steps or
+ * an editor call, as this entry holds them: loose, because the main entry
+ * may not reach the theme or the commands. `KindTypes` from
+ * `@drawsmith/core/edit` holds them as they are given; write a kind as
+ * `defineKind<KindTypes>({ ... })` and each is typed with no cast.
+ */
+export interface AnyKindTypes {
+  /** `Kind.look`. */
+  readonly look: (node: DiagramNode, ctx: never) => KindLook | undefined;
+  /** `Kind.canConnect`. */
+  readonly canConnect: (question: never) => unknown;
+  /** `Kind.commands`. */
+  readonly commands: {
+    readonly [name: string]:
+      | {
+          readonly run: (ctx: never, args: never) => unknown;
+          readonly takesArgs?: boolean;
+          readonly needs?: readonly string[];
+        }
+      | undefined;
+  };
+}
+
 /**
  * A diagram kind of the host's own. A document names it in its `kind`,
  * and a group names it as its `layout.name` to hold a unit of the kind
  * beside other things on a canvas. Make one with `defineKind`.
+ *
+ * `T` types the parts only an editor or the drawing steps call (`look`,
+ * `canConnect` and `commands`). Every list of kinds takes a kind of any
+ * `T`; a kind made with `defineKind<KindTypes>` has them typed as they
+ * are given.
  */
-export interface Kind {
+export interface Kind<T extends AnyKindTypes = AnyKindTypes> {
   /** `custom:<name>`, as a document or a group's rule names it. */
   readonly name: string;
-  /** Its name in words, as a person reads it: the export and import
-   *  dialogs, the region's chip and the element list show it, and a
+  /** Its name in words, as a person reads it: the import dialog, the
+   *  dialog that saves in other formats, the region's chip and the
+   *  element list show it, and a
    *  screen reader hears it as the diagram's title. A host gives it in
    *  another language through the editor's dictionary (`labels.kinds`).
    *  Absent: made from its name (`custom:timeline` reads `Timeline`). */
@@ -473,9 +534,11 @@ export interface Kind {
   /** How its things are placed: a built-in layout's name, or a layout of
    *  its own. A document of this kind is laid out by it whatever its own
    *  `layout` says, and so is a group whose rule is the kind's name.
-   *  Absent: a document of this kind is laid out as its `layout` says, as
-   *  a plain diagram is. */
-  readonly layout?: BuiltinLayout | KindLayout;
+   *  `sequence` lays its things out, draws them and edits them as a
+   *  sequence diagram, which a kind made with `extends: sequence` has
+   *  from the library's own. Absent: a document of this kind is laid out
+   *  as its `layout` says, as a plain diagram is. */
+  readonly layout?: KindBuiltinLayout | KindLayout;
   /** How its lines are drawn. `'branches'`: as the branches of a tree,
    *  read from the unit's lines, the first line into a node being the
    *  one from its parent. Each first-level node takes the next of the
@@ -506,20 +569,11 @@ export interface Kind {
    *  placed by hand and no line is bent), and for a layout of the kind's
    *  own, or none, a plain diagram's. */
   readonly editing?: KindEditing;
-  /** Its commands, by a short name, each an object with `run`. Only an
-   *  editor reads them, so they are typed where the commands are:
-   *  write the record as a `KindCommands` from `@drawsmith/core/edit`,
+  /** Its commands, by a short name, each an object with `run`: a
+   *  `KindCommands` record in a kind made with `defineKind<KindTypes>`,
    *  which says what each is given and what a short name that is a
    *  built-in command's means. Absent: none. */
-  readonly commands?: {
-    readonly [name: string]:
-      | {
-          readonly run: (ctx: never, args: never) => unknown;
-          readonly takesArgs?: boolean;
-          readonly needs?: readonly string[];
-        }
-      | undefined;
-  };
+  readonly commands?: T['commands'];
   /** Its keys, by chord; see `KindKeys`. Absent: none. */
   readonly keys?: KindKeys;
   /**
@@ -527,15 +581,14 @@ export interface Kind {
    * `canConnect` is (while a line is dragged, at its drop, and by every
    * command that makes or moves a line), about each line one of whose
    * ends lies in a unit of the kind. The editor's `canConnect` is asked
-   * first, and a line is made only where both say yes. Only an editor
-   * asks it, so it is typed where the commands are: write it as a
-   * `CanConnect` from `@drawsmith/core/edit`. One that throws counts as
-   * yes. Use it to refuse a line by its two ends, wherever the line is
+   * first, and a line is made only where both say yes. In a kind made
+   * with `defineKind<KindTypes>` it is a `CanConnect`, asked a
+   * `ConnectQuestion`. One that throws counts as yes. Use it to refuse a line by its two ends, wherever the line is
    * made. Whether a thing may start a line at all, before the other end
    * is known, is `editing.connectsFrom`. Absent: every line the editor
    * allows.
    */
-  readonly canConnect?: (question: never) => unknown;
+  readonly canConnect?: T['canConnect'];
   /**
    * What one of its nodes looks like where it stands: the shape, the text
    * style, the padding and the paint it takes from its place in the unit,
@@ -545,12 +598,11 @@ export interface Kind {
    * same node and unit. Undefined: the node as it is. One that throws
    * counts as undefined. Absent: every node as it is.
    *
-   * What it is given is typed where the theme is: write its second
-   * parameter as a `KindLookContext` from `@drawsmith/core/svg`, which
-   * holds the unit's own document, the theme in force, the direction and
-   * a memo for the whole unit.
+   * In a kind made with `defineKind<KindTypes>` its second argument is a
+   * `KindLookContext`: the unit's own document, the theme in force, the
+   * direction and a memo for the whole unit.
    */
-  look?(node: DiagramNode, ctx: never): KindLook | undefined;
+  readonly look?: T['look'];
   /**
    * The handles it shows by one of its things: asked for each selected
    * node and line of a unit of the kind and for the node under the
@@ -591,9 +643,9 @@ export type KindEntries<T> = { readonly [K in keyof T]?: T[K] | null };
  * What `defineKind` is given: a kind's fields, and optionally the kind to
  * start from.
  */
-export interface KindSpec
+export interface KindSpec<T extends AnyKindTypes = AnyKindTypes>
   extends Omit<
-    Kind,
+    Kind<T>,
     'editing' | 'commands' | 'keys' | 'words' | 'nodes' | 'rules'
   > {
   /** The kind to start from. A field that holds entries by name
@@ -612,7 +664,7 @@ export interface KindSpec
     readonly moves?: KindEntries<NonNullable<KindEditing['moves']>> | null;
   };
   /** As `Kind.commands`. A command given as `null` is left out. */
-  readonly commands?: KindEntries<NonNullable<Kind['commands']>>;
+  readonly commands?: KindEntries<T['commands']>;
   /** As `Kind.keys`. A chord given as `null` is left out: chords are
    *  matched as written, so write one as the kind started from does. */
   readonly keys?: KindEntries<KindKeys>;
@@ -672,11 +724,19 @@ function mergeEntries(
  * others. The kind it returns holds no `extends` and no `null`: whatever
  * reads a kind reads it as written.
  *
+ * Give it `KindTypes` from `@drawsmith/core/edit` as its type argument
+ * (`defineKind<KindTypes>({ ... })`) and `look`, `canConnect` and
+ * `commands` are typed as an editor and the drawing steps call them, a
+ * kind started from another (`extends`) included. Without it they are
+ * typed loosely, which is all a kind with none of the three needs.
+ *
  * It checks nothing. `kindProblems` says what is wrong with a kind, and a
  * `kinds` list that holds one with a problem fails as a list of shapes
  * does, naming each.
  */
-export function defineKind(spec: KindSpec): Kind {
+export function defineKind<T extends AnyKindTypes = AnyKindTypes>(
+  spec: KindSpec<T>
+): Kind<T> {
   const { extends: base, ...own } = spec;
   const out: Record<string, unknown> = { ...base };
   for (const [key, value] of Object.entries(own))
@@ -697,5 +757,5 @@ export function defineKind(spec: KindSpec): Kind {
     if (merged) out[key] = merged;
     else delete out[key];
   }
-  return Object.freeze(out) as unknown as Kind;
+  return Object.freeze(out) as unknown as Kind<T>;
 }

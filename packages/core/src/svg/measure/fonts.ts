@@ -21,6 +21,13 @@ import type { Theme } from '../../theme/theme';
  * given each font as the document names it, as before.
  */
 
+/** The font text is set in where the document names none: the theme's
+ *  `font`, else `sans`. Measuring asks it, and drawing draws what
+ *  measuring chose, so the two cannot disagree. */
+export function defaultFont(theme: Theme): FontKey {
+  return theme.font ?? 'sans';
+}
+
 /** Whether a font name is one of the theme's keys. */
 export function isFontKey(name: string): name is FontKey {
   return (FONT_KEYS as readonly string[]).includes(name);

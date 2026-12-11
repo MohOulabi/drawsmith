@@ -176,9 +176,10 @@ describe('a fragment of the sequence kind', () => {
   });
 
   it('shows its edges and a grip on each rule, and a button by messages', () => {
+    // A thing not selected is asked about as one under the pointer.
     const names = (id: string, selection: string[]) =>
       kind(selection)
-        .handles(id)
+        .handles(id, selection.includes(id) ? 'selected' : 'hovered')
         .map(h => [h.name, h.glyph, h.at]);
     expect(names('frag', ['frag'])).toEqual([
       ['fragmentTop', 'square', { x: 150, y: 150 }],

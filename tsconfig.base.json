@@ -52,6 +52,7 @@
       "@drawsmith/core/stream": ["./packages/core/src/stream/index.ts"],
       "@drawsmith/core/stream/extend": ["./packages/core/src/stream/extend.ts"],
       "@drawsmith/core/json": ["./packages/core/src/json/index.ts"],
+      "@drawsmith/core/file": ["./packages/core/src/file/index.ts"],
       "@drawsmith/core/layout": ["./packages/core/src/layout/index.ts"],
       "@drawsmith/core/internal/layout/arranged": [
         "./packages/core/src/layout/arranged.ts"
@@ -96,6 +97,7 @@
       "@drawsmith/core/text": ["./packages/core/src/text/index.ts"],
       "@drawsmith/core/text/build": ["./packages/core/src/text/build/index.ts"],
       "@drawsmith/core/font-set": ["./packages/core/src/font-set/index.ts"],
+      "@drawsmith/core/font-set/mono": ["./packages/core/src/font-set/mono.ts"],
       "@drawsmith/core/validate": ["./packages/core/src/schema/index.ts"],
       "@drawsmith/core/text/faces/*": ["./packages/core/src/text/faces/*.ts"],
       "@drawsmith/dom/edit": ["./packages/dom/src/edit.ts"],

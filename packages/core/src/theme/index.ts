@@ -52,10 +52,13 @@ export {
   type NodeTheme,
   onTint,
   type SequenceTheme,
+  type Swatch,
+  type SwatchColors,
   softTint,
   TEXT_CONTRAST,
   type TextRole,
   type Theme,
   type ThemeColors,
   type ThemeOverrides,
+  themeSwatches,
 } from './theme';

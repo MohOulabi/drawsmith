@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "kind": "flowchart",
+  "direction": "TB",
+  "groups": [
+    { "id": "solid", "label": "Solid" },
+    { "id": "dashed", "label": "Dashed", "style": { "dash": true } },
+    {
+      "id": "dotted",
+      "label": "Dotted",
+      "style": { "dash": true, "dashStyle": "dotted" }
+    }
+  ],
+  "nodes": [
+    { "id": "s1", "label": "Order", "group": "solid" },
+    { "id": "s2", "label": "Invoice", "group": "solid" },
+    {
+      "id": "d1",
+      "label": "Order",
+      "group": "dashed",
+      "style": { "dash": true }
+    },
+    {
+      "id": "d2",
+      "label": "Invoice",
+      "group": "dashed",
+      "style": { "dash": true }
+    },
+    {
+      "id": "o1",
+      "label": "Order",
+      "group": "dotted",
+      "style": { "dash": true, "dashStyle": "dotted" }
+    },
+    {
+      "id": "o2",
+      "label": "Invoice",
+      "group": "dotted",
+      "style": { "dash": true, "dashStyle": "dotted" }
+    }
+  ],
+  "edges": [
+    { "id": "solid-line", "from": "s1", "to": "s2" },
+    { "id": "dashed-line", "from": "d1", "to": "d2", "dash": true },
+    {
+      "id": "dotted-line",
+      "from": "o1",
+      "to": "o2",
+      "dash": true,
+      "dashStyle": "dotted"
+    }
+  ]
+}

@@ -110,7 +110,10 @@ export interface LifelineAsk {
   drop?: number | null;
   others?: readonly { id: Id; drop?: number | null }[];
   /** Whether they go as one block: no lifeline that stays comes to stand
-   *  between them. Absent: each takes the turn its own tail lands at. */
+   *  between them, the block passes a lifeline once its tail nearest it
+   *  has passed that lifeline's tail, and its headers are never left over
+   *  the header of a lifeline beside it, the lifelines after it moving
+   *  along. Absent: each takes the turn its own tail lands at. */
   block?: boolean;
 }
 
@@ -201,28 +204,132 @@ export function turnsFor(
 }
 
 /** How far across the lifelines `moved` go together when the one that
- *  leads is asked to go `dx`: as far, but kept clear of every tail that
- *  stays, on the side of it each of them is asked to. As one `block`
- *  they keep to one side of each tail that stays, the side their middle
- *  is asked to, so none comes to stand between them. */
+ *  leads is asked to go `dx`: as far, but each kept clear of every tail
+ *  that stays, on the side of it it is asked to. */
 function togetherBy(
   start: SpacedStart,
   moved: ReadonlySet<Id>,
-  dx: number,
-  block: boolean
+  dx: number
 ): number {
   const mine = [...start.stems].filter(([k]) => moved.has(k)).map(([, v]) => v);
-  const middle = (Math.min(...mine) + Math.max(...mine)) / 2;
   let least = Number.NEGATIVE_INFINITY;
   let most = Number.POSITIVE_INFINITY;
   for (const from of mine)
     for (const [k, stays] of start.stems) {
       if (moved.has(k)) continue;
-      if ((block ? middle : from) + dx >= stays)
+      if (from + dx >= stays)
         least = Math.max(least, stays + LEAST_TAIL_GAP - from);
       else most = Math.min(most, stays - LEAST_TAIL_GAP - from);
     }
   return Math.min(Math.max(dx, least), most);
+}
+
+/**
+ * The order the lifelines of `start` stand in once `moved`, one block, has
+ * gone `dx` across: the block whole, past each lifeline that stays once its
+ * tail nearest that lifeline has passed that lifeline's tail, and every
+ * other lifeline in the order it stood. A lifeline that stays and stood
+ * between them, as a locked one of a frame, stays on the side of the
+ * block's middle it is on.
+ */
+function blockOrder(
+  start: SpacedStart,
+  moved: ReadonlySet<Id>,
+  dx: number
+): Id[] {
+  const sign = start.rtl ? -1 : 1;
+  const at = (k: Id) => sign * (start.stems.get(k) as number);
+  const mine = [...start.stems.keys()].filter(k => moved.has(k));
+  const xs = mine.map(at);
+  const low = Math.min(...xs);
+  const high = Math.max(...xs);
+  const by = sign * dx;
+  const stay = [...start.stems.keys()].filter(k => !moved.has(k));
+  const before = (k: Id) => {
+    const x = at(k);
+    if (x < low) return x <= low + by;
+    if (x > high) return x < high + by;
+    return x < (low + high) / 2 + by;
+  };
+  const ahead = stay.filter(before);
+  return [...ahead, ...mine, ...stay.filter(k => !ahead.includes(k))];
+}
+
+/** How far apart the headers of two neighbours stand at least once a
+ *  person puts a lifeline between them, in canvas units, where the
+ *  layout's own spacing would put them closer still. */
+const HEADER_CLEAR = 8;
+
+/**
+ * `wanted` (tails across, times the drawing's sign, by id) with no lifeline
+ * that lands between others nearer its neighbour than the layout would
+ * stand them: one moved whose neighbours in drawing `order` are not the
+ * ones it had at `start`. From the first lifeline moved on, a tail that
+ * would come nearer the one before it than their gap in `auto` (where the
+ * layout puts each tail with no room, times the sign: the column spacing
+ * of `layout/sequence`, with each message label fitting), where either is
+ * such a lifeline, stands that gap from it, and
+ * every lifeline after it that stays moves along by as much, as room
+ * before it moves them; the lifelines before the first moved stay. A
+ * lifeline slid along between the same neighbours keeps the place it is
+ * asked, as room a person gives does. Header sizes come from `laid`, and
+ * only their extents across count: a header raised or lowered keeps its
+ * column, as if every header stood on one row. Lifelines moved as one `block` go along whole, keeping their own
+ * spacing, and are kept clear at both ends of the block whether they
+ * passed a lifeline or not: by `HEADER_CLEAR` between headers where their
+ * neighbours are the same, by the layout's gap where they are not.
+ */
+function clearHeaders(
+  start: SpacedStart,
+  order: readonly Id[],
+  moved: ReadonlySet<Id>,
+  wanted: Map<Id, number>,
+  laid: Geometry,
+  auto: ReadonlyMap<Id, number>,
+  ask: LifelineAsk
+): void {
+  const boxes = new Map(laid.nodes.map(b => [b.id, b]));
+  const was = [...start.stems.keys()];
+  const beside = (list: readonly Id[], k: Id): string => {
+    const i = list.indexOf(k);
+    return `${list[i - 1] ?? ''}\n${list[i + 1] ?? ''}`;
+  };
+  const landed = new Set(
+    [...moved].filter(k => beside(order, k) !== beside(was, k))
+  );
+  // One block keeps its own spacing and goes along whole, and is never
+  // left over the header of a lifeline beside it, passed or not.
+  const rigid = ask.block === true;
+  if (landed.size === 0 && !rigid) return;
+  const first = order.findIndex(k => moved.has(k));
+  // How far the lifelines that stay, and the block, have been moved along.
+  let push = 0;
+  let along = 0;
+  for (let i = Math.max(1, first); i < order.length; i++) {
+    const a = order[i - 1] as Id;
+    const b = order[i] as Id;
+    const pa = boxes.get(a);
+    const pb = boxes.get(b);
+    const wa = wanted.get(a);
+    const wb = wanted.get(b);
+    if (!pa || !pb || wa === undefined || wb === undefined) continue;
+    let at = !moved.has(b) ? wb + push : rigid ? wb + along : wb;
+    const ga = auto.get(a);
+    const gb = auto.get(b);
+    const clear = (pa.w + pb.w) / 2 + HEADER_CLEAR;
+    const passed = landed.has(a) || landed.has(b);
+    const least = passed
+      ? Math.max(clear, ga !== undefined && gb !== undefined ? gb - ga : 0)
+      : clear;
+    // A block is kept clear at its two ends only.
+    const asked = rigid ? moved.has(a) !== moved.has(b) : passed;
+    if (asked && at - wa < least) {
+      if (!moved.has(b)) push += wa + least - at;
+      else if (rigid) along += wa + least - at;
+      at = wa + least;
+    }
+    wanted.set(b, at);
+  }
 }
 
 /**
@@ -259,17 +366,23 @@ export function placeLifeline(
   } else {
     const base = before.length > 0 ? ctx.after(before) : ctx.doc;
     if (!base) return null;
-    const dx = togetherBy(start, moved, ask.x - from, ask.block === true);
+    // One block goes where it is asked, its headers kept clear afterwards;
+    // lifelines taken each on their own stay clear of the tails that stay.
+    const dx = ask.block
+      ? ask.x - from
+      : togetherBy(start, moved, ask.x - from);
     asked = from + dx;
     // Every tail where it is wanted, in the order that draws them.
     const was = [...start.stems.keys()];
-    const order = was
-      .map((id, k) => {
-        const x = start.stems.get(id) as number;
-        return { id, k, x: sign * (moved.has(id) ? x + dx : x) };
-      })
-      .sort((a, b) => a.x - b.x || a.k - b.k)
-      .map(p => p.id);
+    const order = ask.block
+      ? blockOrder(start, moved, dx)
+      : was
+          .map((id, k) => {
+            const x = start.stems.get(id) as number;
+            return { id, k, x: sign * (moved.has(id) ? x + dx : x) };
+          })
+          .sort((a, b) => a.x - b.x || a.k - b.k)
+          .map(p => p.id);
     const turns = turnsFor(
       lifelinesOf(base).map(l => l.id),
       order,
@@ -307,11 +420,13 @@ export function placeLifeline(
           (auto.get(ask.id) as number) -
           (auto.get(prev) as number));
   const picked = pick ? pick(asked, seat) : { x: asked, automatic: false };
-  const x = picked.x;
+  let x = picked.x;
   const dx = from === undefined ? 0 : x - from;
   const wanted = new Map<Id, number>();
   for (const [k, v] of start.stems)
     wanted.set(k, sign * (k === ask.id ? x : moved.has(k) ? v + dx : v));
+  clearHeaders(start, order, moved, wanted, fresh, auto, ask);
+  x = sign * (wanted.get(ask.id) as number);
   const rooms = rowRooms(
     lifelines,
     auto,
@@ -346,7 +461,7 @@ export function placeLifeline(
               : start.row + (ask.drop ?? 0),
         }
       : {
-          x: start.stems.get(anchor) as number,
+          x: sign * (wanted.get(anchor) as number),
           y: start.tops.get(anchor) as number,
         };
   args.origin = {
@@ -544,6 +659,10 @@ export interface MessagePlace {
   level: boolean;
   joined: Id[];
   left: Id[];
+  /** Where the held message's line is held because time would run
+   *  backwards above it: below the message before it, or below the
+   *  headers (null) when it is the first. Absent: it is not held. */
+  held?: { below: Id | null };
 }
 
 /** The diagram's messages in their new time order: by where each is
@@ -770,7 +889,8 @@ export function placeMessages(
   let y = picked.y;
   // Held where time would run backwards: what it moved stays as drawn.
   const drawn = laid && linesOf(laid, ids).get(ask.lead);
-  if (laid && drawn !== undefined && drawn > y + 0.5) {
+  const held = laid && drawn !== undefined && drawn > y + 0.5;
+  if (held) {
     dy += drawn - y;
     y = drawn;
     wanted = wantedAt(dy);
@@ -804,6 +924,7 @@ export function placeMessages(
     level: picked.level,
     joined,
     left,
+    ...(held ? { held: { below: prior ?? null } } : {}),
   };
 }
 

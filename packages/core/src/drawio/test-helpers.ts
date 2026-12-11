@@ -20,6 +20,7 @@ export const DRAWIO_FIXTURES: readonly string[] = [
   'shapes.drawio',
   'rotated.drawio',
   'looks.drawio',
+  'page-links.drawio',
 ];
 
 interface Compressor {

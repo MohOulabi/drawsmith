@@ -59,6 +59,7 @@ Nothing but a reader sets `notation`. No command changes it and no export writes
 - **Positions, sizes and palette colours.** Mermaid has no place for them. They are left out with one `dropped` warning per kind of field. Keep the JSON document when you need them.
 - **Shapes of your own.** Each is written as its stand-in, the built-in its definition names, with one `stand-in` warning per shape. In every type with classes the shape's name travels as a class, so reading the text back gives the shape again, though not its settings ([Shapes of your own](/docs/guides/custom-shapes)).
 - **Groups that are not drawn and backdrops.** A group that is not drawn is written as a subgraph, which Mermaid draws, and a backdrop as an ordinary node, each with one warning.
+- **Mirrored nodes.** Mermaid has no mirror, so a node's `flipX` and `flipY` are left out with one `dropped` warning. A flip set to `false` says nothing and gives none.
 - **What Mermaid has and the document does not.** Link lengths, callbacks, tooltips, animation, a subgraph's own direction, accessibility text and a front matter title are warned of on reading, with a line and column.
 
 Every warning's code is listed in [Warnings](/docs/reference/warnings#codes-mermaid-write).

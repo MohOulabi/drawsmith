@@ -6,6 +6,22 @@ packages: ['@drawsmith/react/edit']
 
 The default bindings are `DEFAULT_BINDINGS` from `@drawsmith/react/edit`, and `bindings` on `EditorRoot` changes them ([Keyboard shortcuts](/docs/guides/shortcuts)). `Mod` is Command on Apple platforms and Control elsewhere, and keys follow the layout people type with. A key typed into a text field is never a shortcut, except Escape.
 
+## Typing in a cell
+
+The rows of a table or a class box are typed in on the canvas, one cell at a time, in the field that edits a label. A cell takes plain text: no looks, no links and no new lines. A cell of an entity table is its key, name, type or comment by place, and a class member is one cell. What is typed is written with `setRow`, as the panel writes it, so one cell is one undo step.
+
+| Keys | What it does |
+| --- | --- |
+| F2 | With a row selected, opens the cell clicked, else its first cell |
+| A typed character | With a row selected, opens its first cell with that character |
+| Double click on a cell | With its row selected, opens that cell |
+| Enter | Keeps the cell, and the row stays selected |
+| Escape | Cancels, and the row stays selected |
+| Tab | Keeps the cell and opens the next, then the first cell of the next row. Past the last cell of the last row it adds a row and opens it |
+| Shift+Tab | Keeps the cell and opens the one before, then the last cell of the row above |
+
+A locked box, or an editor that is read only, opens no cell and says so.
+
 ## draw.io's keys
 
 `DRAWIO_BINDINGS` comes with the ready-made editor in `@/components/lineweight/editor/drawio-bindings`, off until you add it after the defaults: `bindings={defaults => [...defaults, ...DRAWIO_BINDINGS]}`. A later binding wins, so where one of these takes a chord the defaults use, this one is in force.

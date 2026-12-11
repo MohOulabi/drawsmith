@@ -17,6 +17,13 @@ export interface Drawn {
   height: number;
 }
 
+/** One page of a PDF of several: a drawn diagram with the page's id,
+ *  which links between pages name, and its name, its bookmark. */
+export interface DrawnPage extends Drawn {
+  id: string;
+  name?: string;
+}
+
 /** How to encode it. */
 export interface EncodeOptions {
   format: 'svg' | 'png' | 'pdf';
@@ -41,6 +48,8 @@ export interface EncodeOptions {
 export interface EncodeWarning {
   code: string;
   message: string;
+  /** In a PDF of several pages, the id of the page it is about. */
+  page?: string;
 }
 
 /** File contents, with what the renderer said while making them. */
@@ -49,9 +58,10 @@ export interface Encoded {
   warnings: readonly EncodeWarning[];
 }
 
-/** Turns a drawn diagram into file contents. */
+/** Turns a drawn diagram into file contents, or for PDF, a list of
+ *  pages into one PDF of a page each. */
 export type Encoder = (
-  drawn: Drawn,
+  drawn: Drawn | readonly DrawnPage[],
   options: EncodeOptions
 ) => Promise<Encoded>;
 
@@ -67,9 +77,10 @@ export type RenderPng = (
   }
 ) => Promise<{ png: Uint8Array; warnings?: readonly EncodeWarning[] }>;
 
-/** What `@drawsmith/export/pdf` must export for `--to pdf`. */
+/** What `@drawsmith/export/pdf` must export for `--to pdf`: one SVG, or
+ *  a list of pages. */
 export type RenderPdf = (
-  svg: string,
+  svg: string | readonly { svg: string; id?: string; name?: string }[],
   options: {
     colors: 'light' | 'dark';
     paper?: 'fit' | { size: 'a4' | 'letter' | 'a3' };
@@ -86,8 +97,16 @@ export const PNG_EXPORT_NAME = 'renderPng';
 export const PDF_ENTRY = '@drawsmith/export/pdf';
 export const PDF_EXPORT_NAME = 'renderPdf';
 
-async function encodeSvg(drawn: Drawn): Promise<Encoded> {
-  return { bytes: drawn.svg, warnings: [] };
+/** The one drawing a format other than PDF takes. */
+function one(drawn: Drawn | readonly DrawnPage[]): Drawn {
+  if ('svg' in drawn) return drawn;
+  throw new Error('only a PDF holds several pages');
+}
+
+async function encodeSvg(
+  drawn: Drawn | readonly DrawnPage[]
+): Promise<Encoded> {
+  return { bytes: one(drawn).svg, warnings: [] };
 }
 
 /**
@@ -118,7 +137,7 @@ export async function loadEncoder(
     );
   const run = toPng as RenderPng;
   return async (drawn, { scale, colors, fallbackFonts, fontSet }) => {
-    const { png, warnings } = await run(drawn.svg, {
+    const { png, warnings } = await run(one(drawn).svg, {
       scale,
       colors,
       ...(fallbackFonts?.length ? { fallbackFonts } : {}),
@@ -156,7 +175,15 @@ async function loadPdf(
   }
   const run = toPdf as RenderPdf;
   return async (drawn, { colors, paper, fallbackFonts, fontSet }) => {
-    const { pdf, warnings } = await run(drawn.svg, {
+    const given =
+      'svg' in drawn
+        ? drawn.svg
+        : drawn.map(p => ({
+            svg: p.svg,
+            id: p.id,
+            ...(p.name !== undefined ? { name: p.name } : {}),
+          }));
+    const { pdf, warnings } = await run(given, {
       colors,
       ...(paper === undefined || paper === 'fit'
         ? {}

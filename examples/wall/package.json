@@ -1,0 +1,40 @@
+{
+  "name": "@drawsmith/example-wall",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Fifteen front end patterns drawn from one set of documents twice: as a poster of Diagram cards in four looks and two languages, and as one document open in the registry's editor; unit tests over the documents and a browser check of both pages (port 3157).",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "type-check": "tsc --noEmit && tsc --noEmit -p scripts",
+    "test": "vitest run",
+    "check": "vitest run && run-checks check.ts",
+    "check:webkit": "run-checks check.ts --engine webkit"
+  },
+  "dependencies": {
+    "@drawsmith/core": "workspace:*",
+    "@drawsmith/export": "workspace:*",
+    "@drawsmith/icons": "workspace:*",
+    "@drawsmith/react": "workspace:*",
+    "@drawsmith/registry": "workspace:*",
+    "@fontsource/cascadia-mono": "^5.3.0",
+    "harfbuzzjs": "1.6.4",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7"
+  },
+  "devDependencies": {
+    "@drawsmith/checks": "workspace:*",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/bun": "^1.4.4",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.8",
+    "vitest": "^4.1.10"
+  }
+}

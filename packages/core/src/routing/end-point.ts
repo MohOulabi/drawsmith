@@ -27,7 +27,15 @@
    line would leave through the node's own outline that way: then it is
    the clear page side nearest the outline's outward direction there. A
    side with no place is given one: the ends on it are spread along it as
-   ends on a bar are, each fixed at its point. */
+   ends on a bar are, each fixed at its point.
+
+   On a flipped node, sides, places and ports are the content's own too:
+   a flip across draws `left` on the box's right and a place along the
+   top at its mirror, `1 - at`. The end is first written as the side and
+   place of the box it is drawn at (`boxEnd`), and then placed by the
+   same rules as on a node that is not flipped, so a flipped rectangle
+   that is not turned shares sides, middles and buses exactly as before;
+   only a node that is also turned takes the turned path. */
 
 import {
   facingSide,
@@ -37,6 +45,13 @@ import {
   toPage,
   turnedWay,
 } from '../geometry/angle';
+import {
+  type Flips,
+  flipFields,
+  isFlipped,
+  mirrorAt,
+  mirrorSide,
+} from '../geometry/flip';
 import type { Rect } from '../geometry/types';
 import { isSide } from '../model/constants';
 import { ENDS, type EndName, endOf } from '../model/ends';
@@ -232,29 +247,50 @@ export function sideHit(
 export function fixedEnd(
   shapes: ShapeRegistry,
   node: DiagramNode | undefined,
-  box: Rotated,
+  box: Rotated & Flips,
   port: string | undefined,
   at: number | undefined,
   outline?: OutlinePolygon[]
 ): EndPoint | undefined {
   if (!node || port === undefined) return undefined;
-  if (isTurned(box)) return turnedEnd(shapes, node, box, port, at);
-  if (isSide(port)) {
-    if (at === undefined) return undefined;
+  const own = boxEnd(box, port, at);
+  if (isTurned(box)) return turnedEnd(shapes, node, box, own.port, own.at);
+  if (isSide(own.port)) {
+    if (own.at === undefined) return undefined;
     const p = placeOnSide(
       box,
       outline ?? outlineAt(shapes, node, box),
-      port,
-      at
+      own.port,
+      own.at
     );
-    return { x: p.x, y: p.y, side: port };
+    return { x: p.x, y: p.y, side: own.port };
   }
   return anchorOf(shapes, node, box, port);
 }
 
-/* The box before turning, with no angle. */
-function ownFrame(box: Rotated): Rect {
-  return { x: box.x, y: box.y, w: box.w, h: box.h };
+/**
+ * A side and place of a node's content (`port`, `at` as a line holds
+ * them) as the side and place of the box they are drawn at on a node
+ * mirrored as `box` says: a side swapped and its place reversed across
+ * the mirror. A named port is kept: `anchorOf` mirrors its point and its
+ * direction. The same as given on a node that is not mirrored.
+ * @internal
+ */
+export function boxEnd<T extends string | undefined>(
+  box: Flips,
+  port: T,
+  at: number | undefined
+): { port: T; at: number | undefined } {
+  if (!isFlipped(box) || !isSide(port)) return { port, at };
+  return {
+    port: mirrorSide(port, box) as T,
+    at: at === undefined ? undefined : mirrorAt(port, at, box),
+  };
+}
+
+/* The box before turning, with no angle and with its flips. */
+function ownFrame(box: Rotated & Flips): Rect & Flips {
+  return { x: box.x, y: box.y, w: box.w, h: box.h, ...flipFields(box) };
 }
 
 /* `fixedEnd` on a turned box: the point worked out on the box before
@@ -263,7 +299,7 @@ function ownFrame(box: Rotated): Rect {
 function turnedEnd(
   shapes: ShapeRegistry,
   node: DiagramNode,
-  box: Rotated,
+  box: Rotated & Flips,
   port: string,
   at: number | undefined
 ): EndPoint | undefined {
@@ -377,7 +413,7 @@ export function endSpec(
   which: EndName,
   shapes: ShapeRegistry,
   nodeById: ReadonlyMap<Id, DiagramNode>,
-  box: Rotated | undefined,
+  box: (Rotated & Flips) | undefined,
   outline?: () => OutlinePolygon[] | undefined,
   bars?: BarEnds,
   direction?: Direction
@@ -402,7 +438,9 @@ export function endSpec(
   const place = at ?? (box && isTurned(box) && isSide(port) ? 0.5 : undefined);
   const point = box && fixedEnd(shapes, node, box, port, place, outline?.());
   if (point) return { kind: 'fixed', point };
-  return isSide(port) ? { kind: 'middle', side: port } : FREE;
+  return isSide(port)
+    ? { kind: 'middle', side: box ? mirrorSide(port, box) : port }
+    : FREE;
 }
 
 /**
@@ -419,7 +457,7 @@ export function endSpec(
 export function turnedEnds(
   edges: readonly DiagramEdge[],
   boxes: ReadonlyMap<Id, Rect>,
-  own: ReadonlyMap<Id, Rotated>,
+  own: ReadonlyMap<Id, Rotated & Flips>,
   nodeById: ReadonlyMap<Id, DiagramNode>,
   shapes: ShapeRegistry,
   buses?: ReadonlyMap<Id, { from?: string; to?: string }>
@@ -456,7 +494,8 @@ export function turnedEnds(
         ? { x: other.x + other.w / 2, y: other.y + other.h / 2 }
         : { x: box.x + box.w / 2, y: box.y + box.h / 2 };
       const far = toOwn(box, centre)[across(port)];
-      const key = `${id}\n${port}`;
+      // Ends on one side of the content are on one side of the box.
+      const key = `${id}\n${mirrorSide(port, box)}`;
       const one: One = {
         edge: e.id,
         end,
@@ -469,7 +508,7 @@ export function turnedEnds(
       else sides.set(key, { id, side: port, ends: [one] });
     }
   for (const { id, side, ends } of sides.values()) {
-    const box = own.get(id) as Rotated;
+    const box = own.get(id) as Rotated & Flips;
     const node = nodeById.get(id) as DiagramNode;
     // The ends of one bus are one place, at the mean of their far ends.
     const rows: One[][] = [];
@@ -492,7 +531,10 @@ export function turnedEnds(
       (a, b) => farOf(a) - farOf(b) || (a[0] as One).order - (b[0] as One).order
     );
     rows.forEach((row, n) => {
-      const p = fixedEnd(shapes, node, box, side, (n + 1) / (rows.length + 1));
+      // The nth place along the box's side, written as the content's own,
+      // which `fixedEnd` mirrors back.
+      const place = mirrorAt(side, (n + 1) / (rows.length + 1), box);
+      const p = fixedEnd(shapes, node, box, side, place);
       if (p) for (const x of row) put(x.edge, x.end, p);
     });
   }
@@ -693,15 +735,42 @@ function wayAt(polys: OutlinePolygon[], side: Side, p: Point): Point | null {
 export function fixedEndNear(
   shapes: ShapeRegistry,
   node: DiagramNode,
-  box: Rotated,
+  box: Rotated & Flips,
   p: Point,
   reach: number,
   options: { side?: Side; outline?: OutlinePolygon[] } = {}
 ): EndPlace | undefined {
+  if (!isFlipped(box)) return nearOnBox(shapes, node, box, p, reach, options);
+  // Worked out on the box as drawn, then written back as the content's
+  // own side and place, as the document holds them.
+  const near = nearOnBox(shapes, node, box, p, reach, {
+    ...options,
+    ...(options.side && { side: mirrorSide(options.side, box) }),
+  });
+  if (!near) return undefined;
+  const reversed = mirrorAt(near.side, 0, box) === 1;
+  return {
+    ...near,
+    side: mirrorSide(near.side, box),
+    at: Math.round(mirrorAt(near.side, near.at, box) * 10_000) / 10_000,
+    along: reversed ? { x: -near.along.x, y: -near.along.y } : near.along,
+  };
+}
+
+/* `fixedEndNear` with the side and place of the box as drawn: the same
+   as the content's own on a node that is not mirrored. */
+function nearOnBox(
+  shapes: ShapeRegistry,
+  node: DiagramNode,
+  box: Rotated & Flips,
+  p: Point,
+  reach: number,
+  options: { side?: Side; outline?: OutlinePolygon[] }
+): EndPlace | undefined {
   if (isTurned(box)) {
     // On the box before turning, with the pointer taken into its frame;
     // the side and place stay the node's own, as the document holds them.
-    const flat = fixedEndNear(
+    const flat = nearOnBox(
       shapes,
       node,
       ownFrame(box),

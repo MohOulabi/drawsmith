@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "kind": "custom:roadmap",
+  "meta": { "title": "Launch plan" },
+  "nodes": [
+    {
+      "id": "research",
+      "label": "Research",
+      "meta": { "weeks": 2, "status": "done" }
+    },
+    {
+      "id": "design",
+      "label": "Design",
+      "meta": { "weeks": 3, "status": "done" }
+    },
+    {
+      "id": "build",
+      "label": "Build",
+      "meta": { "weeks": 5, "status": "doing" }
+    },
+    {
+      "id": "beta",
+      "label": "Beta",
+      "meta": { "weeks": 3, "status": "planned" }
+    },
+    {
+      "id": "launch",
+      "label": "Launch",
+      "meta": { "weeks": 2, "status": "planned" }
+    },
+    { "id": "demo", "label": "First demo", "meta": { "stage": "build" } }
+  ],
+  "edges": [{ "id": "build-beta", "from": "build", "to": "beta" }]
+}

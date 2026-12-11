@@ -10,7 +10,8 @@
 // and 2,000 nodes with snapping on, two canvases on one page, a host's
 // connection rule refusing and allowing lines, marks changed ten times a
 // second on 200 nodes with nothing but the marks written, backdrops sent behind the lines, groups and frames,
-// text elements and the text and pan tools with their keys, Space, a
+// text elements and the text and pan tools with their keys, Space, typing
+// in the cells of a table and a class box, a
 // double click a host answers, mind maps, a board of stacks whose cards
 // move when one grows, a mind map and a sequence diagram as regions of a
 // free canvas, a sequence diagram edited by hand, a lifeline's tail and
@@ -46,6 +47,7 @@ import * as backdrop from './edit/backdrop.ts';
 import * as bends from './edit/bends.ts';
 import * as byHand from './edit/by-hand.ts';
 import * as canvases from './edit/canvases.ts';
+import * as cells from './edit/cells.ts';
 import * as connect from './edit/connect.ts';
 import * as ends from './edit/ends.ts';
 import * as feel from './edit/feel.ts';
@@ -61,6 +63,8 @@ import * as large from './edit/large.ts';
 import * as layout from './edit/layout.ts';
 import * as makeRoom from './edit/make-room.ts';
 import * as mindmap from './edit/mindmap.ts';
+import * as onMove from './edit/on-move.ts';
+import * as onResize from './edit/on-resize.ts';
 import * as overlays from './edit/overlays.ts';
 import { type EditPart, runPart, startEditCheck } from './edit/page.ts';
 import * as place from './edit/place.ts';
@@ -75,6 +79,7 @@ import * as routes from './edit/routes.ts';
 import * as safari from './edit/safari.ts';
 import * as select from './edit/select.ts';
 import * as sequence from './edit/sequence.ts';
+import * as sequenceFrames from './edit/sequence-frames.ts';
 import * as sequenceFree from './edit/sequence-free.ts';
 import * as sequenceMessages from './edit/sequence-messages.ts';
 import * as sequenceParts from './edit/sequence-parts.ts';
@@ -105,6 +110,7 @@ const PARTS: readonly (readonly [string, EditPart])[] = [
   ['plain', plain.run],
   ['text', text.run],
   ['rich-text', richText.run],
+  ['cells', cells.run],
   ['frames', frames.run],
   ['place', place.run],
   ['bends', bends.run],
@@ -124,6 +130,8 @@ const PARTS: readonly (readonly [string, EditPart])[] = [
   ['hands', hands.run],
   ['resize-many', resizeMany.run],
   ['policy', policy.run],
+  ['on-move', onMove.run],
+  ['on-resize', onResize.run],
   ['tools', tools.run],
   ['mindmap', mindmap.run],
   ['tree-bends', treeBends.run],
@@ -135,6 +143,7 @@ const PARTS: readonly (readonly [string, EditPart])[] = [
   ['sequence-messages', sequenceMessages.run],
   ['sequence-parts', sequenceParts.run],
   ['sequence-several', sequenceSeveral.run],
+  ['sequence-frames', sequenceFrames.run],
   ['by-hand', byHand.run],
   ['make-room', makeRoom.run],
   ['stream', stream.run],

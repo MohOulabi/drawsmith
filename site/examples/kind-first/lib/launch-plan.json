@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "kind": "custom:roadmap",
+  "meta": { "title": "Launch plan" },
+  "nodes": [
+    { "id": "research", "label": "Research", "meta": { "weeks": 2 } },
+    { "id": "design", "label": "Design", "meta": { "weeks": 3 } },
+    { "id": "build", "label": "Build", "meta": { "weeks": 5 } },
+    { "id": "beta", "label": "Beta", "meta": { "weeks": 3 } },
+    { "id": "launch", "label": "Launch", "meta": { "weeks": 2 } }
+  ],
+  "edges": []
+}

@@ -1,0 +1,289 @@
+---
+title: Export limits
+description: Why an SVG, a PNG, a PDF, Mermaid text or a draw.io file can look different from the diagram on your screen, and the way round each limit.
+packages: ['@drawsmith/export', '@drawsmith/core']
+---
+
+Open this page when an exported picture or file does not look like the diagram on your screen. Each limit says what you see, why it happens and the way round it. Where the export tells you in its result, the warning's code is named. The codes of the readers, the writers and sizing are all in [Warnings](/docs/reference/warnings). The PNG and PDF entries give theirs in the result's own `warnings`, with `from` set to `png` or `pdf`.
+
+The PNG entries are named by where they run. **PNG in a page** is `renderPng` from `@drawsmith/export/browser`. **PNG on a server** is `@drawsmith/export/node`, for Node and Bun. **PNG at the edge** is `@drawsmith/export/wasm`, for workers and edge hosts. The last two draw with the same renderer, resvg, so they share their font limits.
+
+## What each output keeps
+
+Beyond its shapes and words, a drawn element can carry four things: a node's link, an opacity, a shadow and a turn. This is what each output keeps of them.
+
+| Output | A node's link | Opacity | Shadow | A turned node |
+| --- | --- | --- | --- | --- |
+| SVG | Kept | Kept | Kept | Kept |
+| Markdown | Kept | Kept | Kept | Kept |
+| PNG | Lost | Kept | Kept | Kept |
+| PDF | Kept | Kept | Kept | Kept |
+| Mermaid | Some types | Lost | Lost | Lost |
+
+SVG is what `renderSvg` and `renderDiagram` write, and the command line's SVG. Markdown is the inline SVG the Markdown plugins write. PNG is every PNG entry, the command line's and the export dialog's. A link inside a label is kept and lost the same way.
+
+Mermaid writes a node's link only in these types: `flowchart`, `class`, `c4`. The other types leave it out and say so in a warning. Opacity, shadows and turns are never written, each with a `dropped` warning.
+
+## In every export
+
+### A card drawn with renderNode is a plain box
+
+**What you see.** A node that shows a React card on the page is a plain shape with its label in every picture and file.
+
+**Why.** React content runs only in a browser. `ServerDiagram`, an SVG string, a PNG and a PDF are drawn from the scene, which holds no React.
+
+**The way round.** Draw what the picture must show with a shape of your own, whose parts are in the scene, and keep `renderNode` for what only a live page can do. [What an exported picture keeps](/docs/guides/export-fidelity) shows both given at once.
+
+### A look from your page's stylesheet is missing
+
+**What you see.** A colour, a line width or a corner your CSS sets on a node is on the page and not in the export.
+
+**Why.** A saved SVG opened elsewhere, a PNG, a PDF and the command line never load your page's stylesheet.
+
+**The way round.** Put the look in the theme and give the same theme to the export, or change the scene with `transformScene`. [Colours, dark mode and your brand](/docs/guides/theme) covers the theme.
+
+### A shape of your own is a rectangle
+
+**What you see.** A node whose shape is `custom:<name>` is a plain rectangle.
+
+**Why.** The thing that drew it was not given the shape's definition. The document keeps the name, so nothing is lost.
+
+**The way round.** Give the same `shapes` to the export as to the page. The command line takes them with `--pack`. Warning: [`shape-not-drawn`](/docs/reference/warnings#code-layout-shape-not-drawn).
+
+### A label is in another font than you chose
+
+**What you see.** Text you set in a family of your own is in Fustat, the bundled font, or in the right font with words that no longer fit their box.
+
+**Why.** No face given to the measurer has that family, so it was measured as Fustat. A PNG on a server or at the edge and a PDF draw a family they have no file for in Fustat too.
+
+**The way round.** Make a font set with `createFontSet`, with each face's `file`, and give it as `fontSet` to the page and to the export ([Use your own fonts](/docs/guides/fonts)). Warning: [`font-not-measured`](/docs/reference/warnings#code-layout-font-not-measured).
+
+## SVG files
+
+### The text is in another font on another computer
+
+**What you see.** A downloaded SVG shows its labels in a different font, and long labels may run past their boxes.
+
+**Why.** An SVG names its fonts and does not carry them. A computer without Fustat draws the text in a font of its own.
+
+**The way round.** Give people a PNG or a PDF, which carry the fonts. Where the SVG sits inside your own page, import `@drawsmith/core/fonts.css` once on that page.
+
+### Every colour is black outside your page
+
+**What you see.** An SVG drawn with `colors: 'page'` shows black lines and black text when opened on its own.
+
+**Why.** `page` leaves every colour to the page's `theme.css`, so the SVG holds none of its own.
+
+**The way round.** For a file that travels, draw with `colors: 'light'`, `'dark'` or `'system'`. `system` holds both and follows the reader's setting.
+
+### Another program draws the SVG wrongly
+
+**What you see.** A design tool, a converter or another renderer shows wrong colours or missing text.
+
+**Why.** The SVG uses CSS: a `<style>` element, classes, CSS variables and `color-mix()`. A strict renderer reads only plain values.
+
+**The way round.** Pass the SVG through [`flattenSvg`](/docs/reference/export/flatten#flattenSvg) from `@drawsmith/export`, which writes every value out plainly, and [`checkFlatSvg`](/docs/reference/export/flatten#checkFlatSvg) lists anything left that such a renderer would still draw wrongly.
+
+## PNG
+
+### A PNG holds no links
+
+**What you see.** A node that links somewhere on the page does nothing in the PNG.
+
+**Why.** A PNG is pixels. Nothing is reported.
+
+**The way round.** Give people the SVG or the PDF where a link must be followed.
+
+### The picture is refused as too large
+
+**What you see.** `renderPng` throws a `RangeError`, and `renderDiagramPng` gives `error` with the reason.
+
+**Why.** A PNG may have at most 40,000,000 pixels unless `maxPixels` says otherwise, and no side longer than 16,384 pixels whatever it says, since browsers refuse larger canvases. The limit is checked before anything is drawn.
+
+**The way round.** Lower `scale`, or raise `maxPixels` while each side stays within the limit. For a very large diagram, a PDF has no such limit.
+
+### PNG in a page: a web font is missing
+
+**What you see.** The page shows your font and the PNG made in the page shows another.
+
+**Why.** By default the PNG embeds the faces the page's stylesheets declare. A stylesheet served from another site cannot be read by the page's code, so its faces are passed over.
+
+**The way round.** Give the faces yourself as `fonts`, each with its file's URL or bytes, or give your font set as `fontSet`.
+
+### PNG in a page needs a page
+
+**What you see.** `renderPng` from `@drawsmith/export/browser` throws in a worker.
+
+**Why.** It draws through the page's own canvas.
+
+**The way round.** In a worker, use `@drawsmith/export/wasm` ([Export PNG on a server or at the edge](/docs/guides/export-server)).
+
+### PNG on a server ignores the fonts installed there
+
+**What you see.** A font installed on the server is not used.
+
+**Why.** `systemFonts` is off by default, so a picture does not change from one machine to the next.
+
+**The way round.** Give the font's file in `fallbackFonts`, or pass `systemFonts: true`. With it, characters no font given has are not reported, since the machine may have them.
+
+### PNG at the edge draws nothing without its fonts
+
+**What you see.** `renderPng` from `@drawsmith/export/wasm` rejects and asks for the font files.
+
+**Why.** It reads no files, so it has no fonts of its own.
+
+**The way round.** Pass every font as bytes in `fonts`, the bundled ones first. A font set's faces need their `file` as bytes there too.
+
+### The same diagram gives other PNG bytes on another machine
+
+**What you see.** Two PNGs of one diagram, made on two kinds of machine, are not the same bytes.
+
+**Why.** The same input gives the same bytes on one kind of machine. Across kinds of machine, only the pixels are meant to agree.
+
+**The way round.** Compare pictures by their pixels. A PDF's bytes are the same in Node, Bun and a browser.
+
+### PNG on a server differs from the screen by a few pixels
+
+**What you see.** Digits inside an Arabic line are set a little wider than in Chrome, and underlines and lines through text sit a little differently.
+
+**Why.** Each renderer places these by its own rules. The difference is a fraction of a digit and never moves a line.
+
+**The way round.** Nothing is needed for a picture people look at. Where a PNG must match the page exactly, make it in the page.
+
+## PDF
+
+### renderPdf asks for harfbuzzjs
+
+**What you see.** `renderPdf` throws `MissingHarfBuzz`, and `renderDiagramPdf` gives `error` with the line to install it.
+
+**Why.** The PDF sets its text with HarfBuzz, an optional package you install yourself.
+
+**The way round.** `npm install harfbuzzjs`. In a Next.js app, also add the settings in [Export a PDF](/docs/guides/export-pdf#in-a-page-or-a-server-component).
+
+### A large diagram is small on the page
+
+**What you see.** A wide diagram on A4 or letter is scaled down until it fits, and never split over several sheets.
+
+**Why.** A PDF is one page. With `paper` set to a size, the diagram is centred inside the margin and scaled down, never up. A margin that leaves no room throws a `RangeError`.
+
+**The way round.** Leave `paper` at `fit`, which makes the page the diagram's own size.
+
+### Some readers show a very large page wrongly
+
+**What you see.** A page larger than 200 inches opens at the wrong size in some readers.
+
+**Why.** Past 200 inches the page is written in larger units, which some readers ignore.
+
+**The way round.** Use a paper size, which scales the diagram down onto a sheet.
+
+### Copied Arabic text has letters swapped
+
+**What you see.** In some readers, pdf.js among them, a lam alef ligature copies with its two letters the other way round.
+
+**Why.** Each right to left line carries its text in the order it was written, and those readers ignore it and read the glyphs.
+
+**The way round.** Copy the text from a reader that reads that order, or from the SVG.
+
+### The file is larger with an OpenType font
+
+**What you see.** A PDF in your own `.otf` font is much larger than one in a `.ttf` font.
+
+**Why.** OpenType fonts with PostScript outlines are embedded whole. TrueType fonts are cut down to the letters used.
+
+**The way round.** Give the TrueType file of the font where there is one.
+
+### A link to another page goes nowhere
+
+**What you see.** In a PDF of several pages, a box that links to another page does nothing when it is clicked.
+
+**Why.** Its link names a page id the file does not have, so the link is left out. The result's `warnings` hold `page-link-missing`, once for each page and id.
+
+**The way round.** Link to a page by the id it has in the file, as `#page=<id>`, and keep the id when the page is renamed.
+
+### What a PDF does not hold
+
+Colours are RGB, with no CMYK. There is no tagged PDF for screen readers beyond the text itself, and no PDF/A. Convert the file with a print tool where a printer asks for these.
+
+## Fonts in a PNG or a PDF
+
+These limits are those of a PNG on a server, a PNG at the edge and a PDF, which draw only with the bundled fonts and the files you give. A PNG in a page and an SVG are drawn by the browser with its own fonts.
+
+### Chinese, Japanese or Korean letters are empty boxes
+
+**What you see.** Each such letter is an empty box, and the result's `warnings` hold `glyph-missing` naming the characters.
+
+**Why.** The bundled fonts draw Latin, Arabic, Greek, Cyrillic and emoji, and none of these scripts.
+
+**The way round.** Give a font that has them: `fallbackFonts` on a server and in a PDF, `fonts` at the edge, `--fallback-font` on the command line. Each letter the bundled fonts lack is drawn from the first file that has it. Warnings: `glyph-missing`, and `font-unreadable` when the file could not be read.
+
+<Example name='fallback-font' />
+
+The font is named in <Lines example='fallback-font' file='lib/shipping-png.ts' mark='font' />. The only difference between the two calls is `fallbackFonts`, in <Lines example='fallback-font' file='lib/shipping-png.ts' mark='after' />.
+
+### Emoji are outlines, not colour
+
+**What you see.** An emoji is drawn in one colour, as an outline shape.
+
+**Why.** The bundled emoji font, Noto Emoji, is monochrome. On the page and in a PNG made in the page, emoji come from the reader's system in colour.
+
+**The way round.** Make the PNG in the page, or give people the SVG.
+
+### A variable font is drawn at one weight
+
+**What you see.** Bold and regular text in your variable font look the same.
+
+**Why.** A variable font file is drawn at its default weight, whatever weight is asked. A PDF says so with `font-variable`. A PNG says nothing.
+
+**The way round.** Give one static file per weight. `drawsmith font add --instance` writes them beside the font's module.
+
+### A font shipped as one file per script draws one script
+
+**What you see.** In a PNG on a server or at the edge, one script of your font is drawn and the others fall back to the bundled font.
+
+**Why.** The renderer takes one file for each face, so the other files of the face are not used.
+
+**The way round.** Give a file that holds every script you need, or give a font for the other scripts in `fallbackFonts`.
+
+### A WOFF2 file is refused
+
+**What you see.** Text in your font is drawn in the next font that has it, with `font-unreadable` naming the file. The command line stops with a usage mistake.
+
+**Why.** WOFF2 cannot be read by the PNG renderer or the PDF writer. A file that is not a TrueType, OpenType or WOFF font is refused the same way.
+
+**The way round.** Give the font's TrueType, OpenType or WOFF file. A font set may keep its WOFF2 files for the page.
+
+## Mermaid text
+
+`toMermaid` writes what Mermaid can say and lists the rest. [Mermaid support](/docs/reference/format-mermaid#what-does-not-round-trip) has the whole list, and [Warnings](/docs/reference/warnings#codes-mermaid-write) every code.
+
+| What you see | Why | The way round |
+| --- | --- | --- |
+| Places, sizes and palette colours are gone, with `dropped` | Mermaid has no place for them | Keep the JSON document beside the text |
+| Opacity, shadows, turns and mirrors are gone, with `dropped` | Mermaid has no word for them | Keep the JSON document |
+| A shape of your own is a built-in shape, with `stand-in` | Mermaid draws only its own shapes. In types with classes the name travels as a class | Read the text back with the same `shapes` |
+| The diagram is written as another type, with `written-as` | The type it was read from would leave something out | Name the type with `type` |
+| A shape, an arrowhead or a message is another kind, with `approximate` | Written as the nearest thing Mermaid has | None. The text is the nearest Mermaid can say |
+| An id is different, with `renamed-id` | It was not a valid id for the type | Give elements plain ids of letters and digits |
+| An element is missing, with `skipped` | It cannot be written at all, such as a line whose end is not there | Fix the element, or write another type |
+| Reading the text back gives something else, with `not-reimported` | Written as well as Mermaid allows, but read back otherwise | Keep the JSON document |
+| Bold, slant and lines in a label are gone, or a colour or size in it, with `dropped` | Only a flowchart keeps bold, italic, underline and line through. No type keeps a colour, size, font or link inside a label | Write a flowchart, or keep the JSON document |
+
+## draw.io files
+
+`toDrawio` writes one plain page, and lists what draw.io cannot hold. [draw.io writing](/docs/reference/format-drawio-write#what-is-lost) has the whole list, and [Warnings](/docs/reference/warnings#codes-drawio-write) every code.
+
+| What you see | Why | The way round |
+| --- | --- | --- |
+| Host data, display names, a fragment's guard and an icon draw.io cannot draw are gone, with `dropped` | draw.io has no place for them | Keep the JSON document beside the file |
+| A shape, an arrowhead, a font or a shadow is the nearest draw.io has, with `approximate` | draw.io has no exact match | None. The file is the nearest draw.io can draw |
+| A palette colour is one colour in both modes, with `approximate` | It is written as the theme's light colour | Edit the colour in draw.io for a dark page |
+| A shape of your own is a built-in shape, with `stand-in` | draw.io cannot draw your outline | Give the shape a `standIn` that looks closest |
+| A hidden frame, an empty group or a group's lock reads back otherwise, with `not-reimported` | draw.io holds them in its own way | Keep the JSON document |
+
+It writes one page, uncompressed, which draw.io opens as it opens a compressed file. It writes no gradients, sketched look or layers.
+
+## Next
+
+- [What an exported picture keeps](/docs/guides/export-fidelity), the rule behind the first limits.
+- [Use your own fonts](/docs/guides/fonts), for a font set in every export.
+- [Export PNG on a server or at the edge](/docs/guides/export-server), with a fallback font in a route.

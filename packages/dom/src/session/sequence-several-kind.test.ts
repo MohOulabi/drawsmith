@@ -129,7 +129,13 @@ describe('several lifelines dragged as one', () => {
     expect(lifelines(store)).toEqual(['c', 'd', 'a', 'b']);
     expect(stem(editor, 'c')).toBe(was.c);
     expect(stem(editor, 'd')).toBe(was.d);
-    expect(stem(editor, 'a')).toBe(was.d + 60);
+    // Asked 60 past d, a lands over d's header: it stands as far from it
+    // as the layout stands two headers, 40 apart, instead.
+    const clear = box(editor, 'a').w / 2 + box(editor, 'd').w / 2 + 40;
+    expect(stem(editor, 'a')).toBe(was.d + clear);
+    expect(box(editor, 'b').x).toBeGreaterThan(
+      box(editor, 'a').x + box(editor, 'a').w
+    );
     // Escape takes the whole drag back.
     const order = lifelines(store);
     const from = middle(box(editor, 'a'));
@@ -263,7 +269,12 @@ describe('a frame round lifelines dragged by its title', () => {
     expect(stem(editor, 'b')).toBe((was.b as number) + 60);
     expect(stem(editor, 'c')).toBe((was.c as number) + 60);
     expect(stem(editor, 'a')).toBe(was.a);
-    expect(stem(editor, 'd')).toBe(was.d);
+    // The lifeline after it moves along just enough to stay clear of its
+    // headers.
+    expect(stem(editor, 'd')).toBeGreaterThan(was.d as number);
+    expect(box(editor, 'd').x - box(editor, 'c').x - box(editor, 'c').w).toBe(
+      8
+    );
     expect(box(editor, 'b').y).toBe(tops.b);
     expect(box(editor, 'c').y).toBe(tops.c);
     expect(steps(store)).toBe(before + 1);

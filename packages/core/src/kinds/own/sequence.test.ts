@@ -132,7 +132,7 @@ describe('the sequence kind', () => {
     });
     expect(ours.tail?.[0]).toMatchObject({
       run: { command: 'resize', args: { id: 'b', stem: 360 } },
-      word: 'Tail 360',
+      word: 'The tail of Orders is 360 long.',
     });
     expect(ours.endTo?.some(l => l?.run !== undefined)).toBe(true);
     expect(mine.editing?.add).toBe(sequence.editing?.add);
@@ -191,7 +191,51 @@ describe('the sequence kind', () => {
       ['b'],
       pointer({ x: 250, y: 400 }, { x: 0, y: 60 })
     );
-    expect(held?.word).toBe('Tail 300');
+    expect(held?.word).toBe('The tail of Orders is 300 long.');
+  });
+
+  it('holds the first message dragged up under the headers where it is not moved live, and says why', () => {
+    const message = movesOf(sequence).message;
+    const ctx = context(['m0']);
+    const live = message?.live;
+    expect(typeof live === 'function' && live(ctx, ['m0'])).toBe(false);
+    const up = message?.land(
+      ctx,
+      ['m0'],
+      pointer({ x: 150, y: 50 }, { x: 0, y: -50 })
+    );
+    const words = 'A message cannot go above the first row.';
+    expect(up?.stop).toEqual({
+      at: { x: 150, y: 100 },
+      word: words,
+      axis: 'y',
+    });
+    expect(up?.word).toBe(words);
+    expect(up?.line).toBeUndefined();
+    // Another message taken above it goes first, the bar shown, nothing
+    // said at the drop since it moved.
+    const other = message?.land(
+      context(['m1']),
+      ['m1'],
+      pointer({ x: 350, y: 50 }, { x: 0, y: -150 })
+    );
+    expect(other?.stop).toEqual({
+      at: { x: 350, y: 100 },
+      word: words,
+      axis: 'y',
+    });
+    expect(other?.word).toBeUndefined();
+    expect(other?.run).toEqual({
+      command: 'moveMessage',
+      args: { id: 'm1', index: 0 },
+    });
+    // Below the first row nothing stops it.
+    const down = message?.land(
+      ctx,
+      ['m0'],
+      pointer({ x: 150, y: 260 }, { x: 0, y: 160 })
+    );
+    expect(down?.stop).toBeUndefined();
   });
 
   it('shows a tail’s square by the one lifeline selected, and a message’s ends', () => {

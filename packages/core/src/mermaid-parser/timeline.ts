@@ -6,7 +6,9 @@
  * (`2004 : Facebook : Google`), or a line that starts with a colon and adds
  * events to the last time period. A line is split at each colon that is
  * followed by a space or ends the line, so a time such as `10:30` stays
- * whole. Each line is looked at once, so the parser is linear.
+ * whole; a period holding a colon with no blank after it before anything
+ * but a digit (`2024:Launch`) is read whole with an `unspaced-colon`
+ * warning. Each line is looked at once, so the parser is linear.
  */
 
 import type { SectionStatement, TitleStatement } from './headings';
@@ -152,6 +154,21 @@ export function parseTimeline(src: Source, sc: Scan): TimelineDiagram {
       if (!first) {
         invalid(src, a, b, 'timeline', 'no time period');
         return;
+      }
+      // `2024:Launch` stays one period, as the rule says, but the author
+      // most likely meant a period and an event. A colon before a digit,
+      // as in `10:30`, is a time.
+      for (let i = first.span.start; i < first.span.end - 1; i++) {
+        const c = t[i + 1] as string;
+        if (t[i] !== ':' || isBlank(c) || (c >= '0' && c <= '9')) continue;
+        warn(
+          src,
+          'unspaced-colon',
+          'warning',
+          `The colon in "${excerpt(first.text)}" has no blank after it, so the line was read as one time period. Put a blank after the colon to start an event there.`,
+          span(src, i, i + 1)
+        );
+        break;
       }
       periods++;
       body.push({

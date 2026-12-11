@@ -5,6 +5,7 @@
    The layout is not run here: the caller lays the diagram out with no
    places and says where each part lands (`auto`, `autoLines`). */
 
+import type { Kind } from '../kinds/kind';
 import type { DiagramDoc, Id } from '../model/types';
 import type { Op } from '../ops/types';
 import { lookup } from './model';
@@ -40,8 +41,12 @@ export interface KeepDrawnSpacingArgs {
 
 /** Whether every lifeline of the diagram holds a place, and every
  *  message drawn holds its height. */
-function placed(doc: DiagramDoc, id: Id): boolean {
-  const seq = sequenceOf(doc, id);
+function placed(
+  doc: DiagramDoc,
+  id: Id,
+  kinds: readonly Kind[] | undefined
+): boolean {
+  const seq = sequenceOf(doc, id, kinds);
   return (
     seq !== undefined &&
     seq.lifelines.length > 0 &&
@@ -72,8 +77,8 @@ function anchorOf(doc: DiagramDoc, id: Id): Id {
 export const keepDrawnSpacing: Command<KeepDrawnSpacingArgs> = (ctx, args) => {
   const doc = ctx.doc;
   const anchor = anchorOf(doc, args.id);
-  if (!placed(doc, anchor)) return NOTHING;
-  const seq = sequenceOf(doc, anchor);
+  if (!placed(doc, anchor, ctx.kinds)) return NOTHING;
+  const seq = sequenceOf(doc, anchor, ctx.kinds);
   if (!seq) return NOTHING;
   const sign = rightToLeft(doc, seq) ? -1 : 1;
   const auto = new Map<Id, number>();

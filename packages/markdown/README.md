@@ -64,7 +64,7 @@ With `colors: 'light'`, `'dark'` or `'system'`, each SVG carries its own colours
 
 ## What it writes
 
-- An inline `<svg>` inside a `<figure class="drawsmith">`, not an `<img>`: only inline SVG follows the page's CSS variables. The classes, attributes and variables inside it that a site's stylesheet may rely on are listed in the repository's [COMPATIBILITY.md](../../COMPATIBILITY.md).
+- An inline `<svg>` inside a `<figure class="drawsmith">`, not an `<img>`: only inline SVG follows the page's CSS variables. The classes, attributes and variables inside it that a site's stylesheet may rely on are listed in [COMPATIBILITY.md](https://github.com/MohOulabi/drawsmith/blob/main/COMPATIBILITY.md).
 - The SVG is scaled down to fit its column and never up, keeping its proportions (`max-width: 100%; height: auto`).
 - Its accessible name is the fence's `title`, else the kind of diagram; its description is the diagram in words (the steps and connections in reading order).
 - Nothing else: no script, no event handlers, no links, no external requests. Its ids come from a hash of the source and options, so they are the same from build to build and different between diagrams; the same diagram twice on a page gets `-2` after the second one's ids.
@@ -77,6 +77,7 @@ On the opening line, after the language, in the `key="value"` form other code bl
 | --- | --- |
 | `title="Checkout flow"` | The diagram's accessible name. Quotes may be single or double, or left out for one word. |
 | `direction=LR` | The flow direction, in place of the diagram's own: `TB`, `BT`, `LR` or `RL`. |
+| `page=details` | For a `drawsmith` block holding a file of pages: the page to draw, by its id or its name (`page="Sign in"`). Without it the first page is drawn. A page the file does not have, or `page=` on a block that holds one diagram, is a block that cannot be drawn, handled as `failure` says. |
 | `nodraw` | Leave the block as code, for a page that shows Mermaid source. |
 
 Words the plugin does not know are left alone for other plugins.
@@ -95,7 +96,7 @@ Words the plugin does not know are left alone for other plugins.
 | `nodeSize` | none | The size of nodes a document gives none, in place of the size of their text. |
 | `stackLeaves` | none | Tree layouts: a parent with more leaf children than this stacks them in a column. |
 | `transformScene` | none | Your own drawing, applied to each scene once it is built. |
-| `languages` | `['mermaid', 'drawsmith']` | The fence languages to draw. `drawsmith` blocks hold a Drawsmith document as JSON. |
+| `languages` | `['mermaid', 'drawsmith']` | The fence languages to draw. `drawsmith` blocks hold a Drawsmith document, or a file of pages, as JSON. |
 | `className` | `'drawsmith'` | The class of each figure. The note above a block that was not drawn gets this class with `-note` after it. |
 | `background` | `true` | Whether each diagram paints its own background. |
 | `failure` | `'note'` | What to do with a block that cannot be drawn (a Mermaid type not drawn yet, an empty block, JSON that cannot be read). `'note'`: keep the code block as it was and put a short note above it, such as "This diagram is not drawn: Drawsmith does not draw `gantt` diagrams yet." `'code'`: keep the block with no note. `'throw'`: fail the file, for a site that wants its build to stop. The build never fails otherwise; each such block also leaves a message on the file. |
@@ -112,7 +113,7 @@ A diagram is drawn by `renderDiagram` from `@drawsmith/core/render`, which a bui
 
 ## Frameworks
 
-The Astro lines below have been run with Astro 7.4, and the Fumadocs lines by the repository's own site (`site/`, Fumadocs 16 on Next.js 16); the others are written from each framework's plugin interface and have not been run. Use the remark plugin where a framework highlights code itself, so the diagram is drawn before the highlighter sees the block.
+The Astro lines below have been tried with Astro 7.4, and the Fumadocs lines with Fumadocs 16 on Next.js 16. The Docusaurus and unified lines follow each framework's plugin interface and have not been tried yet. Use the remark plugin where a framework highlights code itself, so the diagram is drawn before the highlighter sees the block.
 
 **Fumadocs** (`source.config.ts`, and the two stylesheets imported in `global.css`; dark mode is a `dark` class):
 
@@ -147,7 +148,3 @@ const html = String(
   await unified().use(remarkParse).use(remarkDrawsmith).use(remarkRehype).use(rehypeStringify).process(markdown)
 );
 ```
-
-## See it
-
-`bun run proof` builds a page from `scripts/proof.md` into `proof/` (ignored by git) with both stylesheets and a light and dark switch; `bun run check:proof` opens it in a headless Chrome and checks it. Both need `bun run build` first.

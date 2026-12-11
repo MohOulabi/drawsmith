@@ -158,7 +158,7 @@ export const tidySequence: Command<TidySequenceArgs> = (ctx, args) => {
     : doc.nodes.filter(n => n.shape === 'lifeline').map(n => n.id);
   for (const id of anchors) {
     if (!lookup(doc, id)) continue;
-    const seq = sequenceOf(doc, id);
+    const seq = sequenceOf(doc, id, ctx.kinds);
     if (!seq || seen.has(seq.region)) continue;
     seen.add(seq.region);
     write(tidyRow(seq.lifelines, false, free, slack, LIFELINE_SLACK), 'room');
@@ -184,7 +184,7 @@ export function holdsSpacing(
   const seen = new Set<Id | null>();
   for (const n of ctx.doc.nodes) {
     if (n.shape !== 'lifeline') continue;
-    const seq = sequenceOf(ctx.doc, n.id);
+    const seq = sequenceOf(ctx.doc, n.id, ctx.kinds);
     if (!seq || seen.has(seq.region)) continue;
     seen.add(seq.region);
     if (

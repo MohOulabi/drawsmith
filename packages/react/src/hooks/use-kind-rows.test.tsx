@@ -306,4 +306,29 @@ describe('useKindNodes', () => {
     act(() => store.select(['today']));
     expect(result.current.map(n => n.type)).toEqual(['event', 'milestone']);
   });
+
+  it('gives a node’s icon with it and on the node it adds', () => {
+    const kind = defineKind({
+      extends: EDITED_TIMELINE,
+      name: EDITED_TIMELINE.name,
+      nodes: {
+        milestone: { shape: 'diamond', label: 'Milestone', icon: 'bell' },
+      },
+    });
+    const made = withStore(timelineDoc(), { kinds: [kind] });
+    act(() => made.store.setLayouts({ kinds: [kind] }));
+    const { result } = renderHook(() => useKindNodes(), {
+      wrapper: made.wrapper,
+    });
+    const milestone = result.current.find(n => n.type === 'milestone');
+    expect(milestone?.icon).toBe('bell');
+    expect(milestone?.spec).toEqual({
+      shape: 'diamond',
+      label: 'Milestone',
+      icon: 'bell',
+    });
+    expect(result.current.find(n => n.type === 'event')).not.toHaveProperty(
+      'icon'
+    );
+  });
 });

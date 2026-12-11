@@ -174,6 +174,24 @@ describe('timelines', () => {
       'event:1': 'at 9:15 sharp',
       'period:1': '12:00',
     });
+    expect(codes(r)).toEqual([]);
+  });
+
+  it('reads a period with a colon and no blank after it whole, with a warning', () => {
+    const r = read('  2023 : Beta\n  2024:Launch');
+    expect(labels(r)).toEqual({
+      'period:0': '2023',
+      'event:0': 'Beta',
+      'period:1': '2024:Launch',
+    });
+    expect(r.warnings).toEqual([
+      expect.objectContaining({
+        code: 'unspaced-colon',
+        severity: 'warning',
+        line: 3,
+        column: 7,
+      }),
+    ]);
   });
 
   it('reads the line break tag as a line break', () => {

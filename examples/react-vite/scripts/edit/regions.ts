@@ -948,13 +948,20 @@ async function fromTemplates(page: EditPage): Promise<void> {
     const words = await evaluate<string | null>(
       `${ED()}.getOverlay().regions.find(m => m.id === '${mapId}')?.words ?? null`
     );
+    // The outline, and the chip with it, stand a margin outside the map's
+    // box, clear of the handles of what it holds.
+    const outline = await evaluate<Rect | null>(
+      `${ED()}.getOverlay().regions.find(m => m.id === '${mapId}')?.box ?? null`
+    );
+    const margin = outline ? box.x - outline.x : Number.NaN;
     check(
       'a topic selected shows the map’s chip above its top left corner, outside it, saying Mind map',
       !!chip &&
-        chip.y + chip.h < box.y &&
-        Math.abs(chip.x - box.x) < 0.5 &&
+        margin > 0 &&
+        chip.y + chip.h < box.y - margin &&
+        Math.abs(chip.x - (box.x - margin)) < 0.5 &&
         words === 'Mind map',
-      JSON.stringify({ chip, box, words })
+      JSON.stringify({ chip, box, outline, words })
     );
     await shot('templates-04-chip');
     const at = whole(

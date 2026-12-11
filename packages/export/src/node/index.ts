@@ -61,8 +61,8 @@ export {
 /** Options for the server's `renderPng`. */
 export interface NodePngOptions extends PngOptions {
   /**
-   * More fonts, as file paths or the bytes of TrueType, OpenType or WOFF
-   * 1.0 files, registered after the bundled ones. A glyph the bundled
+   * More fonts, as file paths, `file:` URLs or the bytes of TrueType,
+   * OpenType or WOFF 1.0 files, registered after the bundled ones. A glyph the bundled
    * fonts lack (Chinese, Japanese and Korean text) is drawn from the first
    * font that has it, and text whose font names one of their families
    * first is drawn in it (each file's `name` table gives its families;
@@ -159,9 +159,14 @@ function prepare(svg: string, options: NodePngOptions): Ready {
     options.fontSet
   )) {
     let bytes: Uint8Array;
-    if (typeof given.font === 'string')
+    // a path, or a `file:` URL as a font set names its files beside itself
+    const path =
+      typeof given.font === 'string' && given.font.startsWith('file:')
+        ? fileURLToPath(given.font)
+        : given.font;
+    if (typeof path === 'string')
       try {
-        bytes = new Uint8Array(readFileSync(given.font));
+        bytes = new Uint8Array(readFileSync(path));
       } catch (error) {
         const code = (error as { code?: unknown }).code;
         warnings.push(
@@ -174,7 +179,7 @@ function prepare(svg: string, options: NodePngOptions): Ready {
         );
         continue;
       }
-    else bytes = given.font;
+    else bytes = path;
     const read = readGivenFont(bytes, given, inflateSync);
     if ('code' in read) {
       warnings.push(read);
@@ -185,8 +190,8 @@ function prepare(svg: string, options: NodePngOptions): Ready {
     // resvg reads a plain font from its path, and anything else from a
     // file of its own
     files.push(
-      typeof given.font === 'string' && read.sfnt === bytes
-        ? given.font
+      typeof path === 'string' && read.sfnt === bytes
+        ? path
         : fontFile(read.sfnt)
     );
   }

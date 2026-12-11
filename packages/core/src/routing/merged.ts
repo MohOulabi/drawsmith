@@ -111,10 +111,12 @@ export function endKind(
 }
 
 /* How a line is drawn, as far as its ends on one bus must agree: its
-   dash, its stroke width and its routing. Colour is not read. */
+   dash and how it is broken, its stroke width and its routing. Colour
+   is not read. */
 export function lineLook(doc: DiagramDoc, edge: DiagramEdge): string {
   const stroke = edge.style?.strokeWidth ?? DEFAULT_STROKE;
-  const dash = edge.dash === true ? 'dash' : 'line';
+  const dash =
+    edge.dash !== true ? 'line' : edge.dashStyle === 'dotted' ? 'dot' : 'dash';
   return `${dash}\n${stroke}\n${routingOf(doc, edge)}`;
 }
 

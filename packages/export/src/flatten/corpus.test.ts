@@ -6,13 +6,20 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  DASH_STYLE_PATTERNS,
   HOST_SHAPE_WORDS,
+  OUTLINE_DASHES,
   RICH_TEXT_LOSSES,
   RICH_TEXT_WORDS,
   ROTATED_WORDS,
   SCENE_WORD_LOSSES,
 } from '../../../core/src/svg/scene-words.losses';
-import { richText, rotated, sceneWords } from '../../../core/src/svg/test-docs';
+import {
+  dashes,
+  richText,
+  rotated,
+  sceneWords,
+} from '../../../core/src/svg/test-docs';
 import { TEST_SHAPE_SETS } from '../../../core/src/svg/test-shapes';
 import { leansRuns } from '../fonts/files';
 import { checkFlatSvg } from './check';
@@ -84,6 +91,7 @@ const GOLDEN = [
   'host-shapes',
   'rotated',
   'sequence-free',
+  'dashes',
 ];
 
 describe('golden flat SVGs', () => {
@@ -130,6 +138,30 @@ describe('the scene words document, flattened', () => {
       ' opacity="0.4"',
       ' opacity="0.5"',
     ]);
+  });
+
+  it('keeps each dashed outline', async () => {
+    const scene = await sceneOf(sceneWords().doc);
+    if (!scene) throw new Error('not laid out');
+    const source = svgOf(scene);
+    const dashes = (svg: string): string[] =>
+      [...svg.matchAll(/ stroke-dasharray="([^"]*)"/g)].map(m => m[1] ?? '');
+    expect(dashes(source)).toEqual(OUTLINE_DASHES);
+    for (const colors of MODES)
+      expect(dashes(flattenSvg(source, { colors }))).toEqual(OUTLINE_DASHES);
+  });
+
+  it('keeps each dotted line and outline', async () => {
+    const scene = await sceneOf(dashes().doc);
+    if (!scene) throw new Error('not laid out');
+    const source = svgOf(scene);
+    const patterns = (svg: string): string[] =>
+      [...svg.matchAll(/ stroke-dasharray="([^"]*)"/g)].map(m => m[1] ?? '');
+    expect(patterns(source)).toEqual(DASH_STYLE_PATTERNS);
+    for (const colors of MODES)
+      expect(patterns(flattenSvg(source, { colors }))).toEqual(
+        DASH_STYLE_PATTERNS
+      );
   });
 
   it('keeps each shadow: its copies, their own opacities and a plain colour', async () => {

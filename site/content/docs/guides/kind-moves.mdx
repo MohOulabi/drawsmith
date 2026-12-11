@@ -1,0 +1,74 @@
+---
+title: Let people move things in a kind
+description: Say what a drag and the arrow keys do in a kind of your own, with the kit's between and slide and a move written by hand. The third of eight pages that build a roadmap kind.
+---
+
+By the end of this page people drag a stage to another turn in the row, drag the end of a stage to change its weeks, and drag a milestone onto another stage. The arrow keys do the same, and the editor says each change in words.
+
+This builds on [Give a kind its own look](/docs/guides/kind-look).
+
+## Is this the one you want?
+
+- **Use this** when a drag in your kind means something other than "put it here". In the roadmap a drag changes an order, a length or which stage a milestone belongs to.
+- **Things should stay where people drop them?** Leave `byPosition` out, and the editor moves things as in any diagram.
+
+## What you need
+
+- The roadmap from [the page before](/docs/guides/kind-look).
+
+## The example
+
+<Example name='kind-moves' />
+
+Make `lib/roadmap-moves.ts` and `lib/roadmap-commands.ts`. Change `lib/roadmap.ts` to name them.
+
+## Steps
+
+**1. Write the changes as commands.** A move never changes the document itself. It names a command, which runs as one undo step. `moveStage` gives a stage another turn among the others, in <Lines example='kind-moves' file='lib/roadmap-commands.ts' mark='moveStage' />. `setWeeks` sets a stage's length, in <Lines example='kind-moves' file='lib/roadmap-commands.ts' mark='setWeeks' />, and `pinMilestone` gives a milestone another stage, in <Lines example='kind-moves' file='lib/roadmap-commands.ts' mark='pinMilestone' />. Each `needs` a switch of the editor, so the switch that stops dragging stops the command too.
+
+**2. Name the gaps a stage can land in.** `between` from the kit makes a move from a list of gaps. Each gap is a line to draw while the pointer is there, the word to say and whether the stage stands there already, in <Lines example='kind-moves' file='lib/roadmap-moves.ts' mark='gaps' />. The gaps are read from `ctx.start`, the picture as it was when the drag began, so they hold still while the stage moves.
+
+**3. Turn a gap into a command.** `stageMove` says which things it moves with `of` and runs `moveStage` with the gap's turn in `apply`, in <Lines example='kind-moves' file='lib/roadmap-moves.ts' mark='stage' />. The arrow keys step from gap to gap with no more code.
+
+**4. Slide the end of a stage.** `slide` from the kit moves one value along one axis, here where a stage's weeks end, in <Lines example='kind-moves' file='lib/roadmap-moves.ts' mark='length' />. It snaps to whole weeks and never goes under one, and an arrow key moves it a week. Its word is filled by `fillWord` from the kind's words, which writes the count as the editor's language writes numbers. Its `grip` is `length`, so it starts only from a handle of that name.
+
+**5. Give the slide a handle.** `handles` puts a small square at the end of a selected stage's weeks, with the grip `length`, in <Lines example='kind-moves' file='lib/roadmap.ts' mark='handles' />.
+
+**6. Write a move by hand.** A move is one function, `land`, from where the pointer is to what a drop there would do, in <Lines example='kind-moves' file='lib/roadmap-moves.ts' mark='milestone' />. The milestone lands on the stage nearest the pointer, which is outlined while it is held there. `step` answers the arrow keys. A landing with no `run` changes nothing, so a milestone dropped on its own stage stays.
+
+**7. Give the kind its moves and words.** `editing.moves` lists the three, in <Lines example='kind-moves' file='lib/roadmap.ts' mark='moves' />, and `commands` the three commands, in <Lines example='kind-moves' file='lib/roadmap.ts' mark='commands' />. The kind is made with `defineKind<KindTypes>`, `KindTypes` from `@drawsmith/core/edit`, so its commands, its look and its `canConnect` are typed as an editor reads them, with no cast. It is a type alone: nothing of the editor is loaded with it. The words the moves say, and the commands' names in the undo history, are the kind's `words`, in <Lines example='kind-moves' file='lib/roadmap.ts' mark='words' />.
+
+## Check it works
+
+1. Drag Research to the right, past Beta. A line shows between Beta and Launch, with "After Beta" beside it. Let go. Research is now fourth.
+2. Select Build and press the Left arrow key. Build moves before Design.
+3. Select Design. Drag the small square under its end to the right by two weeks. The stage grows a week at a time, saying "4 weeks", then "5 weeks".
+4. Drag First demo onto Launch. Launch is outlined, and the editor says "Due at the end of Launch". Let go, and First demo sits under Launch.
+5. Press Ctrl+Z, or Cmd+Z on a Mac, four times. The roadmap is back as it started.
+
+## If it does not work
+
+- **A drag moves the stage freely and it jumps back.** `of` refused it, so the editor's own drag ran. Check that `of` gives true for a stage.
+- **The square does nothing.** The handle's `grip` and the move's `grip` must be the same word.
+- **A drop changes nothing and says nothing.** The command named in the landing is not in `commands`, or its `needs` names a switch that is off.
+
+## Options
+
+- **Live moves.** `live: true` on a move runs each landing as the pointer goes, so the roadmap is laid out under the pointer. Escape puts it back.
+- **Copies.** `copies` on a move runs it with Alt held as a copy.
+- **Stop bar.** A landing may give `stop`, a short bar at a limit, with a word saying why.
+
+## What this does not do
+
+- A move gets the boxes drawn, not your app's data. Anything else it needs is in the document.
+- A move written by hand has no snapping or keys unless it gives `step`. `between` and `slide` give both.
+
+## Reference used
+
+- [`Move`](/docs/reference/core/kinds#Move) and [`Landing`](/docs/reference/core/kinds#Landing), from `@drawsmith/core`
+- [`between`](/docs/reference/core/kinds#between), [`slide`](/docs/reference/core/kinds#slide) and [`fillWord`](/docs/reference/core/kinds#fillWord), from `@drawsmith/core/kind-kit`
+- [`KindCommand`](/docs/reference/core/command-reads#KindCommand), from `@drawsmith/core/edit`
+
+## Next
+
+- [Let people add and connect things in a kind](/docs/guides/kind-adding).

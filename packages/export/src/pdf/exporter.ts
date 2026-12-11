@@ -1,7 +1,8 @@
 /*
  * The PDF exporter an editor's export dialog takes, beside the PNG one:
- * the dialog's picture as a one-page PDF, with the paper as an input of
- * its own (the diagram's size, or A4, Letter or A3).
+ * the dialog's picture as a one-page PDF, or every page of a file of
+ * pages as a PDF of a page each, with the paper as an input of its own
+ * (the diagram's size, or A4, Letter or A3).
  */
 import { renderSvg } from '@drawsmith/core/svg';
 import type {
@@ -9,8 +10,9 @@ import type {
   ExportContext,
   ExportGrade,
   ExportOption,
+  ExportPages,
 } from '../exporter';
-import { type PdfOptions, renderPdf } from './index';
+import { type PdfOptions, renderDiagramPdf, renderPdf } from './index';
 import type { PdfPaper } from './page';
 
 /** The papers the exporter's paper input offers. */
@@ -65,6 +67,9 @@ export interface PdfExporter {
   readonly options: readonly ExportOption[];
   /** Its paper, as one input of its own, by the id `paper`. */
   readonly inputs: readonly ExportChoiceInput[];
+  /** It writes `every` page of a file of pages the dialog gives it as
+   *  `file`, a page of the PDF each. */
+  readonly pages: ExportPages;
   create(context: ExportContext): Promise<PdfExportResult>;
 }
 
@@ -101,7 +106,10 @@ const PAPERS: readonly PdfExportPaper[] = ['fit', 'a4', 'letter', 'a3'];
  * selection, with or without the live states) in the colours and with or
  * without the ground the dialog's choices say, on the paper its own input
  * names. What the PDF could not set (a character no font has) is listed
- * under the file. `renderPdf` loads `harfbuzzjs` for the text, so the
+ * under the file. Given a file of more than one page (`file`, which a
+ * dialog gives an exporter whose `pages` is `every` when the whole
+ * diagram is exported), it writes every page, each drawn from its
+ * document without the canvas's live states. `renderPdf` loads `harfbuzzjs` for the text, so the
  * page needs it installed, and the bundled fonts where `fontFolder` says.
  */
 export function pdfExporter(options: PdfExporterOptions = {}): PdfExporter {
@@ -115,6 +123,7 @@ export function pdfExporter(options: PdfExporterOptions = {}): PdfExporter {
     type: 'application/pdf',
     grade: 'whole',
     options: ['background', 'colors', 'marks'],
+    pages: 'every',
     inputs: [
       {
         type: 'choice',
@@ -125,9 +134,6 @@ export function pdfExporter(options: PdfExporterOptions = {}): PdfExporter {
       },
     ],
     async create(context: ExportContext): Promise<PdfExportResult> {
-      const scene = context.scene;
-      if (!scene || scene.items.length <= 1)
-        throw new Error(emptyMessage ?? 'There is nothing to draw.');
       const chosen = PAPERS.find(p => p === context.inputs.paper) ?? 'fit';
       const paper: PdfPaper =
         chosen === 'fit'
@@ -136,6 +142,30 @@ export function pdfExporter(options: PdfExporterOptions = {}): PdfExporter {
       const colorMode = context.colorMode;
       const theme = pdf.theme ?? context.session?.theme;
       const fontSet = pdf.fontSet ?? context.session?.fontSet;
+      if (context.file && context.file.pages.length > 1) {
+        const drawn = await renderDiagramPdf(context.file, {
+          ...pdf,
+          colors: colorMode,
+          background: context.background,
+          paper,
+          ...(theme ? { theme } : {}),
+          ...(fontSet ? { fontSet } : {}),
+          ...(context.shapes ? { shapes: context.shapes } : {}),
+        });
+        if (drawn.status !== 'ok')
+          throw new Error(
+            drawn.status === 'error'
+              ? drawn.message
+              : (emptyMessage ?? 'There is nothing to draw.')
+          );
+        return {
+          content: new Blob([drawn.pdf], { type: 'application/pdf' }),
+          warnings: drawn.warnings.map(w => w.message),
+        };
+      }
+      const scene = context.scene;
+      if (!scene || scene.items.length <= 1)
+        throw new Error(emptyMessage ?? 'There is nothing to draw.');
       const file = await renderPdf(
         renderSvg(scene, { colors: colorMode, ...(theme ? { theme } : {}) }),
         {

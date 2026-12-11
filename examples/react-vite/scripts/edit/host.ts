@@ -232,7 +232,7 @@ export async function run(page: EditPage): Promise<void> {
       'with every frame under the bar (p95 at or under 16.7 ms)',
       marked.ok,
       marked.detail,
-      { timing: marked.rest }
+      { timing: marked.rest, starved: marked.starved }
     );
     check(
       'every marked item in the page carries its mark',

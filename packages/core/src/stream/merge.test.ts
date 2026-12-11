@@ -224,6 +224,21 @@ describe('fields that must agree are one group', () => {
     expect(w.node('a')).toMatchObject({ w: 200, h: 50 });
   });
 
+  it('flips: a mirror a person set or took off stays, each way its own', () => {
+    const w = writing();
+    w.merge(doc([{ id: 'a', label: 'A', flipY: true }]));
+    w.edit([{ op: 'update', id: 'a', set: { flipX: true, flipY: false } }]);
+    // The text takes its flip off and later mirrors across: neither lands
+    // over what the person chose.
+    w.merge(doc([{ id: 'a', label: 'A', flipX: false }]));
+    expect(w.node('a')).toMatchObject({ flipX: true, flipY: false });
+    // Untouched by a person, a flip follows the text.
+    const v = writing();
+    v.merge(doc([{ id: 'a', label: 'A', flipY: true }]));
+    v.merge(doc([{ id: 'a', label: 'A' }]));
+    expect(v.node('a')).not.toHaveProperty('flipY');
+  });
+
   it('label: a name a person gave stays', () => {
     const w = written();
     w.edit([{ op: 'update', id: 'a', set: { label: 'Mine' } }]);

@@ -30,7 +30,7 @@ import type {
   Way,
 } from '@drawsmith/core';
 import { type Ability, editorGrid, lookup } from '@drawsmith/core/edit';
-import { lockedBy } from '@drawsmith/core/svg';
+import { lockedBy, mirroredPath } from '@drawsmith/core/svg';
 import { endSetting } from '../ends';
 import { type ShownHandle, shownHandles } from '../kind-handles';
 import {
@@ -578,9 +578,15 @@ export function createKindMove(ctx: GestureContext): KindMoveGesture {
         !live && !still && !handle && box && el?.kind === 'node'
           ? {
               box: { ...box, id: pressed } as Ghost['box'],
-              d: ctx.shapes
-                .get(drawnShape(pressed) ?? el.el.shape ?? 'rect')
-                .outline(box.w, box.h, el.el),
+              // Drawn as the node is, mirrored with it.
+              d: mirroredPath(
+                ctx.shapes
+                  .get(drawnShape(pressed) ?? el.el.shape ?? 'rect')
+                  .outline(box.w, box.h, el.el),
+                box.w,
+                box.h,
+                ctx.picture()?.node(pressed)
+              ),
             }
           : null,
     };

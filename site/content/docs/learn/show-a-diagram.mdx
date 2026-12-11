@@ -49,6 +49,7 @@ The page needs no `'use client'` line. Everything you hand to `Diagram` here is 
 - **The words are in a plain system font and press against the edges of their boxes.** `fonts.css` is not loaded. Add the second marked line.
 - **Your page is dark, and the diagram is a white box on it.** The diagram has no `colors='system'`. Without it the diagram stays light while a new Next.js page turns dark with your computer.
 - **The build stops with "Event handlers cannot be passed to Client Component props".** You gave `Diagram` a function, such as `onNodeClick`, in `app/page.tsx`. That page runs on your server, and a function cannot travel to the browser. Move the `Diagram` into a file of its own that starts with `'use client'`, and render that file from the page.
+- **It says "Drawing the diagram" and, after 20 seconds, that the page's script has not started.** You opened the dev server under another name for your computer than the one `npm run dev` printed, such as `127.0.0.1`. Next.js blocks its own live connection from that name, so the page never starts and nothing can draw. Your terminal says `Blocked cross-origin request to Next.js dev resource`. Open the address it printed, or add the name to `next.config.ts` and start the dev server again: `allowedDevOrigins: ['127.0.0.1'],`. A production build is not affected.
 
 ## You now have
 

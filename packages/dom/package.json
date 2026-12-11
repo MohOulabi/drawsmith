@@ -12,12 +12,26 @@
   },
   "homepage": "https://github.com/MohOulabi/drawsmith#readme",
   "bugs": "https://github.com/MohOulabi/drawsmith/issues",
+  "keywords": [
+    "diagram",
+    "svg",
+    "diagram-editor",
+    "viewport",
+    "pan-zoom",
+    "headless"
+  ],
   "type": "module",
   "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
   "files": [
     "dist",
     "LICENSE"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",

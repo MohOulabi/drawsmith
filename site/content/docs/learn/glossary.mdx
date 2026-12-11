@@ -51,7 +51,9 @@ Each word has an address of its own, such as `/docs/learn/glossary#document`, so
 
 <span id='mark' />**Mark.** A status your app puts on a node or line while it runs, such as "failed", drawn by the theme. Marks are never saved in the document.
 
-<span id='pack' />**Pack.** Your own shapes, layouts, rules and commands, kept together as one object and given to a diagram or an editor.
+<span id='kind' />**Kind.** A kind of diagram of your own, such as a roadmap, written as one object: how it is laid out and drawn, what a drag, a key or a menu row does in it, its rules and its text. A document names its kind in its `kind` field. [Diagram kinds](/docs/guides/kinds) builds one step by step.
+
+<span id='pack' />**Pack.** Your own shapes, layouts, kinds, rules and commands, kept together as one object and given to a diagram or an editor.
 
 <span id='stand-in' />**Stand-in.** The built-in shape that a shape of your own is drawn as where its definition is missing, such as in Mermaid.
 
@@ -72,6 +74,8 @@ Each word has an address of its own, such as `/docs/learn/glossary#document`, so
 <span id='on-change' />**`onChange`.** Called after every change to the document, with the new document. Its `source` is `layout` when the canvas only wrote the places of nodes that had none.
 
 <span id='press-to-pan' />**`pressToPan`.** A prop that leaves the mouse wheel to the page until someone presses the canvas, so the page still scrolls past it.
+
+<span id='readable-fit' />**`readableFit`.** The least size, in pixels on screen, of a label when a diagram first opens. `Diagram`, `Canvas`, `createEditor` and the ready-made editor take it. A diagram that would show its labels smaller when fitted whole, as a wide flow on a phone does, opens at that size instead, from its top left (top right on a right to left page), and people pan to the rest. Fit still shows the whole diagram. Leave it out and the first view shows the whole diagram. `readableFit={12}` reads well on a phone, as [Read a diagram on a phone](/docs/guides/phone) shows.
 
 <span id='permissions' />**Permissions.** What people may change in an editor, set with `readOnly`, `abilities` and `canConnect`.
 

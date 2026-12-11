@@ -24,6 +24,7 @@ import type {
   CommandEntry,
   DiagramStore,
   NodeContent,
+  RowRef,
   RunOptions,
 } from '@drawsmith/core/edit';
 import type { Scene, Theme } from '@drawsmith/core/svg';
@@ -266,6 +267,9 @@ export interface GestureContext {
   /** Whether the keymap does something with a key, so a gesture leaves
    *  it alone. */
   bound(event: KeyboardEvent): boolean;
+  /** The row of table or class node `id` drawn at canvas point `at`, or
+   *  null: none where its rows may not be selected. */
+  rowAt(id: Id, at: Point): RowRef | null;
   /** What the editor says, in the host's words. */
   labels(): Labels;
   /** What the host chose about snapping, as the options to give each

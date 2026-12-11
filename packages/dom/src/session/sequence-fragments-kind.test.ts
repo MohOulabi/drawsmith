@@ -127,6 +127,26 @@ describe('a fragment edited by hand', () => {
     editor.destroy();
   });
 
+  it('slides over the messages by any part of its border, away from its tab', async () => {
+    const up = (editor: EditorSession) =>
+      line(editor, 'm0') - line(editor, 'm1');
+    const presses = (b: NodeBox) => [
+      { x: b.x + b.w * 0.75, y: b.y },
+      { x: b.x + b.w, y: b.y + b.h / 2 },
+      { x: b.x, y: b.y + b.h * 0.6 },
+    ];
+    for (const pick of [0, 1, 2]) {
+      const { store, editor } = await open();
+      const b = box(editor, 'frag');
+      const at = presses(b)[pick] as Point;
+      s.drag(editor, at, { x: at.x, y: at.y + up(editor) });
+      s.runFrames();
+      expect(frag(store).messageRange).toEqual({ from: 0, to: 2 });
+      expect(last(store)).toBe('moveFragment');
+      editor.destroy();
+    }
+  });
+
   it('moves a section’s rule by its grip, and stops short of the first message', async () => {
     const { store, editor } = await open();
     selected(store, ['frag']);

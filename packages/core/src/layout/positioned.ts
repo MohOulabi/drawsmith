@@ -9,7 +9,7 @@ import { rotatedBounds } from '../geometry/angle';
 import type { GroupBox, NodeBox, Rect } from '../geometry/types';
 import { isSeated, isStack } from '../model/stack';
 import type { DiagramDoc, Id } from '../model/types';
-import { frameInsets, frameMinWidth, type Prepared, turned } from './graph';
+import { frameLeast, frameRoom, type Prepared, turned } from './graph';
 import { type LayoutNote, layoutNote } from './notes';
 import { seatStacks } from './stacks';
 
@@ -115,7 +115,8 @@ export function fitFrames(
         .filter((r): r is Rect => r !== undefined);
       if (inner.length > 0) {
         const title = p.titles.get(id);
-        const [t, r, b, l] = frameInsets(title);
+        const pad = p.padding.get(id);
+        const [t, r, b, l] = frameRoom(title, pad);
         const x0 = Math.min(...inner.map(q => q.x)) - l;
         const y0 = Math.min(...inner.map(q => q.y)) - t;
         const x1 = Math.max(...inner.map(q => q.x + q.w)) + r;
@@ -123,7 +124,7 @@ export function fitFrames(
         box = {
           x: x0,
           y: y0,
-          w: Math.max(x1 - x0, frameMinWidth(title)),
+          w: Math.max(x1 - x0, frameLeast(title, pad)),
           h: y1 - y0,
         };
       }

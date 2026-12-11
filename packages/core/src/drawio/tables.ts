@@ -358,3 +358,9 @@ export function writeRouting(routing: Routing): string | undefined {
   return DRAWIO_ROUTINGS.find(r => r.fit === 'exact' && r.routing === routing)
     ?.drawio;
 }
+
+/** The `dashPattern` a dotted line or outline is written with, in
+ *  draw.io's units of the line's width: dots one width long, two apart,
+ *  as the default theme draws them. The reader takes any pattern of dots
+ *  back as dotted. */
+export const DRAWIO_DOT = '1 2';

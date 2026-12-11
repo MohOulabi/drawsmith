@@ -5,7 +5,7 @@ import { EXAMPLES } from '~/examples';
 import { diskPath, filesOfEntry } from '~/lib/example-files';
 import { SITE } from '~/lib/site';
 import { source } from '~/lib/source';
-import type { GalleryEntry } from './entries';
+import type { GalleryApp, GalleryEntry } from './entries';
 
 /** The ready-made editor's block, which the registry's `Editor` is. */
 const EDITOR_BLOCKS = '@lineweight/lineweight @lineweight/whole-editor';
@@ -41,9 +41,60 @@ export function needsOf(example: string): {
   return { packages: [...found].sort(), registry };
 }
 
+/** What a whole app needs, read from the imports of the files it shows,
+ *  as `needsOf` reads an example's. The ready-made editor is imported
+ *  through the `@/` alias a host has after `shadcn add`. */
+export function needsOfApp(app: GalleryApp): {
+  packages: string[];
+  registry: boolean;
+} {
+  const found = new Set<string>();
+  let registry = false;
+  for (const file of app.files) {
+    const text = readFileSync(
+      join(process.cwd(), '..', app.folder, file),
+      'utf8'
+    );
+    for (const [, name] of text.matchAll(/from '(@drawsmith\/[a-z-]+)/g))
+      if (name) found.add(name);
+    if (text.includes("from '@/components/")) registry = true;
+  }
+  if (registry) {
+    found.add('@drawsmith/react');
+    found.add('@drawsmith/icons');
+  }
+  if (found.size) found.add('@drawsmith/core');
+  return { packages: [...found].sort(), registry };
+}
+
+/** What a gallery entry needs, whether it runs a docs' example or is a
+ *  whole app. */
+export function needsOfEntry(entry: GalleryEntry): {
+  packages: string[];
+  registry: boolean;
+} {
+  if (entry.app) return needsOfApp(entry.app);
+  if (!entry.example) throw new Error(`${entry.name} runs nothing`);
+  return needsOf(entry.example);
+}
+
+/** The lines that install what a gallery entry needs. */
+export function installLinesOf(entry: GalleryEntry): string {
+  return linesFor(needsOfEntry(entry));
+}
+
 /** The lines that install what an example needs. */
 export function installLines(example: string): string {
-  const { packages, registry } = needsOf(example);
+  return linesFor(needsOf(example));
+}
+
+function linesFor({
+  packages,
+  registry,
+}: {
+  packages: string[];
+  registry: boolean;
+}): string {
   const lines = [`npm install ${packages.join(' ')}`];
   if (registry) lines.push(`npx shadcn@latest add ${EDITOR_BLOCKS}`);
   return lines.join('\n');

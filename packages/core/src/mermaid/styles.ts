@@ -9,7 +9,9 @@
  * reported, never dropped in silence.
  */
 import { FONT_WEIGHTS, LIMITS } from '../model/constants';
+import { isDotPattern } from '../model/dash-pattern';
 import type {
+  DashStyle,
   EdgeStyle,
   FontWeight,
   GroupStyle,
@@ -24,13 +26,23 @@ export type StyleTarget = 'node' | 'group' | 'edge';
 /** The result of reading a list of declarations. */
 export interface ReadStyle {
   style: NodeStyle & GroupStyle & EdgeStyle;
-  /** Edges only: `stroke-dasharray` turns the dash on or off. */
+  /** Edges only: `stroke-dasharray` turns the dash on or off. A node's
+   *  or a group's is its `style.dash`. */
   dash?: boolean;
+  /** Edges only: a pattern of dots (`DOT_LONGEST`) reads as dotted, any
+   *  other as dashed. A node's or a group's is its `style.dashStyle`,
+   *  set only when dotted. */
+  dashStyle?: DashStyle;
   /** Properties with no counterpart, as written. */
   unsupported: string[];
   /** Declarations whose value could not be read, as written. */
   invalid: string[];
 }
+
+/** The longest dash, in px, a `stroke-dasharray` may hold and still be
+ *  read as dots: Mermaid draws its own dotted links in dashes of 2 and
+ *  more, which stay dashed. */
+const DOT_LONGEST = 1.5;
 
 /** A length in px (or a bare number); `pt` is converted. */
 function length(v: string): number | null {
@@ -108,10 +120,21 @@ export function readStyle(decls: string[], target: StyleTarget): ReadStyle {
         else s.strokeWidth = round(n);
         break;
       }
-      case 'stroke-dasharray':
-        if (edge) out.dash = !(none || /^0+(px)?$/.test(value));
-        else out.unsupported.push(decl);
+      case 'stroke-dasharray': {
+        // Drawn in the theme's dash, or its dot for a pattern of dots: the
+        // numbers themselves are not kept.
+        const dash = !(none || /^0+(px)?$/.test(value));
+        const dotted = dash && isDotPattern(value, DOT_LONGEST);
+        if (edge) {
+          out.dash = dash;
+          out.dashStyle = dotted ? 'dotted' : 'dashed';
+        } else {
+          s.dash = dash;
+          if (dotted) s.dashStyle = 'dotted';
+          else delete s.dashStyle;
+        }
         break;
+      }
       case 'font-size': {
         const n = length(value);
         if (n === null || n <= 0 || n > LIMITS.fontSize) ok = false;

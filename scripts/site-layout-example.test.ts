@@ -95,6 +95,7 @@ describe('the grid layout of the docs', () => {
     expect(editingOf(steps('a', 'b'), null, OPTIONS)).toEqual({
       byPosition: false,
       model: 'custom:grid',
+      drawnAs: null,
       bends: false,
       ends: true,
     });

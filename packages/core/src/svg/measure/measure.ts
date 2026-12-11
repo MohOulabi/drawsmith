@@ -16,6 +16,7 @@ import type {
   DiagramEdge,
   DiagramGroup,
   DiagramNode,
+  FontKey,
   IconPlace,
   Id,
   NodeStyle,
@@ -39,7 +40,7 @@ import {
   type ReadGlyph,
 } from '../icons';
 import { visibility } from '../visibility';
-import { angleNotes } from './angle-notes';
+import { angleNotes, flipNotes } from './angle-notes';
 import {
   contentBox,
   fitsOutline,
@@ -49,6 +50,7 @@ import {
   nodePadding,
 } from './fit';
 import {
+  defaultFont,
   type FontMeasurer,
   firstFamily,
   fontMeasurer,
@@ -283,6 +285,8 @@ interface Ctx {
   shapes: ShapeRegistry;
   measurer: FontMeasurer;
   theme: Theme;
+  /** The font where an element names none (`defaultFont`). */
+  font: FontKey;
   icons: IconSet | undefined;
   blocks: Map<string, TextBlock>;
 }
@@ -371,7 +375,10 @@ function stack(...blocks: (TextBlock | undefined)[]): Size {
 function stereotypeBlock(ctx: Ctx, node: DiagramNode): TextBlock | undefined {
   if (!node.stereotype) return undefined;
   const role = ctx.theme.compartment.stereotype;
-  const font = { ...fontFor(role, { font: node.style?.font }), italic: true };
+  const font = {
+    ...fontFor(role, { font: node.style?.font }, ctx.font),
+    italic: true,
+  };
   return text(ctx, `«${node.stereotype}»`, UNBOUNDED, font, role.lineHeight);
 }
 
@@ -644,14 +651,14 @@ function measureCompartments(
   const own = node.style ?? {};
   const fixedW = node.w;
   const stereotype = stereotypeBlock(ctx, node);
-  const titleFont = fontFor(th.title, own);
+  const titleFont = fontFor(th.title, own, ctx.font);
   const maxTitle =
     fixedW !== undefined
       ? fixedW - pad.l - pad.r
       : ctx.theme.node.maxLabelWidth;
   const titleWords = wordsOf(node.label, node.labelRuns);
   let title = text(ctx, titleWords, maxTitle, titleFont, th.title.lineHeight);
-  const rowFont = fontFor(th.row, { font: own.font });
+  const rowFont = fontFor(th.row, { font: own.font }, ctx.font);
   const maxRow = fixedW !== undefined ? fixedW - pad.l - pad.r : th.maxRowWidth;
   const header = th.padY * 2 + stack(stereotype, title).h;
   let y = header;
@@ -742,7 +749,7 @@ function measureNode(
   const own = node.style ?? {};
   const pad = nodePadding(def, own.padding, theme.padding);
   if (node.compartments) return measureCompartments(ctx, node, pad);
-  const font = fontFor(theme, own);
+  const font = fontFor(theme, own, ctx.font);
   if (def.name === 'text') return measureTextNode(ctx, node, def, font, pad);
   const label = wordsOf(node.label, node.labelRuns);
   const start: Size = {
@@ -1031,7 +1038,7 @@ function measureFragment(
 ): { size: Size; text: NodeText } {
   const seq = ctx.theme.sequence;
   const own = node.style ?? {};
-  const tab = fontFor(seq.tab, { font: own.font });
+  const tab = fontFor(seq.tab, { font: own.font }, ctx.font);
   const out: NodeText = {
     id: node.id,
     shape: def.name,
@@ -1045,7 +1052,10 @@ function measureFragment(
     ),
     iconRoom: 0,
   };
-  const italic = { ...fontFor(seq.guard, { font: own.font }), italic: true };
+  const italic = {
+    ...fontFor(seq.guard, { font: own.font }, ctx.font),
+    italic: true,
+  };
   const lh = seq.guard.lineHeight;
   if (node.guard)
     out.guard = text(ctx, `[${node.guard}]`, UNBOUNDED, italic, lh);
@@ -1057,7 +1067,7 @@ function measureFragment(
 }
 
 function edgeFont(ctx: Ctx, edge: DiagramEdge): TextFont {
-  return fontFor(ctx.theme.edge, edge.style);
+  return fontFor(ctx.theme.edge, edge.style ?? {}, ctx.font);
 }
 
 function measureEdge(ctx: Ctx, edge: DiagramEdge): EdgeText {
@@ -1145,7 +1155,7 @@ function measureGroup(
   const out: GroupText = { id: group.id };
   if (group.label) {
     const role = ctx.theme.frame;
-    const font = fontFor(role, group.style);
+    const font = fontFor(role, group.style ?? {}, ctx.font);
     const words = wordsOf(group.label, group.labelRuns);
     out.title = text(
       ctx,
@@ -1202,6 +1212,7 @@ export function measure(given: DiagramDoc, options: MeasureOptions): Measured {
     shapes: options.shapes,
     measurer: remember(fontMeasurer(options.measurer, theme)),
     theme,
+    font: defaultFont(theme),
     icons: iconsFor(doc, options.icons),
     blocks: blocksFor(options.measurer, theme),
   };
@@ -1242,7 +1253,7 @@ export function measure(given: DiagramDoc, options: MeasureOptions): Measured {
         ctx,
         String(count),
         UNBOUNDED,
-        fontFor(role),
+        fontFor(role, {}, ctx.font),
         role.lineHeight
       );
     }
@@ -1313,10 +1324,18 @@ export function measure(given: DiagramDoc, options: MeasureOptions): Measured {
       ctx.theme
     ),
     ...angleNotes(doc, shown),
+    ...flipNotes(doc, shown, ctx.shapes),
     ...notDrawnNotes(doc, NOT_DRAWN)
   );
   return {
-    sizes: { nodes: nodeSizes, groupTitles, edgeLabels },
+    sizes: {
+      nodes: nodeSizes,
+      groupTitles,
+      edgeLabels,
+      ...(theme.frame.padding === undefined
+        ? {}
+        : { framePadding: theme.frame.padding }),
+    },
     nodes,
     edges,
     groups,

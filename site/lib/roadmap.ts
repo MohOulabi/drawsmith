@@ -189,6 +189,12 @@ export const ROADMAP: RoadmapItem[] = [
     area: 'export',
     description:
       'Chinese, Japanese and Korean text has no bundled font, so in a PNG drawn on a server it needs a font given (`fallbackFonts`, or `--fallback-font` on the command line). In a browser the page’s fonts draw it.',
+    links: [
+      {
+        label: 'Export limits',
+        href: '/docs/reference/export-limits#chinese-japanese-or-korean-letters-are-empty-boxes',
+      },
+    ],
   },
   {
     id: 'emoji-outlines',
@@ -198,6 +204,12 @@ export const ROADMAP: RoadmapItem[] = [
     area: 'export',
     description:
       'Colour emoji come out as outlines in a PNG. On the page and in SVG they are drawn by the browser in colour.',
+    links: [
+      {
+        label: 'Export limits',
+        href: '/docs/reference/export-limits#emoji-are-outlines-not-colour',
+      },
+    ],
   },
   {
     id: 'variable-fonts',
@@ -207,6 +219,12 @@ export const ROADMAP: RoadmapItem[] = [
     area: 'export',
     description:
       'In a PNG drawn on a server, a variable font is drawn at its default weight, so each weight needs a static file of its own. The command line’s `font add` can write those files for you.',
+    links: [
+      {
+        label: 'Export limits',
+        href: '/docs/reference/export-limits#a-variable-font-is-drawn-at-one-weight',
+      },
+    ],
   },
   {
     id: 'font-per-script',
@@ -216,6 +234,12 @@ export const ROADMAP: RoadmapItem[] = [
     area: 'export',
     description:
       'In a PNG drawn on a server, a family shipped as one file per script draws only one of its scripts and falls back for the others. Give a file that holds every script you need, or a fallback font for the rest.',
+    links: [
+      {
+        label: 'Export limits',
+        href: '/docs/reference/export-limits#a-font-shipped-as-one-file-per-script-draws-one-script',
+      },
+    ],
   },
   {
     id: 'arabic-digits',
@@ -225,6 +249,12 @@ export const ROADMAP: RoadmapItem[] = [
     area: 'export',
     description:
       'Digits inside Arabic lines are set slightly wider in a server PNG than in Chrome. The difference is a fraction of a digit and never moves a line.',
+    links: [
+      {
+        label: 'Export limits',
+        href: '/docs/reference/export-limits#png-on-a-server-differs-from-the-screen-by-a-few-pixels',
+      },
+    ],
   },
   {
     id: 'png-links',
@@ -234,6 +264,12 @@ export const ROADMAP: RoadmapItem[] = [
     area: 'export',
     description:
       'A link on a node is kept in the viewer, in the SVG and in Markdown. A PNG is pixels and holds none. Export the SVG where a link must be followed.',
+    links: [
+      {
+        label: 'Export limits',
+        href: '/docs/reference/export-limits#a-png-holds-no-links',
+      },
+    ],
   },
   {
     id: 'png-bytes',
@@ -243,6 +279,12 @@ export const ROADMAP: RoadmapItem[] = [
     area: 'export',
     description:
       'The same input gives the same PNG bytes on one kind of machine. The same bytes on every kind of machine are not promised, so compare pictures by their pixels, not their bytes, across machines.',
+    links: [
+      {
+        label: 'Export limits',
+        href: '/docs/reference/export-limits#the-same-diagram-gives-other-png-bytes-on-another-machine',
+      },
+    ],
   },
   {
     id: 'tidy-after-layout',
@@ -490,15 +532,7 @@ export const ROADMAP: RoadmapItem[] = [
     description:
       'Drawing by hand on the canvas, as a behaviour a host turns on.',
   },
-  {
-    id: 'model-docs',
-    title: 'The docs in one file for a model',
-    status: 'planned',
-    kind: 'feature',
-    area: 'assistants',
-    description:
-      'The docs in a form made for a model to read, in one file. Today a model writes Mermaid or the document as text and the viewer draws it as it arrives, and the document format and the changes a program may make are published as JSON Schema, so a model can be given them as they are.',
-  },
+
   {
     id: 'assistant-skills',
     title: 'Skills for coding assistants',

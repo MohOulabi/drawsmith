@@ -1,0 +1,113 @@
+---
+title: Files with pages
+description: A file of several pages, each a whole document, as draw.io has tabs. The envelope's fields, coerceFile and validateFile, the helpers that add, rename, move, copy and remove pages, and links from one page to another.
+packages: ['@drawsmith/core']
+runs: Browsers, Node, Bun and workers
+---
+
+A Drawsmith file holds one or more pages, as draw.io holds tabs. Each page is a whole document, so everything that draws, edits or checks a document works on a page as it is. The pages live in an envelope around the documents and never inside them: a document never says which file or page it is in, and a page pasted on its own is a document like any other. Everything on this page is in `@drawsmith/core/file`, which a page that shows one document never loads.
+
+## The envelope
+
+```json
+{
+  "version": 1,
+  "pages": [
+    { "id": "overview", "name": "Overview", "doc": { "version": 1, "nodes": [], "edges": [] } },
+    { "id": "page:2", "doc": { "version": 1, "nodes": [], "edges": [] } }
+  ]
+}
+```
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `version` | `1` | The file format's version. Required. |
+| `pages` | `DiagramPage[]` | The pages in tab order, at least one and at most 1,000 (`FILE_LIMITS.pages`). Required. |
+| `meta` | `Meta` | Data of your own, which Drawsmith keeps and never reads. Absent: none. |
+| `$schema` | `string` | A JSON Schema address for editors with JSON support. Ignored. |
+
+A page, `DiagramPage`, has three fields.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | `string` | 1 to 64 letters, digits, `.`, `_`, `:` or `-` (`PAGE_ID_RE`), unique among the pages. A link names the page by it. Required. |
+| `name` | `string` | The name on the page's tab, at most 200 characters (`FILE_LIMITS.pageName`). Absent: your interface names it by its place, as Page 2. |
+| `doc` | `DiagramDoc` | The page's document. Required. |
+
+A file is told from a document by having `pages` and no `nodes`. `isDiagramFile(value)` asks exactly that, so it is cheap to run on whatever a person opened. Its JSON Schema is published as `@drawsmith/core/file.schema.json`, and it names the document's schema, `@drawsmith/core/schema.json`, for each page.
+
+Each page carries its own assets, icons and background, since each is a whole document. Undo and the editing store work on one document, so an editor keeps one store for each page and writes each page's document back into the file when it saves.
+
+## Reading a file
+
+```ts
+import { coerceFile } from '@drawsmith/core/file';
+
+const read = coerceFile(JSON.parse(text));
+for (const n of read.notes) console.warn(n.page, n.path, n.message);
+open(read.file, read.from);
+```
+
+`coerceFile(input)` is to a file what `coerceDoc` is to a document. It turns anything into a valid file, keeps what is already valid exactly as given, repairs the rest and says what it changed. It never throws.
+
+- A document, or anything that is not a file, becomes a file of one page with the id `page:1`, holding what `coerceDoc` makes of it. `from` is then `document`, and `file` otherwise, so code that saves back what it opened can write a document again.
+- Each page's document goes through `coerceDoc`. Its notes come back with paths under `pages[i].doc` and the page's id as `page`, and use the codes `coerceDoc` uses ([Warnings](/docs/reference/warnings)).
+- A page keeps its id when it is a page id and no page before it has it. Any other page is given the first free `page:<n>`, so reading the same text twice gives the same ids.
+- A file with no page is given one empty page, and pages past the thousandth are left out.
+- A field this release does not know is kept under the file's `meta.$drawsmith`, as a document keeps one under its own: a field of the file by its name, and a field of a page under `pages` by the page's id. A `version` other than 1 is read as far as it goes and kept there too.
+
+`validateFile(input)` from `@drawsmith/core/validate` is the strict check, beside `validateDoc`. It checks the envelope's fields, each page's id and name, each page's document with `validateDoc` (its issues under `pages[i].doc`), and that no two pages share an id. It gives the input back typed when it is valid, or the issues it found.
+
+```ts
+import { validateFile } from '@drawsmith/core/validate';
+
+const checked = validateFile(file);
+if (!checked.ok) console.warn(checked.issues);
+```
+
+## Changing the pages
+
+```ts
+import {
+  addPage,
+  duplicatePage,
+  movePage,
+  removePage,
+  renamePage,
+} from '@drawsmith/core/file';
+
+let next = addPage(file, { name: 'Details' });
+next = renamePage(next, 'overview', 'Summary');
+next = movePage(next, 'overview', 1);
+next = duplicatePage(next, 'overview');
+next = removePage(next, 'page:2');
+```
+
+Each helper returns a new file and leaves the one given as it was. One that would change nothing, such as renaming a page the file does not have, returns the file given, so a store can tell that nothing happened.
+
+| Helper | What it does |
+| --- | --- |
+| `addPage(file, page, at)` | Adds a page at `at`, its place from 0, last when absent. `page` may give its `id`, `name` and `doc`. Without a usable id it gets the first free `page:<n>`, which `newPageId(file)` gives beforehand. Without a document it holds an empty one. |
+| `renamePage(file, id, name)` | Names a page. An empty name or none takes its name away. |
+| `movePage(file, id, to)` | Moves a page to `to`, kept within the list. |
+| `removePage(file, id)` | Takes a page out. The last page of a file always stays. |
+| `duplicatePage(file, id, page)` | Adds a whole copy of a page right after it, under a new id and the same name unless `page` gives others. |
+| `setPageDoc(file, id, doc)` | Puts a document in a page's place, as an editor writes back the page it edits. |
+
+## Links between pages
+
+```ts
+import { pageLink, readPageLink } from '@drawsmith/core/file';
+
+const link = pageLink('details');
+
+function follow(href: string) {
+  const id = readPageLink(href);
+  if (id && file.pages.some(p => p.id === id)) showPage(id);
+  else window.open(href);
+}
+```
+
+A node's `link` points at another page of its file as `#page=<id>`. It is a link with no scheme, which every document already allows, so nothing new is needed in the document to hold it. `pageLink(id)` writes one, and `readPageLink(href)` gives the page id a link names, or nothing for any other link. It also reads `#page=<id>&` with more after it, such as an element on that page. Whether the file has the page is yours to check.
+
+draw.io's links to another page come in and go out as these links: `fromDrawioFile` reads them ([draw.io reading](/docs/reference/format-drawio-read#every-page-of-a-file)) and `toDrawio` writes them back ([draw.io writing](/docs/reference/format-drawio-write#a-file-of-pages)).

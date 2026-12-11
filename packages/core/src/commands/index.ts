@@ -95,6 +95,8 @@ export {
   separateEnds,
   separateRefusal,
 } from './ends';
+export type { FlipArgs } from './flip';
+export { flip } from './flip';
 export type {
   SetCollapsedArgs,
   SetGroupArgs,
@@ -112,12 +114,14 @@ export type {
   AlignArgs,
   AlignEdge,
   ArrangeArgs,
+  AskedResizeArgs,
   DistributeArgs,
   LabelAtArgs,
   MatchSizeArgs,
   MoveArgs,
   ResizeArgs,
   ResizeByArgs,
+  Resized,
   RotateArgs,
   WaypointArgs,
   WaypointsArgs,
@@ -125,14 +129,17 @@ export type {
 export {
   addWaypoint,
   align,
+  carriedBy,
   clearWaypoints,
   distribute,
   matchSize,
   moveBy,
+  moveQuestion,
   moveWaypoint,
   removeWaypoint,
   resize,
   resizeBy,
+  resizeQuestion,
   rotate,
   setLabelAt,
   setWaypoints,
@@ -171,6 +178,7 @@ export type {
   AbilitiesInForce,
   Ability,
   Answer,
+  BoxesById,
   CanConnect,
   CanConnectQuestion,
   ConnectionEnd,
@@ -178,8 +186,14 @@ export type {
   ExportEvent,
   ImportEvent,
   ImportFormat,
+  MoveQuestion,
+  MoveSource,
   OnExport,
   OnImport,
+  OnMove,
+  OnResize,
+  ResizeQuestion,
+  ResizeSource,
 } from './policy';
 export {
   ABILITIES,
@@ -187,6 +201,8 @@ export {
   abilitiesOf,
   allows,
   askCanConnect,
+  askOnMove,
+  askOnResize,
   BEND_COMMANDS,
   OPEN_POLICY,
   PATCH_FIELDS,
@@ -194,7 +210,11 @@ export {
   samePolicy,
 } from './policy';
 export type { ResizeParts, ResizeSelectionArgs } from './resize-selection';
-export { resizeParts, resizeSelection } from './resize-selection';
+export {
+  resizeParts,
+  resizeSelection,
+  selectionResized,
+} from './resize-selection';
 export type {
   AddMessageArgs,
   FragmentEdge,

@@ -2,9 +2,11 @@
 // gets: the figure, or the note that goes above the code that stays.
 // Shared by the remark and rehype plugins.
 
+import type { DiagramDoc } from '@drawsmith/core';
 import {
   type RenderDiagramOptions,
   type RenderResult,
+  type RenderWarning,
   renderDiagram,
 } from '@drawsmith/core/render';
 import type { Colors, ShowingOptions } from '@drawsmith/core/svg';
@@ -192,6 +194,81 @@ export interface Block {
   fence: FenceOptions;
 }
 
+/**
+ * What a block draws: its own text, or for a block holding a file of
+ * pages the page the fence names (the first without `page=`), or the
+ * failure of a page that is not there. Only a Drawsmith block can hold a
+ * file, so `page=` on any other block is that failure too.
+ */
+async function pageOf(
+  block: Block
+): Promise<
+  | string
+  | { doc: DiagramDoc; notes: RenderWarning[] }
+  | { failed: RenderResult }
+> {
+  const wanted = block.fence.page;
+  let value: unknown;
+  if (block.language === 'drawsmith')
+    try {
+      value = JSON.parse(block.source);
+    } catch {
+      value = undefined;
+    }
+  const { isDiagramFile, coerceFile } =
+    value !== undefined || wanted !== undefined
+      ? await import('@drawsmith/core/file')
+      : { isDiagramFile: () => false, coerceFile: undefined };
+  if (!isDiagramFile(value) || !coerceFile) {
+    if (wanted === undefined) return block.source;
+    return {
+      failed: {
+        status: 'error',
+        message: `page=${JSON.stringify(wanted)} names a page of a file of pages, and this block holds one diagram`,
+        warnings: [],
+      },
+    };
+  }
+  const { file, notes } = coerceFile(value);
+  const { pages } = file;
+  const page =
+    wanted === undefined
+      ? pages[0]
+      : (pages.find(p => p.id === wanted) ??
+        pages.find(p => p.name === wanted));
+  // What reading the file repaired in the page drawn, or in the file
+  // round it, is said as reading a document says it.
+  if (page)
+    return {
+      doc: page.doc,
+      notes: notes
+        .filter(n => n.page === undefined || n.page === page.id)
+        .map(n => ({
+          from: 'document' as const,
+          code: n.code,
+          message: n.message,
+          path: n.path,
+        })),
+    };
+  return {
+    failed: {
+      status: 'error',
+      message: `no page is ${JSON.stringify(wanted)}; the pages are ${pages
+        .map(p => (p.name ? `"${p.id}" ("${p.name}")` : `"${p.id}"`))
+        .join(', ')}`,
+      warnings: [],
+    },
+  };
+}
+
+/** A drawing with what reading its file said put before its own
+ *  warnings. */
+function withNotes(result: RenderResult, notes: RenderWarning[]): RenderResult {
+  return notes.length
+    ? { ...result, warnings: [...notes, ...result.warnings] }
+    : result;
+}
+
 /** A block drawn, or the reason it was not. */
 export interface Drawn {
   /** The prefix of the ids in the SVG. */
@@ -223,6 +300,8 @@ export async function drawBlock(
     block.fence.title ?? null,
     block.fence.direction ?? null,
     options.cacheKey ?? null,
+    // Only with a page, so drawings without one keep their ids.
+    ...(block.fence.page !== undefined ? [`page:${block.fence.page}`] : []),
     // Only with a theme, so drawings without one keep their ids.
     ...(options.theme ? [options.theme] : []),
     // Only with a font set, for the same reason, and by its print.
@@ -266,7 +345,16 @@ export async function drawBlock(
         return stored;
       }
     }
-    const fresh = await renderDiagram(block.source, render);
+    const page = await pageOf(block);
+    const fresh =
+      typeof page === 'string'
+        ? await renderDiagram(block.source, render)
+        : 'doc' in page
+          ? withNotes(
+              await renderDiagram(page.doc, { ...render, format: 'json' }),
+              page.notes
+            )
+          : page.failed;
     if (folder) await toFolder(folder, fileKey, fresh);
     return fresh;
   })();

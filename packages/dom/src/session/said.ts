@@ -1,7 +1,8 @@
 // What the session says in its status region of the steps taken, so a
 // person who cannot see the canvas knows: that an arrange command took
 // nodes across the lines, that a group became a frame or a frame a group
-// that is not drawn, and how many bends a move or a resize took off.
+// that is not drawn, how many bends a move or a resize took off, and that
+// a row of a table or a class box was added, removed or moved.
 
 import {
   BEND_COMMANDS,
@@ -48,6 +49,14 @@ const ORDER_COMMANDS: ReadonlySet<string> = new Set([
   'moveLane',
 ]);
 
+/** The steps that change the rows of a table or a class box, said in
+ *  full, since a row added, removed or moved is not seen as a move. */
+const ROW_COMMANDS: ReadonlySet<string> = new Set([
+  'addRow',
+  'removeRow',
+  'moveRow',
+]);
+
 /** Whether a step moved or resized nodes and the session says the bends
  *  it took off lines. Auto layout's history step says its own. */
 function pruning(command: string | undefined): boolean {
@@ -74,7 +83,11 @@ export function createSaid(deps: SaidDeps): Said {
       return labels.frameChanged(step.value);
     if (step?.bends && pruning(step.command))
       return labels.bendsRemoved(step.bends, step.lines ?? 1);
-    if (step && ORDER_COMMANDS.has(step.command ?? ''))
+    if (
+      step &&
+      (ORDER_COMMANDS.has(step.command ?? '') ||
+        ROW_COMMANDS.has(step.command ?? ''))
+    )
       return stepLabel(step, labels);
     return null;
   }

@@ -82,14 +82,14 @@ function handlers(lang: Lang, said: Said[]): StepHandlers<DialogueMap> {
       said.push({ to: runId, text: text(settings) });
       return { next: null };
     },
-    // Asked: say the question and hold. Resumed with the person's reply:
+    // Asked: say the question and hold. Answered with the person's reply:
     // leave by that reply's way, or by the fallback.
-    question: ({ settings, runId, resumed, values, step }) => {
-      if (!resumed) {
+    question: ({ settings, runId, answered, answer, step }) => {
+      if (!answered) {
         said.push({ to: runId, text: text(settings) });
         return;
       }
-      const reply = String(values.in);
+      const reply = String(answer);
       const known = STEP_TYPES[lang]
         .portsOf(step)
         .outs.some(p => p.name === reply);
@@ -201,21 +201,21 @@ describe('a chatbot dialogue', () => {
   it('resumes from the question with the reply, one turn at a time', async () => {
     const yes = await turn('en', {
       runId: 'chat-1',
-      from: [{ step: 'ask', value: 'yes' }],
+      from: [{ step: 'ask', value: 'yes', answer: true }],
     });
     expect(yes.said).toEqual([{ to: 'chat-1', text: 'Goodbye' }]);
     expect(yes.ended).toMatchObject({ outcome: 'completed', held: [] });
 
     const no = await turn('ar', {
       runId: 'chat-2',
-      from: [{ step: 'ask', value: 'no' }],
+      from: [{ step: 'ask', value: 'no', answer: true }],
     });
     expect(no.said).toEqual([{ to: 'chat-2', text: 'queue:billing' }]);
 
     // Anything else asks again, and holds at the question again.
     const other = await turn('ar', {
       runId: 'chat-3',
-      from: [{ step: 'ask', value: 'maybe' }],
+      from: [{ step: 'ask', value: 'maybe', answer: true }],
     });
     expect(other.said).toEqual([
       { to: 'chat-3', text: 'أجب بنعم أو لا.' },
@@ -226,7 +226,7 @@ describe('a chatbot dialogue', () => {
 
   it('counts the call limit by the turn', async () => {
     const limited = await turn('en', {
-      from: [{ step: 'ask', value: 'maybe' }],
+      from: [{ step: 'ask', value: 'maybe', answer: true }],
       maxStepRuns: 2,
     });
     expect(limited.ended).toMatchObject({ outcome: 'limit', limit: 2 });

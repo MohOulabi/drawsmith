@@ -141,6 +141,64 @@ export function fitView(
   };
 }
 
+/** The size of a node's label in the default theme, in canvas units, which
+ *  `readableZoom` reads a label size against when no theme says another.
+ *  A test holds it equal to the default theme's. @internal */
+export const DEFAULT_LABEL_SIZE = 14.5;
+
+/**
+ * The zoom at which a node's label, set at `labelSize` canvas units, is
+ * `readable` pixels on screen, or 0 when `readable` is not a positive
+ * number (the option is off). @internal
+ */
+export function readableZoom(
+  readable: number | undefined,
+  labelSize: number = DEFAULT_LABEL_SIZE
+): number {
+  if (typeof readable !== 'number' || !Number.isFinite(readable)) return 0;
+  if (readable <= 0 || !(labelSize > 0)) return 0;
+  return readable / labelSize;
+}
+
+/** Where the reading of a diagram starts: its left edge, or its right
+ *  edge for a page read right to left. @internal */
+export type ReadingStart = 'left' | 'right';
+
+/**
+ * The opening view of content that `fit`, its fitted view, shows smaller
+ * than `least`: zoomed to `least` (within `min` and `max`), with the
+ * content's top at the top and its reading start at that side, each
+ * inside `padding`. An axis along which the content fits at that zoom
+ * keeps it centred. Content the fit already shows at `least` or more
+ * keeps the fit. @internal
+ */
+export function readableView(
+  bounds: Rect,
+  size: Size,
+  padding: number,
+  fit: Viewport,
+  least: number,
+  from: ReadingStart,
+  min: number,
+  max: number
+): Viewport {
+  if (!(least > 0) || fit.zoom >= least) return fit;
+  const zoom = clampZoom(least, min, max);
+  if (zoom <= fit.zoom) return fit;
+  const pad = Math.min(padding, size.width / 4, size.height / 4);
+  const across =
+    bounds.w * zoom + 2 * pad <= size.width
+      ? size.width / 2 - (bounds.x + bounds.w / 2) * zoom
+      : from === 'right'
+        ? size.width - pad - (bounds.x + bounds.w) * zoom
+        : pad - bounds.x * zoom;
+  const down =
+    bounds.h * zoom + 2 * pad <= size.height
+      ? size.height / 2 - (bounds.y + bounds.h / 2) * zoom
+      : pad - bounds.y * zoom;
+  return { x: across, y: down, zoom };
+}
+
 /** Whether content of `length` at `zoom`, with padding on both sides, is
  *  longer than an element side of `view` pixels. */
 function longer(length: number, zoom: number, view: number, padding: number) {

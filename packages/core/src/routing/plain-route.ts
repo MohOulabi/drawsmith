@@ -13,6 +13,7 @@
    side's middle (`shareMiddle`). */
 
 import { isTurned, type Rotated, toPage } from '../geometry/angle';
+import { type Flips, mirrorSide } from '../geometry/flip';
 import type { EdgeLabelSizes, EdgePath, Rect } from '../geometry/types';
 import { ENDS, type EndName, endOf } from '../model/ends';
 import type {
@@ -28,7 +29,7 @@ import { ROUTER_DEFAULTS } from '../router/types';
 import { DEFAULT_STROKE, headsOf, headWidth } from '../shapes/heads';
 import type { OutlinePolygon } from '../shapes/outline';
 import type { ShapeRegistry } from '../shapes/registry';
-import { busesOf } from './bus';
+import { busesOf, type EdgeBuses } from './bus';
 import { clipEnds, type OutlineOf } from './clip-ends';
 import { placeEndLabels } from './end-labels';
 import {
@@ -38,7 +39,7 @@ import {
   endSpec,
   sideHit,
 } from './end-point';
-import { anchorOf } from './ends';
+import { anchorOf, endRuns } from './ends';
 
 /** How a route is drawn. */
 export interface RouteOptions {
@@ -53,6 +54,9 @@ export interface RouteOptions {
   vertical: boolean;
   /** The side a self-loop bows out to. */
   loopSide?: 'left' | 'right';
+  /** The straight run kept at each end where there is room. Absent: `STUB`. */
+  fromRun?: number;
+  toRun?: number;
 }
 
 /** How far a self-loop bows out from its node. */
@@ -77,7 +81,9 @@ export function simpleRoute(from: Rect, to: Rect, o: RouteOptions): Point[] {
     a ? [{ x: a.x, y: a.y, side: a.side }] : facing(from, to, o.vertical),
     b ? [{ x: b.x, y: b.y, side: b.side }] : facing(to, from, o.vertical),
     from,
-    to
+    to,
+    o.fromRun ?? STUB,
+    o.toRun ?? STUB
   );
 }
 
@@ -236,9 +242,16 @@ function length(points: Point[]): number {
  * The best orthogonal route from one of `starts` to one of `ends`: it
  * leaves each end square to its side, keeps out of both boxes, and among
  * those has the fewest bends, then straight runs at both ends long enough
- * for a corner and a head, then the shortest length.
+ * for a corner and a head (`fromRun`, `toRun`), then the shortest length.
  */
-function connect(starts: End[], ends: End[], from: Rect, to: Rect): Point[] {
+function connect(
+  starts: End[],
+  ends: End[],
+  from: Rect,
+  to: Rect,
+  fromRun = STUB,
+  toRun = STUB
+): Point[] {
   const inFrom = shrink(from);
   const inTo = shrink(to);
   let best: Point[] | undefined;
@@ -247,8 +260,8 @@ function connect(starts: End[], ends: End[], from: Rect, to: Rect): Point[] {
     for (const e of ends) {
       const so = OUT[s.side];
       const eo = OUT[e.side];
-      const a1 = { x: s.x + so.x * STUB, y: s.y + so.y * STUB };
-      const b1 = { x: e.x + eo.x * STUB, y: e.y + eo.y * STUB };
+      const a1 = { x: s.x + so.x * fromRun, y: s.y + so.y * fromRun };
+      const b1 = { x: e.x + eo.x * toRun, y: e.y + eo.y * toRun };
       const mx = (a1.x + b1.x) / 2;
       const my = (a1.y + b1.y) / 2;
       const middles: Point[][] = [
@@ -289,8 +302,8 @@ function connect(starts: End[], ends: End[], from: Rect, to: Rect): Point[] {
         const lastRun = Math.abs(last.x - e.x) + Math.abs(last.y - e.y);
         const score =
           (route.length - 2) * 1_000 +
-          (lastRun < STUB ? 400 : 0) +
-          (firstRun < STUB / 2 ? 200 : 0) +
+          (lastRun < toRun ? 400 : 0) +
+          (firstRun < fromRun / 2 ? 200 : 0) +
           length(route);
         if (score < bestScore) {
           bestScore = score;
@@ -308,6 +321,30 @@ function connect(starts: End[], ends: End[], from: Rect, to: Rect): Point[] {
     { x: e.x, y: s.y },
     { x: e.x, y: e.y },
   ]);
+}
+
+/**
+ * The points of a curved line whose last stretch runs square into its end
+ * and is at least `run` long, with one more point on that stretch, `run`
+ * from the end or halfway along when the stretch is shorter than twice
+ * that. The curve through them (`curvePieces`) draws the piece from that
+ * point to the end straight, the same for every line of one bus, and
+ * turns onto the stretch before it.
+ */
+function sharedLead(points: Point[], run: number): Point[] {
+  const n = points.length;
+  if (n < 2) return points;
+  const e = points[n - 1] as Point;
+  const p = points[n - 2] as Point;
+  if (p.x !== e.x && p.y !== e.y) return points;
+  const length = Math.abs(p.x - e.x) + Math.abs(p.y - e.y);
+  if (length < run) return points;
+  const d = Math.min(run, length / 2);
+  const lead = {
+    x: e.x + ((p.x - e.x) / length) * d,
+    y: e.y + ((p.y - e.y) / length) * d,
+  };
+  return [...points.slice(0, n - 1), lead, e];
 }
 
 /** Where the ends of plain lines on named sides sit, by edge id. */
@@ -347,6 +384,9 @@ export function plainPlaces(
     bus: string | undefined;
   }
   const sides = new Map<string, { id: Id; side: Side; ends: One[] }>();
+  // The side of its box each end wishes the middle of, which on a mirrored
+  // node is not the side the line names.
+  const wished = new Map<string, Side>();
   for (const e of edges)
     for (const end of ENDS) {
       const { id } = endOf(e, end);
@@ -365,6 +405,7 @@ export function plainPlaces(
       );
       if (spec.kind !== 'middle') continue;
       const port = spec.side;
+      wished.set(`${e.id}\n${end}`, port);
       const across = port === 'top' || port === 'bottom';
       const key = `${id}\n${port}`;
       const one: One = {
@@ -399,10 +440,9 @@ export function plainPlaces(
     if (ends.length === 1) {
       const x = ends[0] as One;
       const e = byId.get(x.edge) as DiagramEdge;
-      const { id: other, port: oport } = endOf(
-        e,
-        x.end === 'from' ? 'to' : 'from'
-      );
+      const otherEnd = x.end === 'from' ? 'to' : 'from';
+      const other = endOf(e, otherEnd).id;
+      const oport = wished.get(`${e.id}\n${otherEnd}`);
       const facing: Record<Side, Side> = {
         top: 'bottom',
         bottom: 'top',
@@ -464,7 +504,10 @@ export function plainPlaces(
  *  on named sides sit (`plainPlaces`); absent, at their sides' middles.
  *  `ownOf` gives a turned node's box before turning, with its angle, where
  *  `boxes` holds its bounds: a self loop on a turned node bows out from
- *  the node's own side, turned with it. */
+ *  the node's own side, turned with it. `merged` names the ends that ride
+ *  a bus and whether the line is curved: such an end keeps its head's run
+ *  straight, and a curved line runs straight along it (`sharedLead`), so
+ *  the lines of one bus meet at its point and run in as one. */
 export function plainEdge(
   edge: DiagramEdge,
   boxes: ReadonlyMap<Id, Rect>,
@@ -475,7 +518,8 @@ export function plainEdge(
   obstacles: readonly Rect[],
   outlineOf: OutlineOf,
   places?: ReadonlyMap<Id, { from?: EndPoint; to?: EndPoint }>,
-  ownOf?: (id: Id) => Rotated | undefined
+  ownOf?: (id: Id) => (Rotated & Flips) | undefined,
+  merged?: { ends: EdgeBuses; curved: boolean }
 ): EdgePath | undefined {
   const from = boxes.get(edge.from);
   const to = boxes.get(edge.to);
@@ -497,10 +541,11 @@ export function plainEdge(
       placed?.[end] ?? (spec.kind === 'fixed' ? spec.point : undefined);
     if (fixed) return { fixed, anchor: fixed };
     if (spec.kind !== 'middle') return {};
+    // The side is the box's as drawn, mirrored already.
     const anchor = anchorOf(
       shapes,
       nodes.get(endOf(edge, end).id),
-      box,
+      { x: box.x, y: box.y, w: box.w, h: box.h },
       spec.side
     );
     return anchor ? { anchor } : {};
@@ -511,25 +556,42 @@ export function plainEdge(
     fromOutline
   );
   const { fixed: toFixed, anchor: toAnchor } = endAt('to', to, toOutline);
+  const runOf = (end: EndName): number | undefined =>
+    merged?.ends[end] === undefined
+      ? undefined
+      : Math.max(STUB, endRuns(edge)[end]);
+  const fromRun = runOf('from');
+  const toRun = runOf('to');
   const self =
     edge.from === edge.to && !edge.waypoints?.length
       ? (ownOf?.(edge.from) ?? (from as Rotated))
       : undefined;
+  // A loop's side is its node's own, mirrored with it.
+  const loopSide =
+    edge.loopSide &&
+    (mirrorSide(edge.loopSide, ownOf?.(edge.from)) as 'left' | 'right');
   const boxPoints =
     self && isTurned(self)
-      ? selfLoop(self, edge.loopSide).map(p => toPage(self, p))
+      ? selfLoop(self, loopSide).map(p => toPage(self, p))
       : simpleRoute(from, to, {
           vertical,
           ...(fromAnchor ? { fromAnchor } : {}),
           ...(toAnchor ? { toAnchor } : {}),
           ...(edge.waypoints ? { waypoints: edge.waypoints } : {}),
-          ...(edge.loopSide ? { loopSide: edge.loopSide } : {}),
+          ...(loopSide ? { loopSide } : {}),
+          ...(fromRun !== undefined ? { fromRun } : {}),
+          ...(toRun !== undefined ? { toRun } : {}),
         });
-  const points = clipEnds(
+  let points = clipEnds(
     boxPoints,
     fromFixed ? undefined : fromOutline,
     toFixed ? undefined : toOutline
   );
+  if (merged?.curved && !self) {
+    if (toRun !== undefined) points = sharedLead(points, toRun);
+    if (fromRun !== undefined)
+      points = sharedLead([...points].reverse(), fromRun).reverse();
+  }
   const path: EdgePath = { id: edge.id, points };
   placeEndLabels(path, labels, obstacles);
   return path;

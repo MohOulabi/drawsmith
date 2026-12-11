@@ -46,13 +46,16 @@ interface Kept {
   groups: Map<Id, Rect>;
 }
 
-/** Fields that place or size a node and say nothing of what it holds. */
+/** Fields that place, size, turn or mirror a node and say nothing of
+ *  what it holds. */
 const PLACE_FIELDS: ReadonlySet<string> = new Set([
   'x',
   'y',
   'w',
   'h',
   'angle',
+  'flipX',
+  'flipY',
   'group',
 ]);
 

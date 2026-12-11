@@ -29,6 +29,9 @@ export interface KeyEventFields {
    *  whose own bindings then apply (`KeyBinding.kind`). Absent: only the
    *  bindings for every diagram. */
   readonly kind?: EditingModel;
+  /** A row of a table or a class box is selected, so the bindings for
+   *  that (`when: 'row'`) apply first. */
+  readonly row?: boolean;
 }
 
 /** A chord read for one platform, with `Mod` turned into Ctrl or Meta. */

@@ -29,7 +29,9 @@ Find what you see, then follow the fix. Each entry links to the step where it ca
 
 **"Next.js encountered uncached or runtime data during prerendering".** A page reads the diagram outside `Suspense`. Put the read in a component of its own inside `Suspense`. [Save it to your server](/docs/learn/save-to-your-server#if-it-does-not-work)
 
-**"non-ecmascript placeable asset", naming `resvgjs` and a `.node` file.** Next.js tried to bundle the PNG renderer, which is native code. Add `serverExternalPackages: ['@resvg/resvg-js']` to `next.config.ts`. [Export a picture](/docs/learn/export#if-it-does-not-work)
+**"non-ecmascript placeable asset", or with webpack "Module parse failed: Unexpected character", naming `resvgjs` and a `.node` file.** Next.js tried to bundle the PNG renderer, which is native code. Add `serverExternalPackages: ['@resvg/resvg-js']` to `next.config.ts`. [Export a picture](/docs/learn/export#if-it-does-not-work)
+
+**The picture or the file does not look like the screen.** A font, a colour, a link or a shape is different or gone. [Export limits](/docs/reference/export-limits) lists each case with the way round it.
 
 ## Changes are lost
 

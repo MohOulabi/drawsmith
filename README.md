@@ -128,4 +128,4 @@ The examples have browser checks of their own, run by hand: `bun run --cwd examp
 
 ## Licence
 
-MIT. The bundled fonts, Fustat 1.010 and, for the Greek, Cyrillic and symbols Fustat lacks, Inter Arabic (Inter 4.1 merged with Noto Sans Arabic 2.013), are under the SIL Open Font License 1.1; their licence texts are in `packages/core/fonts/`.
+MIT. The bundled fonts, Fustat 1.010 and, for the Greek, Cyrillic and symbols Fustat lacks, Inter Arabic (Inter 4.1 merged with Noto Sans Arabic 2.013), are under the SIL Open Font License 1.1; their licence texts are in `packages/core/fonts/`. The optional monospace set, `@drawsmith/core/font-set/mono`, ships Cascadia Mono 2407.024 (Microsoft), also under the SIL Open Font License 1.1, with its text in the same folder.

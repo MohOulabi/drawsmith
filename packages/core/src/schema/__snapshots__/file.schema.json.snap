@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drawsmith.dev/schema/v1/file.json",
+  "title": "Drawsmith file, version 1",
+  "description": "A Drawsmith file: one or more pages, each a version 1 document, kept whole so each page compares byte for byte and pastes on its own. Told apart from a document by having `pages` and no `nodes`.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "A JSON Schema URL for editors with JSON support. Ignored by Drawsmith and never written by it. Absent: none.",
+      "type": "string",
+      "maxLength": 2048
+    },
+    "version": {
+      "description": "File format version. Always `1`. Required; `coerceFile` adds it to input that has none.",
+      "type": "number",
+      "const": 1
+    },
+    "pages": {
+      "description": "The pages, in tab order: at least one and at most `FILE_LIMITS.pages`. Required.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1000,
+      "items": {
+        "$ref": "#/$defs/DiagramPage"
+      }
+    },
+    "meta": {
+      "description": "Host data: a JSON object Drawsmith never reads and always keeps. Absent: none.",
+      "$ref": "document.json#/$defs/Meta"
+    }
+  },
+  "required": [
+    "version",
+    "pages"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "DiagramPage": {
+      "description": "One page of a file: a whole document under an id and a name.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "1 to 64 of `[A-Za-z0-9._:-]`, unique among the file's pages. A link names the page by it as `#page=<id>`. `coerceFile` and `addPage` give `page:<n>` to a page with none. Required.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+        },
+        "name": {
+          "description": "The name shown on the page's tab, at most `FILE_LIMITS.pageName` characters. Absent: the interface names it by its place, as \"Page 2\".",
+          "type": "string",
+          "maxLength": 200
+        },
+        "doc": {
+          "description": "The page's document. Required.",
+          "$ref": "document.json"
+        }
+      },
+      "required": [
+        "id",
+        "doc"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

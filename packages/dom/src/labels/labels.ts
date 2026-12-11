@@ -74,6 +74,7 @@ export type BuiltinCommandName =
   | 'resize'
   | 'resizeBy'
   | 'rotate'
+  | 'flip'
   | 'resizeSelection'
   | 'reverseEdge'
   | 'mergeEnds'
@@ -227,6 +228,10 @@ export interface Labels {
    *  `selection` gives for several) and what the region is called (its
    *  name, or the word for its kind below): "Topic one, in Mind map". */
   inRegion(selection: string, region: string): string;
+  /** The selection in words when it is one row of a table or a class
+   *  box: its place among all the box's rows from 1, how many there are,
+   *  and its words, the cells a space apart (empty for an empty row). */
+  rowSelected(place: number, rows: number, words: string): string;
   /** The word for a mind map region, on its chip in the overlay and in
    *  the selection's words. */
   readonly mindMapRegion: string;
@@ -245,8 +250,18 @@ export interface Labels {
   editLineLabel(from: string, to: string): string;
   /** The name of the field over a frame's title. */
   editTitle(name: string): string;
+  /** The name of the field over a cell of a table or a class box: the
+   *  row's place among all the box's rows from 1, the cell's place in the
+   *  row from 1 and how many cells the row has (1 for a class member),
+   *  and the box's name. */
+  editCell(row: number, cell: number, cells: number, name: string): string;
   /** Said when a field opens, given its name. */
   fieldOpened(name: string): string;
+  /** Said when the field over a cell opens, given its name. */
+  cellOpened(name: string): string;
+  /** Said when a key or a double click would open a cell of a box whose
+   *  rows cannot be changed: it is locked, or the editor is read only. */
+  readonly cellClosed: string;
   /** Said when a field closes with new text. */
   readonly fieldSaved: string;
   /** Said when a field closes with the text it had. */
@@ -326,6 +341,13 @@ export interface Labels {
    *  kind, which changes nothing, where the kind has no word `locked` of
    *  its own to say. */
   readonly moveLocked: string;
+  /** Said once when the host's `onMove` refuses a move: a drag, an
+   *  arrow key, or a place typed in the ready-made editor's inspector. */
+  readonly moveRefused: string;
+  /** Said once when the host's `onResize` refuses a resize: a drag of a
+   *  resize handle, a key that sizes, a resize command run from a key or
+   *  a menu, or a size typed in the ready-made editor's inspector. */
+  readonly resizeRefused: string;
   /** The words shown near the pointer over a line's end and bend
    *  handles, naming how each is held and how to give it back. */
   readonly hints: HintWords;
@@ -498,6 +520,8 @@ export const DEFAULT_LABELS: Labels = {
   groupSelected: n => `Group of ${many(n, 'element', 'elements')} selected`,
   regionSelected: name => `${name} selected`,
   inRegion: (selection, region) => `${selection}, in ${region}`,
+  rowSelected: (place, rows, words) =>
+    `Row ${place} of ${rows} selected${words ? `: ${words}` : ', empty'}`,
   mindMapRegion: 'Mind map',
   sequenceRegion: 'Sequence',
   layoutRegion: 'Layout',
@@ -506,8 +530,15 @@ export const DEFAULT_LABELS: Labels = {
   editLabel: name => `Edit label of ${name}`,
   editLineLabel: (from, to) => `Edit label of the line from ${from} to ${to}`,
   editTitle: name => `Edit title of ${name}`,
+  editCell: (row, cell, cells, name) =>
+    cells > 1
+      ? `Edit cell ${cell} of row ${row} of ${name}`
+      : `Edit row ${row} of ${name}`,
   fieldOpened: name =>
     `${name}: Enter saves, Shift+Enter adds a line, Escape cancels.`,
+  cellOpened: name =>
+    `${name}: Enter saves, Tab goes to the next cell, Escape cancels.`,
+  cellClosed: 'Locked or read only, so its rows cannot be typed in.',
   fieldSaved: 'Saved.',
   fieldUnchanged: 'Nothing changed.',
   fieldCanceled: 'Editing cancelled.',
@@ -583,6 +614,7 @@ export const DEFAULT_LABELS: Labels = {
     resize: 'Resize',
     resizeBy: 'Grow or shrink',
     rotate: 'Rotate',
+    flip: 'Flip',
     resizeSelection: 'Resize together',
     reverseEdge: 'Reverse line',
     mergeEnds: 'Merge lines',
@@ -719,11 +751,15 @@ export const DEFAULT_LABELS: Labels = {
     moveLane: w =>
       `Moved ${or(w.name, 'a lane')} to another place among the lanes`,
     moveLifeline: w =>
-      w.count > 1
-        ? `Moved ${els(w)}`
-        : w.value === 'kept'
-          ? `Moved ${or(w.name, 'a lifeline')}`
-          : `Moved ${or(w.name, 'a lifeline')} to another place`,
+      w.value === 'joined'
+        ? `Moved ${or(w.name, 'a lifeline')} into ${or(w.other, 'a frame')}`
+        : w.value === 'left'
+          ? `Moved ${or(w.name, 'a lifeline')} out of ${or(w.other, 'a frame')}`
+          : w.count > 1
+            ? `Moved ${els(w)}`
+            : w.value === 'kept'
+              ? `Moved ${or(w.name, 'a lifeline')}`
+              : `Moved ${or(w.name, 'a lifeline')} to another place`,
     moveRow: w =>
       w.value === 'before'
         ? `Moved a row of ${or(w.name, 'a box')} up`
@@ -756,6 +792,7 @@ export const DEFAULT_LABELS: Labels = {
         : `Resized ${or(w.name, 'a lifeline')}'s tail`,
     resizeBy: w => `Resized ${els(w)}`,
     rotate: w => `Rotated ${els(w)}`,
+    flip: w => `Flipped ${els(w)}`,
     resizeSelection: w => `Resized ${els(w)}`,
     reverseEdge: w => `Reversed ${els(w)}`,
     mergeEnds: w => `Merged ${many(w.count, 'line', 'lines')} into one`,
@@ -833,6 +870,8 @@ export const DEFAULT_LABELS: Labels = {
   streamComplete: a => `Diagram complete. ${added(a)}`,
   streamStopped: a => `Writing stopped. ${added(a, false)}`,
   moveLocked: 'Locked, so nothing moved.',
+  moveRefused: 'That place is not allowed here.',
+  resizeRefused: 'That size is not allowed here.',
   connectionRefused: reason =>
     reason ? `Not connected: ${reason}` : 'Not connected.',
   mergeRefused: reason => (reason ? `Not merged: ${reason}.` : 'Not merged.'),
@@ -939,8 +978,10 @@ const WITH_KINDS = new WeakMap<Labels, WeakMap<object, Labels>>();
 /**
  * `labels` with the label and the words each of `kinds` brings, under
  * those `labels` already holds for it: the words the editor shows of a
- * kind, the host's translation first. The same dictionary for the same
- * two arguments.
+ * kind, the host's translation first. A host's own shape a kind offers as
+ * one of its nodes is named by the kind's word for that node, so the
+ * element list, the inspector and what is said when one is added call a
+ * step by its type. The same dictionary for the same two arguments.
  */
 export function withKinds(
   labels: Labels,
@@ -961,7 +1002,27 @@ export function withKinds(
         label: kindLabel(kind),
         ...(kind.words ? { words: kind.words } : {}),
       };
-  const out = { ...labels, kinds: laidOver(own, labels.kinds) };
+  // Each host shape a kind offers as a node, with the kind and the type.
+  const nodes = new Map<string, readonly [string, string]>();
+  for (const kind of kinds)
+    for (const [type, node] of Object.entries(
+      (kind?.nodes ?? {}) as Readonly<Record<string, { shape?: unknown }>>
+    )) {
+      const shape = node?.shape;
+      if (
+        typeof kind.name === 'string' &&
+        typeof shape === 'string' &&
+        shape.startsWith('custom:') &&
+        !nodes.has(shape)
+      )
+        nodes.set(shape, [kind.name, type]);
+    }
+  const out: Labels = { ...labels, kinds: laidOver(own, labels.kinds) };
+  if (nodes.size > 0)
+    out.shape = name => {
+      const node = nodes.get(name);
+      return (node && kindWord(out, node[0], node[1])) ?? labels.shape(name);
+    };
   byKinds.set(kinds, out);
   return out;
 }
@@ -978,13 +1039,15 @@ export function kindWord(
 }
 
 /** The kind's word for a kind's command by its full name
- *  (`custom:timeline/addAfter`), or undefined. */
+ *  (`custom:timeline/addAfter`, or `mindmap/setDecided` for a kind that
+ *  takes the place of one of the library's own), or undefined. */
 export function kindCommandWord(
   labels: Labels,
   command: string
 ): string | undefined {
   const slash = command.indexOf('/');
-  if (!command.startsWith('custom:') || slash < 0) return undefined;
+  if (!/^(custom:|mindmap\/|sequence\/)/.test(command) || slash < 0)
+    return undefined;
   return kindWord(labels, command.slice(0, slash), command.slice(slash + 1));
 }
 

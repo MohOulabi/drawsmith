@@ -9,6 +9,7 @@ import { FILES_GUIDE_EXAMPLES } from './files-guides';
 import { FromYourDataShown } from './from-your-data-shown';
 import { KeptLooks } from './kept-looks';
 import KeyboardAndScreenReaders from './keyboard-and-screen-readers/app/page';
+import { KIND_GUIDE_EXAMPLES } from './kind-guides';
 import LiveStatus from './live-status/app/page';
 import { MarkdownInNextShown } from './markdown-in-next-shown';
 import { MermaidRoundTrip } from './mermaid-round-trip';
@@ -71,6 +72,7 @@ export interface ExampleEntry {
 export const EXAMPLES: Record<string, ExampleEntry> = {
   ...EDITOR_GUIDE_EXAMPLES,
   ...FILES_GUIDE_EXAMPLES,
+  ...KIND_GUIDE_EXAMPLES,
   'show-a-diagram': {
     title: 'An order flow on a page',
     component: ShowADiagram,
@@ -1083,5 +1085,42 @@ export const EXAMPLES: Record<string, ExampleEntry> = {
     ],
     runs: 'in the browser, and the route on your server',
     try: 'The labels are in Source Serif 4. Press Add and type a long name into the new stage: its box grows to fit the words. Then press PNG. The picture is in the same font.',
+  },
+  'read-on-a-phone': {
+    title: 'A wide release flow that reads on a phone',
+    live: true,
+    folder: true,
+    files: [
+      { path: 'app/release-flow.tsx', tag: 'new' },
+      { path: 'app/release-flow.json', tag: 'new' },
+      { path: 'app/page.tsx', tag: 'changed' },
+    ],
+    runs: 'in the browser',
+    try: 'Both frames are as wide as a phone. On the left the flow is fitted whole and its words are too small to read. On the right it opens with its labels at 12 pixels, from its first stage: drag it, or swipe, to reach the rest. Press Show it all, then Back to the start.',
+  },
+  'mono-font-set': {
+    title: 'Service names in the ready-made monospace set',
+    live: true,
+    folder: true,
+    files: [
+      { path: 'app/services.tsx', tag: 'new' },
+      { path: 'app/services.json', tag: 'new' },
+      { path: 'app/layout.tsx', tag: 'add' },
+      { path: 'app/page.tsx', tag: 'changed' },
+    ],
+    runs: 'in the browser',
+    try: 'The four services are in Cascadia Mono, the Arabic notice too, and each box fits its words. Checkout page and the line label stay in Fustat.',
+  },
+  'dash-styles': {
+    title: 'Solid, dashed and dotted on a node, a frame and a line',
+    live: true,
+    folder: true,
+    files: [
+      { path: 'app/outlines.tsx', tag: 'new' },
+      { path: 'app/outlines.json', tag: 'new' },
+      { path: 'app/page.tsx', tag: 'changed' },
+    ],
+    runs: 'in the browser',
+    try: 'Each column is one look: its frame, its two nodes and the line between them. Switch this site to dark with the button at the top. The dashes and dots keep their spacing.',
   },
 };

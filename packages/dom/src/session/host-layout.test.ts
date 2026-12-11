@@ -85,7 +85,9 @@ describe("a host's layout in the editing session", () => {
     const st = store.getState();
     expect(editingOf(st.doc, null, st)).toEqual({
       byPosition: false,
+      bySize: false,
       model: 'custom:row',
+      drawnAs: null,
       bends: false,
       ends: true,
     });

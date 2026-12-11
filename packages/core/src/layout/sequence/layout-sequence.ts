@@ -29,7 +29,7 @@ import { outlinesFor } from '../../routing/clip-ends';
 import { plainEdge, plainPlaces } from '../../routing/plain-route';
 import type { ShapeRegistry } from '../../shapes/registry';
 import { finish } from '../finish';
-import { frameInsets, frameMinWidth, type Prepared } from '../graph';
+import { frameLeast, frameRoom, type Prepared } from '../graph';
 import { type LayoutNote, layoutNote } from '../notes';
 import { selfReach, spaceColumns } from './columns';
 import {
@@ -162,7 +162,8 @@ export function layoutSequence(
         g !== undefined && k < 1_000;
         k++
       ) {
-        if (p.drawn.has(g)) inset += frameInsets(p.titles.get(g))[0];
+        if (p.drawn.has(g))
+          inset += frameRoom(p.titles.get(g), p.padding.get(g))[0];
         g = p.groupParent.get(g);
       }
       headTop = Math.max(headTop, inset);
@@ -725,13 +726,14 @@ function fitFrames(
         .filter((r): r is Rect => r !== undefined);
       if (inner.length > 0) {
         const title = p.titles.get(id);
-        const [t, r, b, l] = frameInsets(title);
+        const pad = p.padding.get(id);
+        const [t, r, b, l] = frameRoom(title, pad);
         const drawn = p.drawn.has(id);
         const x0 = Math.min(...inner.map(q => q.x)) - (drawn ? l : 0);
         const y0 = Math.min(...inner.map(q => q.y)) - (drawn ? t : 0);
         const x1 = Math.max(...inner.map(q => q.x + q.w)) + (drawn ? r : 0);
         const y1 = Math.max(...inner.map(q => q.y + q.h)) + (drawn ? b : 0);
-        const w = drawn ? Math.max(x1 - x0, frameMinWidth(title)) : x1 - x0;
+        const w = drawn ? Math.max(x1 - x0, frameLeast(title, pad)) : x1 - x0;
         box = { x: x0 - (w - (x1 - x0)) / 2, y: y0, w, h: y1 - y0 };
       }
     }

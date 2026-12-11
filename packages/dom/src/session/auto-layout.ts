@@ -53,6 +53,8 @@ export interface AutoLayoutResult {
 /** How to lay out. */
 export interface AutoLayoutOptions {
   shapes: ShapeRegistry;
+  /** How the page reads (`LayoutOptions.reading`). */
+  reading?: 'ltr' | 'rtl';
   worker?: LayoutWorkerFactory | false;
   signal: LayoutSignal;
   /** Above this many edges nothing is routed here: the fresh layout's
@@ -152,6 +154,7 @@ export async function layOutAgain(
     ...(o.layouts ? { layouts: o.layouts } : {}),
     ...(o.defaultLayout ? { defaultLayout: o.defaultLayout } : {}),
     ...(o.kinds ? { kinds: o.kinds } : {}),
+    ...(o.reading === 'rtl' ? { reading: o.reading } : {}),
   };
   const fresh = await layoutDoc(req.doc, sizes, {
     ...options,

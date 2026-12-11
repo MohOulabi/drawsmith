@@ -6,9 +6,16 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { compareText, glob, isGlob } from './glob';
 import type { FileReport } from './report';
 
-/** What a file can hold: Mermaid, a document, or a draw.io file or
- *  PlantUML, which only `convert` reads. */
-export const INPUT_KINDS = ['mermaid', 'json', 'drawio', 'plantuml'] as const;
+/** What a file can hold: Mermaid, a document, a file of pages, or a
+ *  draw.io file or PlantUML, which only `convert` reads. A `.json` file
+ *  or standard input holding a file of pages is read as one too. */
+export const INPUT_KINDS = [
+  'mermaid',
+  'json',
+  'drawio',
+  'plantuml',
+  'file',
+] as const;
 
 /** What a file holds, by its name or by `--from`. */
 export type InputKind = (typeof INPUT_KINDS)[number];
@@ -42,6 +49,7 @@ export interface CliIo {
 
 const EXTENSIONS: readonly [string, InputKind][] = [
   ['.drawsmith.json', 'json'],
+  ['.drawsmith', 'file'],
   ['.json', 'json'],
   ['.mermaid', 'mermaid'],
   ['.mmd', 'mermaid'],

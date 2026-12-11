@@ -1,6 +1,6 @@
 ---
 title: draw.io reading
-description: What fromDrawio reads from a draw.io file, every shape, arrowhead and line style it knows and what each becomes, the fonts a file asks for, and every warning code.
+description: What fromDrawio and fromDrawioFile read from a draw.io file, every page and the links between them, every shape, arrowhead and line style it knows and what each becomes, the fonts a file asks for, and every warning code.
 packages: ['@drawsmith/core']
 runs: Browsers, Node, Bun and workers
 ---
@@ -30,6 +30,29 @@ What it gives:
 - `ok`, with `doc` (a valid document with every node placed, which `coerceDoc` returns unchanged), `warnings`, `page` (the `index` and `name` of the page read), `pages` (every page of the file) and `fonts` (the fonts the page asks for, below).
 - `unsupported`, with `root`: XML that is not a draw.io diagram, named by its first element, such as `mxlibrary` for a shape library.
 - `empty`, with `reason`: `empty` for no text, `not-drawio` for text that is not XML.
+
+### Every page of a file
+
+```ts
+import { fromDrawioFile } from '@drawsmith/core/drawio';
+
+const result = await fromDrawioFile(text);
+if (result.status === 'ok') {
+  for (const w of result.warnings) console.warn(w.pageId, w.message);
+  save(result.file);
+}
+```
+
+`fromDrawioFile(text)` reads every page of the file, as draw.io shows them in tabs, into a file of pages ([Files with pages](/docs/reference/files-with-pages)). Each page is read as `fromDrawio` reads one, so a page's document is the one `fromDrawio(text, { page })` gives for it, with the same warnings. It takes the same texts, answers with a promise, and never throws or rejects.
+
+What it gives:
+
+- `ok`, with `file` (a valid file with one page for each of the draw.io file's pages, in order, which `coerceFile` returns unchanged), `warnings`, `pages` (every page of the draw.io file, as `fromDrawio` lists them) and `fonts` (the fonts every page asks for, each family once with its count over the whole file).
+- `unsupported` and `empty`, as `fromDrawio` gives them.
+
+Each page of the file keeps the id draw.io gave it when that id is a page id and no page before it has it. Any other page is given `page:<n>`. Each page keeps its name. A warning about one page carries the page's name as `page` and its id in the file as `pageId`, so an interface can say which tab it is about. A file with no page gives a file of one empty page, and nothing is said of other pages, since every page is read.
+
+A link from a shape to another page of the file, which draw.io writes as `data:page/id,<id>`, becomes `#page=<id>`, the link to that page in the file read. A link to a page the file does not have is left out with an `unsafe-link` warning.
 
 ### The fonts a file asks for
 
@@ -160,11 +183,11 @@ The document says where it came from: its `notation` is `{ name: 'drawio' }`. No
 | `mxgraph.basic.star` | `star` | exact |
 | any other | `rect`, with an `unknown-shape` warning naming it | none |
 
-**Rotation.** A vertex's `rotation` becomes its node's `angle`, brought into the range from 0 up to 360. Both turn the box clockwise about its middle, and both keep the box's place and size as they were before turning, so the node is drawn where draw.io drew it. Its lines stay attached and end on its turned outline ([Turn nodes](/docs/guides/rotate)). A frame cannot turn, so a container's rotation is left out with a `style-dropped` warning.
+**Rotation and flips.** A vertex's `rotation` becomes its node's `angle`, brought into the range from 0 up to 360. Both turn the box clockwise about its middle, and both keep the box's place and size as they were before turning, so the node is drawn where draw.io drew it. Its lines stay attached and end on its turned outline ([Turn and flip nodes](/docs/guides/rotate)). A vertex's `flipH` and `flipV` become its node's `flipX` and `flipY`. draw.io mirrors a shape before it turns it, as the document does, so a shape both flipped and turned is drawn as draw.io drew it. A frame can neither turn nor flip, so a container's rotation and its flips are left out with a `style-dropped` warning.
 
 **Class and entity boxes.** A swimlane laid out as a stack (`childLayout=stackLayout`), every child a plain row, is one node with compartments: its title is the swimlane's label, each row a row, and a `line` among them starts the next compartment. A `table` is one node whose rows are its rows. A row's cells are joined with a tab between them, and an empty cell keeps its place, so a row with no key starts with a tab. A table whose rows each have one cell is read as a list. A stack row keeps a tab at its start or its end, so a table written by Drawsmith comes back with its empty cells ([The document format](/docs/reference/document-format#the-rows-of-a-class-or-entity-box)). A line that ends on a row or a cell ends on the box, with an `end-moved` warning.
 
-**Style.** Fill (`fillColor`, where `none` is a transparent fill), outline colour (`strokeColor`, where `none` is no outline), outline width, font size, bold (`fontStyle` 1), font colour, font family (except draw.io's default, Helvetica), horizontal and vertical alignment, and corner radius. Colours are written as hex. The whole shape's `opacity` is the opacity of the node, the frame or the line. A colour's own opacity (`fillOpacity`, `strokeOpacity`, `textOpacity`) goes into the alpha of a colour the style gives. On a colour left to the theme it is dropped with a warning. A shadow (`shadow=1`) on a shape or a container is the theme's `low` shadow, the first the default theme has. draw.io has one shadow, so its colour, offset, blur and opacity keys are not read and not named. A line has no shadow, so a shadow on one is named in a warning. The label's inset (`spacing`, with `spacingTop`, `spacingRight`, `spacingBottom` and `spacingLeft` added to it as draw.io adds them) is the node's padding. Without any of these keys the node keeps the document's own inset. A font family is kept by its name, and a `fontSource` is never fetched, so the page draws the font only when it has it. The result's `fonts` lists both ([The fonts a file asks for](#the-fonts-a-file-asks-for)). A swimlane's body (`swimlaneFillColor`) is its frame's fill, and its outline (or its title band's colour, when it has no outline) the frame's colour. Italic, underline, strikethrough, gradients, glass, the sketched look, a frame's rotation, flips, `direction`, a dashed outline on a box, a label placed outside its shape and a shadow on a line are left out, each named in one `style-dropped` warning per cell. A line label's backing colour (`labelBackgroundColor`) is not read: the theme gives every label its backing.
+**Style.** Fill (`fillColor`, where `none` is a transparent fill), outline colour (`strokeColor`, where `none` is no outline), outline width, font size, bold (`fontStyle` 1), font colour, font family (except draw.io's default, Helvetica), horizontal and vertical alignment, and corner radius. Colours are written as hex. The whole shape's `opacity` is the opacity of the node, the frame or the line. A colour's own opacity (`fillOpacity`, `strokeOpacity`, `textOpacity`) goes into the alpha of a colour the style gives. On a colour left to the theme it is dropped with a warning. A shadow (`shadow=1`) on a shape or a container is the theme's `low` shadow, the first the default theme has. draw.io has one shadow, so its colour, offset, blur and opacity keys are not read and not named. A line has no shadow, so a shadow on one is named in a warning. The label's inset (`spacing`, with `spacingTop`, `spacingRight`, `spacingBottom` and `spacingLeft` added to it as draw.io adds them) is the node's padding. Without any of these keys the node keeps the document's own inset. A dashed outline (`dashed=1`) on a shape or a container is its `style.dash`, drawn in the theme's dash. Its `dashPattern` is read only to tell dots: a pattern whose dashes are one line width long or less, as draw.io's own dotted patterns `1 1`, `1 2` and `1 4` are, is read as `dashStyle: 'dotted'`, on a shape, a container or a line, and any other is dashed. A font family is kept by its name, and a `fontSource` is never fetched, so the page draws the font only when it has it. The result's `fonts` lists both ([The fonts a file asks for](#the-fonts-a-file-asks-for)). A swimlane's body (`swimlaneFillColor`) is its frame's fill, and its outline (or its title band's colour, when it has no outline) the frame's colour. Italic, underline, strikethrough, gradients, glass, the sketched look, a frame's rotation and flips, `direction`, a label placed outside its shape and a shadow on a line are left out, each named in one `style-dropped` warning per cell. A line label's backing colour (`labelBackgroundColor`) is not read: the theme gives every label its backing.
 
 **Labels.** A cell's value, or the `label` of the `object` or `UserObject` around it. An HTML label (`html=1`) is reduced to its text: `<br>` and block elements (`div`, `p`, `li` and the like) become line breaks, every other tag is taken out, entities are decoded, and runs of white space become one space. When formatting such as bold, a colour or a list's bullets is taken out, one `formatting-reduced` warning says so for the whole document. A label longer than the document allows is cut, with a warning.
 
@@ -215,13 +238,13 @@ The document says where it came from: its `notation` is `{ name: 'drawio' }`. No
 
 **Layers.** Every layer is read, in order, as one. A hidden layer's cells are hidden and a locked layer's locked, and more than one layer gives one `layers-flattened` note. A hidden cell (`visible="0"`) is hidden, and one inside a hidden container too.
 
-**Pages.** One page is read: the first, or the one `page` names. When the file has more, an `other-pages` warning names the others.
+**Pages.** `fromDrawio` reads one page: the first, or the one `page` names. When the file has more, an `other-pages` warning names the others. `fromDrawioFile` reads them all ([Every page of a file](#every-page-of-a-file)).
 
-**Links.** A link on an `object` is the node's link when it is `http`, `https`, `mailto` or relative, and any other is left out with a warning. Links on lines and frames, tooltips and placeholders are not carried.
+**Links.** A link on an `object` is the node's link when it is `http`, `https`, `mailto` or relative, and any other is left out with a warning. A link to another page of the file is kept only by `fromDrawioFile`, as `#page=<id>`. `fromDrawio` reads one page, which cannot hold it, so it leaves it out with a warning that says to read the file whole. Links on lines and frames, tooltips and placeholders are not carried.
 
 ## Warning codes
 
-Each warning has a stable `code`, a `severity` (`warning` when something drawn is lost or guessed, `info` when what is drawn does not change), a `message` in words, and the `id` of the cell it is about when there is one.
+Each warning has a stable `code`, a `severity` (`warning` when something drawn is lost or guessed, `info` when what is drawn does not change), a `message` in words, and the `id` of the cell it is about when there is one. From `fromDrawioFile`, a warning about one page also carries `page` and `pageId`.
 
 | Code | Severity | What it means |
 | --- | --- | --- |
@@ -247,7 +270,7 @@ Each warning has a stable `code`, a `severity` (`warning` when something drawn i
 | `duplicate-id` | info | Two cells with one id. The second was given another. |
 | `renamed-id` | info | A cell with no id, or one too long, given another. |
 | `parent-cycle` | warning | A cell inside itself through its parents, read at the top. |
-| `unsafe-link` | warning | A link that is not http, https, mailto or relative, left out. |
+| `unsafe-link` | warning | A link that is not http, https, mailto or relative, left out. A link to another page is kept only when the file is read whole. |
 | `unsupported-feature` | either | Something the document cannot express: a tooltip (info), placeholders, a link on a line or a frame. |
 | `value-clamped` | warning | A position or size beyond the document's limits, brought within them. |
 | `too-many-warnings` | info | More warnings than are listed. The last counts the rest. |
@@ -257,5 +280,5 @@ Each warning has a stable `code`, a `severity` (`warning` when something drawn i
 
 - It does not write draw.io files. `toDrawio` does ([draw.io writing](/docs/reference/format-drawio-write)).
 - It does not read Visio or Lucidchart files, draw.io's shape libraries, or diagrams embedded in a PNG or SVG export.
-- It reads one page at a time.
+- `fromDrawio` reads one page at a time. `fromDrawioFile` reads the whole file.
 - It does not draw pictures, a turned frame, gradients, draw.io's own shadow look or rich text inside labels.

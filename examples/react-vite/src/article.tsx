@@ -3,7 +3,7 @@
 import type { DiagramDoc } from '@drawsmith/core';
 import { builtinIconSet } from '@drawsmith/icons/all';
 import { Diagram } from '@drawsmith/react';
-import { useState } from 'react';
+import { type CSSProperties, useState } from 'react';
 import { SAMPLES } from './samples';
 
 function text(id: string): string {
@@ -34,6 +34,15 @@ const STEPS: DiagramDoc = {
   ],
   edges: [{ id: 'sent', from: 'forgot', to: 'mail' }],
 };
+
+/** Boxes that take the size of what they hold, each with a diagram that
+ *  is drawn in it from the start: the box round it, and a wrapper or none. */
+const SHRINKS: [string, CSSProperties, CSSProperties | null][] = [
+  ['inline-block', {}, { display: 'inline-block' }],
+  ['flex item', { display: 'flex' }, null],
+  ['grid column', { display: 'grid', gridTemplateColumns: 'auto 1fr' }, null],
+  ['float', { display: 'flow-root' }, { float: 'left' }],
+];
 
 /** The steps, each a button that says which was chosen. */
 function Steps() {
@@ -104,6 +113,22 @@ export function Article() {
         says which.
       </p>
       <Steps />
+      <p>
+        A diagram also sits in a box that takes the size of what it holds, as an
+        image would: inside an inline block, as a flex item and a grid column
+        given no width, and floated.
+      </p>
+      {SHRINKS.map(([name, outer, inner]) => (
+        <div key={name} className='shrinks' data-box={name} style={outer}>
+          {inner ? (
+            <div style={inner}>
+              <Diagram source={SMALL} icons={builtinIconSet} />
+            </div>
+          ) : (
+            <Diagram source={SMALL} icons={builtinIconSet} />
+          )}
+        </div>
+      ))}
       <p>
         Each diagram takes the height its drawing needs at the column's width,
         never more than its natural size, and this page caps that height so a

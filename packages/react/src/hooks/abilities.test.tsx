@@ -237,6 +237,7 @@ const SAMPLES: Record<string, [DiagramDoc, Id[], unknown]> = {
   mergeEnds: [INTO, [], { ids: ['at', 'bt'] }],
   separateEnds: [MERGED, [], { ids: ['bt'] }],
   rotate: [PICTURE, [], { ids: ['a'], angle: 30 }],
+  flip: [PICTURE, [], { ids: ['a', 'b'], axis: 'h' }],
   sendBackward: [PICTURE, [], { ids: ['b'] }],
   sendToBack: [PICTURE, [], { ids: ['b'] }],
   setBackground: [PICTURE, [], { color: '#ff0000' }],

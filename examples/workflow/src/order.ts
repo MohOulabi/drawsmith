@@ -40,21 +40,20 @@ export function orderCanConnect(
 }
 
 /**
- * The order workflow as a kind: the types' own, called `label`, with the
- * order's connection rule (`orderCanConnect`, refusing a loop with
+ * The order workflow as a kind: the types' own, named by the types' words,
+ * with the order's connection rule (`orderCanConnect`, refusing a loop with
  * `loop`), the delete that keeps the flow joined in place of the editor's
  * own, and none of the types offered as nodes, since the page's rail
  * offers them with their icons.
  */
 export function orderKind(
   stepTypes: OrderStepTypes,
-  words: { label: string; loop: string }
+  words: { loop: string }
 ): Kind {
   const kind = stepTypes.kind;
   return defineKind({
     extends: kind,
     name: kind.name,
-    label: words.label,
     canConnect: orderCanConnect(stepTypes, words.loop),
     commands: { deleteElements: joinedDelete },
     nodes: Object.fromEntries(

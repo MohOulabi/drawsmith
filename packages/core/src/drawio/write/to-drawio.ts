@@ -5,11 +5,15 @@
  * sit. Shapes, arrowheads and routing are written from the reader's own
  * tables, so what the reader understands comes back as it went.
  */
+import { readPageLink } from '../../file/links';
+import type { DiagramFile } from '../../file/types';
+import { type Flips, flipFields, mirrorPoint } from '../../geometry/flip';
 import type { EdgePath, Geometry, Rect } from '../../geometry/types';
 import type {
   ArrowHead,
   BuiltinShape,
   Color,
+  DashStyle,
   DiagramDoc,
   DiagramEdge,
   DiagramGroup,
@@ -38,7 +42,7 @@ import {
   themeVariables,
 } from '../../svg';
 import type { TextMeasurer } from '../../text/interface';
-import { writeHead, writeRouting, writeShape } from '../tables';
+import { DRAWIO_DOT, writeHead, writeRouting, writeShape } from '../tables';
 import {
   attr,
   fraction,
@@ -68,8 +72,8 @@ export interface ToDrawioOptions extends DrawingOptions {
 
 /** What `toDrawio` returns. */
 export interface ToDrawioResult {
-  /** The draw.io file: uncompressed XML with one page, ending with a line
-   *  break. */
+  /** The draw.io file: uncompressed XML with one page for a document, and
+   *  one for each page of a file, ending with a line break. */
   text: string;
   /** What the file cannot say as the document says it, in the order
    *  found, each said once. */
@@ -165,7 +169,10 @@ class Writer {
   readonly root: string;
   readonly layer: string;
   private readonly taken = new Set<string>();
-  private readonly nodeBox = new Map<string, Rect & { angle?: number }>();
+  private readonly nodeBox = new Map<
+    string,
+    Rect & { angle?: number } & Flips
+  >();
   private readonly groupBox = new Map<string, Rect>();
   private readonly placed = new Map<string, Placed>();
   private readonly groups = new Map<string, DiagramGroup>();
@@ -183,6 +190,9 @@ class Writer {
   /** The colours the picture draws, by element, when they are written. */
   private readonly drawn: Map<string, DrawnColors> | undefined;
   private readonly page: string | undefined;
+  /** The ids of the pages of the file being written, whose links become
+   *  draw.io's links to a page. */
+  linkPages: ReadonlySet<string> | undefined;
 
   constructor(
     doc: DiagramDoc,
@@ -214,6 +224,7 @@ class Writer {
         w: b.w,
         h: b.h + stem,
         ...(b.angle ? { angle: b.angle } : {}),
+        ...flipFields(b),
       });
     }
     for (const b of geometry.groups) this.groupBox.set(b.id, b);
@@ -424,6 +435,7 @@ class Writer {
     }
     this.paint(style, s.textColor, 'fontColor', 'textOpacity', id);
     this.font(style, s, id);
+    if (s.dash === true) this.dashed(style, '', s.dashStyle);
     if (s.opacity !== undefined && s.opacity < 1)
       style.set('opacity', Math.round(s.opacity * 100));
     if (s.shadow !== undefined) {
@@ -433,6 +445,16 @@ class Writer {
         id
       );
     }
+  }
+
+  /** Writes a dashed outline in the pattern the picture draws it in:
+   *  `base`, else the theme's dash for lines; dotted, draw.io's pattern
+   *  of dots (`DRAWIO_DOT`). */
+  dashed(style: StyleText, base: string, how?: DashStyle): void {
+    const pattern = base.trim() || this.theme.edge.dash.trim();
+    if (pattern === '') return;
+    style.set('dashed', '1');
+    style.set('dashPattern', how === 'dotted' ? DRAWIO_DOT : pattern);
   }
 
   /** Writes the colours the picture draws for `key` (`node:<id>`,
@@ -603,6 +625,9 @@ class Writer {
       const style = new StyleText(framed ? this.frameStart(g) : 'group');
       if (framed) {
         this.boxStyle(style, g.style, g.id);
+        // A frame the theme dashes is drawn in the theme's frame dash.
+        if (g.style?.dash !== false && this.theme.frame.dash.trim() !== '')
+          this.dashed(style, this.theme.frame.dash, g.style?.dashStyle);
         this.pictureColors(style, `frame:${g.id}`, {
           fill: 'fillColor',
           stroke: 'strokeColor',
@@ -779,8 +804,7 @@ class Writer {
       text: 'fontColor',
     });
     this.nodeText(style, n.style, n.id);
-    const angle = this.nodeBox.get(n.id)?.angle;
-    if (angle) style.set('rotation', angle);
+    this.turnAndFlips(style, n.id);
     if (n.locked) style.set('locked', '1');
     this.vertex(
       n.id,
@@ -790,7 +814,7 @@ class Writer {
       box,
       {
         ...(n.hidden ? { hidden: true } : {}),
-        ...(n.link !== undefined ? { link: n.link } : {}),
+        ...(n.link !== undefined ? { link: this.linkOf(n.link) } : {}),
       }
     );
     this.placed.set(n.id, { cell: n.id, box: this.boxOfNode(n) });
@@ -866,8 +890,7 @@ class Writer {
     });
     if (style.has('fillColor') && !style.has('swimlaneFillColor'))
       this.pictureColors(style, `node:${n.id}`, { fill: 'swimlaneFillColor' });
-    const angle = this.nodeBox.get(n.id)?.angle;
-    if (angle) style.set('rotation', angle);
+    this.turnAndFlips(style, n.id);
     if (n.locked) style.set('locked', '1');
     const rowStyle = new StyleText(
       'text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1'
@@ -885,7 +908,7 @@ class Writer {
       box,
       {
         ...(n.hidden ? { hidden: true } : {}),
-        ...(n.link !== undefined ? { link: n.link } : {}),
+        ...(n.link !== undefined ? { link: this.linkOf(n.link) } : {}),
       },
       indent => {
         const at = { cell: n.id, x: box.x, y: box.y };
@@ -993,8 +1016,10 @@ class Writer {
     const from: ArrowHead = e.fromHead ?? 'none';
     this.head(style, 'end', to, e.id);
     if (from !== 'none') this.head(style, 'start', from, e.id);
-    if (e.dash ?? (message && e.messageType === 'return'))
+    if (e.dash ?? (message && e.messageType === 'return')) {
       style.set('dashed', '1');
+      if (e.dashStyle === 'dotted') style.set('dashPattern', DRAWIO_DOT);
+    }
     this.edgeStyle(style, e.style, e.id);
     this.pictureColors(style, `edge:${e.id}`, {
       stroke: 'strokeColor',
@@ -1110,11 +1135,22 @@ class Writer {
     this.edgeText(style, s, id);
   }
 
+  /** Writes how node `id` is drawn turned and mirrored: draw.io's
+   *  `rotation`, `flipH` and `flipV`, which it applies as the picture does,
+   *  the mirror first. */
+  turnAndFlips(style: StyleText, id: string): void {
+    const box = this.nodeBox.get(id);
+    if (box?.angle) style.set('rotation', box.angle);
+    if (box?.flipX) style.set('flipH', '1');
+    if (box?.flipY) style.set('flipV', '1');
+  }
+
   /** Fixes a line's end where the picture draws it: on a side of the box
    *  of the node it ends at, as a fraction along that side, which draw.io
    *  draws on the shape's outline in the same direction from its middle.
-   *  A line on a lifeline ends on its stem, inside its box. An end at a
-   *  frame is left to draw.io. */
+   *  The fraction is read in the content's own frame, before turning and
+   *  mirroring, as draw.io reads it. A line on a lifeline ends on its
+   *  stem, inside its box. An end at a frame is left to draw.io. */
   fixEnd(
     style: StyleText,
     prefix: 'exit' | 'entry',
@@ -1136,6 +1172,8 @@ class Writer {
         y: cy + dx * Math.sin(a) + dy * Math.cos(a),
       };
     }
+    // And before mirroring.
+    q = mirrorPoint(box, box, q);
     let fx = (q.x - box.x) / box.w;
     let fy = (q.y - box.y) / box.h;
     if (this.lifelines.has(id)) {
@@ -1174,16 +1212,24 @@ class Writer {
     style.set(`${prefix}Dx`, '0').set(`${prefix}Dy`, '0');
   }
 
-  /** The whole file. */
-  file(): string {
+  /** A link as draw.io holds it: a link to a page of the file being
+   *  written is draw.io's link to that page. */
+  linkOf(link: string): string {
+    const page = readPageLink(link);
+    return page !== undefined && this.linkPages?.has(page)
+      ? `${DRAWIO_PAGE_LINK}${page}`
+      : link;
+  }
+
+  /** The page, as the lines of its `<diagram>`. */
+  diagram(id: string, name: string): string[] {
     const bg = this.doc.background ?? (this.page as Color | undefined);
     const background =
       bg === undefined
         ? ''
         : ` background="${this.color(bg, this.doc.background ? 'background' : undefined).hex}"`;
     return [
-      '<mxfile host="Drawsmith">',
-      '  <diagram id="drawsmith" name="Page-1">',
+      `  <diagram id="${attr(id)}" name="${attr(name)}">`,
       `    <mxGraphModel grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" math="0" shadow="0"${background}>`,
       '      <root>',
       `        <mxCell id="${attr(this.root)}" />`,
@@ -1192,10 +1238,19 @@ class Writer {
       '      </root>',
       '    </mxGraphModel>',
       '  </diagram>',
-      '</mxfile>',
-      '',
-    ].join('\n');
+    ];
   }
+}
+
+/** How draw.io writes a link to another page of its file, before the
+ *  page's id. */
+const DRAWIO_PAGE_LINK = 'data:page/id,';
+
+/** The lines of a whole file around its pages' lines. */
+function fileOf(pages: readonly string[][]): string {
+  return ['<mxfile host="Drawsmith">', ...pages.flat(), '</mxfile>', ''].join(
+    '\n'
+  );
 }
 
 /** How a line is drawn when it does not say, as `routingOf` has it:
@@ -1487,10 +1542,9 @@ function dropDocFields(doc: DiagramDoc, notes: WriteNotes): void {
 
 /** An empty page, for a document with nothing to write or one that could
  *  not be written. */
-function emptyFile(): string {
+function emptyDiagram(id: string, name: string): string[] {
   return [
-    '<mxfile host="Drawsmith">',
-    '  <diagram id="drawsmith" name="Page-1">',
+    `  <diagram id="${attr(id)}" name="${attr(name)}">`,
     '    <mxGraphModel grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" math="0" shadow="0">',
     '      <root>',
     '        <mxCell id="0" />',
@@ -1498,9 +1552,7 @@ function emptyFile(): string {
     '      </root>',
     '    </mxGraphModel>',
     '  </diagram>',
-    '</mxfile>',
-    '',
-  ].join('\n');
+  ];
 }
 
 /** The options of `toDrawio` that laying out reads. */
@@ -1522,9 +1574,22 @@ function drawingOf(options: ToDrawioOptions): ToDrawioOptions {
   return out;
 }
 
+/** True for a file of pages rather than a document: a `pages` list and
+ *  no `nodes`, as `isDiagramFile` tells them apart. */
+function isFile(input: unknown): input is DiagramFile {
+  return (
+    typeof input === 'object' &&
+    input !== null &&
+    Array.isArray((input as { pages?: unknown }).pages) &&
+    !Object.hasOwn(input, 'nodes')
+  );
+}
+
 /**
  * Writes a document as a draw.io file, which draw.io and diagrams.net
- * open as it is: one page of uncompressed XML.
+ * open as it is: one page of uncompressed XML. Given a file of pages, it
+ * writes one draw.io page for each, in order, each as a document is
+ * written.
  *
  * - The document is measured and laid out as a picture of it is (a node
  *   with no place is placed first), and every node, frame and line is
@@ -1540,26 +1605,74 @@ function drawingOf(options: ToDrawioOptions): ToDrawioOptions {
  * - What draw.io cannot say is left out or written as the nearest thing it
  *   has, with one warning naming the element, never silently. A host's
  *   shape is written as its stand-in from `options.shapes`.
+ * - A file's page is written as `<diagram>` with the page's id and name
+ *   (an unnamed page is `Page-<n>`, by its place), and a node's link to
+ *   another page, `#page=<id>`, as draw.io's link to that page, so
+ *   `fromDrawioFile` reads the file back with its links. Each warning
+ *   about a page carries the page's id as `page`.
  * - It never throws or rejects. A document it cannot read gives an empty
  *   page and an `internal-error` warning.
- * - The same document always gives the same text. The file never says
- *   which notation the document was read from.
+ * - The same input always gives the same text. The file never says which
+ *   notation the document was read from.
  */
 export async function toDrawio(
-  doc: DiagramDoc,
+  input: DiagramDoc | DiagramFile,
   options: ToDrawioOptions = {}
 ): Promise<ToDrawioResult> {
+  if (isFile(input)) return writeFile(input, options);
   const notes = new WriteNotes();
-  const failed = (why: string): ToDrawioResult => {
+  const page = await writeDiagram(input, options, notes, 'drawsmith', 'Page-1');
+  return { text: fileOf([page]), warnings: notes.list };
+}
+
+/** Every page of a file, each with its own warnings, carrying the page. */
+async function writeFile(
+  file: DiagramFile,
+  options: ToDrawioOptions
+): Promise<ToDrawioResult> {
+  const warnings: DrawioWriteWarning[] = [];
+  const pages: string[][] = [];
+  const ids = new Set(file.pages.map(p => p?.id));
+  for (let i = 0; i < file.pages.length; i++) {
+    const page = file.pages[i];
+    const notes = new WriteNotes();
+    const id = typeof page?.id === 'string' ? page.id : `page:${i + 1}`;
+    const name =
+      typeof page?.name === 'string' && page.name !== ''
+        ? page.name
+        : `Page-${i + 1}`;
+    pages.push(await writeDiagram(page?.doc, options, notes, id, name, ids));
+    for (const w of notes.list) warnings.push({ ...w, page: id });
+  }
+  if (pages.length === 0) {
+    const notes = new WriteNotes();
+    notes.add('internal-error', 'The writer failed: the file has no pages.');
+    return {
+      text: fileOf([emptyDiagram('drawsmith', 'Page-1')]),
+      warnings: notes.list,
+    };
+  }
+  return { text: fileOf(pages), warnings };
+}
+
+/** One document as the lines of a `<diagram>`. Never throws. */
+async function writeDiagram(
+  doc: DiagramDoc | undefined,
+  options: ToDrawioOptions,
+  notes: WriteNotes,
+  id: string,
+  name: string,
+  linkPages?: ReadonlySet<string>
+): Promise<string[]> {
+  const failed = (why: string): string[] => {
     notes.add('internal-error', `The writer failed: ${why}`);
-    return { text: emptyFile(), warnings: notes.list };
+    return emptyDiagram(id, name);
   };
   if (typeof doc !== 'object' || doc === null || Array.isArray(doc))
     return failed('what was given is not a document.');
   try {
     const prepared = await prepareRender(doc, drawingOf(options));
-    if (prepared.status === 'empty')
-      return { text: emptyFile(), warnings: notes.list };
+    if (prepared.status === 'empty') return emptyDiagram(id, name);
     if (prepared.status !== 'ok')
       return failed(
         prepared.status === 'error'
@@ -1575,10 +1688,11 @@ export async function toDrawio(
       notes,
       options.themeColors === false ? undefined : prepared.scene
     );
+    w.linkPages = linkPages;
     w.writeGroups();
     w.writeNodes();
     w.writeEdges();
-    return { text: w.file(), warnings: notes.list };
+    return w.diagram(id, name);
   } catch (error) {
     return failed(error instanceof Error ? error.message : String(error));
   }

@@ -2,8 +2,10 @@
 // longer by the handle at its end and shorter until it stops at the last
 // thing on its lifeline, a header made wider from one side and taller by
 // its handles, a header dragged across and down with the others staying
-// where they are, each one undo step, a locked lifeline that says so, no
-// handles where the host turns resizing off and a click where it turns
+// where they are, a header taken up above the top row with the region
+// growing round it, each one undo step, a region with no handles of its
+// own and its outline clear of a lifeline's, a locked lifeline that says
+// so, no handles where the host turns resizing off and a click where it turns
 // moving off, in a whole sequence document and in a sequence region
 // beside a box.
 //
@@ -150,7 +152,7 @@ export async function run(page: EditPage): Promise<void> {
       (await steps()) === undo0 + 1 &&
         step.command === 'resize' &&
         step.value === longer &&
-        (await said()) === `Tail ${longer}`,
+        (await said()) === `The tail of API is ${longer} long.`,
       `${JSON.stringify(step)} ${await said()}`
     );
     check(
@@ -238,6 +240,11 @@ export async function run(page: EditPage): Promise<void> {
         'its tail hangs from the new bottom',
         !!drawn && Math.abs(drawn.y + drawn.h - (c0.y + c0.h + 24)) <= 1,
         JSON.stringify(drawn)
+      );
+      check(
+        'a header resized by its handles is said as resized, by its name',
+        (await said()) === 'Resized Payments',
+        await said()
       );
       await evaluate(`${STORE()}.undo()`);
       await evaluate(`${STORE()}.undo()`);
@@ -330,6 +337,105 @@ export async function run(page: EditPage): Promise<void> {
         JSON.stringify((await state()).selection)
       );
       await evaluate(`${STORE()}.setPolicy({})`);
+    }
+
+    // A header taken up above the top row: no wall at the region's top.
+    // Read from what is drawn: the header's box on screen, the region's
+    // dashed outline, and the other headers, which stay.
+    {
+      await load(d);
+      await select('b');
+      const drawn = (sel: string) =>
+        evaluate<{ x: number; y: number; w: number; h: number } | null>(
+          `(() => { const e = document.querySelector('.edit-canvas ${sel}'); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`
+        );
+      const head = (id: string) =>
+        drawn(`.drawsmith-node[data-drawsmith-id="${id}"]`);
+      const outline = () => drawn('.drawsmith-region > rect');
+      const top0 = await outline();
+      const b0 = await head('b');
+      const a0 = await head('a');
+      const c0 = await head('c');
+      const steps0 = await steps();
+      if (b0 && top0) {
+        const from = { x: b0.x + b0.w / 2, y: b0.y + b0.h / 2 };
+        await drag(from, { x: from.x, y: from.y - 90 }, 12, {
+          modifiers: EXACT,
+          each: async i => {
+            if (i === 10) await shot(`sequence-free-${tag}-5-header-up`);
+          },
+        });
+        await need(
+          `(${STORE()}.getState().doc.nodes.find(n => n.id === 'b')?.drop ?? 0) < 0`
+        );
+        await settle();
+        await shot(`sequence-free-${tag}-6-header-above`);
+        const b1 = await head('b');
+        const top1 = await outline();
+        check(
+          "a header dragged up goes above the region's old top, where the pointer took it",
+          !!b1 && b1.y < top0.y && Math.abs(b1.y - (b0.y - 90)) <= 2,
+          JSON.stringify({ b0, b1, top0 })
+        );
+        check(
+          "the region's drawn outline grew upward to hold it",
+          !!top1 && !!b1 && top1.y < b1.y && top1.y < top0.y - 80,
+          JSON.stringify({ top0, top1 })
+        );
+        const a1 = await head('a');
+        const c1 = await head('c');
+        check(
+          'the other headers are drawn where they were',
+          !!a0 &&
+            !!a1 &&
+            !!c0 &&
+            !!c1 &&
+            Math.abs(a1.x - a0.x) < 0.5 &&
+            Math.abs(a1.y - a0.y) < 0.5 &&
+            Math.abs(c1.x - c0.x) < 0.5 &&
+            Math.abs(c1.y - c0.y) < 0.5,
+          JSON.stringify({ a0, a1, c0, c1 })
+        );
+        check(
+          'taking a header up is one undo step',
+          (await steps()) === steps0 + 1,
+          String(await steps())
+        );
+        await evaluate(`${STORE()}.undo()`);
+        await need(
+          `${STORE()}.getState().doc.nodes.find(n => n.id === 'b')?.drop === undefined`
+        );
+      } else check('the header and the region are drawn', false);
+    }
+
+    // The region's box is fitted round what it holds and has no handles:
+    // a selected lifeline's handles stand inside its outline, never on it.
+    if (d === CANVAS) {
+      await load(d);
+      await evaluate(`${STORE()}.select(['seq'])`);
+      await settle();
+      const own = await evaluate<number>(
+        "document.querySelectorAll('.edit-canvas .drawsmith-handle').length"
+      );
+      check(
+        'a selected region draws no resize handles',
+        own === 0,
+        String(own)
+      );
+      await select('a');
+      await shot('sequence-free-region-7-handles-inside');
+      const clear = await evaluate<{ ok: boolean; why: string }>(`(() => {
+        const box = document.querySelector('.edit-canvas .drawsmith-region > rect')?.getBoundingClientRect();
+        const hs = [...document.querySelectorAll('.edit-canvas .drawsmith-handle')].map(h => h.getBoundingClientRect());
+        if (!box || hs.length === 0) return { ok: false, why: 'no outline or no handles' };
+        const ok = hs.every(h => h.left > box.left + 1 && h.top > box.top + 1 && h.right < box.right - 1 && h.bottom < box.bottom - 1);
+        return { ok, why: JSON.stringify({ box, hs }) };
+      })()`);
+      check(
+        "a lifeline's handles are drawn inside the region's outline, clear of it",
+        clear.ok,
+        clear.why
+      );
     }
 
     // A locked lifeline says so and changes nothing.

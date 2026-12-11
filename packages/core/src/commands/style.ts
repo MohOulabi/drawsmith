@@ -5,6 +5,7 @@ import type {
   Align,
   ArrowHead,
   Color,
+  DashStyle,
   DiagramDoc,
   FontName,
   FontWeight,
@@ -73,8 +74,12 @@ export interface StylePatch {
   fromHead?: ArrowHead | null;
   /** Edge marker at the `to` end. */
   toHead?: ArrowHead | null;
-  /** Dashed edge line. */
+  /** Dashed: an edge's line, or a node's or frame's outline
+   *  (`style.dash`). */
   dash?: boolean | null;
+  /** How a dashed line or outline is broken (`dashStyle`, on an edge
+   *  itself and under a node's or frame's `style`). Null: dashed. */
+  dashStyle?: DashStyle | null;
   /** Message kind. It sets the default marker and dash, so a new kind
    *  clears the message's own `toHead` and `dash` unless this patch sets
    *  them. */
@@ -109,8 +114,8 @@ const SHARED = [
   'strikethrough',
 ] as const;
 const STYLE_KEYS = {
-  node: [...SHARED, 'fill', 'radius', 'shadow', 'padding'],
-  group: [...SHARED, 'fill', 'radius', 'shadow'],
+  node: [...SHARED, 'fill', 'radius', 'shadow', 'padding', 'dash', 'dashStyle'],
+  group: [...SHARED, 'fill', 'radius', 'shadow', 'dash', 'dashStyle'],
   edge: SHARED,
 } as const;
 
@@ -121,7 +126,7 @@ const PLACE = ['align', 'valign', 'iconColor', 'iconSize', 'iconPlace'];
 type Fields = Record<string, unknown>;
 
 /** The fields of an edge's own (not under `style`) that make its look. */
-const EDGE_LOOK = ['fromHead', 'toHead', 'dash'] as const;
+const EDGE_LOOK = ['fromHead', 'toHead', 'dash', 'dashStyle'] as const;
 
 /**
  * The elements a style change on `ids` reaches, each once, in the order
@@ -239,6 +244,7 @@ export const styleSelection: Command<StyleArgs> = (ctx, args) => {
       change('fromHead', s.fromHead, el.fromHead);
       change('toHead', s.toHead, el.toHead);
       change('dash', s.dash, el.dash);
+      change('dashStyle', s.dashStyle, el.dashStyle);
       if (message && s.messageType !== undefined) {
         const before = unset.length + Object.keys(set).length;
         change('messageType', s.messageType, el.messageType);

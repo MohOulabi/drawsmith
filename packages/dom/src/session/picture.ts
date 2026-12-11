@@ -15,6 +15,7 @@ import type {
   GroupBox,
   Id,
   NodeBox,
+  Padding,
   Point,
   Rect,
   RegionBox,
@@ -27,16 +28,25 @@ import {
   backdropIds,
   buildScene,
   buildSceneItems,
+  DEFAULT_THEME,
+  flipFields,
+  flipsOf,
   fmt,
+  isFlipped,
   isSeated,
   isTurned,
   type Measured,
   type NodeText,
   type Rotated,
+  type RowBox,
+  type Rows,
+  readRows,
   rotatedBounds,
   round2,
+  rowBoxes,
   type Scene,
   type SceneItem,
+  sameFlips,
   seatsMembers,
   stackOf,
 } from '@drawsmith/core/svg';
@@ -199,6 +209,25 @@ export function geometryBounds(g: Omit<Geometry, 'bounds'>): Rect {
   return { x: x0, y: y0, w: round2(x1 - x0), h: round2(y1 - y0) };
 }
 
+/** A drawn row with a cell for each column its rows are read with. A row
+ *  drawn as one line whose reading gives it more columns, as an entity's
+ *  row with key, name, type and comment, has its words as its name and
+ *  the other cells empty, with no room, before and after them. */
+function listCells(row: RowBox, read: Rows): RowBox {
+  const words = row.cells[0];
+  const at = read.columns.indexOf('name');
+  if (read.form !== 'list' || at < 0 || !words || row.cells.length > 1)
+    return row;
+  return {
+    ...row,
+    cells: read.columns.map((_, i) =>
+      i === at
+        ? words
+        : { ...words, x: i < at ? words.x : words.x + words.w, w: 0 }
+    ),
+  };
+}
+
 /** A picture of one document. */
 export class Picture {
   doc: DiagramDoc;
@@ -254,7 +283,11 @@ export class Picture {
       bounds: geometry.bounds,
       ...(geometry.regions ? { regions: geometry.regions.slice() } : {}),
     };
-    this.tree = frameTree(doc, measured.sizes.groupTitles);
+    this.tree = frameTree(
+      doc,
+      measured.sizes.groupTitles,
+      measured.sizes.framePadding
+    );
     this.base = this.tree;
     this.geometry.nodes.forEach((b, i) => {
       this.nodeAt.set(b.id, i);
@@ -330,6 +363,11 @@ export class Picture {
     return this.tree.titles.get(id);
   }
 
+  /** A group's own padding (`style.padding`), when it gives one. */
+  padding(id: Id): number | Padding | undefined {
+    return this.tree.padding.get(id);
+  }
+
   /** The box of a node, or of a group's frame whether it is drawn or
    *  not. */
   box(id: Id): Rect | undefined {
@@ -356,6 +394,26 @@ export class Picture {
   node(id: Id): NodeBox | undefined {
     const i = this.nodeAt.get(id);
     return i === undefined ? undefined : this.geometry.nodes[i];
+  }
+
+  /** Where the rows of node `id` are drawn now (`rowBoxes`), in the
+   *  node's own frame before turning; none for a node without rows or not
+   *  drawn. */
+  rows(id: Id): RowBox[] {
+    const box = this.node(id);
+    const text = box && this.measured.nodes.find(t => t.id === id);
+    if (!box || !text?.compartments) return [];
+    const node = this.doc.nodes.find(n => n.id === id);
+    const drawn = rowBoxes(
+      text,
+      box,
+      this.options.theme ?? DEFAULT_THEME,
+      node?.style?.padding
+    );
+    return drawn.map(r => {
+      const rs = node?.compartments?.[r.compartment];
+      return rs ? listCells(r, readRows(rs, this.doc.kind)) : r;
+    });
   }
 
   group(id: Id): GroupBox | undefined {
@@ -433,10 +491,13 @@ export class Picture {
     const areas: Rect[] = [];
     // How far each node is drawn turned: never where a rule sets its
     // place.
-    const angles = anglesOf(doc, doc.nodes, {
+    const host = {
       defaultLayout: this.options.defaultLayout,
       kinds: this.options.kinds,
-    });
+    };
+    const angles = anglesOf(doc, doc.nodes, host);
+    // Which ways each is drawn mirrored, by the same rule.
+    const flips = flipsOf(doc, doc.nodes, host, this.options.shapes);
     for (const [k, n] of doc.nodes.entries()) {
       const i = this.nodeAt.get(n.id);
       if (i === undefined) continue;
@@ -444,10 +505,17 @@ export class Picture {
       // region's, whatever the node says, and it is drawn unturned.
       if (isSeated(doc, n.id)) {
         const box = g.nodes[i] as NodeBox;
-        if (box.angle === undefined) continue;
-        const { angle: _, ...next } = box;
+        if (box.angle === undefined && !isFlipped(box)) continue;
+        const { angle: _, flipX: _x, flipY: _y, ...next } = box;
         this.placeNode(i, next, ids, touched);
-        changes.push({ id: n.id, x: next.x, y: next.y, angle: 0 });
+        changes.push({
+          id: n.id,
+          x: next.x,
+          y: next.y,
+          angle: 0,
+          flipX: false,
+          flipY: false,
+        });
         deltas.set(n.id, { x: 0, y: 0 });
         continue;
       }
@@ -455,6 +523,9 @@ export class Picture {
       const box = g.nodes[i] as NodeBox;
       const angle = angles.get(n.id) ?? 0;
       const turned = angle !== (box.angle ?? 0);
+      const flip = flips.get(n.id);
+      // A node mirrored and nothing else is routed again as one resized.
+      const flipped = !sameFlips(flip, box);
       const sized =
         n.w !== undefined &&
         n.h !== undefined &&
@@ -463,19 +534,32 @@ export class Picture {
         remeasure !== undefined &&
         was[k]?.id === n.id &&
         was[k]?.label !== n.label;
-      if (box.x === n.x && box.y === n.y && !sized && !relabeled && !turned)
+      if (
+        box.x === n.x &&
+        box.y === n.y &&
+        !sized &&
+        !relabeled &&
+        !turned &&
+        !flipped
+      )
         continue;
-      const { angle: _, ...plain } = box;
+      const { angle: _, flipX: _x, flipY: _y, ...plain } = box;
       let next: NodeBox = {
         ...plain,
         x: n.x,
         y: n.y,
         ...(angle !== 0 ? { angle } : {}),
+        ...flipFields(flip),
       };
       const size =
         sized || relabeled ? this.remeasured(n, remeasure) : undefined;
-      // The router reads the box before turning and its angle.
-      const turn = angle !== 0 || turned ? { angle } : {};
+      // The router reads the box before turning, its angle and its flips.
+      const turn = {
+        ...(angle !== 0 || turned ? { angle } : {}),
+        ...(flipped || isFlipped(flip)
+          ? { flipX: flip?.flipX === true, flipY: flip?.flipY === true }
+          : {}),
+      };
       if (size) {
         next = { ...next, w: n.w ?? size.w, h: n.h ?? size.h };
         // Edges carried rather than routed follow the middle of the box.
@@ -496,7 +580,7 @@ export class Picture {
         deltas.set(n.id, d);
         // A node that turned is built again; one that only moved is drawn
         // where it was, moved.
-        if (!turned) shifts.set(n.id, d);
+        if (!turned && !flipped) shifts.set(n.id, d);
         changes.push({ id: n.id, x: n.x, y: n.y, ...turn });
       }
       this.placeNode(i, next, ids, touched);
@@ -750,7 +834,8 @@ export class Picture {
               nodes: doc.nodes.map(seat),
               groups: doc.groups?.map(seat),
             },
-            this.measured.sizes.groupTitles
+            this.measured.sizes.groupTitles,
+            this.measured.sizes.framePadding
           );
     for (const id of new Set([...this.seated.keys(), ...parents.keys()])) {
       for (const g of groupsAround(this.tree, id)) this.refit.add(g);

@@ -73,12 +73,7 @@ const RULES = orderRules(STEP_TYPES);
 /** The workflow as a kind: the order's connection rule and the delete
  *  that keeps the flow joined, which runs on every key, menu row and cut
  *  that deletes inside a workflow. One array, made once. */
-const KINDS = [
-  orderKind(STEP_TYPES, {
-    label: WORDS[LANG].kind,
-    loop: WORDS[LANG].reasons.loop,
-  }),
-];
+const KINDS = [orderKind(STEP_TYPES, { loop: WORDS[LANG].reasons.loop })];
 /** What the editor adds to its session: a click on a connection point
  *  makes a connected copy. One array, so the editor never sees a changed
  *  list. */
@@ -124,7 +119,9 @@ export function WorkflowPage(): React.JSX.Element {
     QUERY.get('sample') === 'large' ? largeWorkflow() : sampleWorkflow(LANG)
   );
   // The editor's words, with each step's shape named by its type, as the
-  // export dialog says what a format loses of it.
+  // export dialog says what a format loses of it. The page's kind offers
+  // no nodes, since the page has a rail of its own, so the kind's words
+  // cannot name the shapes by themselves.
   const labels = React.useMemo((): Partial<Labels> => {
     const base = RTL ? EDITOR_AR : DEFAULT_LABELS;
     return {

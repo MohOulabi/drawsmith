@@ -42,6 +42,8 @@ const HOLDS: Record<string, string> = {
   '@drawsmith/core/layout/elk-worker': 'The worker ELK runs in, in a browser',
   '@drawsmith/core/json':
     'fromDocText: a document written as JSON text, read whole or as it arrives',
+  '@drawsmith/core/file':
+    'coerceFile and the page helpers: a file of several pages, each a whole document',
   '@drawsmith/core/mermaid': 'fromMermaid, every Mermaid type read at once',
   '@drawsmith/core/mermaid/load':
     'loadMermaid: the same as a promise, loading one reader per type',

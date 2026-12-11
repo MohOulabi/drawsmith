@@ -7,7 +7,7 @@
  * nothing, has no DOM, and gives the same answers, in the same order, in
  * every runtime: everything is decided by document order.
  */
-import type { DiagramDoc, DiagramEdge, Id } from '../model/types';
+import type { DiagramDoc, DiagramEdge, DiagramNode, Id } from '../model/types';
 
 /** One edge at a node, seen from that node. */
 export interface GraphLink {
@@ -63,8 +63,14 @@ export interface DocGraph {
   /** The edges arriving at a node, grouped by the point they arrive at,
    *  the groups in the order their first edge comes in the document. */
   predecessors(id: Id): readonly PortLinks[];
-  /** The nodes no edge arrives at, in document order. */
+  /** The nodes no edge arrives at, in document order, leaving out those
+   *  `hasIns` says wait for an edge in (they are in `unfed`). */
   readonly starts: readonly Id[];
+  /** The nodes `hasIns` says wait for an edge in and no edge arrives at,
+   *  in document order: a step whose ins have nothing connected. They are
+   *  not starts, so no start reaches them unless a cycle does. Empty
+   *  without `hasIns`. */
+  readonly unfed: readonly Id[];
   /** The nodes no edge leaves, in document order. */
   readonly ends: readonly Id[];
   /** The nodes no way from a start reaches, in document order: those in a
@@ -92,6 +98,16 @@ export interface DocGraph {
 }
 
 const NONE: readonly never[] = [];
+
+/** What `readGraph` is told about the nodes beyond the document. */
+export interface ReadGraphOptions {
+  /**
+   * Whether a node waits for an edge in, as a workflow's step with ins
+   * does. Such a node with no edge in is in `unfed`, not in `starts`.
+   * Absent: every node with no edge in is a start.
+   */
+  readonly hasIns?: (node: DiagramNode) => boolean;
+}
 
 /** Groups links by their port, in the order each port first comes. */
 function byPort(links: readonly GraphLink[]): PortLinks[] {
@@ -132,9 +148,13 @@ function linkOf(
  * changes nothing, since it only changes how the frame is drawn: its
  * members are nodes as before. Hidden nodes and backdrops are nodes like
  * any other; a program that skips them filters `nodes` itself. Linear in
- * the nodes and edges.
+ * the nodes and edges. `options.hasIns` tells apart a node that starts
+ * the graph from one waiting for an edge that is not there yet.
  */
-export function readGraph(doc: DiagramDoc): DocGraph {
+export function readGraph(
+  doc: DiagramDoc,
+  options: ReadGraphOptions = {}
+): DocGraph {
   const nodes = doc.nodes.map(n => n.id);
   const index = new Map<Id, number>();
   nodes.forEach((id, i) => {
@@ -168,9 +188,12 @@ export function readGraph(doc: DiagramDoc): DocGraph {
   }
 
   const starts: Id[] = [];
+  const unfed: Id[] = [];
   const ends: Id[] = [];
+  const { hasIns } = options;
   nodes.forEach((id, i) => {
-    if ((ins[i] as GraphLink[]).length === 0) starts.push(id);
+    if ((ins[i] as GraphLink[]).length === 0)
+      (hasIns?.(doc.nodes[i] as DiagramNode) ? unfed : starts).push(id);
     if ((outs[i] as GraphLink[]).length === 0) ends.push(id);
   });
 
@@ -271,6 +294,7 @@ export function readGraph(doc: DiagramDoc): DocGraph {
       return list;
     },
     starts,
+    unfed,
     ends,
     unreachable,
     hasCycles: closing.length > 0,

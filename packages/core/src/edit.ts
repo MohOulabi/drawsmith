@@ -15,11 +15,19 @@ export {
   holds,
   unionAll,
 } from './geometry/rect';
+/** Whether a region's rule, or a whole document, is laid out, drawn and
+ *  edited as a sequence diagram, a host's kinds read. @internal */
+/** The fields a host's kinds say hold ids, for an editor's writing of
+ *  arriving text. @internal */
+export { isSequenceCanvas, isSequenceRule, kindIdFields } from './kinds/find';
 /** What a change would leave lacking something a kind says it needs,
  *  for an editor's writing of arriving text. @internal */
 /** One unit of a kind as the kind's own functions read it, for an editor
  *  that asks a kind where its things land. @internal */
 export { kindUnit, unitsOf, unmetAfter } from './kinds/unit';
+/** A kind's words with how the editor writes numbers, which `fillWord`
+ *  reads. @internal */
+export { wordsWithNumbers } from './kinds/words';
 /** A whole-document mind map or sequence diagram as one region on a free
  *  canvas, so anything can be added beside it. */
 export {

@@ -1,0 +1,342 @@
+% 8332 bytes, sha256 582da7b9bc2f4d7b
+1: <</Type /Catalog /Pages 2 0 R /Outlines 22 0 R /PageMode /UseOutlines /ViewerPreferences <</DisplayDocTitle true>>>>
+2: <</Type /Pages /Kids [3 0 R 5 0 R 6 0 R] /Count 3>>
+3: <</Type /Page /Parent 2 0 R /MediaBox [0 0 267 156] /Resources 7 0 R /Contents 8 0 R /Annots [15 0 R 16 0 R] /Group <</S /Transparency /CS /DeviceRGB>>>>
+4: <</Title (Diagram) /Producer (Drawsmith)>>
+5: <</Type /Page /Parent 2 0 R /MediaBox [0 0 133.5 240] /Resources 17 0 R /Contents 18 0 R /Annots [19 0 R] /Group <</S /Transparency /CS /DeviceRGB>>>>
+6: <</Type /Page /Parent 2 0 R /MediaBox [0 0 133.5 72] /Resources 20 0 R /Contents 21 0 R /Group <</S /Transparency /CS /DeviceRGB>>>>
+7: <</Font <</F0 9 0 R>> /ProcSet [/PDF /Text]>>
+8: <</Filter /FlateDecode /Length 329>>
+0.75 0 0 -0.75 -3 159 cm
+4 M
+1 0.996 0.996 rg
+4 4 m
+360 4 l
+360 212 l
+4 212 l
+h
+f
+q
+0.518 0.498 0.494 RG
+1.4 w
+1 j
+93 80 m
+93 128.8 l
+S
+Q
+0.518 0.498 0.494 rg
+93 136 m
+97.05 127 l
+88.95 127 l
+h
+f
+q
+1 0 0 1 24 24 cm
+q
+0.949 0.945 0.941 rg
+0.518 0.498 0.494 RG
+1.4 w
+1 j
+2 0 m
+136 0 l
+137.105 0 138 0.895 138 2 c
+138 54 l
+138 55.105 137.105 56 136 56 c
+2 56 l
+0.895 56 0 55.105 0 54 c
+0 2 l
+0 0.895 0.895 0 2 0 c
+h
+B
+Q
+Q
+q
+0.098 0.082 0.078 rg
+BT
+/F0 14.5 Tf
+1 0 0 -1 76.688 56.21 Tm
+[<0001> 20 <0002> 20 <0003> <0004> <0002>] TJ
+ET
+Q
+q
+1 0 0 1 24 136 cm
+q
+0.949 0.945 0.941 rg
+0.518 0.498 0.494 RG
+1.4 w
+1 j
+2 0 m
+136 0 l
+137.105 0 138 0.895 138 2 c
+138 54 l
+138 55.105 137.105 56 136 56 c
+2 56 l
+0.895 56 0 55.105 0 54 c
+0 2 l
+0 0.895 0.895 0 2 0 c
+h
+B
+Q
+Q
+q
+0.098 0.082 0.078 rg
+BT
+/F0 14.5 Tf
+1 0 0 -1 75.049 168.21 Tm
+[<0005> <0006> <0007> <0008>] TJ
+ET
+Q
+q
+1 0 0 1 202 24 cm
+q
+0.949 0.945 0.941 rg
+0.518 0.498 0.494 RG
+1.4 w
+1 j
+2 0 m
+136 0 l
+137.105 0 138 0.895 138 2 c
+138 54 l
+138 55.105 137.105 56 136 56 c
+2 56 l
+0.895 56 0 55.105 0 54 c
+0 2 l
+0 0.895 0.895 0 2 0 c
+h
+B
+Q
+Q
+q
+0.098 0.082 0.078 rg
+BT
+/F0 14.5 Tf
+1 0 0 -1 258.486 56.21 Tm
+[<0001> <0009> 35 <0002> 20 <0008>] TJ
+ET
+Q
+9: <</Type /Font /Subtype /Type0 /BaseFont /YIZWCP+Fustat-Regular /Encoding /Identity-H /DescendantFonts [10 0 R] /ToUnicode 13 0 R>>
+10: <</Type /Font /Subtype /CIDFontType2 /BaseFont /YIZWCP+Fustat-Regular /CIDSystemInfo <</Registry (Adobe) /Ordering (Identity) /Supplement 0>> /FontDescriptor 11 0 R /DW 0 /W [1 [614] 2 [384] 3 [545] 4 [363] 5 [761] 6 [577] 7 [577] 8 [561] 9 [222] 10 [598] 11 [560] 12 [507] 13 [225] 14 [582] 15 [469] 16 [760] 17 [918] 18 [602] 19 [625] 20 [607] 21 [232] 22 [244] 23 [0] 24 [257] 25 [665] 26 [289] 27 [507]] /CIDToGIDMap 14 0 R>>
+11: <</Type /FontDescriptor /FontName /YIZWCP+Fustat-Regular /Flags 4 /FontBBox [-173 -526 1241 1011] /ItalicAngle 0 /Ascent 1000 /Descent -420 /CapHeight 700 /StemV 80 /FontFile2 12 0 R>>
+12: <</Length1 10572 /Filter /FlateDecode /Length 3348>>
+<10572 bytes, sha256 bc39a97f95aeb533>
+13: <</Filter /FlateDecode /Length 356>>
+/CIDInit /ProcSet findresource begin
+12 dict begin
+begincmap
+/CIDSystemInfo <</Registry (Adobe) /Ordering (UCS) /Supplement 0>> def
+/CMapName /Adobe-Identity-UCS def
+/CMapType 2 def
+1 begincodespacerange
+<0000> <ffff>
+endcodespacerange
+27 beginbfchar
+<0001> <0053>
+<0002> <0074>
+<0003> <0061>
+<0004> <0072>
+<0005> <0047>
+<0006> <006f>
+<0007> <006e>
+<0008> <0065>
+<0009> <0069>
+<000a> <0042>
+<000b> <0063>
+<000c> <006b>
+<000d> <0020>
+<000e> <0068>
+<000f> <0073>
+<0010> <004f>
+<0011> <006d>
+<0012> <0070>
+<0013> <0041>
+<0014> <0064>
+<0015> <006c>
+<0016> <0627>
+<0017> <200b>
+<0018> <0628>
+<0019> <062d>
+<001a> <0631>
+<001b> <0645>
+endbfchar
+endcmap
+CMapName currentdict /CIDFont defineresource pop
+end
+end
+
+14: <</Length 56>>
+<56 bytes, sha256 b16a31ee5f49535c>
+15: <</Type /Annot /Subtype /Link /Rect [15 99 118.5 141] /Border [0 0 0] /F 4 /Dest [5 0 R /Fit]>>
+16: <</Type /Annot /Subtype /Link /Rect [148.5 99 252 141] /Border [0 0 0] /F 4 /A <</Type /Action /S /URI /URI (https://example.com/)>>>>
+17: <</Font <</F0 9 0 R>> /ProcSet [/PDF /Text]>>
+18: <</Filter /FlateDecode /Length 399>>
+0.75 0 0 -0.75 -3 243 cm
+4 M
+1 0.996 0.996 rg
+4 4 m
+182 4 l
+182 324 l
+4 324 l
+h
+f
+q
+0.518 0.498 0.494 RG
+1.4 w
+1 j
+93 80 m
+93 128.8 l
+S
+Q
+0.518 0.498 0.494 rg
+93 136 m
+97.05 127 l
+88.95 127 l
+h
+f
+q
+0.518 0.498 0.494 RG
+1.4 w
+1 j
+93 192 m
+93 240.8 l
+S
+Q
+0.518 0.498 0.494 rg
+93 248 m
+97.05 239 l
+88.95 239 l
+h
+f
+q
+1 0 0 1 24 24 cm
+q
+0.949 0.945 0.941 rg
+0.518 0.498 0.494 RG
+1.4 w
+1 j
+2 0 m
+136 0 l
+137.105 0 138 0.895 138 2 c
+138 54 l
+138 55.105 137.105 56 136 56 c
+2 56 l
+0.895 56 0 55.105 0 54 c
+0 2 l
+0 0.895 0.895 0 2 0 c
+h
+B
+Q
+Q
+q
+0.098 0.082 0.078 rg
+BT
+/F0 14.5 Tf
+1 0 0 -1 38.929 56.21 Tm
+[<000a> <0003> <000b> <000c> <000d> <0002> 20 <0006> <000d> <0002> <000e> <0008> <000d> <000f> 20 <0002> 20 <0003> <0004> <0002>] TJ
+ET
+Q
+q
+1 0 0 1 24 136 cm
+q
+0.949 0.945 0.941 rg
+0.518 0.498 0.494 RG
+1.4 w
+1 j
+2 0 m
+136 0 l
+137.105 0 138 0.895 138 2 c
+138 54 l
+138 55.105 137.105 56 136 56 c
+2 56 l
+0.895 56 0 55.105 0 54 c
+0 2 l
+0 0.895 0.895 0 2 0 c
+h
+B
+Q
+Q
+q
+0.098 0.082 0.078 rg
+BT
+/F0 14.5 Tf
+1 0 0 -1 44.258 168.21 Tm
+[<0010> <0007> <0008> <000d> <0011> <0006> <0004> 20 <0008> <000d> <000f> 20 <0002> 20 <0008> <0012>] TJ
+ET
+Q
+q
+1 0 0 1 24 248 cm
+q
+0.949 0.945 0.941 rg
+0.518 0.498 0.494 RG
+1.4 w
+1 j
+2 0 m
+136 0 l
+137.105 0 138 0.895 138 2 c
+138 54 l
+138 55.105 137.105 56 136 56 c
+2 56 l
+0.895 56 0 55.105 0 54 c
+0 2 l
+0 0.895 0.895 0 2 0 c
+h
+B
+Q
+Q
+q
+0.098 0.082 0.078 rg
+BT
+/F0 14.5 Tf
+1 0 0 -1 53.879 280.21 Tm
+[<0013> <0007> <0014> <000d> <0002> <000e> <0008> <000d> <0015> <0003> <000f> 20 <0002>] TJ
+ET
+Q
+19: <</Type /Annot /Subtype /Link /Rect [15 183 118.5 225] /Border [0 0 0] /F 4 /Dest [3 0 R /Fit]>>
+20: <</Font <</F0 9 0 R>> /ProcSet [/PDF /Text]>>
+21: <</Filter /FlateDecode /Length 307>>
+0.75 0 0 -0.75 -3 75 cm
+4 M
+1 0.996 0.996 rg
+4 4 m
+182 4 l
+182 100 l
+4 100 l
+h
+f
+q
+1 0 0 1 24 24 cm
+q
+0.949 0.945 0.941 rg
+0.518 0.498 0.494 RG
+1.4 w
+1 j
+2 0 m
+136 0 l
+137.105 0 138 0.895 138 2 c
+138 54 l
+138 55.105 137.105 56 136 56 c
+2 56 l
+0.895 56 0 55.105 0 54 c
+0 2 l
+0 0.895 0.895 0 2 0 c
+h
+B
+Q
+Q
+q
+0.098 0.082 0.078 rg
+/Span <</ActualText <feff06450631062d06280627>>> BDC
+BT
+/F0 14.5 Tf
+1 0 0 -1 78.776 56.21 Tm
+[<0016>] TJ
+1 0 0 -1 82.893 57.602 Tm
+[<0017>] TJ
+1 0 0 -1 82.313 56.21 Tm
+[<0018> <0019> <001a> <001b>] TJ
+ET
+EMC
+Q
+22: <</Type /Outlines /First 23 0 R /Last 25 0 R /Count 3>>
+23: <</Title (Overview) /Parent 22 0 R /Next 24 0 R /Dest [3 0 R /Fit]>>
+24: <</Title (Details) /Parent 22 0 R /Prev 23 0 R /Next 25 0 R /Dest [5 0 R /Fit]>>
+25: <</Title (Page 3) /Parent 22 0 R /Prev 24 0 R /Dest [6 0 R /Fit]>>

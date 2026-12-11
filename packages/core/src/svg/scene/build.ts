@@ -5,6 +5,7 @@ import {
   rotatedCorners,
   toPage,
 } from '../../geometry/angle';
+import { mirrorRect } from '../../geometry/flip';
 import { boundsOf, holds } from '../../geometry/rect';
 import type { EdgePath, Geometry, Rect } from '../../geometry/types';
 import type { Kind } from '../../kinds/kind';
@@ -18,6 +19,7 @@ import { docTree, treeDepths } from '../../model/tree-doc';
 import type {
   ArrowHead,
   Color,
+  DashStyle,
   DiagramDoc,
   DiagramEdge,
   DiagramGroup,
@@ -29,6 +31,7 @@ import type {
 } from '../../model/types';
 import type { DefaultLayout } from '../../parts/layouts';
 import { headScale, headsOf } from '../../shapes/heads';
+import { mirroredShape } from '../../shapes/mirror';
 import { insideOutline, type OutlinePolygon } from '../../shapes/outline';
 import { placedOutline, placedPath } from '../../shapes/placed';
 import type { ShapeRegistry } from '../../shapes/registry';
@@ -212,7 +215,9 @@ const BRANCH_COLORS: readonly Color[] = [
  * For a radial document (a mind map), the colour of each node that has
  * none of its own: the colour of its first-level branch, so each branch
  * reads as one, as mind maps are drawn. A branch takes its first-level
- * node's own colour if it has one, else the next of `BRANCH_COLORS`. A
+ * node's own colour if it has one, else the colour of `BRANCH_COLORS` at
+ * its turn among the first-level branches, which a branch coloured by
+ * hand still takes, so the other branches keep their colours. A
  * node's parent is the start of the first flow edge into it; the root,
  * and nodes no branch reaches, keep the theme's colour. In a document
  * with regions each mind map is coloured on its own, as if it were the
@@ -351,7 +356,10 @@ function branchesIn(doc: DiagramDoc, said: boolean): Map<Id, Color> {
     if (b === null) continue;
     let c = colorOf.get(b);
     if (c === undefined) {
-      c = own.get(b) ?? (BRANCH_COLORS[next++ % BRANCH_COLORS.length] as Color);
+      // Every branch takes its turn, coloured by hand or not, so giving
+      // one branch a colour of its own never moves the others'.
+      const turn = next++;
+      c = own.get(b) ?? (BRANCH_COLORS[turn % BRANCH_COLORS.length] as Color);
       colorOf.set(b, c);
     }
     out.set(n.id, c);
@@ -791,6 +799,42 @@ function titleColor(ctx: Ctx, style: GroupStyle, color: Color): string {
   );
 }
 
+/** The dash pattern an outline is drawn with: a node's or frame's own
+ *  `style.dash` (true takes `base`, else the theme's dash for lines;
+ *  false is solid), else `base`; and when it is dashed and
+ *  `style.dashStyle` is `dotted`, `dot`, else the theme's dot for lines,
+ *  in its place. Undefined for a solid outline. */
+function outlineDash(
+  ctx: Ctx,
+  style: { dash?: boolean; dashStyle?: DashStyle },
+  base = '',
+  dot = ''
+): string | undefined {
+  const own = style.dash;
+  if (own === false) return undefined;
+  const dash =
+    own === true ? base.trim() || ctx.theme.edge.dash.trim() : base.trim();
+  if (dash === '') return undefined;
+  return style.dashStyle === 'dotted' ? dotOf(ctx, dot) : dash;
+}
+
+/** The dot pattern: `own`, else the theme's for lines, else its dash. */
+function dotOf(ctx: Ctx, own = ''): string {
+  return own.trim() || ctx.theme.edge.dot.trim() || ctx.theme.edge.dash;
+}
+
+/** The pattern an edge's line is drawn with, undefined when solid: its
+ *  own `dash`, else dashed for a return message; dotted by `dashStyle`. */
+function lineDash(
+  edge: DiagramEdge,
+  message: boolean,
+  ctx: Ctx
+): string | undefined {
+  const dashed = edge.dash ?? (message && edge.messageType === 'return');
+  if (!dashed) return undefined;
+  return edge.dashStyle === 'dotted' ? dotOf(ctx) : ctx.theme.edge.dash;
+}
+
 function frameItem(
   ctx: Ctx,
   group: DiagramGroup,
@@ -805,6 +849,7 @@ function frameItem(
     ? ctx.frame.solid(style.fill)
     : ctx.frame.faint(color);
   const sw = style.strokeWidth ?? th.strokeWidth;
+  const dash = outlineDash(ctx, style, th.dash, th.dot);
   const faded = atOpacity(style.opacity);
   ctx.surfaces.push(fadedSurface(ctx, { rect: box, fill }, style.opacity));
   grow(ctx.extent, box);
@@ -816,7 +861,7 @@ function frameItem(
       fill,
       stroke: sw > 0 ? stroke : 'none',
       ...(sw > 0 && { strokeWidth: sw }),
-      ...(sw > 0 && th.dash && { strokeDasharray: th.dash }),
+      ...(sw > 0 && dash && { strokeDasharray: dash }),
     },
   ];
   let title = text?.title;
@@ -926,12 +971,14 @@ function collapsedItem(
   const fill = style.fill ? ctx.frame.solid(style.fill) : ctx.frame.soft(color);
   const sw = style.strokeWidth ?? th.strokeWidth;
   const r = style.radius ?? th.radius;
+  const dash = outlineDash(ctx, style);
   const outline = (dx: number) => ({
     type: 'path' as const,
     d: rectPath(box.x + dx, box.y + dx, box.w, box.h, r),
     fill,
     stroke: sw > 0 ? stroke : 'none',
     ...(sw > 0 && { strokeWidth: sw }),
+    ...(sw > 0 && dash && { strokeDasharray: dash }),
   });
   /* A second card peeking out behind the box says it holds more. */
   const off = th.stackOffset;
@@ -1039,7 +1086,8 @@ function edgeItems(
   const color = own !== undefined ? ctx.edge.solid(own) : EDGE;
   const sw = style.strokeWidth ?? th.strokeWidth;
   const routing = routingOf(ctx.doc, edge);
-  const dash = edge.dash ?? (message && edge.messageType === 'return');
+  const pattern = lineDash(edge, message, ctx);
+  const dash = pattern !== undefined;
   const heads = headsOf(edge);
   const taper = taperOf(ctx, edge, routing, heads, dash, points);
   if (taper)
@@ -1084,8 +1132,8 @@ function edgeItems(
   // they are shared, so their corners are square.
   const corner = layoutOf(ctx.doc) === 'tree' ? 0 : th.cornerRadius;
   const offset =
-    dash && path.dashFrom === 'to'
-      ? dashFromEnd(th.dash, edgePathLength(line, routing, corner))
+    pattern !== undefined && path.dashFrom === 'to'
+      ? dashFromEnd(pattern, edgePathLength(line, routing, corner))
       : undefined;
   const elements: SceneElement[] = [
     {
@@ -1094,7 +1142,7 @@ function edgeItems(
       fill: 'none',
       stroke: color,
       strokeWidth: sw,
-      ...(dash && { strokeDasharray: th.dash }),
+      ...(pattern !== undefined && { strokeDasharray: pattern }),
       ...(offset !== undefined && { strokeDashoffset: offset }),
       strokeLinejoin: 'round',
       'data-drawsmith-piece': 'line',
@@ -1265,6 +1313,8 @@ function nodePart(
  *  shapes more. */
 type NodeBoxDrawn = Rect & {
   angle?: number;
+  flipX?: true;
+  flipY?: true;
   stem?: number;
   sections?: number[];
 };
@@ -1362,6 +1412,7 @@ function nodeDrawing(
     style.strokeWidth ??
     (look === 'root' ? ctx.theme.mindmap.rootStrokeWidth : th.strokeWidth);
   const actor = text?.figure === 'actor';
+  const dash = outlineDash(ctx, style);
   /* A bar is narrow, so its corners stay small: rounded like a node's they
      would turn a short bar into a circle. Every other corner is the
      outline's, from the registry's corner scale. */
@@ -1372,7 +1423,8 @@ function nodeDrawing(
           style: { ...style, radius: ctx.theme.sequence.barRadius },
         }
       : node;
-  const shape = shapeElements(def, drawn, box, {
+  // A flipped node is drawn by its shape mirrored inside its box.
+  const shape = shapeElements(mirroredShape(def, box), drawn, box, {
     /* An actor is its person figure and its name, with no box. */
     fill:
       actor || underline
@@ -1385,6 +1437,7 @@ function nodeDrawing(
     stroke: sw > 0 && !actor && !underline ? stroke : 'none',
     strokeWidth: sw,
     textSize: th.shapeTextSize,
+    ...(dash && { dash }),
   });
   const elements: SceneElement[] = [];
   grow(ctx.extent, box);
@@ -1561,14 +1614,21 @@ function nodeDrawing(
       const wordsH = worded ? label.h + (text.stereotype?.h ?? 0) : 0;
       const wordsW = worded ? Math.max(label.w, text.stereotype?.w ?? 0) : 0;
       const block = iconBlock(part, { w: wordsW, h: wordsH });
-      const c = contentBox(
-        def,
-        node,
+      /* On a flipped node the box the label is laid out in is mirrored
+         as a rectangle, and the words are laid out in it as ever. */
+      const c = mirrorRect(
+        contentBox(
+          def,
+          node,
+          box.w,
+          box.h,
+          pad,
+          text.iconRoom,
+          part ? block.h : label.h + (text.stereotype?.h ?? 0)
+        ),
         box.w,
         box.h,
-        pad,
-        text.iconRoom,
-        part ? block.h : label.h + (text.stereotype?.h ?? 0)
+        box
       );
       const left = box.x + c.x;
       /* Text inside a curved or slanted outline is always centred: only
@@ -1942,12 +2002,14 @@ function fragmentDrawing(
   const color: Color = style.color ?? ctx.theme.node.color;
   const stroke = ctx.node.solid(color);
   const sw = style.strokeWidth ?? ctx.theme.node.strokeWidth;
+  const dash = outlineDash(ctx, style);
   const outline = (fill: string): SceneElement => ({
     type: 'path',
     d: rectPath(box.x, box.y, box.w, box.h, style.radius ?? 0),
     fill,
     stroke: sw > 0 ? stroke : 'none',
     ...(sw > 0 && { strokeWidth: sw }),
+    ...(sw > 0 && dash && { strokeDasharray: dash }),
   });
   grow(ctx.extent, box);
   const band = text.label.lines.every(l => l === '');

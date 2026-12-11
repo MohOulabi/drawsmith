@@ -18,7 +18,7 @@ Arguments are paths or glob patterns, `*`, `?`, `[abc]`, `{mmd,json}` and `**`, 
 
 ## Messages
 
-Problems go to standard error as `file:line:column: severity: message [code]`, the form editors and CI read. Codes are stable and messages may be reworded ([Warnings](/docs/reference/warnings)). In GitHub Actions each is also printed as a workflow command, so it is marked on the pull request.
+Problems go to standard error as `file:line:column: severity: message [code]`, the form editors and CI read. A problem about a page of a file of pages names it first, as in `page "payment": `. Codes are stable and messages may be reworded ([Warnings](/docs/reference/warnings)). In GitHub Actions each is also printed as a workflow command, so it is marked on the pull request.
 
 ## JSON
 
@@ -37,4 +37,4 @@ Problems go to standard error as `file:line:column: severity: message [code]`, t
 | --- | --- |
 | `status` | `ok`, `unchanged` when `layout --write` found nothing to change, `skipped` for a Mermaid type not drawn yet, or `failed`. |
 | `outputs` | The files written, shown as `file` is. `-` is standard output. |
-| `problems` | Each with `severity`, `code` and `message`, and `line`, `column`, `path` and `id` when they are known. |
+| `problems` | Each with `severity`, `code` and `message`, and `line`, `column`, `path`, `id` and `page` when they are known. `page` is the id of the page of a file of pages that the problem is about. |

@@ -24,7 +24,7 @@ export function toEngine(doc: DiagramDoc): EngineStep[] {
     if (!node || stepType === undefined) return [];
     const next: Record<string, string> = {};
     for (const link of graph.outgoing(id)) {
-      const out = link.port ?? stepTypes.portsOf(node).outs[0]?.name;
+      const out = stepTypes.lineOf(doc, link.edge)?.fromPort;
       if (out) next[out] = link.node;
     }
     return [

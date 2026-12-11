@@ -13,6 +13,8 @@ export {
   DEFAULT_BINDINGS,
   defaultBindings,
   FIND_ACTION,
+  type KeyTaken,
+  kindKeysTaken,
 } from './defaults';
 export {
   type ActionBinding,

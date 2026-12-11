@@ -1,8 +1,8 @@
 /* Commands that change structure: groups and paint order. */
 
 import { overlaps } from '../geometry/rect';
-import { groupedOf } from '../kinds/find';
-import { isSequenceDoc } from '../model/backdrop';
+import { groupedOf, isSequenceCanvas } from '../kinds/find';
+import type { Kind } from '../kinds/kind';
 import { isStack, stackOf } from '../model/stack';
 import type { DiagramDoc, Id } from '../model/types';
 import type { GroupContent, Op } from '../ops/types';
@@ -325,7 +325,8 @@ function arrange(
   doc: DiagramDoc,
   ids: readonly Id[],
   how: Arrange,
-  boxes?: DrawnBoxes
+  boxes: DrawnBoxes | undefined,
+  kinds: readonly Kind[] | undefined
 ): Op[] {
   // A stack member's turn in its list is its place in the stack.
   const chosen = movedBy(
@@ -344,7 +345,7 @@ function arrange(
     );
   };
   const ops: Op[] = [];
-  if (isSequenceDoc(doc))
+  if (isSequenceCanvas(doc, kinds))
     ops.push(
       ...reorders(
         doc.nodes,
@@ -372,7 +373,8 @@ export const bringToFront: Command<ArrangeArgs> = (ctx, args) => ({
     ctx.doc,
     reorderable(ctx, args.ids),
     { front: true, all: true },
-    args.boxes
+    args.boxes,
+    ctx.kinds
   ),
 });
 
@@ -384,7 +386,8 @@ export const sendToBack: Command<ArrangeArgs> = (ctx, args) => ({
     ctx.doc,
     reorderable(ctx, args.ids),
     { front: false, all: true },
-    args.boxes
+    args.boxes,
+    ctx.kinds
   ),
 });
 
@@ -465,7 +468,8 @@ export const bringForward: Command<ArrangeArgs> = (ctx, args) => ({
     ctx.doc,
     reorderable(ctx, args.ids),
     { front: true, all: false },
-    args.boxes
+    args.boxes,
+    ctx.kinds
   ),
 });
 
@@ -477,6 +481,7 @@ export const sendBackward: Command<ArrangeArgs> = (ctx, args) => ({
     ctx.doc,
     reorderable(ctx, args.ids),
     { front: false, all: false },
-    args.boxes
+    args.boxes,
+    ctx.kinds
   ),
 });

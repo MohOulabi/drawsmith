@@ -59,7 +59,10 @@ export interface PngOptions {
   /** The host's own fonts, the set the SVG was drawn with: text in its
    *  families keeps them, the theme's stacks for its keys name them first
    *  (as `renderDiagram` does with it), and each entry draws with its
-   *  faces (files on a server and in wasm, URLs or files in a page). */
+   *  faces: paths, `file:` URLs or bytes on a server, URLs or files in a
+   *  page, and only bytes in wasm, which reads no files, so a host there
+   *  gives a set whose faces' `file` are the bytes (a shipped set such as
+   *  `MONO_FONT_SET` with each file read and put in its place). */
   fontSet?: FontSet;
 }
 

@@ -300,7 +300,9 @@ describe('kanban boards', () => {
       expect(layoutOf(doc)).toBe('layered');
       expect(editingOf(doc, null)).toEqual({
         byPosition: true,
+        bySize: true,
         model: null,
+        drawnAs: null,
         bends: true,
         ends: true,
       });

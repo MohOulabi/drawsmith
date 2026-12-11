@@ -191,15 +191,108 @@ describe('the sequence diagram’s words take numbers in the editor’s language
   };
 
   it('writes a tail’s length in Western digits in English', async () => {
-    expect(await lengthen()).toMatch(/^Tail [0-9]+$/);
+    expect(await lengthen()).toMatch(/^The tail of Payments is [0-9]+ long\.$/);
   });
 
   it('writes a tail’s length in Arabic digits in Arabic', async () => {
     const said = await lengthen({
       number: n => n.toLocaleString('ar-u-nu-arab'),
-      kinds: { sequence: { words: { tailLength: 'الذيل {length}' } } },
+      kinds: {
+        sequence: { words: { tailLength: 'طول ذيل {name} {length}.' } },
+      },
     });
-    expect(said).toMatch(/^الذيل [٠-٩٬]+$/);
+    expect(said).toMatch(/^طول ذيل Payments [٠-٩٬]+\.$/);
+  });
+});
+
+describe('a message or a lifeline at a limit', () => {
+  it('shows the stop while dragged up and says why at the drop', async () => {
+    const { store, editor } = await s.open(SEQ);
+    s.runFrames();
+    const y = line(editor, 'm0');
+    const x = (stem(editor, 'a') + stem(editor, 'b')) / 2;
+    s.drag(editor, { x, y }, { x, y: y - 60 }, { release: false });
+    s.runFrames();
+    expect(editor.getOverlay().stop).not.toBeNull();
+    s.pointer(editor, window, 'pointerup', { x, y: y - 60 });
+    s.runFrames();
+    expect(messages(store)).toEqual(['m0', 'm1']);
+    expect(line(editor, 'm0')).toBe(y);
+    expect(editor.getAnnouncement()).toBe(
+      'A message cannot go above the first row.'
+    );
+  });
+
+  it('says why when Up is pressed on the first message, and Down on the last', async () => {
+    const { store, editor } = await s.open(SEQ);
+    store.select(['m0']);
+    s.runFrames();
+    s.key('ArrowUp');
+    s.runFrames();
+    expect(messages(store)).toEqual(['m0', 'm1']);
+    expect(editor.getAnnouncement()).toBe(
+      'A message cannot go above the first row.'
+    );
+    store.select(['m1']);
+    s.runFrames();
+    s.key('ArrowDown');
+    s.runFrames();
+    expect(messages(store)).toEqual(['m0', 'm1']);
+    expect(editor.getAnnouncement()).toBe(
+      'A message cannot go below the last row.'
+    );
+  });
+
+  it('says why when a lifeline is stepped past the first or the last', async () => {
+    const { store, editor } = await s.open(SEQ);
+    store.select(['a']);
+    s.runFrames();
+    s.key('ArrowLeft');
+    s.runFrames();
+    expect(lifelines(store)).toEqual(['a', 'b', 'c']);
+    expect(editor.getAnnouncement()).toBe('It is already the first lifeline.');
+    store.select(['c']);
+    s.runFrames();
+    s.key('ArrowRight');
+    s.runFrames();
+    expect(lifelines(store)).toEqual(['a', 'b', 'c']);
+    expect(editor.getAnnouncement()).toBe('It is already the last lifeline.');
+  });
+});
+
+describe('what resizing a lifeline says', () => {
+  it('says a tail dragged as a sentence with the lifeline’s name', async () => {
+    const { store, editor } = await s.open(SEQ);
+    store.select(['c']);
+    s.runFrames();
+    const from = tailEnd(editor, 'c');
+    s.drag(editor, from, { x: from.x, y: from.y + 80 });
+    s.runFrames();
+    const stem = head(editor, 'c').stem ?? 0;
+    expect(editor.getAnnouncement()).toBe(
+      `The tail of Payments is ${stem} long.`
+    );
+  });
+
+  it('says a header resized by its handles as a node’s resize is said', async () => {
+    const { store, editor } = await s.open(PARTS);
+    const said = (id: string) => {
+      store.select([id]);
+      s.runFrames();
+      const e = editor.getOverlay().handles.find(h => h.handle === 'e');
+      if (!e) throw new Error('no handle');
+      s.drag(editor, e, { x: e.x + 20, y: e.y }, { mod: true });
+      s.runFrames();
+      return editor.getAnnouncement();
+    };
+    // A node's resize is named so, and the header's is said in the same
+    // words.
+    said('box');
+    expect(store.getState().history.undo[0]?.name).toMatchObject({
+      command: 'resize',
+      names: ['Box'],
+    });
+    expect(said('b')).toBe('Resized Orders');
   });
 });
 

@@ -31,6 +31,8 @@ import {
   rotatedBounds,
   sameBox,
 } from '../geometry/angle';
+import { type Flips, isFlipped, mirrorSide, sameFlips } from '../geometry/flip';
+import { framePaddings } from '../geometry/frame-room';
 import type {
   EdgeLabelSizes,
   EdgePath,
@@ -52,6 +54,7 @@ import type {
   DiagramEdge,
   DiagramNode,
   Id,
+  Padding,
   Point,
 } from '../model/types';
 import type { DefaultLayout } from '../parts/layouts';
@@ -103,9 +106,9 @@ export interface RoutingBoxes {
 }
 
 /** The sizes routing reads: the edge labels, and the frame titles labels
- *  keep clear of. */
+ *  keep clear of with the theme's room for frames. */
 export type RoutingSizes = Pick<Sizes, 'edgeLabels' | 'groupTitles'> &
-  Partial<Pick<Sizes, 'nodes'>>;
+  Partial<Pick<Sizes, 'nodes' | 'framePadding'>>;
 
 /** Options for routing a document. All optional. */
 export interface RoutingOptions {
@@ -153,6 +156,34 @@ function roundPoint(p: Point): Point {
   return { x: round(p.x), y: round(p.y) };
 }
 
+/** Rounded points without the stretches the rounding closed: a repeated
+ *  point is dropped, and where that leaves the line running on in one
+ *  direction, the corner between. Nothing else is touched, so a route
+ *  kept as drawn stays as it was. */
+function joinRounded(points: Point[]): Point[] {
+  const out: Point[] = [];
+  let joined = -1;
+  for (const p of points) {
+    const n = out.length;
+    const b = out[n - 1];
+    if (b && b.x === p.x && b.y === p.y) {
+      joined = n - 1;
+      continue;
+    }
+    const a = out[n - 2];
+    if (
+      joined === n - 1 &&
+      a &&
+      b &&
+      ((a.x === b.x && b.x === p.x) || (a.y === b.y && b.y === p.y)) &&
+      (b.x - a.x) * (p.x - b.x) + (b.y - a.y) * (p.y - b.y) > 0
+    )
+      out[n - 1] = p;
+    else out.push(p);
+  }
+  return out;
+}
+
 /** A node's box as routing reads it: a copy of the box, or, for a turned
  *  node, of its bounds, with no angle. */
 function boundsOf(n: NodeBox): NodeBox {
@@ -162,13 +193,13 @@ function boundsOf(n: NodeBox): NodeBox {
   return { ...plain, x: b.x, y: b.y, w: b.w, h: b.h };
 }
 
-/** Whether two readings of a node or group's box draw it the same; false
- *  when either is missing. */
+/** Whether two readings of a node or group's box draw it the same, its
+ *  flips with it; false when either is missing. */
 export function sameDrawn(
-  a: (Rect & { angle?: number }) | undefined,
-  b: (Rect & { angle?: number }) | undefined
+  a: (Rect & { angle?: number } & Flips) | undefined,
+  b: (Rect & { angle?: number } & Flips) | undefined
 ): boolean {
-  return !!a && !!b && sameBox(a, b);
+  return !!a && !!b && sameBox(a, b) && sameFlips(a, b);
 }
 
 /** Whether an outline is just its box, which the router assumes anyway. */
@@ -233,6 +264,8 @@ export class DocRouting {
   readonly routed: Set<Id>;
   readonly labels: Map<Id, EdgeLabelSizes>;
   readonly titles: Map<Id, Size>;
+  /** The padding each frame is fitted with, own or the theme's. */
+  readonly padding: Map<Id, number | Padding>;
   readonly options: RouterOptions;
   /** The buses the ends of each line ride (`busesOf`). */
   readonly buses: Map<Id, EdgeBuses>;
@@ -280,6 +313,7 @@ export class DocRouting {
     this.backdrops = backdropIds(doc);
     const kept = boxes.nodes.filter(n => !fold.has(n.id));
     this.own = new Map(kept.map(n => [n.id, { ...n }]));
+    this.mirrored = kept.some(isFlipped);
     const placed = kept.map(boundsOf);
     this.boxes = new Map<Id, Rect>();
     for (const n of placed) this.boxes.set(n.id, n);
@@ -323,6 +357,7 @@ export class DocRouting {
     this.labels = new Map(
       sizes.edgeLabels.filter(l => shown.has(l.id)).map(l => [l.id, l])
     );
+    this.padding = framePaddings(doc.groups ?? [], sizes.framePadding);
     this.titles = new Map();
     for (const t of sizes.groupTitles)
       if (drawn.has(t.id) && t.w > 0 && t.h > 0)
@@ -336,11 +371,11 @@ export class DocRouting {
   }
 
   /**
-   * Moves, resizes or turns node or group `c.id` in place: its box takes
-   * `c`'s place, its size where given and, for a node, its angle where
-   * given, absent keeping the one it had. Gives back the box routing now
-   * reads (a turned node's bounds), or undefined for an id with no box.
-   * Call `boxesChanged` once the boxes are all placed.
+   * Moves, resizes, turns or mirrors node or group `c.id` in place: its
+   * box takes `c`'s place, its size where given and, for a node, its angle
+   * and flips where given, absent keeping the ones it had. Gives back the
+   * box routing now reads (a turned node's bounds), or undefined for an
+   * id with no box. Call `boxesChanged` once the boxes are all placed.
    */
   place(c: {
     id: Id;
@@ -349,6 +384,8 @@ export class DocRouting {
     w?: number;
     h?: number;
     angle?: number;
+    flipX?: boolean;
+    flipY?: boolean;
   }): Rect | undefined {
     const box = this.boxes.get(c.id);
     if (!box) return undefined;
@@ -364,6 +401,13 @@ export class DocRouting {
       if (angle === 0) delete own.angle;
       else own.angle = angle;
     }
+    for (const k of ['flipX', 'flipY'] as const)
+      if (c[k] === true) own[k] = true;
+      else if (c[k] === false) delete own[k];
+    // Ends on the content's sides move with a mirror as they do with a
+    // turn: an unturned mirrored box is read as one too.
+    if (c.flipX !== undefined || c.flipY !== undefined || isFlipped(own))
+      this.mirrored = true;
     const b = rotatedBounds(own);
     box.x = b.x;
     box.y = b.y;
@@ -468,10 +512,15 @@ export class DocRouting {
     return false;
   }
 
-  /** Says that boxes were moved, resized or turned in place, so the ends
-   *  on bars and turned nodes are worked out again. */
+  /** Whether a node was ever mirrored in this routing, whose plain lines'
+   *  places are then worked out again with the rest. */
+  private mirrored = false;
+
+  /** Says that boxes were moved, resized, turned or mirrored in place, so
+   *  the ends on bars and turned nodes are worked out again. */
   boxesChanged(): void {
-    if (this.barPlaced === NO_BAR_ENDS && !this.anyTurned()) return;
+    if (this.barPlaced === NO_BAR_ENDS && !this.anyTurned() && !this.mirrored)
+      return;
     this.barPlaced = undefined;
     // The plain lines' places hold the ends on bars too.
     this.plainPlaced = undefined;
@@ -538,9 +587,14 @@ export class DocRouting {
     };
     if (e.waypoints && e.waypoints.length > 0)
       req.waypoints = e.waypoints.map(p => ({ x: p.x, y: p.y }));
-    // A loop's side is its node's own, and turns with it.
-    if (e.loopSide)
-      req.loopSide = facingSide(e.loopSide, this.own.get(e.from)?.angle);
+    // A loop's side is its node's own, and is mirrored and turns with it.
+    if (e.loopSide) {
+      const own = this.own.get(e.from);
+      req.loopSide = facingSide(
+        own ? mirrorSide(e.loopSide, own) : e.loopSide,
+        own?.angle
+      );
+    }
     const label = this.labels.get(e.id)?.label;
     if (label) req.label = { w: label.w, h: label.h };
     return req;
@@ -603,7 +657,11 @@ export class DocRouting {
       this.nodes,
       this.outlineOf,
       this.plainPlaced,
-      id => this.own.get(id)
+      id => this.own.get(id),
+      {
+        ends: this.buses.get(e.id) ?? {},
+        curved: routingOf(this.doc, e) === 'curved',
+      }
     );
     if (path) {
       path.points = path.points.map(roundPoint);
@@ -674,9 +732,11 @@ export class DocRouting {
   /** A routed edge as a path, with its end labels; the middle label is
    *  placed with every other label afterwards. */
   path(r: RoutedEdge, edge: DiagramEdge): EdgePath {
+    // A jog smaller than the rounding, as between two fixed ends whose
+    // places are written to four digits, is no stretch once rounded.
     const path: EdgePath = {
       id: r.id,
-      points: this.onOutlines(r.points, edge).map(roundPoint),
+      points: joinRounded(this.onOutlines(r.points, edge).map(roundPoint)),
     };
     placeEndLabels(path, this.labels.get(r.id), this.nodes);
     this.countDashes(path, edge);
@@ -706,6 +766,7 @@ export class DocRouting {
       nodes: [...this.nodeById.values()],
       labels: middle,
       titles: this.titles,
+      padding: this.padding,
       slots: roundedSlots,
       routingOf: e => routingOf(this.doc, e),
       ...(only ? { only } : {}),

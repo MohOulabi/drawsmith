@@ -8,10 +8,17 @@ import { describe, expect, it } from 'vitest';
 import { describeDoc } from '../../describe/describe';
 import { mindMap as mapOf } from '../../layout/radial/test-maps';
 import type { DiagramDoc, Id } from '../../model/types';
+import {
+  commandRegistry,
+  kindCommandProblems,
+  runCommand,
+} from '../../parts/commands';
 import { renderDiagram } from '../../render';
 import { here, readText } from '../../schema/test-files';
+import { createDiagramStore } from '../../store/store';
 import { measure } from '../../svg/measure/measure';
 import { MEASURER, SHAPES } from '../../svg/test-setup';
+import type { KindTypes } from '../commands';
 import { defineKind, type Kind } from '../kind';
 import type { KindDrawn } from '../moves';
 import { kindProblems } from '../problems';
@@ -217,5 +224,45 @@ describe('a kind that draws its lines as branches', () => {
     expect(lines(b.status === 'ok' && b.svg)).not.toEqual(
       lines(a.status === 'ok' && a.svg)
     );
+  });
+});
+
+describe('a kind that takes the mind map’s own name', () => {
+  const marked = defineKind<KindTypes>({
+    extends: mindMap,
+    name: 'mindmap',
+    words: { mark: 'Mark' },
+    commands: {
+      mark: {
+        run: ctx => ({
+          ops: ctx.unit.selection.map(id => ({
+            op: 'update',
+            id,
+            set: { meta: { marked: true } },
+          })),
+        }),
+      },
+    },
+    keys: { 'Alt+M': 'mark' },
+  });
+
+  it('brings commands, named mindmap/<short>', () => {
+    expect(kindProblems(marked)).toEqual([]);
+    expect(kindCommandProblems(marked)).toEqual([]);
+    expect(commandRegistry(undefined, [marked]).has('mindmap/mark')).toBe(true);
+    const store = createDiagramStore({ doc: MAP, kinds: [marked] });
+    store.select(['a1']);
+    runCommand(store, undefined, 'mindmap/mark');
+    const a1 = store.getState().doc.nodes.find(n => n.id === 'a1');
+    expect(a1?.meta).toEqual({ marked: true });
+  });
+
+  it('still refuses a command name too long to be a name', () => {
+    const long = defineKind({
+      extends: mindMap,
+      name: 'mindmap',
+      commands: { ['x'.repeat(70)]: { run: () => ({ ops: [] }) } },
+    });
+    expect(kindCommandProblems(long)).toHaveLength(1);
   });
 });

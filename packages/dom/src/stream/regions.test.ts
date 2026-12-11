@@ -1,6 +1,12 @@
 // @vitest-environment happy-dom
-import type { DiagramDoc, Id, NodeBox } from '@drawsmith/core';
+import {
+  type DiagramDoc,
+  defineKind,
+  type Id,
+  type NodeBox,
+} from '@drawsmith/core';
 import type { DiagramStore } from '@drawsmith/core/edit';
+import { sequence } from '@drawsmith/core/kinds';
 import { fromMermaid } from '@drawsmith/core/mermaid';
 import { toMermaid } from '@drawsmith/core/mermaid/write';
 import { describe, expect, it, vi } from 'vitest';
@@ -384,6 +390,33 @@ describe('a sequence diagram that arrives', () => {
     s.end();
     await until(() => s.getState().ended === 'complete');
     expect(store.getState().history.undo).toHaveLength(1);
+  });
+
+  it("of a host's kind made from one is not laid out again at its end", async () => {
+    // Always one unit, so it is written into a region of its own.
+    const callFlow = defineKind({
+      extends: sequence,
+      name: 'custom:call-flow',
+      grouped: 'always',
+    });
+    const { store, editor } = await t.open(EMPTY, { kinds: [callFlow] });
+    const regrow = vi.spyOn(editor, 'regrow');
+    const s = createStream(editor, {
+      read: source => {
+        const out = fromMermaid(source);
+        return out.status === 'ok'
+          ? { doc: { ...out.doc, kind: 'custom:call-flow' } }
+          : null;
+      },
+    });
+    s.setSource(text(SEQ, SEQ.length));
+    await until(() => store.getState().doc.edges.length > 0);
+    expect(store.getState().doc.groups?.map(g => g.layout?.name)).toEqual([
+      'custom:call-flow',
+    ]);
+    s.end();
+    await until(() => s.getState().ended === 'complete');
+    expect(regrow).not.toHaveBeenCalled();
   });
 
   it("keeps a lifeline's room exact through the writing and its end", async () => {

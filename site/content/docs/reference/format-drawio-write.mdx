@@ -5,7 +5,7 @@ packages: ['@drawsmith/core']
 runs: Browsers, Node, Bun and workers
 ---
 
-What `toDrawio` in `@drawsmith/core/drawio/write` writes, as tables. It writes one page of plain XML that draw.io opens as it is, every box, frame and line where the picture of the document draws it, with what draw.io cannot hold listed in a warning that names the element. To save draw.io files from your app, start from [Open and save diagram files](/docs/guides/files). Reading the file back is [draw.io reading](/docs/reference/format-drawio-read), and the two use one set of tables, so a shape, an arrowhead or a style the reader understands is written in the form it reads.
+What `toDrawio` in `@drawsmith/core/drawio/write` writes, as tables. It writes a document as one page of plain XML, and a file of pages as one draw.io page for each, that draw.io opens as it is, every box, frame and line where the picture of the document draws it, with what draw.io cannot hold listed in a warning that names the element. To save draw.io files from your app, start from [Open and save diagram files](/docs/guides/files). Reading the file back is [draw.io reading](/docs/reference/format-drawio-read), and the two use one set of tables, so a shape, an arrowhead or a style the reader understands is written in the form it reads.
 
 ## From code
 
@@ -27,10 +27,24 @@ It takes the options every drawing takes (`theme`, `fontSet`, `icons`, `shapes`,
 
 What it gives:
 
-- `text`: the draw.io file, one page of uncompressed XML, ending with a line break.
-- `warnings`: what the file cannot say as the document says it, in the order found, each said once, each with a stable `code`, a `message` and the `id` of the element it is about when there is one.
+- `text`: the draw.io file, uncompressed XML with one page for a document and one for each page of a file, ending with a line break.
+- `warnings`: what the file cannot say as the document says it, in the order found, each said once, each with a stable `code`, a `message` and the `id` of the element it is about when there is one. For a file of pages, each is said once per page and carries the page's id as `page`.
 
 A document with nothing in it gives an empty page. Something that is not a document gives an empty page and an `internal-error` warning.
+
+### A file of pages
+
+```ts
+import { toDrawio } from '@drawsmith/core/drawio/write';
+
+const result = await toDrawio(file);
+for (const w of result.warnings) console.warn(w.page, w.code, w.message);
+save('diagram.drawio', result.text);
+```
+
+`toDrawio` also takes a file of pages ([Files with pages](/docs/reference/files-with-pages)) and writes a draw.io page for each, in order, each as a document is written. A page is written with its id and its name, and a page with no name is named by its place, `Page-2` for the second. A node's link to another page of the file, `#page=<id>`, is written as draw.io's link to that page, `data:page/id,<id>`, so draw.io follows it and `fromDrawioFile` reads it back as it was. A link that names no page of the file is written as it is. Each warning about a page carries the page's id as `page`.
+
+A file of one page with the id `drawsmith` and the name `Page-1` gives the same text as its document alone.
 
 ## What is written
 
@@ -99,11 +113,13 @@ A rectangle with a corner radius is written as a rounded rectangle with that rad
 
 **Turned nodes.** A node's `angle` is draw.io's `rotation`, the same measure: degrees clockwise about the middle of the box before turning. Lines that end at a turned node end on its turned outline.
 
+**Mirrored nodes.** A node's `flipX` is draw.io's `flipH` and its `flipY` is draw.io's `flipV`. A line's fixed end on a mirrored node is written on the side its own content names, as draw.io reads it, so it is drawn where the picture draws it.
+
 **Class and entity boxes.** A node with compartments is written as draw.io's class box: a swimlane laid out as a stack, its title in the band, each row a row and a line between compartments. A row is written as it is stored, one cell of text, with the tabs that part its cells. draw.io shows a tab as a space, so a table has no columns there, but reading the file back gives the same cells. A stereotype is written as the first line of the title, with an `approximate` warning, and reads back as part of the label.
 
 **Icons.** A node of the `icon` shape whose icon is the actor, or has none, is draw.io's actor figure with its name under it. A node of the `icon` shape whose glyph the document carries, or the `icons` you give hold, is written as a picture of that glyph. An icon draw.io cannot draw, and an icon inside another shape, are left out with a `dropped` warning.
 
-**Style.** Fill, outline colour and width, no outline, a transparent fill, text colour, font size, bold, font family, alignment, inset, corner radius, opacity and shadow. Colours are written as hex, and a colour's own opacity as draw.io's opacity for that part. With `themeColors`, on unless you turn it off, every colour the document leaves to the theme is written as the picture draws it, so a node with no colour of its own is written with the theme's tint, outline and ink. A palette colour is written as the theme's light colour, with one `approximate` warning, because a draw.io file has no theme. The font keys `serif` and `mono` are written as Times New Roman and Courier New, and `sans` and `rounded` as draw.io's own font, with one `approximate` warning. A weight of 600 or more is bold, and one below it regular. A named shadow is draw.io's one shadow. A node's inset is draw.io's `spacing`, and an inset given side by side is written over a `spacing` of 0, each side the document leaves out at the theme's inset.
+**Style.** Fill, outline colour and width, no outline, a transparent fill, text colour, font size, bold, font family, alignment, inset, corner radius, opacity and shadow. Colours are written as hex, and a colour's own opacity as draw.io's opacity for that part. With `themeColors`, on unless you turn it off, every colour the document leaves to the theme is written as the picture draws it, so a node with no colour of its own is written with the theme's tint, outline and ink. A palette colour is written as the theme's light colour, with one `approximate` warning, because a draw.io file has no theme. The font keys `serif` and `mono` are written as Times New Roman and Courier New, and `sans` and `rounded` as draw.io's own font, with one `approximate` warning. A weight of 600 or more is bold, and one below it regular. A named shadow is draw.io's one shadow. A node's inset is draw.io's `spacing`, and an inset given side by side is written over a `spacing` of 0, each side the document leaves out at the theme's inset. A dashed outline on a node or a frame is `dashed=1` with the theme's dash as its `dashPattern`, and so is a frame the theme draws dashed. A dotted outline or line is `dashed=1` with a `dashPattern` of `1 2`, which reads back as dotted. A frame's padding is in the places written, so it gives no warning.
 
 **Labels.** Every label is written as draw.io's HTML label, so it wraps in its box as in draw.io's own diagrams. Every character comes back, line breaks and the characters HTML uses included. draw.io shows a run of spaces as one and trims each line, and the reader reads it so, which one `not-reimported` warning says when a label has such spaces.
 
@@ -135,7 +151,7 @@ The routing is `orthogonalEdgeStyle` for `orthogonal`, `edgeStyle=none` for `str
 
 **Links.** A node's link is the `link` of a `UserObject` round its cell, as draw.io writes one.
 
-**The page.** One page, named Page-1, with the document's background. The file never says where the document was read from.
+**The page.** A document is one page, named Page-1, with the document's background. A file gives one page for each of its pages, each with its own document's background. The file never says where a document was read from.
 
 ## What is lost
 
@@ -161,7 +177,7 @@ A field whose whole effect is already in the places written gives no warning: th
 
 ## Reading it back
 
-`fromDrawio(toDrawio(doc).text)` gives the document back, every node placed, but for what a warning names. A file written with `themeColors` on reads back with the picture's colours stated on every element, as hex, where the document left them to the theme. Write with `themeColors: false` to read back only the colours the document said. The reader adds what draw.io says and the document did not: each node's place and size, each frame's bounds, each line's bends as `waypoints` and its fixed ends as `fromPort`, `fromAt`, `toPort` and `toAt`. Some of what the writer writes the reader reads as the nearest thing, and says so: a lifeline reads back as a rectangle, and the ends of a message on it are left to the router, each with the reader's own warning. A node's inset, an element's opacity and a shadow read back as they were written, a shadow as the reader's one shadow, `low`. A frame's corner radius is written for draw.io and not read back.
+`fromDrawio(toDrawio(doc).text)` gives the document back, and `fromDrawioFile(toDrawio(file).text)` gives each page back with its id, its name and its links, every node placed, but for what a warning names. A file written with `themeColors` on reads back with the picture's colours stated on every element, as hex, where the document left them to the theme. Write with `themeColors: false` to read back only the colours the document said. The reader adds what draw.io says and the document did not: each node's place and size, each frame's bounds, each line's bends as `waypoints` and its fixed ends as `fromPort`, `fromAt`, `toPort` and `toAt`. Some of what the writer writes the reader reads as the nearest thing, and says so: a lifeline reads back as a rectangle, and the ends of a message on it are left to the router, each with the reader's own warning. A node's inset, an element's opacity, a dashed outline and a shadow read back as they were written, a shadow as the reader's one shadow, `low`. A frame's corner radius is written for draw.io and not read back.
 
 ## Warning codes
 
@@ -175,6 +191,6 @@ A field whose whole effect is already in the places written gives no warning: th
 
 ## What it does not do
 
-- It writes one page, and does not write compressed files, which draw.io opens as well as plain ones.
+- It does not write compressed files, which draw.io opens as well as plain ones.
 - It does not write draw.io's rich text, gradients, sketched look or layers.
 - It does not keep your shapes' own outlines or named points: each is its stand-in.

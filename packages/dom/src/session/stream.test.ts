@@ -63,7 +63,12 @@ async function arrive(
   n: DiagramNode
 ): Promise<void> {
   expect(w.apply([{ op: 'add', node: n }]).ok).toBe(true);
-  await vi.waitFor(() => expect(drawn(editor, n.id)).toBe(true));
+  // Frames are run while waiting too: on a busy machine a drawing can go
+  // past its frame's time and finish on the next one.
+  await vi.waitFor(() => {
+    t.runFrames();
+    expect(drawn(editor, n.id)).toBe(true);
+  });
   t.runFrames();
 }
 
@@ -297,10 +302,12 @@ describe('the view while text arrives', () => {
     const a = center(editor, 'a');
     t.pointer(editor, t.svg(), 'pointerdown', a);
     t.pointer(editor, window, 'pointerup', a);
-    expect(editor.viewport.isFitted()).toBe(false);
+    // The press moved nothing, so the view is still the fitted one.
+    expect(editor.viewport.isFitted()).toBe(true);
     const view = editor.viewport.get();
     await arrive(editor, w, { id: 'farther', label: 'F', x: 5000, y: 3000 });
     expect(editor.viewport.get()).toEqual(view);
+    expect(editor.viewport.isFitted()).toBe(false);
   });
 });
 

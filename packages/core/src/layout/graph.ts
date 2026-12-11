@@ -3,8 +3,10 @@
    already have positions) start from this, so they agree on what is drawn,
    what only shapes the layout, and what is left out. */
 
+import { type Flips, flipFields } from '../geometry/flip';
+import { framePaddings } from '../geometry/frame-room';
 import type { EdgeLabelSizes, Size, Sizes } from '../geometry/types';
-import { anglesOf } from '../model/angle';
+import { anglesOf, flipsOf } from '../model/angle';
 import { foldedInto } from '../model/tree-doc';
 import type {
   DiagramDoc,
@@ -12,11 +14,13 @@ import type {
   DiagramGroup,
   DiagramNode,
   Id,
+  Padding,
 } from '../model/types';
 import type { HostLayouts } from '../parts/layouts';
 import type { ShapeRegistry } from '../shapes/registry';
 import { type LayoutNote, layoutNote } from './notes';
 
+export { frameLeast, frameRoom } from '../geometry/frame-room';
 export {
   FRAME_PADDING,
   FRAME_TITLE_GAP,
@@ -45,6 +49,10 @@ export interface Prepared {
   drawn: Set<Id>;
   /** The title size of each drawn group that has one. */
   titles: Map<Id, Size>;
+  /** The padding of each group that gives its own (`style.padding`), or
+   *  the theme's for every group when it gives one (`framePaddings`),
+   *  which `frameRoom` reads. */
+  padding: Map<Id, number | Padding>;
   /** Flow edges between visible ends, in document order. Includes hidden
    *  ones: they shape the layout but are not drawn. */
   edges: DiagramEdge[];
@@ -60,17 +68,27 @@ export interface Prepared {
   /** How far each turned visible node is turned (`angleOf`); a node that
    *  is not turned is absent. */
   angles: Map<Id, number>;
+  /** Which ways each mirrored visible node is mirrored (`flipOf`); a node
+   *  that is not mirrored is absent. A mirror changes no box, so only the
+   *  boxes handed on carry it. */
+  flips: Map<Id, Flips>;
 }
 
-/** `box` with the angle its node is turned by in `p`, which every place
- *  that makes a node's box stamps on it before routing; the box itself
- *  when the node is not turned. */
+/** `box` with the angle its node is turned by and the flips it is
+ *  mirrored by in `p`, which every place that makes a node's box stamps on
+ *  it before routing; the box itself when the node is neither. */
 export function turned<T extends { id: Id }>(
-  p: Pick<Prepared, 'angles'>,
+  p: Pick<Prepared, 'angles' | 'flips'>,
   box: T
-): T & { angle?: number } {
+): T & { angle?: number; flipX?: true; flipY?: true } {
   const angle = p.angles.get(box.id);
-  return angle === undefined ? box : { ...box, angle };
+  const flips = p.flips.get(box.id);
+  if (angle === undefined && flips === undefined) return box;
+  return {
+    ...box,
+    ...(angle !== undefined && { angle }),
+    ...flipFields(flips),
+  };
 }
 
 /** Whether a document is a sequence diagram, which layered layout cannot
@@ -195,6 +213,8 @@ export function prepare(
     if (t && t.w > 0 && t.h > 0) titles.set(id, { w: t.w, h: t.h });
   }
 
+  const padding = framePaddings(groups, sizes.framePadding);
+
   const ends = new Set<Id>([...nodeIds, ...live]);
   const edges = flow.filter(e => ends.has(e.from) && ends.has(e.to));
   const labels = new Map<Id, EdgeLabelSizes>();
@@ -209,11 +229,13 @@ export function prepare(
     nodeGroup,
     drawn,
     titles,
+    padding,
     edges,
     labels,
     ends,
     order: new Map(doc.nodes.map((n, i) => [n.id, i])),
     underline: new Set(sizes.nodes.filter(s => s.underline).map(s => s.id)),
     angles: anglesOf(doc, nodes, host),
+    flips: flipsOf(doc, nodes, host, shapes),
   };
 }

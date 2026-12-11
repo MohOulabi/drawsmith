@@ -23,6 +23,16 @@ export const EVERYTHING: Overlay = {
   hover: { type: 'node', id: 'b', box: { x: 300, y: 20, w: 80, h: 40 } },
   entered: { type: 'group', id: 'g', box: { x: 0, y: 0, w: 400, h: 200 } },
   focus: { type: 'node', id: 'a', box: BOX },
+  row: {
+    id: 'a',
+    compartment: 0,
+    row: 1,
+    column: 1,
+    box: { x: 10, y: 40, w: 120, h: 18 },
+    cell: { x: 60, y: 40, w: 60, h: 18 },
+    node: BOX,
+    angle: 30,
+  },
   drop: { type: 'group', id: 'f', box: { x: 200, y: 0, w: 200, h: 200 } },
   regions: [
     {

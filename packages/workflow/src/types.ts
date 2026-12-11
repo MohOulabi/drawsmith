@@ -10,6 +10,7 @@ import type {
   Id,
   JsonValue,
   Kind,
+  NodeStyle,
   Rule,
   RuleReport,
   ShapeDefinition,
@@ -30,6 +31,36 @@ export type Json =
 /** A step's settings by name, as its node's `meta.settings` keeps them:
  *  core's `JsonValue`, so `meta: { settings }` takes them as they are. */
 export type StepSettings = Readonly<Record<string, JsonValue>>;
+
+/** A default as a handler reads it: a literal of `as const` or of
+ *  `defineSteps` widened to its kind, so `5000` reads as a number and
+ *  `'ops'` as a string. */
+type Widened<V> = V extends string
+  ? string
+  : V extends number
+    ? number
+    : V extends boolean
+      ? boolean
+      : V extends readonly (infer E)[]
+        ? readonly Widened<E>[]
+        : V extends object
+          ? { readonly [K in keyof V]: Widened<V[K]> }
+          : V;
+
+/**
+ * A step's settings as its type declares them: each default's key with
+ * the kind of its value, over `StepSettings` for any other key. A type
+ * whose `settings` say `{ limit: 5000 }` gives a handler `settings.limit`
+ * as a number. Types only: the run reads the settings as before, so a
+ * value a document stores in place of the default is not checked.
+ */
+export type SettingsOf<S> = S extends {
+  readonly settings: infer D extends Readonly<Record<string, Json>>;
+}
+  ? string extends keyof D
+    ? StepSettings
+    : { readonly [K in keyof D]: Widened<D[K]> } & StepSettings
+  : StepSettings;
 
 /** A port a line arrives at. */
 export interface StepIn {
@@ -83,6 +114,16 @@ export interface StepType {
    *  ports. Absent fields: those of core's `rect` (its size and
    *  outline). */
   shape?: Partial<Omit<ShapeDefinition, 'name' | 'ports'>>;
+  /** The icon a new step of the type has, by its name in the icon sets
+   *  the host draws with (a built-in such as `user`, or a set's
+   *  `prefix:name`): `newStep` puts it on the node, drawn before the
+   *  step's name, and the kind offers it, so an editor's rail shows it.
+   *  Absent: none. */
+  icon?: string;
+  /** The look a new step of the type has, as a node's own `style`, laid
+   *  under the `style` given to `newStep`. With an icon, the icon stands
+   *  before the name unless this says otherwise. Absent: the theme's. */
+  style?: NodeStyle;
 }
 
 /** Step types by name. */
@@ -90,6 +131,20 @@ export type StepTypeMap = Readonly<Record<string, StepType>>;
 
 /** A port with its place along its side worked out. */
 export type Placed<P> = P & { readonly at: number };
+
+/** A line between two steps as the flow reads it, both its ports named.
+ *  A document may store a line's end by a port's name, by a side, or by
+ *  nothing, and older files do; `lineOf` reads all three the one way the
+ *  connection rule, the rules and the runner read them. */
+export interface StepLine {
+  readonly id: Id;
+  readonly from: Id;
+  /** The out it leaves by. */
+  readonly fromPort: string;
+  readonly to: Id;
+  /** The in it arrives at. */
+  readonly toPort: string;
+}
 
 /** A step's ports, each with its place. */
 export interface StepPorts {
@@ -138,6 +193,8 @@ export interface WorkflowLabels {
   /** Each port's words, by `<type>.<port>`, then by `<port>`. Absent: the
    *  port's name. */
   ports: Readonly<Record<string, string>>;
+  /** The workflow kind's name, as an editor shows it. Absent: Workflow. */
+  kind?: string;
 }
 
 /** A rule's finding about a step, and the port when it names one. */
@@ -229,6 +286,16 @@ export interface StepTypes<T extends StepTypeMap = StepTypeMap> {
   /** A step's ports with room for another line under `maxEdges`, not
    *  counting the edge `without`. */
   freePorts(doc: DiagramDoc, step: Id, without?: Id): StepPorts;
+  /**
+   * The line `edge` with the out it leaves by and the in it arrives at,
+   * or null for a line that is not in the flow: one with an end on a node
+   * that is not a step, or at no port the step has. This is the one way
+   * to ask which ports a line joins. A stored line may name its ports, a
+   * side or nothing: an end with no port is at the step's first, an end
+   * on a side is at the first port on that side with room, and a port the
+   * step lacks keeps the line out. Read once per document and kept.
+   */
+  lineOf(doc: DiagramDoc, edge: Id): StepLine | null;
   /** A type's words, or a port's words on that type. */
   labelOf(stepType: keyof T & string, port?: string): string;
 }

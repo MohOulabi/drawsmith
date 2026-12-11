@@ -6,8 +6,8 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "dev": "bun scripts/reference-data.ts && next dev -p 3147",
-    "build": "bun run --cwd ../registry build:registry && bun scripts/reference-data.ts && next build && bun scripts/place-markdown.ts",
+    "dev": "bun scripts/reference-data.ts && bun scripts/dev.ts",
+    "build": "bun run --cwd ../registry build:registry && bun scripts/reference-data.ts && next build && bun scripts/place-markdown.ts && bun scripts/place-apps.ts",
     "type-check": "fumadocs-mdx && tsc --noEmit && tsc --noEmit -p scripts",
     "check": "bun scripts/check.ts && bun scripts/check-examples.ts && bun scripts/check-example-sizes.ts",
     "gallery:pictures": "bun scripts/gallery-pictures.ts",
@@ -58,6 +58,7 @@
     "postcss": "^8.5.6",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3",
-    "vite": "^8.3.8"
+    "vite": "^8.3.8",
+    "vitest": "^4.1.10"
   }
 }

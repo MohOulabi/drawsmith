@@ -72,7 +72,7 @@ function enabledFor(
           .length > s.selection.length
       );
     case 'selectFollowing':
-      return followingSelection(s.doc, s.selection) !== null;
+      return followingSelection(s.doc, s.selection, s.kinds) !== null;
     case 'selectContents':
       return contentsSelection(s.doc, s.selection, s.entered) !== null;
     case 'fitSelection':
@@ -169,7 +169,7 @@ export function useAction(
           const next = contentsSelection(s.doc, s.selection, s.entered);
           if (next) store.select(next.ids, { entered: next.entered });
         } else if (name === 'selectFollowing') {
-          const next = followingSelection(s.doc, s.selection);
+          const next = followingSelection(s.doc, s.selection, s.kinds);
           if (next) store.select(next, { entered: s.entered });
         } else if (name === 'selectNodes' || name === 'selectEdges')
           store.select(

@@ -4,10 +4,12 @@
  * order; frames wrap their members; edges run as simple elbows between the
  * facing sides of their ends, with the label on the middle segment. A node
  * that turns keeps its angle on its box, and its edges run to its bounds.
+ * A node that is mirrored keeps its flips on its box.
  * It is not a layout engine and never ships.
  */
 
 import { rotatedBounds } from '../geometry/angle';
+import { flipFields } from '../geometry/flip';
 import type {
   EdgePath,
   Geometry,
@@ -16,7 +18,7 @@ import type {
   Rect,
   Sizes,
 } from '../geometry/types';
-import { angleOf } from '../model/angle';
+import { angleOf, flipOf } from '../model/angle';
 import type { DiagramDoc, Id, Point } from '../model/types';
 
 export interface GridOptions {
@@ -94,6 +96,7 @@ export function gridLayout(
   const nodes: NodeBox[] = sizes.nodes.map((s, i) => {
     const own = byId.get(s.id);
     const angle = own ? angleOf(doc, own) : 0;
+    const flips = own ? flipFields(flipOf(doc, own)) : {};
     if (own?.x !== undefined && own.y !== undefined)
       return {
         id: s.id,
@@ -102,6 +105,7 @@ export function gridLayout(
         w: s.w,
         h: s.h,
         ...(angle === 0 ? {} : { angle }),
+        ...flips,
       };
     const r = Math.floor(i / cols);
     const c = i % cols;
@@ -114,6 +118,7 @@ export function gridLayout(
       w: s.w,
       h: s.h,
       ...(angle === 0 ? {} : { angle }),
+      ...flips,
     };
   });
   const boxes = new Map<Id, Rect>(nodes.map(n => [n.id, rotatedBounds(n)]));

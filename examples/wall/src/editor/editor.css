@@ -1,0 +1,13 @@
+@import 'tailwindcss';
+@import '../../../../registry/src/styles/lineweight.css';
+
+/* The registry's source lives outside this app. */
+@source '../../../../registry/src';
+@source '.';
+
+@layer base {
+  body {
+    margin: 0;
+    font-size: var(--lw-type-body);
+  }
+}

@@ -5,6 +5,7 @@
 // screen are given in pixels with the zoom to divide them by.
 
 import type { Id, KindHandleGlyph, Point, Rect, Side } from '@drawsmith/core';
+import type { RowRef } from '@drawsmith/core/edit';
 import { childrenOf, lookup } from '@drawsmith/core/edit';
 import { rotatedBounds } from '@drawsmith/core/svg';
 import type { SnapGuide, SnapHandle } from '../snap';
@@ -12,7 +13,7 @@ import type { EndSetting } from './ends';
 import { DEFAULT_FEEL, type Feel } from './feel';
 import type { TextField } from './field';
 import type { Picture } from './picture';
-import { REGION_CHIP } from './region-chip';
+import { REGION_CHIP, REGION_MARGIN } from './region-chip';
 
 /** An outline round one element. */
 export type Outline =
@@ -34,7 +35,8 @@ export type Outline =
 export interface RegionMark {
   /** The region's group. */
   id: Id;
-  /** Its box, in canvas units. */
+  /** The box its hairline is drawn round, in canvas units: its drawn
+   *  box with `REGION_MARGIN` screen pixels round it. */
   box: Rect;
   /** The chip, in canvas units: the same size on screen at every zoom. */
   chip: Rect;
@@ -50,7 +52,7 @@ export interface RegionMark {
   hovered?: boolean;
 }
 
-export { REGION_CHIP };
+export { REGION_CHIP, REGION_MARGIN };
 /** Below this zoom a region's chip is a grip without words. */
 export const REGION_WORDS_ZOOM = 0.5;
 
@@ -127,6 +129,30 @@ export interface KindHandleMark {
   focused: boolean;
 }
 
+/** The selected row of a table or a class box (`StoreState.row`), where
+ *  it is drawn: a band the width of the node's box over the row, in
+ *  canvas units, in the node's own frame before turning. */
+export interface RowMark {
+  /** The node. */
+  id: Id;
+  /** Which compartment, from 0. */
+  compartment: number;
+  /** Which row of it, from 0. */
+  row: number;
+  /** Which column, when one cell of the row is selected. Absent: the row
+   *  as a whole. */
+  column?: number;
+  /** The row's band, as `rowBoxes` gives it. */
+  box: Rect;
+  /** The room of the selected cell, when a column is selected. */
+  cell?: Rect;
+  /** The node's box, which a turned node turns about the middle of. */
+  node: Rect;
+  /** How far the node is turned, in degrees clockwise about the middle
+   *  of `node`. Absent: not turned. */
+  angle?: number;
+}
+
 /** Everything drawn over the diagram. */
 export interface Overlay {
   /** The zoom the view is at, so a renderer can keep gaps and handles the
@@ -186,6 +212,8 @@ export interface Overlay {
   /** The group that is not drawn the selection is inside, round what it
    *  holds, for a faint outline that shows where a person is working. */
   entered: Outline | null;
+  /** The selected row of the one selected table or class box. */
+  row: RowMark | null;
   /** The middle label of the one selected line whose label is set by
    *  hand, or of the line whose label is being dragged. */
   labelPlace: LabelPlaceMark | null;
@@ -315,6 +343,8 @@ export interface GestureOverlay {
   focus?: Id | null;
   /** The entered group. */
   entered?: Id | null;
+  /** The selected row. */
+  row?: RowRef | null;
   /** The mark at a label placed by hand. */
   labelPlace?: LabelPlaceMark | null;
   /** The words near the pointer. */
@@ -355,6 +385,7 @@ export const EMPTY_OVERLAY: Overlay = {
   hold: null,
   focus: null,
   entered: null,
+  row: null,
   labelPlace: null,
   hint: null,
   dragging: false,
@@ -386,6 +417,26 @@ export function outlineOf(picture: Picture, id: Id): Outline | null {
     return p ? { type: kind, id, points: p.points } : null;
   }
   return null;
+}
+
+/** Where the selected row `ref` is drawn now, if it is. */
+export function rowMarkOf(picture: Picture, ref: RowRef): RowMark | null {
+  const b = picture.node(ref.id);
+  const found = picture
+    .rows(ref.id)
+    .find(r => r.compartment === ref.compartment && r.row === ref.row);
+  if (!b || !found) return null;
+  const cell = ref.column === undefined ? undefined : found.cells[ref.column];
+  return {
+    id: ref.id,
+    compartment: ref.compartment,
+    row: ref.row,
+    ...(ref.column === undefined ? {} : { column: ref.column }),
+    box: found.box,
+    ...(cell ? { cell } : {}),
+    node: { x: b.x, y: b.y, w: b.w, h: b.h },
+    ...(b.angle ? { angle: b.angle } : {}),
+  };
 }
 
 /** The box round every node and frame drawn inside group `id`, for a
@@ -486,6 +537,7 @@ export function overlayOf(
     hold: parts.hold ?? null,
     focus: parts.focus ? outlineOf(picture, parts.focus) : null,
     entered: parts.entered ? outlineOf(picture, parts.entered) : null,
+    row: parts.row ? rowMarkOf(picture, parts.row) : null,
     labelPlace: parts.labelPlace ?? null,
     hint: parts.hint ?? null,
     dragging: parts.dragging ?? false,
@@ -527,7 +579,22 @@ export function sameOverlay(a: Overlay, b: Overlay): boolean {
   if (a.insert !== b.insert || !sameLine(a.stop, b.stop)) return false;
   if (!sameOutline(a.focus, b.focus) || !sameOutline(a.entered, b.entered))
     return false;
+  if (!sameRowMark(a.row, b.row)) return false;
   return a.selection.every((o, i) => sameOutline(o, b.selection[i] ?? null));
+}
+
+function sameRowMark(a: RowMark | null, b: RowMark | null): boolean {
+  if (!a || !b) return a === b;
+  return (
+    a.id === b.id &&
+    a.compartment === b.compartment &&
+    a.row === b.row &&
+    a.column === b.column &&
+    a.angle === b.angle &&
+    sameRect(a.box, b.box) &&
+    sameRect(a.cell ?? null, b.cell ?? null) &&
+    sameRect(a.node, b.node)
+  );
 }
 
 function samePointed(

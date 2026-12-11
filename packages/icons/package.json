@@ -12,13 +12,27 @@
   },
   "homepage": "https://github.com/MohOulabi/drawsmith#readme",
   "bugs": "https://github.com/MohOulabi/drawsmith/issues",
+  "keywords": [
+    "icons",
+    "diagram",
+    "svg",
+    "iconify",
+    "lucide",
+    "phosphor"
+  ],
   "type": "module",
   "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
   "files": [
     "dist",
     "LICENSE",
     "THIRD-PARTY-NOTICES.md"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",

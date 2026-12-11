@@ -10,6 +10,7 @@ export type KeyJob =
   | 'change'
   | 'arrange'
   | 'host'
+  | 'rows'
   | 'mindmap';
 
 /** Each job's heading and sentence, in the order the page shows them.
@@ -73,6 +74,12 @@ export const KEY_JOBS: readonly { id: KeyJob; title: string; about: string }[] =
       title: 'Actions a host answers',
       about:
         'Bound to a name the host listens for with useKeyAction. With nobody listening the key is left to the browser.',
+    },
+    {
+      id: 'rows',
+      title: 'On a row of a table or a class',
+      about:
+        'Bound only while a row is selected, by a click on a row of the selected box or Alt+Enter into it. They win over the keys above there, and Escape goes back to the box. Changing rows is governed by the text switch.',
     },
     {
       id: 'mindmap',

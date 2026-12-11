@@ -15,7 +15,7 @@ export const DRAWIO_WARNING_CODES = [
   /** A container whose shape is not a box, drawn as a frame. */
   'approximate-container',
   /** Style the document has no place for (italic, underline, a
-   *  gradient, a frame's rotation, a dashed outline, a shadow on a line,
+   *  gradient, a frame's rotation, a shadow on a line,
    *  opacity on a colour the theme gives), left out. */
   'style-dropped',
   /** A colour, number or other value that could not be read. */
@@ -60,7 +60,9 @@ export const DRAWIO_WARNING_CODES = [
   /** A cell whose parent is itself or one of its own children, read as a
    *  top-level cell. */
   'parent-cycle',
-  /** A link that is not http, https, mailto or relative, left out. */
+  /** A link that is not http, https, mailto or relative, left out. A
+   *  link to another page of the file is kept only when the file is read
+   *  whole, by `fromDrawioFile`. */
   'unsafe-link',
   /** Something draw.io has that the document cannot express: tooltips,
    *  placeholders, links on lines. */
@@ -107,8 +109,12 @@ export interface DrawioWarning {
   count?: number;
   /** The page it is about, by name, for `other-pages` (the page read),
    *  `page-not-found` (the page asked for), `page-unreadable` and
-   *  `malformed-xml`. */
+   *  `malformed-xml`, and from `fromDrawioFile` for every warning about
+   *  one page. */
   page?: string;
+  /** From `fromDrawioFile`: the id in the file read of the page it is
+   *  about, for every warning about one page. */
+  pageId?: string;
 }
 
 /** The values a warning carries besides its code and sentence. */

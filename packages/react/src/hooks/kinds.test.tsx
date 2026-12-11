@@ -130,3 +130,23 @@ describe('a canvas given kinds', () => {
     expect(store.getState().kinds).toBe(KINDS);
   });
 });
+
+describe('a canvas given shapes', () => {
+  it('writes them to the store its commands read', () => {
+    const shapes = [
+      {
+        name: 'custom:plate',
+        size: { w: 100, h: 50 },
+        outline: (w: number, h: number) => `M0 0H${w}V${h}H0Z`,
+        flips: false,
+      },
+    ];
+    const { store, wrapper: Root } = withStore(timelineDoc(), { shapes });
+    render(
+      <Root>
+        <Canvas />
+      </Root>
+    );
+    expect(store.getState().shapes).toBe(shapes);
+  });
+});

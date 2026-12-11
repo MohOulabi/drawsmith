@@ -471,6 +471,40 @@ describe('bending an edge in the editor', () => {
     expect(edge?.waypoints?.some(p => p.y === middle.y - 22)).toBe(true);
   });
 
+  it('holds an end slid with bends by its bend, so Clear bends gives the route back', async () => {
+    // The first stretch dragged down, past the node beside the line: its
+    // end slides along its side and the line bends round.
+    const doc: DiagramDoc = {
+      version: 1,
+      kind: 'flowchart',
+      nodes: [
+        { id: 'a', label: 'A', x: 0, y: 0, w: 120, h: 60 },
+        { id: 'b', label: 'B', x: 300, y: 240, w: 120, h: 60 },
+        { id: 'd', label: 'D', x: 380, y: 60, w: 120, h: 60 },
+      ],
+      edges: [{ id: 'ab', from: 'a', to: 'b' }],
+    };
+    const { store, editor } = await open(doc);
+    store.select(['ab']);
+    const was = route(editor, 'ab');
+    const first = bends(editor).find(m => m.middle && m.index === 0);
+    expect(first).toBeDefined();
+    const at = first as BendHandle;
+    drag(editor, at, { x: at.x, y: at.y + 60 });
+    const edge = store.getState().doc.edges.find(e => e.id === 'ab');
+    // Bends, and no place: the first bend holds the end where it was slid.
+    expect(edge?.waypoints?.length).toBeGreaterThan(0);
+    expect(edge?.fromPort).toBeUndefined();
+    expect(edge?.fromAt).toBeUndefined();
+    const bent = route(editor, 'ab');
+    expect((bent[0] as Point).y).toBeGreaterThan((was[0] as Point).y);
+    expect((bent[1] as Point).y).toBe((bent[0] as Point).y);
+    // Clear bends gives back the document and the route it had.
+    store.run(clearWaypoints, { ids: ['ab'] });
+    expect(store.getState().doc).toEqual(doc);
+    await vi.waitFor(() => expect(route(editor, 'ab')).toEqual(was));
+  });
+
   it('shows each label while dragging where it is after the drop', async () => {
     // A node with two labelled ways out, whose labels go near it as a
     // decision's do, one of them bent. (A diamond's slanted side is not

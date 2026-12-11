@@ -103,7 +103,12 @@ export async function prepareDiagram(
   const scope = viewerThemeKey(options.theme, fontSet);
   const own =
     theme && scope
-      ? { themeCss: { scope, css: scopedThemeCss(theme, themeScope(scope)) } }
+      ? {
+          themeCss: {
+            scope,
+            css: scopedThemeCss(theme, themeScope(scope), options.colors),
+          },
+        }
       : {};
   if (options.colors !== 'system' || result.status !== 'ok')
     return { ...result, key, ...own };
@@ -244,7 +249,9 @@ export async function StaticDiagram(
   const p = await prepareDiagram(input, options);
   const own = p.themeCss;
   const colorMode =
-    props.colors === 'light' || props.colors === 'dark'
+    props.colors === 'light' ||
+    props.colors === 'dark' ||
+    props.colors === 'system'
       ? props.colors
       : undefined;
   const root: CSSProperties = {
@@ -293,10 +300,12 @@ export async function StaticDiagram(
         role='img'
         aria-label={props.title ?? p.scene.title}
         aria-describedby={`${id}-desc`}
+        // Its natural width, given way to a narrower box, as an image: a
+        // width of 100% would be 0 in a box that shrinks to its content.
         style={{
           display: 'block',
-          width: '100%',
-          maxWidth: vb.w,
+          width: vb.w,
+          maxWidth: '100%',
           height: 'auto',
           margin: '0 auto',
           background: 'var(--drawsmith-bg)',

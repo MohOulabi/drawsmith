@@ -89,13 +89,26 @@ function defaultFolders(): Folder[] {
   // running from source, the fonts are where a build wrote them
   if (/\/src\/pdf\/[^/]*$/.test(HERE))
     return [file => new URL(`../../dist/fonts/${file}`, HERE)];
+  /* On a server, the bundled files are read only from the file system.
+     A server bundle may give them a page's address (Next.js's in a Server
+     Component), which no server answers, and while Next.js prerenders a
+     page such a request waits for ever. */
+  const server =
+    (globalThis as { location?: unknown }).location === undefined &&
+    (globalThis as { process?: { versions?: { node?: string } } }).process
+      ?.versions?.node !== undefined;
+  const readable = (url: URL): URL => {
+    if (server && url.protocol !== 'file:')
+      throw new Error(`the bundler moved it to ${url.href}`);
+    return url;
+  };
   return [
     file => {
       const url = BUNDLED[file];
       if (!url) throw new Error(`renderPdf: no bundled font ${file}`);
-      return url();
+      return readable(url());
     },
-    file => new URL(`../fonts/${file}`, HERE),
+    file => readable(new URL(`../fonts/${file}`, HERE)),
   ];
 }
 

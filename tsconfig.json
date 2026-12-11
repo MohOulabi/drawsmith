@@ -7,7 +7,6 @@
     { "path": "packages/export" },
     { "path": "packages/markdown" },
     { "path": "packages/cli" },
-    { "path": "packages/mcp" },
     { "path": "packages/icons" },
     { "path": "packages/workflow" }
   ]

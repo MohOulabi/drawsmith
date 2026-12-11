@@ -76,6 +76,9 @@ export interface RenderOptions extends CommonOptions {
   theme?: string;
   /** A JSON file of marks by element id, as given. */
   marks?: string;
+  /** For a file of pages: the page to read, by its id, its name or its
+   *  place counted from 1. Absent: every page. */
+  page?: string;
   strict: boolean;
 }
 
@@ -89,6 +92,9 @@ export interface ConvertOptions extends CommonOptions {
    *  line says. */
   from?: InputKind;
   out?: string;
+  /** For a file of pages: the page to read, by its id, its name or its
+   *  place counted from 1. Absent: every page. */
+  page?: string;
   strict: boolean;
 }
 
@@ -152,6 +158,7 @@ const OPTIONS: Record<Command, Record<string, OptionSpec>> = {
     'font-set': { type: 'string' },
     theme: { type: 'string' },
     marks: { type: 'string' },
+    page: { type: 'string' },
     strict: { type: 'boolean' },
   },
   convert: {
@@ -159,6 +166,7 @@ const OPTIONS: Record<Command, Record<string, OptionSpec>> = {
     from: { type: 'string' },
     type: { type: 'string' },
     out: { type: 'string', short: 'o' },
+    page: { type: 'string' },
     strict: { type: 'boolean' },
   },
   check: {
@@ -305,6 +313,9 @@ export function parseCommandLine(argv: readonly string[]): Parsed {
   if (out === '') throw new UsageError('--out needs a folder.');
   const fontSet = str('font-set');
   if (fontSet === '') throw new UsageError('--font-set needs a module.');
+  const page = str('page');
+  if (page === '') throw new UsageError('--page needs a page.');
+  const picked = page !== undefined ? { page } : {};
 
   switch (command) {
     case 'render': {
@@ -363,6 +374,7 @@ export function parseCommandLine(argv: readonly string[]): Parsed {
         ...(fontSet !== undefined ? { fontSet } : {}),
         ...(theme !== undefined ? { theme } : {}),
         ...(marks !== undefined ? { marks } : {}),
+        ...picked,
         strict: flag('strict'),
       };
     }
@@ -389,6 +401,7 @@ export function parseCommandLine(argv: readonly string[]): Parsed {
           ? { from: oneOf(from, INPUT_KINDS, '--from') }
           : {}),
         ...(out !== undefined ? { out } : {}),
+        ...picked,
         strict: flag('strict'),
       };
     }

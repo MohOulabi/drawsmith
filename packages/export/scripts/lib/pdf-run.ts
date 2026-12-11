@@ -3,11 +3,12 @@
 // harfbuzzjs left out of the bundle and loaded where it is installed (an
 // import map in Chrome); only where the bundled fonts are read from
 // differs.
-import { renderPdf } from '../../src/pdf/index.ts';
+import { type PdfPage, renderPdf } from '../../src/pdf/index.ts';
 
 export interface PdfInput {
   name: string;
-  svg: string;
+  /** One SVG, or the pages of a PDF of several. */
+  svg: string | PdfPage[];
   options: { colors?: 'light' | 'dark'; background?: boolean };
 }
 
@@ -32,10 +33,11 @@ export async function runPdf(
   const perInput: string[] = [];
   let bytes = 0;
   for (const input of inputs) {
-    const { pdf } = await renderPdf(input.svg, {
-      ...input.options,
-      fontFolder,
-    });
+    const options = { ...input.options, fontFolder };
+    const { pdf } =
+      typeof input.svg === 'string'
+        ? await renderPdf(input.svg, options)
+        : await renderPdf(input.svg, options);
     perInput.push(hash(pdf));
     bytes += pdf.length;
   }

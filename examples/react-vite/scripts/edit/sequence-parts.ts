@@ -78,6 +78,14 @@ const FRAG: DiagramDoc = {
       messageRange: { from: 1, to: 3 },
       branches: [{ at: 3, label: 'else' }],
     },
+    {
+      id: 'held',
+      label: 'Held',
+      shape: 'note',
+      lifeline: 'a',
+      noteSide: 'left',
+      messageRange: { from: 3, to: 4 },
+    },
   ],
   edges: [
     { id: 'm0', from: 'a', to: 'b', variant: 'message', label: 'Order' },
@@ -550,8 +558,60 @@ export async function run(page: EditPage): Promise<void> {
       `${await range('frag')} ${await branchAt()}`
     );
     await shot(`sequence-fragments-${tag}-2-slid`);
+    const slid = box(await geometry(), 'frag').y;
+    // The note that stood inside it is drawn inside it still.
+    const inside = await evaluate<{
+      note: number[];
+      frag: number[];
+    } | null>(`(() => {
+      const svg = document.querySelector('.edit-canvas svg');
+      const at = id => {
+        const el = svg?.querySelector('[data-drawsmith-kind="node"][data-drawsmith-id="' + id + '"]');
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return [r.top, r.bottom];
+      };
+      const note = at('held');
+      const frag = at('frag');
+      return note && frag ? { note, frag } : null;
+    })()`);
+    check(
+      'a note that stood inside it goes with it and is drawn inside it',
+      (await range('held')) === '2-3' &&
+        inside !== null &&
+        (inside.note[0] as number) > (inside.frag[0] as number) &&
+        (inside.note[1] as number) < (inside.frag[1] as number),
+      `${await range('held')} ${JSON.stringify(inside)}`
+    );
     await undo();
     await drawnAt('frag', frag0.y);
+
+    // Slid by its border away from the tab, as by the tab: the top edge
+    // and the right side, the drawn fragment going where the tab took it.
+    const drawnTop = () =>
+      evaluate<number>(`(() => {
+        const el = document.querySelector('.edit-canvas svg [data-drawsmith-kind="node"][data-drawsmith-id="frag"]');
+        return el ? el.getBoundingClientRect().top : Number.NaN;
+      })()`);
+    for (const [where, at] of [
+      ['top edge', { x: frag0.x + frag0.w * 0.75, y: frag0.y }],
+      ['right side', { x: frag0.x + frag0.w, y: frag0.y + frag0.h * 0.4 }],
+    ] as const) {
+      await select([]);
+      const top0 = await drawnTop();
+      const from = await toScreen(at);
+      await drag(from, { x: from.x, y: from.y + up }, 12);
+      await drawnAt('frag', slid);
+      const top1 = await drawnTop();
+      check(
+        `dragged by its ${where} one message up, it slides as by its tab`,
+        (await range('frag')) === '0-2' &&
+          Math.abs(top1 - top0 - (slid - frag0.y)) <= 1,
+        `${await range('frag')} ${top0} ${top1}`
+      );
+      await undo();
+      await drawnAt('frag', frag0.y);
+    }
 
     // A section's rule by its grip.
     await select(['frag']);

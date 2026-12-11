@@ -1,7 +1,7 @@
 import type { RowRef } from '../model/rows';
 import type { DiagramDoc, Id } from '../model/types';
 import type { Op } from '../ops/types';
-import type { HostLayouts } from '../parts/layouts';
+import type { HostLayouts, HostShapes } from '../parts/layouts';
 import type { EditPolicy } from './policy';
 
 /** The three kinds of element, which share one id namespace. */
@@ -21,7 +21,7 @@ export type IdFactory = (doc: DiagramDoc) => NewId;
  * as the store holds them), so a command asks `editingOf(ctx.doc, id, ctx)` and
  * gets the answer the editor draws by.
  */
-export interface CommandContext extends HostLayouts {
+export interface CommandContext extends HostLayouts, HostShapes {
   /** The document the command's ops will be applied to. */
   readonly doc: DiagramDoc;
   /** The selected ids (nodes, edges and groups), in selection order. */

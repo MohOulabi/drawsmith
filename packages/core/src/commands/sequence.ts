@@ -14,7 +14,8 @@
    fragment's span leaves the fragment, one moved into it joins it, and a
    bar or a note that covered only that message goes with it. */
 
-import { isSequenceDoc } from '../model/backdrop';
+import { isSequenceCanvas, isSequenceRule } from '../kinds/find';
+import type { Kind } from '../kinds/kind';
 import { placingRegion } from '../model/region';
 import type {
   DiagramDoc,
@@ -46,12 +47,17 @@ export interface SequenceParts {
 
 /** The sequence diagram the element `id` of `doc` belongs to: a lifeline,
  *  a message, or anything pinned to a lifeline. Undefined when it is in
- *  none. */
-export function sequenceOf(doc: DiagramDoc, id: Id): SequenceParts | undefined {
-  const key = diagramKey(doc, id);
+ *  none. `kinds`, the host's, say which regions and documents of their
+ *  kinds are sequence diagrams (`isSequenceRule`). */
+export function sequenceOf(
+  doc: DiagramDoc,
+  id: Id,
+  kinds?: readonly Kind[]
+): SequenceParts | undefined {
+  const key = diagramKey(doc, id, kinds);
   if (key === undefined) return undefined;
   const lifelines = doc.nodes.filter(
-    n => n.shape === 'lifeline' && diagramKey(doc, n.id) === key
+    n => n.shape === 'lifeline' && diagramKey(doc, n.id, kinds) === key
   );
   const ids = new Set(lifelines.map(n => n.id));
   const messages = doc.edges.filter(
@@ -60,9 +66,13 @@ export function sequenceOf(doc: DiagramDoc, id: Id): SequenceParts | undefined {
   return { region: key, lifelines, messages };
 }
 
-/** The region whose rule is `sequence` round `id`, null for a whole
- *  sequence document, undefined for neither. */
-function diagramKey(doc: DiagramDoc, id: Id): Id | null | undefined {
+/** The sequence region round `id`, null for a whole sequence document,
+ *  undefined for neither. */
+function diagramKey(
+  doc: DiagramDoc,
+  id: Id,
+  kinds: readonly Kind[] | undefined
+): Id | null | undefined {
   const found = lookup(doc, id);
   if (!found) return undefined;
   /* A message and a pinned node belong where their lifeline does. */
@@ -74,10 +84,10 @@ function diagramKey(doc: DiagramDoc, id: Id): Id | null | undefined {
         : id;
   const region = placingRegion(doc, anchor);
   if (region)
-    return region.rule === 'sequence' && region.group
+    return isSequenceRule(region.rule, kinds) && region.group
       ? region.group.id
       : undefined;
-  return isSequenceDoc(doc) ? null : undefined;
+  return isSequenceCanvas(doc, kinds) ? null : undefined;
 }
 
 /** The place in `doc.edges` that puts a message at turn `index` among
@@ -132,7 +142,7 @@ export interface AddMessageArgs {
  */
 export const addMessage: Command<AddMessageArgs> = (ctx, args) => {
   const { from, to } = args;
-  const seq = sequenceOf(ctx.doc, from);
+  const seq = sequenceOf(ctx.doc, from, ctx.kinds);
   const has = (id: Id) => seq?.lifelines.some(n => n.id === id) === true;
   if (!seq || !has(from) || !has(to)) return NOTHING;
   if (isLocked(ctx, from) || isLocked(ctx, to)) return NOTHING;
@@ -366,7 +376,7 @@ function heldTogether(
 export const moveMessage: Command<MoveMessageArgs> = (ctx, args) => {
   const found = lookup(ctx.doc, args.id);
   if (found?.kind !== 'edge' || found.el.variant !== 'message') return NOTHING;
-  const seq = sequenceOf(ctx.doc, args.id);
+  const seq = sequenceOf(ctx.doc, args.id, ctx.kinds);
   if (!seq || isLocked(ctx, args.id)) return NOTHING;
   if (!seq.messages.includes(found.el)) return NOTHING;
   const ops: Op[] = [];
@@ -434,6 +444,49 @@ export interface MoveLifelineArgs {
   /** The frame these lifelines are moved as, when they are moved as what
    *  a frame holds: the step is named for it. It changes nothing else. */
   frame?: Id;
+  /** The frame the lifeline `id` is in after the move (a Mermaid `box`, a
+   *  group round lifelines of its diagram): a frame's id puts it in that
+   *  frame, null takes it out of the one it is in. A frame it leaves with
+   *  no lifeline in it goes in the same step. Absent, or naming a group
+   *  that is no frame of its diagram: it stays in the frame it is in. */
+  into?: Id | null;
+}
+
+/** Whether `id` is a frame of the sequence diagram `seq`: a group not
+ *  drawn by a rule of its own, held directly by the diagram's region (or
+ *  by no group in a whole document). */
+export function isLifelineFrame(
+  doc: DiagramDoc,
+  seq: SequenceParts,
+  id: Id
+): boolean {
+  const g = doc.groups?.find(x => x.id === id);
+  return !!g && !g.layout && (g.group ?? null) === seq.region;
+}
+
+/** The ops that put the lifeline `el` in the frame `into` (null: out of
+ *  its frame), taking away a frame it leaves empty. */
+function frameOps(
+  doc: DiagramDoc,
+  seq: SequenceParts,
+  el: DiagramNode,
+  into: Id | null
+): Op[] {
+  const was = el.group ?? null;
+  const target = into ?? seq.region;
+  if (target === was) return [];
+  if (into !== null && !isLifelineFrame(doc, seq, into)) return [];
+  const wasFrame = was !== null && isLifelineFrame(doc, seq, was);
+  if (into === null && !wasFrame) return [];
+  const ops: Op[] = [
+    { op: 'update', id: el.id, set: { group: target ?? null } },
+  ];
+  const left =
+    wasFrame &&
+    !doc.nodes.some(n => n.id !== el.id && n.group === was) &&
+    !doc.groups?.some(g => g.group === was);
+  if (left) ops.push({ op: 'remove', id: was });
+  return ops;
 }
 
 /** Another lifeline moved in the same step as the one `moveLifeline`
@@ -461,7 +514,7 @@ export interface LifelineTurn {
 export const moveLifeline: Command<MoveLifelineArgs> = (ctx, args) => {
   const found = lookup(ctx.doc, args.id);
   if (found?.kind !== 'node' || found.el.shape !== 'lifeline') return NOTHING;
-  const seq = sequenceOf(ctx.doc, args.id);
+  const seq = sequenceOf(ctx.doc, args.id, ctx.kinds);
   if (!seq || isLocked(ctx, args.id)) return NOTHING;
   const ops: Op[] = [];
   const turns: LifelineTurn[] = [
@@ -494,6 +547,9 @@ export const moveLifeline: Command<MoveLifelineArgs> = (ctx, args) => {
     }
   }
   ops.push(...roomOps(seq.lifelines, args.rooms));
+  const self = seq.lifelines.find(n => n.id === args.id);
+  if (self && args.into !== undefined)
+    ops.push(...frameOps(ctx.doc, seq, self, args.into));
   for (const t of turns) {
     const el = seq.lifelines.find(n => n.id === t.id);
     const dropped = el && dropOp(el, t.drop);
@@ -510,18 +566,20 @@ export const moveLifeline: Command<MoveLifelineArgs> = (ctx, args) => {
  * first selected one on, and every fragment, bar and note whose range
  * starts there or later. Hidden elements are passed over. The selection
  * comes first, in its order, then what was added, in document order.
- * Null when it holds no message or nothing would be added.
+ * Null when it holds no message or nothing would be added. `kinds` are
+ * the host's, as `sequenceOf` takes them.
  */
 export function followingSelection(
   doc: DiagramDoc,
-  selection: readonly Id[]
+  selection: readonly Id[],
+  kinds?: readonly Kind[]
 ): Id[] | null {
   /** The first selected message's index, and its diagram, by diagram. */
   const from = new Map<Id | null, { k: number; seq: SequenceParts }>();
   for (const id of selection) {
     const found = lookup(doc, id);
     if (found?.kind !== 'edge' || found.el.variant !== 'message') continue;
-    const seq = sequenceOf(doc, id);
+    const seq = sequenceOf(doc, id, kinds);
     if (!seq?.messages.includes(found.el)) continue;
     const k = messageIndexOf(doc.edges, id);
     const was = from.get(seq.region);
@@ -538,7 +596,7 @@ export function followingSelection(
   for (const [region, { k, seq }] of from) {
     for (const n of doc.nodes) {
       if (n.hidden || !n.messageRange || n.messageRange.from < k) continue;
-      if (diagramKey(doc, n.id) === region) add(n.id);
+      if (diagramKey(doc, n.id, kinds) === region) add(n.id);
     }
     for (const m of seq.messages)
       if (!m.hidden && messageIndexOf(doc.edges, m.id) >= k) add(m.id);

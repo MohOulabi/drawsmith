@@ -26,7 +26,9 @@ import type {
 const INNER = new WeakMap<DiagramDoc, Map<Id | null, DiagramDoc>>();
 
 /** The kind of diagram a rule draws: a mind map, a sequence diagram, or
- *  for any other rule a plain diagram. */
+ *  for any other rule a plain diagram. A rule naming a host's kind is
+ *  asked as the built-in rule it draws as (`ruleDrawnAs` in
+ *  `kinds/find.ts`, with the host's kinds), where the caller has them. */
 export function kindOfRule(rule: GroupLayoutName): DiagramKind {
   return rule === 'radial'
     ? 'mindmap'
@@ -115,7 +117,9 @@ export interface PlaceholderBox extends Size {
  * with each placeholder given the box `boxes` holds for it, and `sizes` cut
  * to what that document holds: its members' entries, then an entry for
  * each placeholder. A collapsed region that `boxes` does not name is held
- * at its collapsed box (its `groupTitles` entry). Undefined when `region`
+ * at its collapsed box (its `groupTitles` entry). Its `kind` is the one
+ * `drawn` draws, the built-in rule the region's rule draws as with the
+ * host's kinds (`ruleDrawnAs`), where given. Undefined when `region`
  * names no region.
  * @internal
  */
@@ -123,7 +127,8 @@ export function regionDoc(
   doc: DiagramDoc,
   region: Id | null,
   sizes: Sizes,
-  boxes: ReadonlyMap<Id, PlaceholderBox>
+  boxes: ReadonlyMap<Id, PlaceholderBox>,
+  drawn?: GroupLayoutName
 ): { doc: DiagramDoc; sizes: Sizes } | undefined {
   const inner = innerDoc(doc, region);
   if (!inner) return undefined;
@@ -157,12 +162,18 @@ export function regionDoc(
   }
   const groupIds = new Set((inner.groups ?? []).map(g => g.id));
   const edgeIds = new Set(inner.edges.map(e => e.id));
+  // The kind the rule draws with the host's kinds: the inner document is
+  // read once for every caller, with none.
+  const kind = drawn ? kindOfRule(drawn) : inner.kind;
   return {
-    doc: { ...inner, nodes },
+    doc: kind === inner.kind ? { ...inner, nodes } : { ...inner, kind, nodes },
     sizes: {
       nodes: entries,
       groupTitles: sizes.groupTitles.filter(t => groupIds.has(t.id)),
       edgeLabels: sizes.edgeLabels.filter(l => edgeIds.has(l.id)),
+      ...(sizes.framePadding === undefined
+        ? {}
+        : { framePadding: sizes.framePadding }),
     },
   };
 }

@@ -2,10 +2,11 @@
    elements come from (the system clipboard, a template file) is the
    editor's business; these commands only turn them into ops. */
 
-import { groupedOf } from '../kinds/find';
+import { groupedOf, isSequenceCanvas, kindIdFields } from '../kinds/find';
+import type { Kind } from '../kinds/kind';
 import { unmetNeeds } from '../kinds/unit';
 import { nextRegionId } from '../model/as-region';
-import { isSequenceDoc } from '../model/backdrop';
+import { idsInFields, renameInFields } from '../model/id-fields';
 import { isSeated } from '../model/stack';
 import {
   descendantsOf,
@@ -58,16 +59,33 @@ export interface Elements {
  * document laid out as a tree) a node below a root also takes the nodes
  * under it, and the line from its parent when the parent is not copied, so
  * a pasted branch hangs where it was copied from when its parent is there.
- * A root is copied alone. In document order.
+ * A root is copied alone. With `kinds`, an element whose field a kind
+ * names as holding ids (`Kind.editing.idFields`) names a copied element
+ * comes too, as a lifeline's bars do. In document order.
  */
-export function collectElements(doc: DiagramDoc, ids: readonly Id[]): Elements {
+export function collectElements(
+  doc: DiagramDoc,
+  ids: readonly Id[],
+  kinds?: readonly Kind[]
+): Elements {
   const { take, joins } = treeCopies(doc, ids);
   const chosen = new Set(withDescendants(doc, take));
+  const fields = kindIdFields(kinds);
+  const pinned = (el: DiagramNode | DiagramEdge | DiagramGroup) =>
+    fields.length > 0 && idsInFields(el, fields).some(id => chosen.has(id));
   for (let grew = true; grew; ) {
     grew = false;
     for (const n of doc.nodes)
-      if (!chosen.has(n.id) && n.lifeline && chosen.has(n.lifeline)) {
+      if (
+        !chosen.has(n.id) &&
+        ((n.lifeline && chosen.has(n.lifeline)) || pinned(n))
+      ) {
         chosen.add(n.id);
+        grew = true;
+      }
+    for (const el of [...doc.edges, ...(doc.groups ?? [])])
+      if (!chosen.has(el.id) && pinned(el)) {
+        for (const id of withDescendants(doc, [el.id])) chosen.add(id);
         grew = true;
       }
   }
@@ -209,6 +227,8 @@ function pastedIndices(
  * group (`lockedBy`) takes nothing in: what would land in one lands in the
  * nearest group round it that is not locked, or on the canvas. The
  * document icons the copies draw are added where the document lacks them.
+ * A field a kind given says holds ids (`Kind.editing.idFields`) names
+ * the copy of what it named, and keeps any other id as written.
  * A region that needs a new id gets the next `region:<n>`, as `asRegion`
  * names one. Message indices (`createAt`, `destroyAt`, `messageRange`, a branch's
  * `at`) count the pasted messages, which go after the document's own, so
@@ -294,6 +314,11 @@ function pasteAll(ctx: CommandContext, args: PasteArgs): CommandResult {
       while (kept.has(id));
       ids.set(el.id, id);
     }
+  // Fields a kind says hold ids name the copies of what they named, and
+  // anything else as written.
+  const fields = kindIdFields(ctx.kinds);
+  const renamed = <T extends object>(el: T): T =>
+    fields.length > 0 ? renameInFields(el, fields, id => ids.get(id)) : el;
   const ref = (id: Id | undefined, kinds: ElementKind[]): Id | undefined => {
     if (id === undefined) return undefined;
     const copied = ids.get(id);
@@ -334,7 +359,7 @@ function pasteAll(ctx: CommandContext, args: PasteArgs): CommandResult {
     );
     if (k < 0) k = 0;
     const g = pending.splice(k, 1)[0] as DiagramGroup;
-    const group = shift({ ...g, id: ids.get(g.id) as Id }, by);
+    const group = shift({ ...renamed(g), id: ids.get(g.id) as Id }, by);
     const parent = home(g.group);
     if (
       parent === undefined ||
@@ -346,7 +371,7 @@ function pasteAll(ctx: CommandContext, args: PasteArgs): CommandResult {
     ops.push({ op: 'add', group });
   }
   for (const n of nodes) {
-    const node = shift({ ...n, id: ids.get(n.id) as Id }, by);
+    const node = shift({ ...renamed(n), id: ids.get(n.id) as Id }, by);
     const inGroup = home(n.group);
     if (inGroup === undefined) delete node.group;
     else node.group = inGroup;
@@ -384,7 +409,8 @@ function pasteAll(ctx: CommandContext, args: PasteArgs): CommandResult {
       source?.kind === 'node' &&
       source.el.group === node.group &&
       (isSeated(ctx.doc, n.id) ||
-        (source.el.shape === 'lifeline' && isSequenceDoc(ctx.doc)));
+        (source.el.shape === 'lifeline' &&
+          isSequenceCanvas(ctx.doc, ctx.kinds)));
     const at = follows ? nodeList.indexOf(n.id) + 1 : undefined;
     inserted(nodeList, node.id, at);
     ops.push(at === undefined ? { op: 'add', node } : { op: 'add', node, at });
@@ -402,7 +428,12 @@ function pasteAll(ctx: CommandContext, args: PasteArgs): CommandResult {
     const from = ref(e.from, ['node', 'group']);
     const to = ref(e.to, ['node', 'group']);
     if (from === undefined || to === undefined) continue;
-    const edge: DiagramEdge = { ...e, id: ids.get(e.id) as Id, from, to };
+    const edge: DiagramEdge = {
+      ...renamed(e),
+      id: ids.get(e.id) as Id,
+      from,
+      to,
+    };
     if (edge.y !== undefined) edge.y += by.y;
     if (edge.waypoints) edge.waypoints = edge.waypoints.map(p => shift(p, by));
     const at = followsLine(ctx, e, from, ids, nodes.length > 0)
@@ -486,7 +517,7 @@ export interface DuplicateArgs extends TargetArgs, DrawnBoxesArgs {
 export const duplicate: Command<DuplicateArgs> = (ctx, args) => {
   const ids = targets(ctx, args.ids);
   if (ids.length === 0) return { ops: [] };
-  const elements = collectElements(ctx.doc, ids);
+  const elements = collectElements(ctx.doc, ids, ctx.kinds);
   const lone = ids.length === 1 ? (ids[0] as Id) : undefined;
   const lanes =
     args.offset === undefined && lone !== undefined

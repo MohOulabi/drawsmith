@@ -84,6 +84,19 @@ describe('readGraph', () => {
     expect(g.unreachable).toEqual(['c', 'd']);
   });
 
+  it('keeps a node that waits for an edge in out of the starts', () => {
+    // a → b; c waits for an edge in and has none; d takes none.
+    const doc = graph('a b c d', ['a>b']);
+    const waits = new Set(['b', 'c']);
+    const g = readGraph(doc, { hasIns: n => waits.has(n.id) });
+    expect(g.starts).toEqual(['a', 'd']);
+    expect(g.unfed).toEqual(['c']);
+    expect(g.unreachable).toEqual(['c']);
+    // Without it every node with no edge in starts the graph.
+    expect(readGraph(doc).starts).toEqual(['a', 'c', 'd']);
+    expect(readGraph(doc).unfed).toEqual([]);
+  });
+
   it('has no cycles and an order where each node follows its way in', () => {
     const g = readGraph(graph('d c b a', ['a>b', 'b>c', 'a>c', 'c>d']));
     expect(g.hasCycles).toBe(false);
@@ -112,6 +125,7 @@ describe('readGraph', () => {
       edges: g.edges,
       ignored: [],
       starts: ['start'],
+      unfed: [],
       ends: ['done'],
       unreachable: ['self'],
       hasCycles: true,

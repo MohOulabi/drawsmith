@@ -10,6 +10,8 @@ export const OVERLAY_NAMES = [
   /** The outline round each selected element, the one under the pointer,
    *  the entered group's and the ring of a walk by key. */
   'selection',
+  /** The band over the selected row of a table or a class box. */
+  'selectedRow',
   /** The selection rectangle. */
   'marquee',
   /** The lines and markers of a snap that holds. */

@@ -63,9 +63,9 @@ export function useClipboard(): ClipboardValue {
   const canCut = useStoreSelector(store, deletable, []);
   return useMemo(() => {
     const write = (): Promise<boolean> => {
-      const { doc, selection, policy } = store.getState();
+      const { doc, selection, policy, kinds } = store.getState();
       // What the store's `onExport` lets out, or nothing when it refuses.
-      const fragment = leavingFragment(doc, selection, policy);
+      const fragment = leavingFragment(doc, selection, policy, kinds);
       const target = clipboard();
       if (!fragment || !target) return Promise.resolve(false);
       // Called before anything is awaited, so Safari still counts the

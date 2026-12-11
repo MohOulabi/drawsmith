@@ -66,6 +66,7 @@ import { fixedEnd, fixedEndNear } from '@drawsmith/core/routing/edit';
 import {
   backdropIds,
   lockedBy,
+  pageToContent,
   regionLines,
   rotatedCorners,
   toOwn,
@@ -738,7 +739,8 @@ export const createConnect: GestureFactory = ctx => {
     // point of its route when that lies beyond this side.
     const marks: number[] = [0.5];
     const ahead = straightPoint(r);
-    const beyond = ahead && toOwn(box, ahead);
+    // Read in the content's own frame, where the side is the line's own.
+    const beyond = ahead && pageToContent(box, box, ahead);
     if (beyond) {
       const c = flat ? beyond.x : beyond.y;
       const outward =

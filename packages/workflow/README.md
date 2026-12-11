@@ -50,6 +50,55 @@ const kinds = [
 
 A document of steps that names another kind is drawn and edited as a plain one. The kind does not apply to it.
 
+A step type may name an icon, as the editor's icon sets name it, and the look its steps start with. `stepTypes.newStep` puts the icon on the new step, drawn before its name, and the tool rail shows it on the type's button, so a decision, a person's task and a timer read apart at a glance. The element list and the inspector call each step by its type's name, and the element list draws each step by its icon.
+
+```ts
+const stepTypes = defineSteps({
+  approve: { ins: [{ name: 'in' }], outs: [{ name: 'out' }], icon: 'user' },
+  wait: { ins: [{ name: 'in' }], outs: [{ name: 'out' }], icon: 'clock', style: { iconColor: 'amber' } },
+});
+```
+
+A run's marks are drawn in line weight and dash alone (`RUN_MARKS`). `runMarks(color)` gives the same marks in one colour of the palette, or a hex colour, for a theme: `createTheme({ marks: runMarks('indigo') })`.
+
+A handler's `settings` are typed by its step type's settings. A type with `settings: { limit: 1000 }` gives its handler `settings.limit` as a number, with no cast and no cost when the run goes. A stored drawing can hold any value in its place, so check settings that come from outside. `SettingsOf<typeof stepTypes.byName.route>` names the type.
+
+A saved line may name the port it leaves by, a side of the step, or nothing, and older files hold all three. `stepTypes.lineOf(doc, id)` is the one way to ask which out a line leaves by and which in it arrives at, read as the runner and the rules read it, or null for a line that is not in the flow. `stepTypes.freePorts(doc, step)` gives the ports that still have room.
+
+## A step that waits
+
+A handler that returns no out holds its step. While the run still goes on, for a timer or another branch, give the held step its answer with `run.arrive`. The step is called with it at once:
+
+```ts
+const run = runWorkflow(stepTypes, doc, handlers);
+// Later, when the person answers:
+run.arrive({ step: 'approve', value: 'approved', answer: true });
+```
+
+`arrive` says false when the run is over or the step is not held now. A run with nothing left to do ends with the held steps in `ended.held`. To go on after that, start a new run from where this one stopped: `run.resumeFrom()` gives the entries that put every held step back as it was, a join keeping what already reached it. Add the answer after them:
+
+```ts
+const first = runWorkflow(stepTypes, doc, handlers);
+await first.ended;
+const from = [
+  ...first.resumeFrom(),
+  { step: 'approve', value: 'approved', answer: true },
+];
+await runWorkflow(stepTypes, doc, handlers, { from }).ended;
+```
+
+The handler tells the two calls apart with no look at the value. A step put back with what it held has `resumed` true and `answered` false, so it holds again without asking twice. A call with an answer has `answered` true and the answer as `answer`, while `values` keep what reached its ins:
+
+```ts
+approve: ({ answered, answer, resumed, values }) => {
+  if (!answered) {
+    if (!resumed) ask(values.in);
+    return;
+  }
+  return { decision: answer };
+},
+```
+
 ## Install
 
 ```sh
@@ -59,7 +108,7 @@ npm install @drawsmith/workflow @drawsmith/core
 ## Entries
 
 - `@drawsmith/workflow`: `defineSteps`, which gives the shapes, the connection rule, the rules and the workflow as a kind, then `hasStart`, `runStepRules`, `findLoop` and the English words, `WORKFLOW_LABELS`.
-- `@drawsmith/workflow/run`: `runWorkflow`, `whenAll`, `eventMarks` and `RUN_MARKS`.
+- `@drawsmith/workflow/run`: `runWorkflow`, `whenAll`, `eventMarks`, `RUN_MARKS` and `runMarks`.
 - `@drawsmith/workflow/edit`: a delete that joins the flow across the steps it takes out, as the kind's own delete (`joinedDelete`) or as a command of its own (`deleteAndJoin`).
 - `@drawsmith/workflow/run.css`: the motion of a line a run is passing along.
 

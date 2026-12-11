@@ -93,6 +93,15 @@ try {
     offered.join() === 'event:Event,milestone:Milestone',
     offered.join()
   );
+  // They come first, before the shapes.
+  const railFirst = await evaluate<string>(
+    `document.querySelector('[data-slot=tool-rail-shapes] button')?.dataset.kindNode ?? ''`
+  );
+  check(
+    'the kind’s nodes come first in the rail',
+    railFirst === 'event',
+    railFirst
+  );
 
   // The menu row, in the kind's words, adds an event after the selected one.
   await click(await page.nodeCentre('launch'));

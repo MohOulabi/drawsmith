@@ -365,6 +365,14 @@ export function rgb(hex: string): string | undefined {
   return `rgba(${n(0)}, ${n(2)}, ${n(4)}, ${a})`;
 }
 
+/** The pattern a dashed outline is written with: the default theme's
+ *  dash for lines, which is what the document draws it in. */
+const OUTLINE_DASH = '4 4';
+
+/** The pattern a dotted line or outline is written with: the default
+ *  theme's dot for lines, which the reader takes back as dotted. */
+export const OUTLINE_DOT = '1.5 3';
+
 /**
  * A node, group or edge style as Mermaid declarations, the reverse of how
  * the import reads them: `color` is the outline (`stroke`), `textColor` the
@@ -393,6 +401,16 @@ export function declarations(
       style.strokeWidth === 0 && !edge
         ? 'stroke:none'
         : `stroke-width:${style.strokeWidth}px`
+    );
+  if (!edge && style.dash !== undefined)
+    out.push(
+      `stroke-dasharray:${
+        !style.dash
+          ? '0'
+          : style.dashStyle === 'dotted'
+            ? OUTLINE_DOT
+            : OUTLINE_DASH
+      }`
     );
   if (!edge && style.radius !== undefined) out.push(`rx:${style.radius}px`);
   if (style.fontSize !== undefined) out.push(`font-size:${style.fontSize}px`);
@@ -496,6 +514,8 @@ export function nodeFields(
   // is lost.
   if (n.backdrop === true) notes.dropped('A backdrop', n.id);
   if (n.collapsed === true) notes.dropped('A folded branch', n.id);
+  // Mermaid has no mirror: a flip set is lost, one set false says nothing.
+  if (n.flipX === true || n.flipY === true) notes.dropped('A flip', n.id);
 }
 export function edgeFields(
   e: DiagramEdge,
@@ -503,6 +523,9 @@ export function edgeFields(
   keep: readonly (keyof DiagramEdge)[] = []
 ): void {
   droppedFields(e, EDGE_FIELDS, notes, keep);
+  // Dashed is what absent says: only dots are lost.
+  if (e.dashStyle === 'dotted' && !keep.includes('dashStyle'))
+    notes.dropped('A dotted line (it is written dashed)', e.id);
 }
 export function groupFields(
   g: DiagramGroup,

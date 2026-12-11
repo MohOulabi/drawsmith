@@ -71,6 +71,10 @@ const SMALLER: Record<string, { floor: number; why: string }> = {
     floor: 0.5,
     why: 'a user journey lays its six steps out in one row',
   },
+  'read-on-a-phone': {
+    floor: 0,
+    why: 'it shows a wide flow fitted whole in a phone-wide frame, beside the same flow opened at a readable size',
+  },
   'type-kanban': {
     floor: 0.5,
     why: 'a board shows its four columns side by side',

@@ -5,7 +5,6 @@
 
 import { lookup, SEQUENTIAL_IDS } from '../commands/model';
 import type { ElementKind, NewId } from '../commands/types';
-import { isSequenceDoc } from '../model/backdrop';
 import { layoutOf } from '../model/layout-of';
 import { placingRegion, regionsOf } from '../model/region';
 import { innerDoc } from '../model/region-doc';
@@ -18,7 +17,7 @@ import type {
 } from '../model/types';
 import { applyOps } from '../ops/apply';
 import type { Op } from '../ops/types';
-import { kindNamed, kindOf } from './find';
+import { isSequenceCanvas, isSequenceRule, kindNamed, kindOf } from './find';
 import type { Kind, KindUnit } from './kind';
 
 /** Where a unit of a kind is in a document. @internal */
@@ -88,13 +87,15 @@ function kindAt(
 ): Kind | undefined {
   const host = rule === undefined ? kindOf(doc, kinds) : kindNamed(kinds, rule);
   if (host || !Array.isArray(kinds)) return host;
-  const drawn = rule ?? layoutOf(doc, { kinds });
-  const name =
-    drawn === 'radial'
+  const sequence =
+    rule === undefined
+      ? isSequenceCanvas(doc, kinds)
+      : isSequenceRule(rule, kinds);
+  const name = sequence
+    ? 'sequence'
+    : (rule ?? layoutOf(doc, { kinds })) === 'radial'
       ? 'mindmap'
-      : drawn === 'sequence' || (rule === undefined && isSequenceDoc(doc))
-        ? 'sequence'
-        : undefined;
+      : undefined;
   return name === undefined ? undefined : kinds.find(k => k?.name === name);
 }
 

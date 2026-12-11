@@ -2,6 +2,7 @@
 //
 //   ```mermaid title="Checkout flow" direction=LR
 //   ```mermaid nodraw
+//   ```drawsmith page=details
 //
 // The same `key="value"` and bare-word form that title and line-number
 // options of code highlighters use, so the line reads the same to every
@@ -15,6 +16,10 @@ export interface FenceOptions {
   title?: string;
   /** The flow direction, from `direction=LR` (`TB`, `BT`, `LR` or `RL`). */
   direction?: Direction;
+  /** For a block holding a file of pages, the page to draw, by its id or
+   *  its name, from `page=details` or `page="Sign in"`. Without it the
+   *  first page is drawn. */
+  page?: string;
   /** `nodraw`: leave the block as code, to show the source on the page. */
   nodraw: boolean;
 }
@@ -31,6 +36,8 @@ export function parseMeta(meta: string | null | undefined): FenceOptions {
     const value = double ?? single ?? bare;
     const name = key.toLowerCase();
     if (name === 'title' && value !== undefined) out.title = value;
+    else if (name === 'page' && value !== undefined && value !== '')
+      out.page = value;
     else if (name === 'direction' && value !== undefined) {
       const direction = value.toUpperCase();
       if (DIRECTIONS.includes(direction))

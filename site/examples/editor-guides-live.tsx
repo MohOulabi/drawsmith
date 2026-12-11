@@ -51,6 +51,9 @@ export const EDITOR_GUIDE_LIVE: Record<string, ComponentType> = {
   'editor-export-guide': dynamic(() =>
     import('./editor-export-live').then(m => m.EditorExportLive)
   ),
+  'editor-pages-guide': dynamic(() =>
+    import('./editor-pages-live').then(m => m.EditorPagesLive)
+  ),
   'editor-style-guide': dynamic(() =>
     import('./editor-style-live').then(m => m.EditorStyleLive)
   ),

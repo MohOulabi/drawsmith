@@ -448,7 +448,7 @@ export async function run(page: EditPage): Promise<void> {
         '60 frames a second dragging a node over a backdrop at 200 nodes (p95 at or under 16.7 ms)',
         t.ok,
         t.detail,
-        { timing: t.rest }
+        { timing: t.rest, starved: t.starved }
       );
     }
     check(

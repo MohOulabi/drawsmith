@@ -119,6 +119,14 @@ export const LAYOUT_CODES = [
    *  `measure` gives these, and layout gives the one for a host's
    *  layout, which only it knows of. */
   'angle-not-drawn',
+  /** A node's `flipX` or `flipY` is not drawn: where its angle would not
+   *  be (one note for a document that places its own nodes, one per fork
+   *  or join bar), or because a mirror would show nothing of it (words
+   *  alone, an icon, a box with compartments, or a shape whose definition
+   *  says `flips: false`, one note per node). A member of a stack gets
+   *  none. The node is drawn unmirrored and the flags are kept. `measure`
+   *  gives these, and layout gives the one for a host's layout. */
+  'flip-not-drawn',
   /** Sizing, before layout: an element sets a field this release reads and
    *  keeps but does not draw yet, so the drawing leaves it out. One note
    *  per element and field, with the element as `id` (none for the

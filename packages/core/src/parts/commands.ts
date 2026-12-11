@@ -25,6 +25,7 @@ import {
   deleteElements,
   distribute,
   duplicate,
+  flip,
   frameSelection,
   group,
   indent,
@@ -96,14 +97,21 @@ import {
 import { ABILITIES } from '../commands/policy';
 import type { Command, CommandResult } from '../commands/types';
 import type { Geometry } from '../geometry/types';
-import { type KindCommand, REPLACEABLE_COMMANDS } from '../kinds/commands';
+import {
+  type KindCommand,
+  type KindForm,
+  REPLACEABLE_COMMANDS,
+} from '../kinds/commands';
 import {
   KIND_FIELD_TYPES,
   type Kind,
   type KindMenuAction,
 } from '../kinds/kind';
 import type { KindDrawn } from '../kinds/moves';
+import { isOwnKindName } from '../kinds/problems';
 import { kindUnit, unitHolding } from '../kinds/unit';
+import { applyOps } from '../ops/apply';
+import type { Op } from '../ops/types';
 import { definitionsError } from '../shapes/registry';
 import type { ApplyResult, DiagramStore, RunOptions } from '../store/store';
 import type { CommandEntry } from './command-entry';
@@ -119,6 +127,9 @@ export {
   type KindCommand,
   type KindCommandContext,
   type KindCommands,
+  type KindForm,
+  type KindFormContext,
+  type KindTypes,
   REPLACEABLE_COMMANDS,
   type ReplaceableCommand,
 } from '../kinds/commands';
@@ -172,6 +183,7 @@ export const BUILTIN_COMMANDS: Readonly<Record<string, Command<never>>> = {
   resize,
   resizeBy,
   rotate,
+  flip,
   resizeSelection,
   reverseEdge,
   mergeEnds,
@@ -228,8 +240,13 @@ export function commandProblem(entry: CommandEntry): string | undefined {
   const name = (entry as { name?: unknown } | undefined)?.name;
   if (typeof name === 'string' && Object.hasOwn(BUILTIN_COMMANDS, name))
     return `${name} is a built-in command; host commands are named custom:<name>`;
+  // A kind's command is named by its kind (`mindmap/<short>` for the
+  // library's own names), which `kindCommandProblems` has checked.
+  const named = isKindCommand(entry?.run)
+    ? { ...entry, name: 'custom:x' }
+    : entry;
   return (
-    functionsProblem(entry, ['run']) ??
+    functionsProblem(named, ['run']) ??
     (entry.label !== undefined && typeof entry.label !== 'string'
       ? 'label must be a string'
       : entry.takesArgs !== undefined && typeof entry.takesArgs !== 'boolean'
@@ -313,7 +330,11 @@ export function kindCommandProblems(kind: Kind): string[] {
         );
       else if (
         !SHORT_NAME_RE.test(short) ||
-        nameProblem(`${kind.name}/${short}`) !== undefined
+        // The library's own names have no `custom:`; their commands are
+        // named `mindmap/<short>`, held to the same length.
+        nameProblem(
+          `${isOwnKindName(kind.name) ? 'custom:' : ''}${kind.name}/${short}`
+        ) !== undefined
       )
         out.push(
           `${at}: a command's name is letters, digits, ., _ or -, and ${kind.name}/${short} must be no longer than a name may be`
@@ -575,6 +596,7 @@ export function kindFormOf(
     if (!command || typeof command.run !== 'function') continue;
     const place = unitHolding(doc, kinds, kind, ids);
     if (!place) continue;
+    const own = BUILTIN_COMMANDS[name] as Command<unknown>;
     return {
       needs: command.needs,
       run: (ctx, args) => {
@@ -582,7 +604,26 @@ export function kindFormOf(
           selection: ctx.selection,
           newId: ctx.newId,
         });
-        return unit ? command.run({ ...ctx, unit }, args) : NOTHING;
+        if (!unit) return NOTHING;
+        const builtin = (
+          given: unknown,
+          around?: { before?: readonly Op[]; after?: readonly Op[] }
+        ): CommandResult => {
+          const before = around?.before ?? [];
+          const after = around?.after ?? [];
+          let doc = ctx.doc;
+          if (before.length > 0) {
+            const applied = applyOps(doc, before);
+            if (!applied.ok) return NOTHING;
+            doc = applied.doc;
+          }
+          const out = own({ ...ctx, doc }, given);
+          return { ...out, ops: [...before, ...out.ops, ...after] };
+        };
+        return (command as KindForm<unknown>).run(
+          { ...ctx, unit, builtin },
+          args as never
+        );
       },
     };
   }

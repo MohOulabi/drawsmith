@@ -7,8 +7,14 @@
 
 import type { DiagramDoc, DiagramGroup, Id, Point } from '@drawsmith/core';
 import type { ElementRef } from '@drawsmith/core/diagram-index';
-import { ancestors, childrenOf, lookup, unitOf } from '@drawsmith/core/edit';
-import { regionOf, seatsMembers, stackOf } from '@drawsmith/core/svg';
+import {
+  ancestors,
+  childrenOf,
+  lookup,
+  type RowRef,
+  unitOf,
+} from '@drawsmith/core/edit';
+import { readRows, regionOf, seatsMembers, stackOf } from '@drawsmith/core/svg';
 import {
   countKinds,
   DEFAULT_LABELS,
@@ -51,7 +57,9 @@ export type SelectionChange =
   /** As a click on the element: `selectUnit(id, { toggle })`. */
   | { type: 'unit'; id: Id; toggle: boolean }
   | { type: 'clear' }
-  | { type: 'set'; ids: Id[] };
+  | { type: 'set'; ids: Id[] }
+  /** A row of the one selected node, the node staying selected. */
+  | { type: 'row'; row: RowRef };
 
 const NONE: SelectionChange = { type: 'none' };
 
@@ -227,8 +235,11 @@ export function describeSelection(
   doc: DiagramDoc,
   selection: readonly Id[],
   labels: Labels = DEFAULT_LABELS,
-  entered: Id | null = null
+  entered: Id | null = null,
+  row: RowRef | null = null
 ): string {
+  const rowSaid = row === null ? null : describeRow(doc, row, labels);
+  if (rowSaid !== null) return rowSaid;
   const only = selection.length === 1 ? lookup(doc, selection[0] as Id) : null;
   const rule = only?.kind === 'group' ? only.el.layout?.name : undefined;
   const said =
@@ -255,6 +266,29 @@ export function describeSelection(
   return entered !== null && lookup(doc, entered)
     ? labels.groupEntered(childrenOf(doc, entered).length, said)
     : said;
+}
+
+/** The selected row in words (`Labels.rowSelected`): its place among
+ *  all the rows of its box, how many there are and its cells; null when
+ *  its node has no such row. */
+export function describeRow(
+  doc: DiagramDoc,
+  row: RowRef,
+  labels: Labels = DEFAULT_LABELS
+): string | null {
+  const found = lookup(doc, row.id);
+  const sections = found?.kind === 'node' ? found.el.compartments : undefined;
+  const rs = sections?.[row.compartment];
+  if (!sections || rs?.[row.row] === undefined) return null;
+  let place = row.row + 1;
+  let total = 0;
+  sections.forEach((s, c) => {
+    total += s.length;
+    if (c < row.compartment) place += s.length;
+  });
+  const cells = readRows(rs, doc.kind).cells[row.row] ?? [];
+  const words = cells.filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+  return labels.rowSelected(place, total, words);
 }
 
 /** The region whose rule seats its members that everything in

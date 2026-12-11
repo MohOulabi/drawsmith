@@ -1,10 +1,11 @@
-/* Both kinds checked as a host checks its own, with no browser: every
+/* The kinds checked as a host checks its own, with no browser: every
    move, key, menu row, handle and the text read back. */
 
 import { type Kind, readKindText } from '@drawsmith/core';
-import { testKind } from '@drawsmith/core/kind-kit/test';
-import { renderDiagram } from '@drawsmith/core/render';
-import { describe, expect, it } from 'vitest';
+import { type TestKindOptions, testKind } from '@drawsmith/core/kind-kit/test';
+import { prepareRender, renderDiagram } from '@drawsmith/core/render';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { CALL, CANVAS, callFlow } from './call-flow';
 import { chat, SAMPLE_CHAT } from './chat';
 import { SAMPLE_TIMELINE, timeline } from './timeline';
 
@@ -184,5 +185,75 @@ describe('the conversation', () => {
     if (drawn.status !== 'ok') return;
     expect(drawn.svg).toContain('data-drawsmith-shape="custom:participant"');
     expect(drawn.warnings.map(w => w.code)).not.toContain('shape-not-drawn');
+  });
+});
+
+describe('the call flow', () => {
+  // The sequence layout is not one a test can run at once, so the boxes
+  // and lines are those the library draws, laid out once.
+  let drawn: Pick<TestKindOptions, 'boxes' | 'lines'> = {};
+  beforeAll(async () => {
+    const out = await prepareRender(CALL, { kinds: [callFlow] });
+    if (out.status !== 'ok') throw new Error(out.status);
+    drawn = {
+      boxes: Object.fromEntries(out.geometry.nodes.map(n => [n.id, n])),
+      lines: Object.fromEntries(out.geometry.edges.map(e => [e.id, e.points])),
+    };
+  });
+  const test = () => testKind(callFlow, { doc: CALL, ...drawn });
+
+  it('passes the standard checks', () => {
+    expect(
+      test()
+        .checks()
+        .every(c => c.ok)
+    ).toBe(true);
+  });
+
+  it('is laid out and drawn as a sequence diagram, alone and as a region', async () => {
+    for (const doc of [CALL, CANVAS]) {
+      const drawn = await renderDiagram(doc, { kinds: [callFlow] });
+      expect(drawn.status).toBe('ok');
+      if (drawn.status !== 'ok') return;
+      const stems = drawn.svg.match(/class="drawsmith-stem"/g) ?? [];
+      expect(stems).toHaveLength(doc.nodes.length);
+    }
+  });
+
+  it('moves a lifeline to another place by a drag', () => {
+    const t = test();
+    const callee = t.drawn().boxes.get('callee');
+    if (!callee) throw new Error('not drawn');
+    const after = t.drop('lifeline', { x: callee.x + callee.w + 40, y: 0 }, [
+      'caller',
+    ]).doc;
+    expect(after.nodes.map(n => n.id)).toEqual(['switch', 'callee', 'caller']);
+  });
+
+  it('answers the selected message with Mod+E', () => {
+    const after = test().select(['ring']).key('Mod+E').doc;
+    expect(after.edges.map(e => [e.from, e.to, e.messageType])).toEqual([
+      ['caller', 'switch', undefined],
+      ['switch', 'callee', undefined],
+      ['callee', 'switch', 'return'],
+      ['callee', 'caller', undefined],
+    ]);
+  });
+
+  it('has no handle at the end of a tail, and keeps the rest', () => {
+    const t = test().select(['switch']);
+    const names = t.handles('switch').map(h => h.name);
+    expect(names).not.toContain('tail');
+    expect(names).toContain('addActivation');
+    const ends = test()
+      .select(['dial'])
+      .handles('dial')
+      .map(h => h.name);
+    expect(ends).toEqual(expect.arrayContaining(['to', 'from']));
+  });
+
+  it('says its own word for the menu row that tidies it', () => {
+    expect(callFlow.words?.tidyAll).toBe('Tidy up the call flow');
+    expect(callFlow.menu?.map(r => r.label)).toContain('tidyAll');
   });
 });

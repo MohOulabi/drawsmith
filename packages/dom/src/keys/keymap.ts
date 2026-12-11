@@ -30,8 +30,12 @@ interface BindingFields {
    *  is Command on Apple platforms and Control elsewhere. */
   readonly keys: string;
   /** `canvas` (the default): not while the person types in a text field.
-   *  `always`: in text fields too, as Escape is. */
-  readonly when?: 'canvas' | 'always';
+   *  `always`: in text fields too, as Escape is. `row`: only while a row
+   *  of a table or a class box is selected (`StoreState.row`), and not in
+   *  a text field; there it wins over a binding without it on the same
+   *  chord, as ArrowDown selects the next row rather than moving the
+   *  box. */
+  readonly when?: 'canvas' | 'always' | 'row';
   /** Whether a held key repeats it. Absent: it runs once per press. */
   readonly repeat?: boolean;
   /** Only on this platform. Absent: on both. */
@@ -169,22 +173,15 @@ function resultOf(b: KeyBinding): KeyResult {
     : { type: 'command', name: b.command, args: b.args };
 }
 
-/**
- * The function from a key event to what to do, for the session. A key goes
- * to the binding in force for its chord on `platform` (a later binding for
- * the same chord wins), and is left alone (null) when nothing is bound,
- * when it was typed into a text field and the binding is not `always`, or
- * when it is a held key's repeat and the binding does not `repeat`.
- */
-export function createKeymap(
+/** The binding in force for each chord of `bindings` on `platform`, in
+ *  every diagram and in each model of editing a binding names: a later one
+ *  wins, and a binding for every diagram is in force in such a diagram
+ *  too, until one of its own comes after it. Given a model, the map in
+ *  force there. */
+function layered(
   bindings: readonly KeyBinding[],
-  options: KeymapOptions
-): Keymap {
-  const { platform } = options;
-  // The binding in force for each chord, everywhere and in each model of
-  // editing a binding names: a later one wins, and a binding for every
-  // diagram is in force in such a diagram too, until one of its own comes
-  // after it.
+  platform: Platform
+): (kind: EditingModel | undefined) => Map<string, KeyBinding> {
   const map = new Map<string, KeyBinding>();
   const own = new Map<EditingModel, Map<string, KeyBinding>>();
   for (const b of bindings)
@@ -198,18 +195,44 @@ export function createKeymap(
       for (const m of own.values()) m.set(id, b);
     } else own.get(b.kind)?.set(id, b);
   }
-  /** The bindings in force in a diagram of model `kind`. */
-  const mapIn = (kind: EditingModel | undefined): Map<string, KeyBinding> =>
-    (kind !== undefined && own.get(kind)) || map;
+  return kind => (kind !== undefined && own.get(kind)) || map;
+}
+
+/**
+ * The function from a key event to what to do, for the session. A key goes
+ * to the binding in force for its chord on `platform` (a later binding for
+ * the same chord wins), and is left alone (null) when nothing is bound,
+ * when it was typed into a text field and the binding is not `always`, or
+ * when it is a held key's repeat and the binding does not `repeat`.
+ */
+export function createKeymap(
+  bindings: readonly KeyBinding[],
+  options: KeymapOptions
+): Keymap {
+  const { platform } = options;
+  // The bindings for while a row is selected are kept the same way apart,
+  // and looked in first while one is.
+  const plain = layered(
+    bindings.filter(b => b.when !== 'row'),
+    platform
+  );
+  const rowed = layered(
+    bindings.filter(b => b.when === 'row'),
+    platform
+  );
   const results = new Map(bindings.map(b => [b, resultOf(b)]));
-  const find = (e: KeyEventFields): KeyBinding | undefined => {
-    const m = mapIn(e.kind);
+  const lookIn = (
+    m: Map<string, KeyBinding>,
+    e: KeyEventFields
+  ): KeyBinding | undefined => {
     for (const id of eventIds(e)) {
       const b = m.get(id);
       if (b) return b;
     }
     return undefined;
   };
+  const find = (e: KeyEventFields): KeyBinding | undefined =>
+    (e.row ? lookIn(rowed(e.kind), e) : undefined) ?? lookIn(plain(e.kind), e);
   const handler = (e: KeyEventFields): KeyResult | null => {
     const b = find(e);
     if (!b) return null;
@@ -220,7 +243,9 @@ export function createKeymap(
   };
   /** Whether `b` is the binding in force for its chord where it applies. */
   const inForce = (b: KeyBinding): boolean =>
-    mapIn(b.kind).get(chordId(b.keys, platform)) === b;
+    (b.when === 'row' ? rowed : plain)(b.kind).get(
+      chordId(b.keys, platform)
+    ) === b;
   const shortcut = (command: string, args?: unknown): string | undefined =>
     bindings.find(
       b =>
@@ -326,8 +351,10 @@ export function findConflicts(
   const groups = new Map<string, KeyBinding[]>();
   for (const b of bindings) {
     if (!applies(b, platform)) continue;
-    // A binding for one model of editing meets only the others for it.
-    const id = `${b.kind ?? ''}|${chordId(b.keys, platform)}`;
+    // A binding for one model of editing meets only the others for it,
+    // and one for while a row is selected only the others for that.
+    const row = b.when === 'row' ? 'row' : '';
+    const id = `${b.kind ?? ''}|${row}|${chordId(b.keys, platform)}`;
     groups.set(id, [...(groups.get(id) ?? []), b]);
   }
   return [...groups.values()]

@@ -204,8 +204,8 @@ export function attachClipboard(
   function write(event: ClipboardEvent, operation: 'copy' | 'cut'): void {
     if (operation === 'cut' && !allowed(deleteElements)) return;
     const data = event.clipboardData;
-    const { doc, selection, policy } = store.getState();
-    const fragment = leavingFragment(doc, selection, policy);
+    const { doc, selection, policy, kinds } = store.getState();
+    const fragment = leavingFragment(doc, selection, policy, kinds);
     if (!data || fragment === null) return;
     if (!fragment) {
       report(result(operation, 'refused', 'drawsmith'));

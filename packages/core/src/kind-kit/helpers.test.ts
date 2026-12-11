@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Rect } from '../geometry/types';
 import { EDITED_TIMELINE } from '../kinds/test-timeline';
+import { wordsWithNumbers } from '../kinds/words';
 import { docTree } from '../model/tree-doc';
 import type { DiagramDoc, Id } from '../model/types';
 import {
@@ -153,12 +154,28 @@ describe('readingOrder', () => {
 });
 
 describe('fillWord', () => {
-  it('fills each name it is given and leaves the rest', () => {
-    expect(fillWord('Stops at {name}', { name: 'Launch' })).toBe(
+  it('fills a word by its key, leaving a name it lacks as written', () => {
+    const words = {
+      stops: 'Stops at {name}',
+      span: '{a} to {b}',
+      costs: 'Costs {n}',
+    };
+    expect(fillWord(words, 'stops', { name: 'Launch' })).toBe(
       'Stops at Launch'
     );
-    expect(fillWord('{a} to {b}', { a: 1 })).toBe('1 to {b}');
-    expect(fillWord('Costs {n}', { n: '$&' })).toBe('Costs $&');
+    expect(fillWord(words, 'span', { a: 1 })).toBe('1 to {b}');
+    expect(fillWord(words, 'costs', { n: '$&' })).toBe('Costs $&');
+    expect(fillWord(words, 'missing')).toBe('');
+  });
+
+  it('writes numbers as the editor that gave the words writes them', () => {
+    const words = wordsWithNumbers({ weeks: '{n} weeks' }, n =>
+      new Intl.NumberFormat('ar-EG').format(n)
+    );
+    expect(fillWord(words, 'weeks', { n: 3 })).toBe('٣ weeks');
+    // Text is never rewritten, and the words' own keys stay the words.
+    expect(fillWord(words, 'weeks', { n: '3' })).toBe('3 weeks');
+    expect(Object.keys(words)).toEqual(['weeks']);
   });
 });
 

@@ -48,7 +48,7 @@ By the end of this page your editor has keys of your own: Duplicate on Mod+Shift
 
 - **Take a key away.** `removeBinding(list, name)` takes everything bound to a command or action off, and `unbindKeys(list, keys)` frees one chord, on one platform when given one.
 - **Find clashes.** `findConflicts(list, { platform })` lists chords bound more than once, with the binding in force last.
-- **Where a key works.** A binding takes `when: 'always'` to work in text fields too, and `repeat: true` to repeat while held. `platform` keeps it to one platform, and `diagram` to one kind of diagram, such as `mindmap`.
+- **Where a key works.** A binding takes `when: 'always'` to work in text fields too, `when: 'row'` to work only while a row of a table or class box is selected, where it wins over the other bindings of its keys, and `repeat: true` to repeat while held. `platform` keeps it to one platform, and `diagram` to one kind of diagram, such as `mindmap`.
 - **Keys follow the person's keyboard.** A key is read from the layout people type with, and from the key's place for letters that are not Latin.
 - **draw.io's keys in the ready-made editor.** It copies `DRAWIO_BINDINGS` into `components/lineweight/editor/drawio-bindings.ts`, off until you add it: `bindings={defaults => [...defaults, ...DRAWIO_BINDINGS]}`. Where it takes a chord the defaults use, its binding wins. Lock stays Shift+Mod+L, since a page cannot keep Ctrl+L from the browser's address bar.
 - **With no framework.** `createEditor` from `@drawsmith/dom/edit` takes `keymap: createKeymap(list, { platform })`. `DEFAULT_BINDINGS` is the same list as in React. `formatKeys` and `ariaKeys` write a key for a menu and for `aria-keyshortcuts` ([An editor without React](/docs/guides/no-react)).

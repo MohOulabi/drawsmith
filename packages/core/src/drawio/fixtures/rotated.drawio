@@ -19,7 +19,10 @@
         <mxCell id="flipped" value="Flipped" style="whiteSpace=wrap;html=1;flipH=1;direction=south;" vertex="1" parent="1">
           <mxGeometry x="240" y="240" width="120" height="60" as="geometry" />
         </mxCell>
-        <mxCell id="tray" value="Tray" style="swimlane;startSize=24;rotation=15;" vertex="1" parent="1">
+        <mxCell id="mirror" value="Mirrored" style="shape=trapezoid;whiteSpace=wrap;html=1;flipV=1;flipH=1;rotation=30;" vertex="1" parent="1">
+          <mxGeometry x="640" y="240" width="120" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="tray" value="Tray" style="swimlane;startSize=24;rotation=15;flipH=1;" vertex="1" parent="1">
           <mxGeometry x="40" y="380" width="240" height="140" as="geometry" />
         </mxCell>
         <mxCell id="inside" value="Inside" style="whiteSpace=wrap;html=1;rotation=10;" vertex="1" parent="tray">

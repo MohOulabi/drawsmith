@@ -18,7 +18,7 @@ Every built-in at once, with Mermaid's `architecture-beta` names (`disk`, `inter
 import { builtinIconSet } from '@drawsmith/icons/all';
 ```
 
-The drawings come from [Lucide](https://lucide.dev) (ISC) and, for `actor` and `certificate`, [Phosphor](https://phosphoricons.com) (MIT, regular weight). Each icon says which in `library` and `original`; `THIRD-PARTY-NOTICES.md` holds both licences. They are generated into `src/glyphs` by `bun run generate` from the libraries, which are dev dependencies only.
+The drawings come from [Lucide](https://lucide.dev) (ISC) and, for `actor` and `certificate`, [Phosphor](https://phosphoricons.com) (MIT, regular weight). Each icon says which in `library` and `original`; `THIRD-PARTY-NOTICES.md` holds both licences. The package depends on neither library.
 
 A set says what a picker needs: `label` is the name shown for it and `names()` lists its icons in order. `createIconSet` takes a `label` and lists each icon you gave it once. The built-in set is labelled "Built-in" and lists all sixty.
 

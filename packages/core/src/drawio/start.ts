@@ -107,7 +107,8 @@ export function startDrawio(
   }
 }
 
-function failed(w: WarningList, error: unknown): DrawioEmpty {
+/** The result of a read that failed where it should not have. */
+export function failed(w: WarningList, error: unknown): DrawioEmpty {
   w.add(
     'internal-error',
     `The import failed: ${error instanceof Error ? error.message : String(error)}.`
@@ -115,7 +116,15 @@ function failed(w: WarningList, error: unknown): DrawioEmpty {
   return { status: 'empty', reason: 'not-drawio', warnings: w.done() };
 }
 
-function start(text: string, options: DrawioOptions, w: WarningList): Started {
+/** A file's page elements and pages, or the whole result when there is
+ *  nothing more to read. */
+export type Opened =
+  | { done: DrawioUnsupported | DrawioEmpty }
+  | { pageEls: XmlElement[]; pages: DrawioPage[] };
+
+/** Reads the text as far as its pages: what each `<diagram>` is and is
+ *  called. Shared by reading one page and reading the file whole. */
+export function openDrawio(text: string, w: WarningList): Opened {
   let source = text.trim();
   if (source === '')
     return { done: { status: 'empty', reason: 'empty', warnings: w.done() } };
@@ -158,9 +167,69 @@ function start(text: string, options: DrawioOptions, w: WarningList): Started {
     index,
     name: (el.attrs.get('name') ?? '').slice(0, 200),
   }));
+  return { pageEls, pages };
+}
+
+/** Where a page's model is: read already, compressed, or absent. */
+export type PageContent =
+  | { model: XmlElement }
+  | { compressed: string }
+  | { empty: true };
+
+/** The model of a page element, or its compressed content. */
+export function pageContent(pageEl: XmlElement): PageContent {
+  if (pageEl.name === 'mxGraphModel') return { model: pageEl };
+  const model = childNamed(pageEl, 'mxGraphModel');
+  if (model) return { model };
+  const content = pageEl.text.trim();
+  return content === '' ? { empty: true } : { compressed: content };
+}
+
+/** The model inside a page's inflated text, or null with a
+ *  `page-unreadable` warning; `why` says why it could not be inflated. */
+export function inflatedModel(
+  inflated: string | null,
+  why: string | undefined,
+  page: DrawioPage,
+  w: WarningList
+): XmlElement | null {
+  const unreadable = (reason: string): null => {
+    w.add(
+      'page-unreadable',
+      `The page "${page.name}" is compressed and could not be read: ${reason}.`,
+      undefined,
+      'warning',
+      { page: page.name }
+    );
+    return null;
+  };
+  if (inflated === null) return unreadable(why ?? 'unknown');
+  const inner = readXml(inflated.trim());
+  if (!inner.complete)
+    w.add(
+      'malformed-xml',
+      `The page "${page.name}" ends early or its tags do not match; what could be read was read.`,
+      undefined,
+      'warning',
+      { page: page.name }
+    );
+  if (inner.root?.name !== 'mxGraphModel')
+    return unreadable('it does not hold a diagram');
+  return inner.root;
+}
+
+/** The document of a page with nothing in it. */
+export function emptyPageDoc(): DiagramDoc {
+  return { version: 1, notation: { name: 'drawio' }, nodes: [], edges: [] };
+}
+
+function start(text: string, options: DrawioOptions, w: WarningList): Started {
+  const opened = openDrawio(text, w);
+  if ('done' in opened) return opened;
+  const { pageEls, pages } = opened;
   const empty = (page: DrawioPage): DrawioImported => ({
     status: 'ok',
-    doc: { version: 1, notation: { name: 'drawio' }, nodes: [], edges: [] },
+    doc: emptyPageDoc(),
     warnings: w.done(),
     page,
     pages,
@@ -203,44 +272,20 @@ function start(text: string, options: DrawioOptions, w: WarningList): Started {
       { count: pages.length, page: page.name }
     );
   }
-  const pageEl = pageEls[index] as XmlElement;
   const finishWith = (model: XmlElement): DrawioImported => {
     const fonts: DrawioFont[] = [];
     const doc = readPage(model, w, fonts);
     return { status: 'ok', doc, warnings: w.done(), page, pages, fonts };
   };
-  if (pageEl.name === 'mxGraphModel') return { done: finishWith(pageEl) };
-  const model = childNamed(pageEl, 'mxGraphModel');
-  if (model) return { done: finishWith(model) };
-  const content = pageEl.text.trim();
-  if (content === '') return { done: empty(page) };
+  const content = pageContent(pageEls[index] as XmlElement);
+  if ('model' in content) return { done: finishWith(content.model) };
+  if ('empty' in content) return { done: empty(page) };
   return {
-    compressed: content,
+    compressed: content.compressed,
     finish(inflated, why) {
       try {
-        const unreadable = (reason: string): DrawioImported => {
-          w.add(
-            'page-unreadable',
-            `The page "${page.name}" is compressed and could not be read: ${reason}.`,
-            undefined,
-            'warning',
-            { page: page.name }
-          );
-          return empty(page);
-        };
-        if (inflated === null) return unreadable(why ?? 'unknown');
-        const inner = readXml(inflated.trim());
-        if (!inner.complete)
-          w.add(
-            'malformed-xml',
-            `The page "${page.name}" ends early or its tags do not match; what could be read was read.`,
-            undefined,
-            'warning',
-            { page: page.name }
-          );
-        if (inner.root?.name !== 'mxGraphModel')
-          return unreadable('it does not hold a diagram');
-        return finishWith(inner.root);
+        const model = inflatedModel(inflated, why, page, w);
+        return model ? finishWith(model) : empty(page);
       } catch (error) {
         return failed(w, error);
       }

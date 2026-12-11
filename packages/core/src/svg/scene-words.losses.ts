@@ -91,17 +91,48 @@ export const HOST_SHAPE_WORDS: {
  */
 export const ROTATED_WORDS: {
   /** The angle of each turned node, in degrees: the four turned nodes of
-   *  the first row, the diamond, the box with the port, the hourglass and
-   *  the report. The member of the stack says 40 and is not turned. */
+   *  the first row, the diamond, the box with the port, the hourglass, the
+   *  report and the card mirrored both ways. The member of the
+   *  stack says 40 and is not turned, and a mirror adds no turn. */
   turns: readonly string[];
   /** How far each node's copies are moved among its turned elements, so
    *  that the shadow falls 6 units down the page under every one: upright,
-   *  then at 45, 90, 180 and 30 degrees. */
+   *  then at 45, 90, 180 and 30 degrees, then the delay mirrored
+   *  across, whose copies are mirrored and not moved otherwise, and the
+   *  card mirrored both ways and turned 30 degrees. */
   offsets: readonly string[];
 } = {
-  turns: ['45', '90', '180', '30', '20', '90', '35', '15'],
-  offsets: ['0 6', '4.24 4.24', '6 0', '0 -6', '3 5.2'],
+  turns: ['45', '90', '180', '30', '20', '90', '35', '15', '30'],
+  offsets: ['0 6', '4.24 4.24', '6 0', '0 -6', '3 5.2', '0 6', '3 5.2'],
 };
+
+/**
+ * The dash patterns of the dashed outlines of `sceneWords`, in the order
+ * an output that draws the scene writes them: the frame that casts, then
+ * the plain node, each in the default theme's dash for lines. Every
+ * output keeps them: the tests of the SVG, the flat SVG and the PDF read
+ * them.
+ */
+export const OUTLINE_DASHES: readonly string[] = ['4 4', '4 4'];
+
+/**
+ * The dash patterns of the `dashes` document, in the order an output that
+ * draws the scene writes them: the dotted frame, the dotted line, the
+ * dashed line, the thicker dotted line, then the dashed node, the dotted
+ * node in the frame and the dotted diamond, the dots in the default
+ * theme's dot for lines. The node with dots on a solid outline writes
+ * none. Every output keeps them: the tests of the SVG, the flat SVG and
+ * the PDF read them, and the PNG is held to its pixels.
+ */
+export const DASH_STYLE_PATTERNS: readonly string[] = [
+  '1.5 3',
+  '1.5 3',
+  '4 4',
+  '1.5 3',
+  '4 4',
+  '1.5 3',
+  '1.5 3',
+];
 
 /** What a Mermaid writer makes of the document. */
 export interface MermaidLosses {
@@ -113,13 +144,16 @@ export interface MermaidLosses {
    *  shadow are never written: each is among the `dropped` ones, by its
    *  own name where the type writes style properties and with the whole
    *  style where it writes none. The turned node's angle is one more
-   *  `dropped` wherever the node is written. */
+   *  `dropped` wherever the node is written. A dashed outline is written
+   *  as `stroke-dasharray` where the type writes style properties, and
+   *  is one more `dropped` in C4, which has no word for it; a frame's
+   *  padding is one more `dropped` where the type writes styles. */
   warnings: Readonly<Record<string, number>>;
 }
 
 /** Every Mermaid type `toMermaid` writes, asked for by name. */
 export const MERMAID_LOSSES: Record<string, MermaidLosses> = {
-  flowchart: { link: true, warnings: { dropped: 6 } },
+  flowchart: { link: true, warnings: { dropped: 7 } },
   sequence: { link: false, warnings: { 'written-as': 1, skipped: 16 } },
   class: {
     link: true,
@@ -143,7 +177,7 @@ export const MERMAID_LOSSES: Record<string, MermaidLosses> = {
     link: false,
     warnings: {
       'written-as': 1,
-      dropped: 10,
+      dropped: 11,
       'not-reimported': 1,
       approximate: 1,
     },
@@ -161,7 +195,7 @@ export const MERMAID_LOSSES: Record<string, MermaidLosses> = {
     link: true,
     warnings: {
       'written-as': 1,
-      dropped: 7,
+      dropped: 9,
       'not-reimported': 2,
       approximate: 3,
     },

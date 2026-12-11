@@ -7,7 +7,13 @@
 // made and the command a drag runs.
 
 import type { DiagramDoc, Id, Point, Rect } from '@drawsmith/core';
-import { lookup } from '@drawsmith/core/edit';
+import {
+  type AskedResizeArgs,
+  askOnResize,
+  contextFor,
+  lookup,
+  resizeQuestion,
+} from '@drawsmith/core/edit';
 import {
   cosSin,
   isTurned,
@@ -192,6 +198,41 @@ export function resizeTurned(
   return { x: next.x, y: next.y, w: next.w, h: next.h };
 }
 
+/**
+ * `args` of the resize command `name` for one frame of a drag, as the
+ * store's `onResize` answers it: with the boxes it answered and
+ * `source: 'pointer'`, so the store does not ask again; null when it
+ * refuses. The command plans the question, so `args` gives the boxes as
+ * they were at the press (`from` for `resize`, `boxes` and `from` for
+ * `resizeSelection`), and the host is told where the drag began.
+ */
+export function askedFrame<A extends AskedResizeArgs>(
+  ctx: GestureContext,
+  name: 'resize' | 'resizeSelection',
+  args: A
+): A | null {
+  const mine: A = { ...args, source: 'pointer' };
+  const st = ctx.store.getState();
+  const onResize = st.policy.onResize;
+  if (!onResize) return mine;
+  const q = resizeQuestion(
+    contextFor(st.doc, {
+      selection: st.selection,
+      entered: st.entered,
+      policy: st.policy,
+      layouts: st.layouts,
+      defaultLayout: st.defaultLayout,
+      kinds: st.kinds,
+    }),
+    name,
+    args
+  );
+  if (!q) return mine;
+  const said = askOnResize(onResize, { ...q, via: 'pointer' });
+  if (said === false) return null;
+  return Object.keys(said).length > 0 ? { ...mine, answered: said } : mine;
+}
+
 /** A box by its edges, as a handle drag moves them. */
 export interface Edges {
   l: number;
@@ -224,8 +265,12 @@ export interface HandleKind<T extends HandleTarget, S> {
   /** The box to apply for the edges the pointer asks for: never smaller
    *  than allowed, in whole units. */
   fit(t: T, state: S, asked: Edges, handle: SnapHandle, mods: HandleMods): Rect;
-  /** Applies `box` as one frame of the live edit. */
-  apply(edit: LiveEdit, t: T, state: S, box: Rect): void;
+  /** Applies `box` as one frame of the live edit; false when the host's
+   *  `onResize` refused it (see `askedFrame`), which leaves the frame
+   *  before. */
+  apply(edit: LiveEdit, t: T, state: S, box: Rect): boolean | undefined;
+  /** Runs once a drag of `t` has ended and its step is stored. */
+  ended?(t: T): void;
 }
 
 interface Run<T, S> {
@@ -239,6 +284,8 @@ interface Run<T, S> {
   last: Point;
   /** The box last applied. */
   applied: Rect;
+  /** Whether the host's refusal has been said in this drag. */
+  said: boolean;
 }
 
 /** The box of `t` with its angle, as the turning helpers take it. */
@@ -366,7 +413,12 @@ export function handleGesture<T extends HandleTarget, S>(
       return;
     }
     r.applied = b;
-    if (r.edit) kind.apply(r.edit, r.target, r.state as S, b);
+    if (!r.edit || kind.apply(r.edit, r.target, r.state as S, b) !== false)
+      return;
+    // Refused: the frame before stands, and the refusal is said once.
+    if (!r.said) ctx.announce(ctx.labels().resizeRefused);
+    r.said = true;
+    if (changed) ctx.changed();
   }
 
   return {
@@ -415,6 +467,7 @@ export function handleGesture<T extends HandleTarget, S>(
         pending: null,
         last: input.at,
         applied: now.box,
+        said: false,
       };
       dead = false;
       alt = input.alt;
@@ -447,6 +500,7 @@ export function handleGesture<T extends HandleTarget, S>(
       if (r.pending) apply(r);
       guides.show(NO_GUIDES);
       r.edit.commit();
+      kind.ended?.(r.target);
     },
     cancel() {
       const r = run;

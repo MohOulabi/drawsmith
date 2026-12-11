@@ -11,7 +11,10 @@
    every other edge it crosses and every frame border it passes; with a
    `border` cost, a step that runs alongside a frame border, nearer to it
    than the margin, costs that much more for each unit of its length, so a
-   route keeps clear of a border where it can. The
+   route keeps clear of a border where it can; a step straight out of or
+   into an end, on the line the end fixes, pays no more, since it is
+   beside the border only because its end is (unless that line is on the
+   border itself). The
    estimate still to go is the Manhattan distance plus the fewest bends and
    frame borders the goal still needs, which never overestimates, so the
    route found is the cheapest one (on very large grids the distance part
@@ -20,7 +23,7 @@
    All search tables are typed arrays kept between searches; a stamp per
    search marks which entries are current, so nothing is cleared. */
 
-import { DX, DY } from './geom';
+import { crossCount, DX, DY } from './geom';
 import type { Box, Point } from './types';
 
 /** A place a route can start or end. */
@@ -69,6 +72,9 @@ export interface Costs {
    *  the length. */
   border: number;
   hysteresis: number;
+  /** Whether a terminal's straight run pays for the edges it crosses, as
+   *  a step does. */
+  runs: boolean;
   /** At least this weight on the distance estimate: above 1 trades a
    *  slightly longer route for a much shorter search. */
   greed: number;
@@ -357,6 +363,22 @@ export class Searcher {
     }
 
     const { bend, crossing, frame } = this.costs;
+    /* How many other edges a terminal's straight run, from its port to
+       its stub, crosses: the search never steps along it, so it pays for
+       them as part of choosing the terminal. */
+    const runCrossings = (t: Terminal): number => {
+      let n = 0;
+      if (crossing && this.costs.runs)
+        for (let k = 0; k < o.length; k += 4)
+          n += crossCount(
+            [t.port, t.stub],
+            [
+              { x: o[k] as number, y: o[k + 1] as number },
+              { x: o[k + 2] as number, y: o[k + 3] as number },
+            ]
+          );
+      return n;
+    };
     const cheap = 1 - this.costs.hysteresis;
     const greed = Math.max(
       this.costs.greed,
@@ -364,9 +386,57 @@ export class Searcher {
     );
     const goals = s.goals
       .map(q => ({ q, k: at(q.stub), a: q.d < 0 ? -1 : (q.d + 2) & 3 }))
-      .filter(q => q.k >= 0);
+      .filter(q => q.k >= 0)
+      .map(q => {
+        const rc = runCrossings(q.q);
+        return { ...q, rc, extra: q.q.extra + rc * crossing };
+      });
     if (goals.length === 0) return null;
     const goalMask = goals.map(q => mask[q.k] as number);
+    /* The ends whose line runs beside a border and not on one: a step
+       straight out of such a start or straight into such a goal, on the
+       line its end fixes, lies beside the border only because its end
+       does, so it pays no border toll. A line on a border would read as
+       the border, and still pays. */
+    const onBorder = (p: Point, d: number): boolean =>
+      s.frames.some(f =>
+        DX[d]
+          ? Math.abs(p.y - f.y) < 0.5 || Math.abs(p.y - f.y - f.h) < 0.5
+          : Math.abs(p.x - f.x) < 0.5 || Math.abs(p.x - f.x - f.w) < 0.5
+      );
+    const outOf =
+      this.costs.border > 0
+        ? s.starts.filter(t => t.d >= 0 && !onBorder(t.stub, t.d))
+        : [];
+    const into =
+      this.costs.border > 0
+        ? goals.filter(g => g.a >= 0 && !onBorder(g.q.stub, g.a))
+        : [];
+    const endLine = (
+      x0: number,
+      y0: number,
+      x1: number,
+      y1: number,
+      d: number
+    ): boolean => {
+      const dx = DX[d] as number;
+      const dy = DY[d] as number;
+      for (const t of outOf)
+        if (
+          t.d === d &&
+          (dx ? y0 === t.stub.y : x0 === t.stub.x) &&
+          (x0 - t.stub.x) * dx + (y0 - t.stub.y) * dy >= 0
+        )
+          return true;
+      for (const { q, a } of into)
+        if (
+          a === d &&
+          (dx ? y1 === q.stub.y : x1 === q.stub.x) &&
+          (q.stub.x - x1) * dx + (q.stub.y - y1) * dy >= 0
+        )
+          return true;
+      return false;
+    };
     const h = (x: number, y: number, d: number, mk: number): number => {
       let best = Number.POSITIVE_INFINITY;
       for (let n = 0; n < goals.length; n++) {
@@ -399,19 +469,21 @@ export class Searcher {
     const parent = this.parent;
     const seen = this.seen;
     this.hn = 0;
-    const startOf = new Map<number, Point>();
+    const startOf = new Map<number, { port: Point; rc: number }>();
     for (const t of s.starts) {
       const k = at(t.stub);
       if (k < 0 || (flags[k] as number) & P_BLOCKED) continue;
+      const rc = runCrossings(t);
+      const extra = t.extra + rc * crossing;
       for (let d = 0; d < 4; d++) {
         if (t.d >= 0 && d !== t.d) continue;
         const st = k * 4 + d;
-        if (seen[st] === stamp && (g[st] as number) <= t.extra) continue;
+        if (seen[st] === stamp && (g[st] as number) <= extra) continue;
         seen[st] = stamp;
-        g[st] = t.extra;
+        g[st] = extra;
         parent[st] = -1;
-        startOf.set(st, t.port);
-        this.push(t.extra + h(t.stub.x, t.stub.y, d, mask[k] as number), st);
+        startOf.set(st, { port: t.port, rc });
+        this.push(extra + h(t.stub.x, t.stub.y, d, mask[k] as number), st);
       }
     }
 
@@ -428,7 +500,7 @@ export class Searcher {
         if (goal.k === k && (goal.a < 0 || goal.a === d)) {
           const pts: Point[] = [goal.q.port];
           let cur = st;
-          let crossings = 0;
+          let crossings = goal.rc;
           for (;;) {
             const ck = cur >> 2;
             const ci = (ck / ny) | 0;
@@ -442,7 +514,9 @@ export class Searcher {
               ] as number;
             cur = pr;
           }
-          pts.push(startOf.get(cur) as Point);
+          const start = startOf.get(cur) as { port: Point; rc: number };
+          pts.push(start.port);
+          crossings += start.rc;
           return { points: pts.reverse(), cost: gs, crossings };
         }
       const x = xs[i] as number;
@@ -467,7 +541,8 @@ export class Searcher {
         const nxv = xs[ni] as number;
         const nyv = ys[nj] as number;
         let len = Math.abs(nxv - x) + Math.abs(nyv - y);
-        if (sf & (horizontal ? H_NEAR : V_NEAR)) len *= 1 + this.costs.border;
+        if (sf & (horizontal ? H_NEAR : V_NEAR) && !endLine(x, y, nxv, nyv, nd))
+          len *= 1 + this.costs.border;
         if (sf & (horizontal ? H_PREV : V_PREV)) len *= cheap;
         let c = gs + len + (nd === d ? 0 : bend);
         const cr = horizontal ? (hC[sk] as number) : (vC[sk] as number);
@@ -477,10 +552,10 @@ export class Searcher {
         if (nm !== om) c += popcount(nm ^ om) * frame;
         for (const goal of goals) {
           if (goal.k !== nk) continue;
-          if (goal.a < 0 || goal.a === nd) c += goal.q.extra;
+          if (goal.a < 0 || goal.a === nd) c += goal.extra;
           else if (nd !== ((goal.a + 2) & 3)) {
             // Arriving across the goal's line: turn there, into the port.
-            const turned = c + bend + goal.q.extra;
+            const turned = c + bend + goal.extra;
             const ts = nk * 4 + goal.a;
             if (seen[ts] !== stamp || (g[ts] as number) > turned) {
               seen[ts] = stamp;

@@ -133,6 +133,21 @@
     },
     {
       "entry": "packages/core/src/index.ts",
+      "mustNotReach": ["packages/core/src/file"],
+      "reason": "a file of pages is an envelope around documents, read and changed through @drawsmith/core/file, so a page that shows one document never loads it"
+    },
+    {
+      "entry": "packages/core/src/svg/index.ts",
+      "mustNotReach": ["packages/core/src/file"],
+      "reason": "a file of pages is an envelope around documents, read and changed through @drawsmith/core/file, so a page that shows one document never loads it"
+    },
+    {
+      "entry": "packages/core/src/layout/index.ts",
+      "mustNotReach": ["packages/core/src/file"],
+      "reason": "a file of pages is an envelope around documents, read and changed through @drawsmith/core/file, so a page that shows one document never loads it"
+    },
+    {
+      "entry": "packages/core/src/index.ts",
       "mustNotReach": ["packages/core/src/render"],
       "reason": "drawing a source to an SVG string in one call holds Mermaid, layout and the renderer together for servers and build steps; it is @drawsmith/core/render, and no entry a browser page loads reaches it"
     },

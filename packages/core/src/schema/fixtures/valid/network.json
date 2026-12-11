@@ -99,6 +99,8 @@
         "fill": "#ecfdf5",
         "textColor": "#065f46",
         "strokeWidth": 1,
+        "dash": true,
+        "padding": { "t": 8, "l": 24 },
         "radius": 16,
         "opacity": 0.9,
         "shadow": "high",

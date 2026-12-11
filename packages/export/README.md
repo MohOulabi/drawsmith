@@ -94,7 +94,7 @@ Emoji come from the reader's system in a page, in colour, as the canvas draws th
 
 ### In an editor's export dialog
 
-`pngExporter(options)` makes an exporter for the export dialog of Lineweight's editor (the design system's, copied from the repository's shadcn registry). The editor does not depend on this package; you pass the exporter in through `exporters`, as one `Exporter` among the defaults:
+`pngExporter(options)` makes an exporter for the export dialog of Lineweight's editor (the design system's editor, which a host copies into its app with the shadcn command line). The editor does not depend on this package; you pass the exporter in through `exporters`, as one `Exporter` among the defaults:
 
 ```tsx
 import { pngExporter } from '@drawsmith/export/browser';
@@ -161,19 +161,3 @@ A renderer of your own that draws the flat SVG must have the fonts registered un
 `checkFlatSvg(svg, options)` lists what a strict renderer would still draw wrongly in an SVG (variables, `color-mix()`, `context-stroke`, `auto-start-reverse`, `foreignObject`, `<style>`, classes, `direction`, and families or weights with no face), one line each, or an empty list.
 
 `renderSvg` writes no markers, no `foreignObject` and no lines as `tspan`s, so the flattener leaves those as they are and `checkFlatSvg` names them. resvg sets digits inside Arabic text slightly wider than Chrome does.
-
-## Checks
-
-From this folder:
-
-```sh
-bun run test               # unit tests, the corpus in every colors mode, golden flat SVGs, the PNG entries
-bun run check:determinism  # the same flat SVG in Node, Bun and headless Chrome; the same PNG bytes in Node and Bun (build first)
-bun run check:pixels       # each PNG of the server entry against Chrome's picture of the original; wasm against server
-bun run stock-take         # what renderSvg writes, against what resvg draws wrongly
-bun run pixel-hashes       # record the pixel hashes of the small diagrams the tests hold, for this machine
-```
-
-The pixel comparison writes a page of the worst cases to `.check/compare/index.html`. Both browser checks skip when Chrome is not found; set `CHROME_PATH` to point at one.
-
-The tests hold a few small diagrams to a hash of their decoded pixels, recorded for each platform in `src/node/__golden__/pixels.json`; on a platform with none recorded they are skipped. After a deliberate change to drawing, fonts or resvg, look at the comparison page, then run `bun run pixel-hashes` and commit the file.

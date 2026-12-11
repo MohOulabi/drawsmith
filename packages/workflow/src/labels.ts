@@ -21,6 +21,7 @@ export const WORKFLOW_LABELS: WorkflowLabels = {
   },
   stepTypes: {},
   ports: {},
+  kind: 'Workflow',
 };
 
 /** `labels` over the English words, key by key in each part. */
@@ -32,5 +33,6 @@ export function mergeLabels(
     findings: { ...WORKFLOW_LABELS.findings, ...labels?.findings },
     stepTypes: { ...WORKFLOW_LABELS.stepTypes, ...labels?.stepTypes },
     ports: { ...WORKFLOW_LABELS.ports, ...labels?.ports },
+    kind: labels?.kind ?? WORKFLOW_LABELS.kind ?? 'Workflow',
   };
 }

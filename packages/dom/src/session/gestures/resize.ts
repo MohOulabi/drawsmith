@@ -36,11 +36,13 @@ import {
   editingOf,
   lookup,
   moveLifeline,
+  type ResizeArgs,
   resize,
   sequenceOf,
 } from '@drawsmith/core/edit';
 import { placeLifeline, spacedStart } from '@drawsmith/core/kinds';
 import { isSeated, lockedBy } from '@drawsmith/core/svg';
+import { stepLabel } from '../../labels';
 import type { SnapHandle } from '../../snap';
 import { bentLineEnds } from '../boxes';
 import { type KindPlace, kindContext, kindPlaceOf } from '../kind-landing';
@@ -48,6 +50,7 @@ import { frameLimits, type Limits, nodeLimits } from '../limits';
 import type { Picture } from '../picture';
 import {
   alone,
+  askedFrame,
   type Edges,
   type HandleMods,
   type HandleTarget,
@@ -75,7 +78,7 @@ const HEADER_HANDLES: ReadonlySet<string> = new Set([
 
 /** The element whose handles are shown: the one selected element, lines
  *  selected with it aside, when it is a node or a drawn frame, not
- *  locked, whose box is the document's and no rule's, or a lifeline's
+ *  locked, whose box is the document's and no rule's (`bySize`), or a lifeline's
  *  header. */
 function resizable(
   picture: Picture | null,
@@ -94,7 +97,7 @@ function resizable(
   if (
     found.kind === 'node' &&
     found.el.shape === 'lifeline' &&
-    editing.model === 'sequence'
+    editing.drawnAs === 'sequence'
   ) {
     const b = picture.node(id);
     return b
@@ -102,10 +105,11 @@ function resizable(
       : null;
   }
   // A stack sizes itself round its members, and seats them; a region whose
-  // rule places its members sizes them too.
+  // rule places its members sizes them too, as does a layout that gives
+  // every node its size.
   if (
     isSeated(doc, id) ||
-    !editing.byPosition ||
+    !editing.bySize ||
     (found.kind === 'group' && found.el.layout?.name === 'stack')
   )
     return null;
@@ -150,7 +154,9 @@ export const createResize: GestureFactory = ctx => {
       const doc = ctx.store.getState().doc;
       const found = lookup(doc, t.id);
       if (!found || found.kind === 'edge') return null;
-      const region = t.header ? sequenceOf(doc, t.id)?.region : null;
+      const region = t.header
+        ? sequenceOf(doc, t.id, ctx.store.getState().kinds)?.region
+        : null;
       const place = region ? kindPlaceOf(ctx, doc, t.id) : undefined;
       const unit = place && kindContext(ctx, place, doc);
       held = place && unit ? { place, start: unit.start } : null;
@@ -168,8 +174,17 @@ export const createResize: GestureFactory = ctx => {
         mods
       ),
     apply(edit, t, _lim, box) {
-      edit.run(resize, { id: t.id, box, boxes: endBoxes(ctx, t.id) });
-      if (!t.header || !spaced || !held) return;
+      // Asked of the host with the box at the press; a lifeline's header
+      // is the layout's to place, and is not asked.
+      const args = askedFrame<ResizeArgs>(ctx, 'resize', {
+        id: t.id,
+        box,
+        boxes: endBoxes(ctx, t.id),
+        from: t.box,
+      });
+      if (!args) return false;
+      edit.run(resize, args);
+      if (!t.header || !spaced || !held) return undefined;
       // The header is now its new size where the layout centres it: put
       // its tail under the new middle, the others where they were.
       const unit = kindContext(
@@ -181,6 +196,15 @@ export const createResize: GestureFactory = ctx => {
       const placed =
         unit && placeLifeline(unit, spaced, { id: t.id, x: box.x + box.w / 2 });
       if (placed) edit.run(moveLifeline, placed.args);
+      return undefined;
+    },
+    ended(t) {
+      // A header's step is said as a node's resize is named, since the
+      // header stays selected and nothing else would say it.
+      if (!t.header) return;
+      const step = ctx.store.getState().history.undo[0]?.name;
+      if (step?.command === 'resize' && step.ids?.includes(t.id))
+        ctx.announce(stepLabel(step, ctx.labels()));
     },
   });
 };

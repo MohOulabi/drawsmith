@@ -1,14 +1,19 @@
 'use client';
 
 import type { Color, DiagramDoc, HexColor, PaletteKey } from '@drawsmith/core';
-import { MIXED, type Mixed, useStyle } from '@drawsmith/react/edit';
+import { MIXED, type Mixed } from '@drawsmith/react/edit';
 import { Direction, RadioGroup as RadioGroupPrimitive } from 'radix-ui';
 import * as React from 'react';
 import { ColourPicker } from '@/components/colour-picker';
 import { FIELD_LABEL, useRead } from '@/components/editor/fields';
 import { useEditorLabels } from '@/components/editor/labels';
 import { ChevronDownIcon } from '@/components/icons/chevron-down';
-import { PIGMENT_SWATCH, PIGMENTS } from '@/components/swatch-picker';
+import {
+  PIGMENTS,
+  type Swatches,
+  swatchStyle,
+  useSwatches,
+} from '@/components/swatch-picker';
 import {
   Popover,
   PopoverAnchor,
@@ -75,8 +80,19 @@ function swatchValue(value: Color | null | Mixed): string {
   return isPigment(value) ? value : (readHex(value) ?? value);
 }
 
-/** A small square of a colour: a pigment, a hex colour, the theme's own
- *  (a square crossed by a hairline) or several (a dash). */
+/** The name a person reads for a pigment: the editor's own word for it,
+ *  else the theme's name. */
+function pigmentName(
+  pigments: Partial<Record<PaletteKey, string>> | undefined,
+  swatches: Swatches,
+  key: PaletteKey
+): string {
+  return pigments?.[key] ?? swatches[key].name;
+}
+
+/** A small square of a colour: a pigment as the theme draws it, a hex
+ *  colour, the theme's own (a square crossed by a hairline) or several
+ *  (a dash). */
 function Chip({
   value,
   className,
@@ -84,6 +100,7 @@ function Chip({
   value: Color | null | Mixed;
   className?: string;
 }): React.JSX.Element {
+  const swatches = useSwatches();
   const pigment = isPigment(value) ? value : null;
   return (
     <span
@@ -91,13 +108,15 @@ function Chip({
       aria-hidden='true'
       className={cn(
         'relative size-4 shrink-0 overflow-hidden rounded-soft border border-rule-strong',
-        pigment ? PIGMENT_SWATCH[pigment] : 'bg-ground-raised',
+        typeof value === 'string' ? undefined : 'bg-ground-raised',
         className
       )}
       style={
-        typeof value === 'string' && !pigment
-          ? { backgroundColor: value }
-          : undefined
+        pigment
+          ? swatchStyle(swatches[pigment])
+          : typeof value === 'string'
+            ? { backgroundColor: value }
+            : undefined
       }
     >
       {value === null || value === MIXED ? (
@@ -165,7 +184,7 @@ function BuiltInPicker({
   label,
 }: ColorPickerProps): React.JSX.Element {
   const words = useEditorLabels();
-  const { paletteNames } = useStyle();
+  const swatches = useSwatches();
   const probe = React.useRef<HTMLSpanElement>(null);
   const [drawn, setDrawn] = React.useState<HexColor | null>(null);
   const pigment = isPigment(value) ? value : null;
@@ -183,14 +202,15 @@ function BuiltInPicker({
       : value === null
         ? words.byDefault
         : pigment
-          ? (words.pigments ?? paletteNames)[pigment]
+          ? pigmentName(words.pigments, swatches, pigment)
           : undefined;
   return (
     <>
       <span
         ref={probe}
         aria-hidden='true'
-        className={cn('hidden', pigment && PIGMENT_SWATCH[pigment])}
+        className='hidden'
+        style={pigment ? swatchStyle(swatches[pigment]) : undefined}
       />
       <ColourPicker
         aria-label={label}
@@ -230,8 +250,7 @@ export function ColourChoices({
   colorPicker: Picker = BuiltInPicker,
 }: ColourChoicesProps): React.JSX.Element {
   const words = useEditorLabels();
-  const { paletteNames } = useStyle();
-  const names = words.pigments ?? paletteNames;
+  const swatches = useSwatches();
   return (
     <>
       <RadioGroupPrimitive.Root
@@ -267,8 +286,8 @@ export function ColourChoices({
           <Swatch
             key={key}
             value={key}
-            name={names[key]}
-            className={PIGMENT_SWATCH[key]}
+            name={pigmentName(words.pigments, swatches, key)}
+            style={swatchStyle(swatches[key])}
           />
         ))}
       </RadioGroupPrimitive.Root>
@@ -317,8 +336,7 @@ export function ColourField({
   className,
 }: ColourFieldProps): React.JSX.Element {
   const words = useEditorLabels();
-  const { paletteNames } = useStyle();
-  const names = words.pigments ?? paletteNames;
+  const swatches = useSwatches();
   const id = React.useId();
   const [open, setOpen] = React.useState(false);
   // The popover opens beside the row, over the canvas next to the panel.
@@ -330,7 +348,7 @@ export function ColourField({
       : value === null
         ? words.byDefault
         : pigment
-          ? names[pigment]
+          ? pigmentName(words.pigments, swatches, pigment)
           : (readHex(value) ?? value);
   return (
     <Popover open={open} onOpenChange={setOpen}>

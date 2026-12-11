@@ -41,6 +41,10 @@ export type HandleState = Looks.HandleState;
  *  `points`. */
 export type SelectionItem = WithDefault<Looks.SelectionItem>;
 
+/** The selected row of a table or a class box, drawn from its band's own
+ *  corner and turned with the node. */
+export type SelectedRowItem = WithDefault<Looks.SelectedRowItem>;
+
 /** The selection rectangle, drawn from its own corner. */
 export type MarqueeItem = WithDefault<Looks.MarqueeItem>;
 
@@ -86,6 +90,7 @@ export type HoldRingItem = WithDefault<Looks.HoldRingItem>;
 /** The item each overlay's function is given, by the overlay's name. */
 export interface OverlayItems {
   selection: SelectionItem;
+  selectedRow: SelectedRowItem;
   marquee: MarqueeItem;
   guides: GuideItem;
   resizeHandles: ResizeHandleItem;
@@ -254,6 +259,13 @@ function Selection(props: OverlayProps<SelectionItem>): null {
   return useSaid('selection', 'Selection', props);
 }
 
+/** The band over the selected row of a table or a class box. Removed, a
+ *  row is still selected by a click and worked on by keys, and the
+ *  status region still says it. */
+function SelectedRow(props: OverlayProps<SelectedRowItem>): null {
+  return useSaid('selectedRow', 'SelectedRow', props);
+}
+
 /** The selection rectangle. Removed, a drag still selects. */
 function Marquee(props: OverlayProps<MarqueeItem>): null {
   return useSaid('marquee', 'Marquee', props);
@@ -342,6 +354,7 @@ function Status(props: OverlaySwitchProps): null {
  *  under: `<Canvas.Selection />`. */
 export interface OverlayComponents {
   Selection: (props: OverlayProps<SelectionItem>) => null;
+  SelectedRow: (props: OverlayProps<SelectedRowItem>) => null;
   Marquee: (props: OverlayProps<MarqueeItem>) => null;
   Guides: (props: OverlayProps<GuideItem>) => null;
   ResizeHandles: (props: OverlayProps<ResizeHandleItem>) => null;
@@ -361,6 +374,7 @@ export interface OverlayComponents {
 
 export const OVERLAY_COMPONENTS: OverlayComponents = {
   Selection,
+  SelectedRow,
   Marquee,
   Guides,
   ResizeHandles,

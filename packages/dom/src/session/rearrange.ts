@@ -50,6 +50,7 @@ export interface RearrangeDeps {
     | 'layouts'
     | 'defaultLayout'
     | 'kinds'
+    | 'reading'
   >;
   /** The picture the next one glides from, or null for none. */
   glideFrom(picture: Picture | null): void;
@@ -126,9 +127,11 @@ export function createRearrange(deps: RearrangeDeps): Rearrange {
     for (const t of p.measured.sizes.groupTitles)
       titles[t.id] = { w: t.w, h: t.h };
     deps.glideFrom(p);
+    const pad = p.measured.sizes.framePadding;
     const out = store.run(run as Command<unknown>, {
       ...(args as object),
       titles,
+      ...(pad === undefined ? {} : { framePadding: pad }),
     });
     if (!out.ok || !out.changed) {
       deps.glideFrom(null);

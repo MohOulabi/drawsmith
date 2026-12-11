@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { validateDoc } from '../schema';
 import { fastestOf } from '../schema/test-timing';
-import { fromDrawio } from '.';
+import { validateFile } from '../schema/validate-file';
+import { fromDrawio, fromDrawioFile } from '.';
 import { startDrawio } from './start';
 import { compressFile, DRAWIO_FIXTURES, fixture } from './test-helpers';
 
@@ -62,11 +63,16 @@ function randomXml(next: () => number, length: number): string {
   return out;
 }
 
-/** Reads text, failing the test on a throw or an invalid document. */
+/** Reads text one page and whole, failing the test on a throw, an
+ *  invalid document or an invalid file. */
 async function check(text: string): Promise<void> {
   const result = await fromDrawio(text);
   if (result.status === 'ok')
     expect(validateDoc(result.doc).ok, text.slice(0, 200)).toBe(true);
+  const whole = await fromDrawioFile(text);
+  expect(whole.status, text.slice(0, 200)).toBe(result.status);
+  if (whole.status === 'ok')
+    expect(validateFile(whole.file).ok, text.slice(0, 200)).toBe(true);
 }
 
 describe('any input', { timeout: 60_000 }, () => {

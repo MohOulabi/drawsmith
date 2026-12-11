@@ -31,6 +31,7 @@ import type {
 import { kindProblems } from '../kinds/problems';
 import { shapesWithKinds } from '../kinds/shapes';
 import { kindUnit, unmetNeeds } from '../kinds/unit';
+import { wordsWithNumbers } from '../kinds/words';
 import type {
   DiagramDoc,
   DiagramEdge,
@@ -60,6 +61,9 @@ export interface TestKindOptions {
   /** The points each line is drawn through. Absent: as the kind's layout
    *  draws them, else a straight line between the middles of its ends. */
   readonly lines?: Readonly<Record<Id, readonly Point[]>>;
+  /** How the page reads, which the kind's layout is told
+   *  (`LayoutOptions.reading`). Absent: left to right. */
+  readonly reading?: 'ltr' | 'rtl';
   /** The size a node is laid out at, since nothing is measured here.
    *  Absent: its own `w` and `h`, else 120 by 40. */
   size?(node: DiagramNode): { w: number; h: number };
@@ -275,6 +279,7 @@ function laidOut(
   return layout.runNow(JSON.parse(JSON.stringify(doc)) as DiagramDoc, {
     shapes: shapeRegistry(shapesWithKinds(undefined, [kind])),
     sizes: sizesOf(doc, options),
+    ...(options.reading === 'rtl' ? { reading: 'rtl' as const } : {}),
   });
 }
 
@@ -370,8 +375,10 @@ function tested(
     if (!u) throw new Error('testKind: the document has no unit');
     return u;
   };
+  // The boxes and lines given hold while the document is the same one,
+  // as when only the selection changes.
   const next = (after: DiagramDoc, select: readonly Id[]): KindTest =>
-    tested(kind, after, select, options, false);
+    tested(kind, after, select, options, given && after === doc);
 
   const context = (
     start?: KindStart,
@@ -387,7 +394,7 @@ function tested(
       start: start ?? { doc: u.doc, boxes: now.boxes, lines: now.lines },
       memo,
       ...(handle !== undefined ? { handle } : {}),
-      words: { ...kind.words },
+      words: wordsWithNumbers({ ...kind.words }, String),
       number: n => String(n),
       origin: null,
       hit(at) {

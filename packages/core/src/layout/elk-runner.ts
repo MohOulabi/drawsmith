@@ -86,12 +86,19 @@ export const VITE_WORKER_ADVICE =
   "Vite's dev server moved @drawsmith/core into its cache, where the layout worker's file is not, so the layout ran on the page's main thread. In vite.config.ts add optimizeDeps: { exclude: ['@drawsmith/core'], include: ['@drawsmith/core > elkjs/lib/elk.bundled.js'] }; the docs page \"Show a diagram in a Vite app\" says why. A production build needs nothing.";
 
 /** Whether a module at `url` was moved into Vite's dev server's cache of
- *  packages, which no production build has. */
+ *  packages, which no production build has: `.vite/deps` by default, or a
+ *  `deps` folder of the host's own `cacheDir`, whose files Vite serves with
+ *  its `?v=` print. */
 export function inViteDevCache(url: string | undefined): boolean {
-  return typeof url === 'string' && url.includes('/.vite/deps/');
+  return (
+    typeof url === 'string' &&
+    (url.includes('/.vite/deps/') || /\/deps\/[^/?]+\.js\?v=\w+/.test(url))
+  );
 }
 
-let toldVite = false;
+/* Kept on the page's global object, so two copies of this module in one
+   page (one per bundle that holds it) still say it once. */
+const TOLD_VITE = Symbol.for('drawsmith.toldViteWorker');
 
 /** Says once on the console, and in the note, what a Vite dev server
  *  needs when the worker failed there. Elsewhere the note says what it
@@ -103,8 +110,9 @@ export function mainThreadNote(url: string | undefined): LayoutNote {
       'main-thread',
       'The layout worker could not start here, so the layout ran on the main thread. Pass a worker factory to keep it off the main thread.'
     );
-  if (!toldVite) {
-    toldVite = true;
+  const page = globalThis as { [TOLD_VITE]?: true };
+  if (!page[TOLD_VITE]) {
+    page[TOLD_VITE] = true;
     (
       globalThis as { console?: { warn?: (text: string) => void } }
     ).console?.warn?.(`drawsmith: ${VITE_WORKER_ADVICE}`);

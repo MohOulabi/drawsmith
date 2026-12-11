@@ -1,0 +1,74 @@
+---
+title: Give the editor pages
+description: Keep several diagrams in one file, each on a page of its own with its own undo, show them as tabs under the ready-made editor's canvas, link one page to another, and keep pages in an editor of your own.
+---
+
+By the end of this page your ready-made editor opens a file of two pages, Order and Payment, as tabs under its canvas. Each page keeps its own undo and its own view. A shape on one page links to the other, and the whole file is saved to your server as one piece of JSON.
+
+## Is this the one you want?
+
+- **Use this** when one diagram is not enough and the diagrams belong together, as a draw.io file with several tabs does.
+- **Several diagrams side by side on one canvas?** [Draw several diagrams together](/docs/guides/several-diagrams) keeps them in one document instead.
+- **Only saving one diagram?** [Add the ready-made editor to your app](/docs/guides/ready-made-editor) is enough.
+
+## What you need
+
+- The ready-made editor in your app, from [Add the ready-made editor to your app](/docs/guides/ready-made-editor). This page changes its page, its route, its editor component and its store, and adds the file it starts with.
+
+## The example
+
+<Example name='editor-pages-guide' />
+
+`lib/order-pages.json` and `app/own/paged-editor.tsx` are new. The other files are the ones the ready-made editor guide made, changed to hold a file.
+
+## What a file is
+
+A file is a list of pages around documents: `{ version: 1, pages }`, each page an `id`, a `name` you may leave out, and a `doc`, a whole document. The document format knows nothing of pages, so everything that reads or draws a document works on each page as it is. `coerceFile` from `@drawsmith/core/file` reads anything into a valid file, as `coerceDoc` does for a document. Given a plain document it gives back a file of one page, so diagrams you saved before keep opening.
+
+## Steps
+
+**1. Start from a file.** `lib/order-pages.json` holds two pages. The Payment node on the Order page has the link `#page=payment`, and the last node on the Payment page links back with `#page=order&element=done`.
+
+**2. Read and write the file.** The store reads with `coerceFile` and writes the file whole, in <Lines example='editor-pages-guide' file='lib/diagram-store.ts' mark='read' />. A diagram saved before pages comes back as a file of one page, so nothing needs moving. The route repairs what arrives the same way, in <Lines example='editor-pages-guide' file='app/api/diagram/route.ts' mark='route' />.
+
+**3. Give the editor the file.** `defaultFile` in place of `defaultDoc` turns the pages on, in <Lines example='editor-pages-guide' file='app/editor/diagram-editor.tsx' mark='file' />. `onFileChange` is called once at the end of each step with the whole file, never on every frame of a drag, so `save` sends one request after a burst of edits, in <Lines example='editor-pages-guide' file='app/editor/diagram-editor.tsx' mark='save' />.
+
+**4. Link one page to another.** A node's `link` of `#page=<id>` names a page of the file. In the inspector the link field offers the file's pages by name, and Go to Payment shows the page linked. With the hover card on, its link shows the page too. In a read-only editor a click on the node follows it. `#page=<id>&element=<id>` also selects that element and brings it to the middle of the view. `pageLink(id)` writes such a link and `readPageLink(href)` reads one.
+
+## Pages in an editor of your own
+
+An editor you built from `EditorRoot` and `Canvas` keeps pages with the helpers alone, in `app/own/paged-editor.tsx`. Each page gets a store of its own, made the first time the page is shown, in <Lines example='editor-pages-guide' file='app/own/paged-editor.tsx' mark='stores' />. Its listener writes the page back into the file with `setPageDoc` once a gesture ends. `addPage` gives back a new file with a page added, in <Lines example='editor-pages-guide' file='app/own/paged-editor.tsx' mark='add' />, and `renamePage`, `movePage`, `duplicatePage` and `removePage` work the same way. `EditorRoot` takes the page's store, keyed by the page, in <Lines example='editor-pages-guide' file='app/own/paged-editor.tsx' mark='root' />, and a button follows a selected node's page link, in <Lines example='editor-pages-guide' file='app/own/paged-editor.tsx' mark='follow' />.
+
+## Check it works
+
+1. Open `/editor`. Two tabs sit under the canvas, Order and Payment, and Order is shown.
+2. Drag Cart a little. Choose the Payment tab and drag Card payment. Go back to Order and press Undo: only Cart goes back. The Payment page keeps its change.
+3. Select Payment on the Order page and open the inspector. The link field names the Payment page. Choose Go to Payment and the Payment page is shown.
+4. Press the plus at the end of the strip. A new empty page is added after the one shown. Double-click its tab, type a name and press Enter.
+5. Choose the menu at the end of the strip, then Delete page. A line says the page was deleted, with Undo. Press Undo and the page is back where it was, with its own history.
+6. Reload. The file comes back with every page as you left it.
+
+## Options
+
+- **A file you hold yourself.** `file` with `onFileChange` keeps the file in your own state. A file you change from outside is shown as you give it.
+- **Keys on the strip.** The tabs are one stop on Tab's way. The arrows move between tabs, Enter shows a page, F2 renames it, Delete deletes it, and Alt with Shift and an arrow moves it. A drag along the strip moves it too.
+- **Import.** With pages, the import dialog opens every page of a draw.io file, or of a file of your own, in place of the pages you have, or adds them after them. Any other diagram goes in place of the page shown, beside what it holds, or onto a page of its own.
+- **Export.** JSON and draw.io write this page or every page. An exporter of your own does too when it says `pages: 'every'` and reads the context's `file`. A file opened from a plain document that still has one page is written as a plain document.
+- **Arabic.** Every word of the strip is in the editor's Arabic words, and the tabs read from the right.
+- **Your own part inside the editor.** `usePages()` from the editor's `pages.ts` gives the file, the page shown and the actions, or null without a file.
+
+## What this does not do
+
+- Find, the element list and the minimap work on the page shown. They do not search other pages.
+- A file holds at most the number of pages `FILE_LIMITS.pages` says. The plus adds no more past it.
+
+## Reference used
+
+- [Files with pages](/docs/reference/files-with-pages): `coerceFile`, the page helpers and page links
+- [The editor's props](/docs/reference/editor/editor#EditorProps): `file`, `defaultFile` and `onFileChange`
+- [Slots and states](/docs/reference/editor/slots#slots): the strip's slots
+
+## Next
+
+- **Add export formats:** [Add export formats to the editor](/docs/guides/editor-export).
+- **Open draw.io files:** [Read and write files](/docs/guides/files).

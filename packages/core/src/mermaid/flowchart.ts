@@ -26,6 +26,7 @@ import { LIMITS } from '../model/constants';
 import { wholeRunsToStyle } from '../model/runs';
 import type {
   ArrowHead,
+  DashStyle,
   DiagramDoc,
   DiagramEdge,
   DiagramGroup,
@@ -417,13 +418,22 @@ export function flowchartToDoc(d: FlowchartDiagram, w: Warnings): DiagramDoc {
     id: string,
     target: StyleTarget,
     base: NodeStyle & GroupStyle & EdgeStyle = {}
-  ): { style: NodeStyle & GroupStyle & EdgeStyle; dash?: boolean } => {
+  ): {
+    style: NodeStyle & GroupStyle & EdgeStyle;
+    dash?: boolean;
+    dashStyle?: DashStyle;
+  } => {
     const style = { ...base };
     let dash: boolean | undefined;
+    let dashStyle: DashStyle | undefined;
     const apply = (r: ReadStyle | undefined): void => {
       if (!r) return;
+      // A node's dash in one declaration replaces the dots of another.
+      if (r.style.dash !== undefined && r.style.dashStyle === undefined)
+        delete style.dashStyle;
       Object.assign(style, r.style);
       if (r.dash !== undefined) dash = r.dash;
+      if (r.dashStyle !== undefined) dashStyle = r.dashStyle;
     };
     if (target === 'node' && defs.has('default'))
       apply(
@@ -440,7 +450,11 @@ export function flowchartToDoc(d: FlowchartDiagram, w: Warnings): DiagramDoc {
       report(r, target, s.span);
       apply(r);
     }
-    return { style, ...(dash !== undefined ? { dash } : {}) };
+    return {
+      style,
+      ...(dash !== undefined ? { dash } : {}),
+      ...(dashStyle !== undefined ? { dashStyle } : {}),
+    };
   };
 
   // Clicks.
@@ -710,21 +724,24 @@ export function flowchartToDoc(d: FlowchartDiagram, w: Warnings): DiagramDoc {
     if (link.startHead !== 'none') edge.fromHead = HEADS[link.startHead];
     if (link.endHead !== 'arrow') edge.toHead = HEADS[link.endHead];
     let dash = link.stroke === 'dotted';
+    let dashStyle: DashStyle | undefined;
     let routing: Routing | undefined;
     const base: EdgeStyle =
       link.stroke === 'thick' ? { strokeWidth: THICK_WIDTH } : {};
-    const fromIds =
+    const fromIds: ReturnType<typeof styleFor> =
       link.id !== undefined
         ? styleFor(link.id, 'edge', base)
         : { style: { ...base } };
     const style: EdgeStyle = fromIds.style;
     if (fromIds.dash !== undefined) dash = fromIds.dash;
+    if (fromIds.dashStyle !== undefined) dashStyle = fromIds.dashStyle;
     for (const ls of [...defaultStyles, ...(indexStyles.get(e.index) ?? [])]) {
       if (ls.interpolate !== undefined)
         routing = curveRouting(ls.interpolate) ?? routing;
       const r = readStyle(ls.styles, 'edge');
       Object.assign(style, r.style);
       if (r.dash !== undefined) dash = r.dash;
+      if (r.dashStyle !== undefined) dashStyle = r.dashStyle;
     }
     for (const p of link.id !== undefined ? (props.get(link.id) ?? []) : [])
       for (const prop of p.props) {
@@ -741,6 +758,7 @@ export function flowchartToDoc(d: FlowchartDiagram, w: Warnings): DiagramDoc {
         }
       }
     if (dash) edge.dash = true;
+    if (dash && dashStyle === 'dotted') edge.dashStyle = 'dotted';
     if (routing) edge.routing = routing;
     if (Object.keys(style).length) edge.style = style;
     if (link.stroke === 'invisible') edge.hidden = true;

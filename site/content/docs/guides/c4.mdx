@@ -66,7 +66,7 @@ A C4 diagram is an ordinary diagram to the editor, placed by hand as a flowchart
 
 Each cause below comes with a warning that names its line. To read them, call `fromMermaid(text)` on your server and look at its `warnings`, or pass `onStateChange` to `Diagram` from a client file.
 
-Every C4 diagram gives two notes, even a correct one: Mermaid draws names in bold and boundaries with a dashed outline, and here both are plain. They say how the look differs, not that anything is wrong.
+A correct diagram gives no warning.
 
 - **A frame holds everything after it.** A boundary has no `}`. Close it on a line of its own. The warning is `unclosed-block`.
 - **A line you wrote is missing.** A `Rel` names an id that is not in the diagram, often a typing slip. The line is left out. The warning is `unknown-target`.
@@ -74,12 +74,13 @@ Every C4 diagram gives two notes, even a correct one: Mermaid draws names in bol
 
 ## What is not read
 
+Mermaid draws names in bold and boundaries with a dashed outline. Here both are plain, in the look of every other diagram, and nothing is said of it, since the text asks for neither.
+
 - **`$sprite` and `$tags`**, and the tag and shape calls Mermaid itself does not support yet, such as `AddElementTag` and `RoundedBoxShape`.
 - **`UpdateLayoutConfig` and the offsets of `UpdateRelStyle`**, since the layout places everything.
 - **The alignment of `Node_L` and `Node_R`**, which are read as `Node`.
 - **A link on a boundary or a line.** Only an element keeps one.
 - **The title**, which is not drawn.
-- **Bold names and dashed boundaries**, as above.
 
 ## Writing it back
 

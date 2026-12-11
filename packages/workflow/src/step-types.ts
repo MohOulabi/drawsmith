@@ -6,18 +6,21 @@
 import {
   BUILTIN_DEFINITIONS,
   DIRECTIONS,
+  type DiagramDoc,
   type DiagramNode,
   defineKind,
+  type Id,
   type Kind,
   type KindNode,
   type KindRule,
+  type NodeStyle,
   portNameProblem,
   type ShapeDefinition,
   type ShapePort,
   type Side,
 } from '@drawsmith/core';
 import { stepCanConnect } from './connect';
-import { readFlow, SIDES_BY_DIRECTION } from './flow';
+import { type Flow, readFlow, SIDES_BY_DIRECTION } from './flow';
 import { mergeLabels } from './labels';
 import { reachableRule, requiredPortsRule, rulePrefix } from './rules';
 import type {
@@ -25,9 +28,11 @@ import type {
   Placed,
   PortsOf,
   StepIn,
+  StepLine,
   StepOut,
   StepPorts,
   StepSettings,
+  StepType,
   StepTypeMap,
   StepTypes,
 } from './types';
@@ -208,6 +213,10 @@ export function defineSteps<const T extends StepTypeMap>(
       return {
         size: RECT.size,
         outline: RECT.outline,
+        // A step's ports are its flow's ins and outs, which a mirror would
+        // put on the wrong sides of the card; a type's own shape may say
+        // otherwise.
+        flips: false,
         ...def?.shape,
         name,
         ports: fixed
@@ -233,18 +242,23 @@ export function defineSteps<const T extends StepTypeMap>(
     newStep(stepType, fields = {}) {
       const def = shapes.find(s => s.name === `${prefix}${stepType}`);
       if (!def) throw new Error(`newStep: no step type is named ${stepType}`);
+      const { icon, style } = lookOf(stepTypes[stepType]);
+      const { style: given, ...rest } = fields;
+      const both = style || given ? { ...style, ...given } : undefined;
       return {
         shape: def.name as `custom:${string}`,
         w: def.size.w,
         h: def.size.h,
         label: labelOf(stepType),
-        ...fields,
+        ...(icon === undefined ? {} : { icon }),
+        ...(both === undefined ? {} : { style: both }),
+        ...rest,
       };
     },
     freePorts(doc, step, without) {
       const node = doc.nodes.find(n => n.id === step);
       if (!node) return { ins: [], outs: [] };
-      const flow = readFlow(made as StepTypes, doc);
+      const { flow } = flowOf(doc);
       const room = (list: readonly { id: string }[], max: number | undefined) =>
         max === undefined || list.filter(e => e.id !== without).length < max;
       const { ins, outs } = portsOf(node);
@@ -253,8 +267,25 @@ export function defineSteps<const T extends StepTypeMap>(
         outs: outs.filter(p => room(flow.out(step, p.name), p.maxEdges)),
       };
     },
+    lineOf(doc, edge) {
+      return flowOf(doc).lines.get(edge) ?? null;
+    },
     labelOf,
   };
+  // Each document read as a flow once, as long as it is kept.
+  const flows = new WeakMap<
+    DiagramDoc,
+    { flow: Flow; lines: Map<Id, StepLine> }
+  >();
+  function flowOf(doc: DiagramDoc) {
+    let read = flows.get(doc);
+    if (!read) {
+      const flow = readFlow(made as StepTypes, doc);
+      read = { flow, lines: new Map(flow.edges.map(e => [e.id, e])) };
+      flows.set(doc, read);
+    }
+    return read;
+  }
   const ready = made as StepTypes<T>;
   const rulesPrefix = rulePrefix(ready, options.namespace);
   made.canConnect = stepCanConnect(ready, options.loops ?? 'any');
@@ -270,6 +301,22 @@ export function defineSteps<const T extends StepTypeMap>(
   return ready;
 }
 
+/** The icon and the look a new step of a type has: the type's own, the
+ *  icon standing before the name unless the type's style places it. */
+function lookOf(def: StepType | undefined): {
+  icon?: string;
+  style?: NodeStyle;
+} {
+  const icon =
+    typeof def?.icon === 'string' && def.icon !== '' ? def.icon : undefined;
+  const style: NodeStyle | undefined =
+    icon === undefined ? def?.style : { iconPlace: 'before', ...def?.style };
+  return {
+    ...(icon === undefined ? {} : { icon }),
+    ...(style === undefined ? {} : { style }),
+  };
+}
+
 /** The step types as a diagram kind: a document whose `kind` is the
  *  kind's name is a workflow, and an editor given the kind offers its
  *  step types, checks its rules and asks its connection rule. */
@@ -283,12 +330,19 @@ function workflowKind(
   Object.keys(ready.byName).forEach((stepType, i) => {
     const { name, size } = shapes[i] as ShapeDefinition;
     const label = ready.labelOf(stepType);
+    const { icon, style } = lookOf(ready.byName[stepType]);
     words[stepType] = label;
-    nodes[stepType] = { shape: name as `custom:${string}`, label, ...size };
+    nodes[stepType] = {
+      shape: name as `custom:${string}`,
+      label,
+      ...size,
+      ...(icon === undefined ? {} : { icon }),
+      ...(style === undefined ? {} : { style }),
+    };
   });
   return defineKind({
     name: own.name,
-    label: 'Workflow',
+    label: ready.labels.kind ?? 'Workflow',
     words,
     nodes,
     // The kind brings the shapes its steps are drawn with, so a host that

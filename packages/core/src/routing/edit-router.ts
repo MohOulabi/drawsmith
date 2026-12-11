@@ -56,6 +56,11 @@ export interface BoxChange {
    *  0 for none. A node turned and nothing else is routed again as one
    *  that was resized. */
   angle?: number;
+  /** A node's new flips (`flipX`, `flipY`): true mirrored, false not;
+   *  absent keeps the one it had. A node mirrored and nothing else is
+   *  routed again as one that was resized. */
+  flipX?: boolean;
+  flipY?: boolean;
 }
 
 /** What a step of rerouting gives back. */
@@ -679,9 +684,12 @@ export function createEditRouter(
         const edge: DiagramEdge = { ...was };
         if (next.waypoints) edge.waypoints = next.waypoints;
         else delete edge.waypoints;
+        // A place is along a side: the side comes with it.
         for (const end of ENDS) {
-          const { at } = END_FIELDS[end];
+          const { port, at } = END_FIELDS[end];
           if (was[end] === next[end]) {
+            if (next[port] === undefined) delete edge[port];
+            else edge[port] = next[port];
             if (next[at] === undefined) delete edge[at];
             else edge[at] = next[at];
           }

@@ -7,71 +7,10 @@
 // leave by is an event, and the line from that output is the transition.
 // A loop in the drawing is a loop in the machine and needs nothing more.
 
-import {
-  type DiagramDoc,
-  type DiagramEdge,
-  type Id,
-  SIDES,
-} from '@drawsmith/core';
+import type { DiagramDoc, Id } from '@drawsmith/core';
 import { readGraph } from '@drawsmith/core/graph';
 import type { StepSettings } from '@drawsmith/workflow';
 import { isOff, type OrderStepTypes, type StepTypeName } from './step-types';
-
-/** The side ins sit on and the side outs sit on, by the flow's way. */
-const SIDES_BY_WAY = {
-  LR: ['left', 'right'],
-  RL: ['right', 'left'],
-  TB: ['top', 'bottom'],
-  BT: ['bottom', 'top'],
-} as const;
-const SIDE_NAMES: readonly string[] = SIDES;
-
-/**
- * The out each line leaves a step by, read as the types read it: no port
- * is the first out, a port it names is that out, and a side is read by the
- * way the flow runs (the outs' side the first out with room once the lines
- * that name their outs are counted, the ins' side none, the two others the
- * first out). Its other end must be at an in the same way.
- */
-function outsOf(stepTypes: OrderStepTypes, doc: DiagramDoc): Map<Id, string> {
-  const [inSide, outSide] = SIDES_BY_WAY[stepTypes.direction];
-  const byId = new Map(doc.nodes.map(n => [n.id, n]));
-  const held = new Map<string, number>();
-  const out = new Map<Id, string>();
-  const atIn = (e: DiagramEdge) => {
-    const to = byId.get(e.to);
-    const ins = to ? stepTypes.portsOf(to).ins : [];
-    if (ins.length === 0 || e.toPort === outSide) return false;
-    if (e.toPort === undefined || SIDE_NAMES.includes(e.toPort)) return true;
-    return ins.some(p => p.name === e.toPort);
-  };
-  for (const late of [false, true])
-    for (const e of doc.edges) {
-      const side = SIDE_NAMES.includes(e.fromPort ?? '');
-      if (side !== late || !atIn(e)) continue;
-      const from = byId.get(e.from);
-      const outs = from ? stepTypes.portsOf(from).outs : [];
-      let port: string | undefined;
-      if (e.fromPort === undefined) port = outs[0]?.name;
-      else if (!side)
-        port = outs.some(p => p.name === e.fromPort) ? e.fromPort : undefined;
-      else if (e.fromPort === inSide) port = undefined;
-      else if (e.fromPort !== outSide) port = outs[0]?.name;
-      else
-        port = (
-          outs.find(
-            p =>
-              p.maxEdges === undefined ||
-              (held.get(`${e.from}\n${p.name}`) ?? 0) < p.maxEdges
-          ) ?? outs[0]
-        )?.name;
-      if (port === undefined) continue;
-      out.set(e.id, port);
-      const key = `${e.from}\n${port}`;
-      held.set(key, (held.get(key) ?? 0) + 1);
-    }
-  return out;
-}
 
 /** One step as a state. */
 export interface MachineState {
@@ -103,8 +42,10 @@ export function toMachine(
   doc: DiagramDoc,
   id = 'workflow'
 ): MachineConfig {
-  const graph = readGraph(doc);
-  const leaves = outsOf(stepTypes, doc);
+  // A step with ins and nothing connected to them is waiting, not a start.
+  const graph = readGraph(doc, {
+    hasIns: n => stepTypes.portsOf(n).ins.length > 0,
+  });
   const steps = new Map(
     doc.nodes.flatMap(n => {
       const stepType = stepTypes.typeOf(n);
@@ -117,7 +58,8 @@ export function toMachine(
     const on: Record<string, Id[]> = {};
     for (const link of graph.outgoing(stepId)) {
       if (!steps.has(link.node)) continue;
-      const output = leaves.get(link.edge);
+      // The out the line leaves by, read as the runner reads it.
+      const output = stepTypes.lineOf(doc, link.edge)?.fromPort;
       if (output === undefined) continue;
       on[output] = [...(on[output] ?? []), link.node];
     }
@@ -140,7 +82,7 @@ export function toMachine(
       );
     states[stepId] = state;
   }
-  const starts = graph.starts.filter(s => steps.get(s)?.stepType === 'trigger');
+  const starts = graph.starts.filter(s => steps.has(s));
   return {
     id,
     ...(starts[0] === undefined ? {} : { initial: starts[0] }),

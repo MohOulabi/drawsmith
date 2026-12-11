@@ -183,6 +183,18 @@ export const REFERENCE: readonly RefPackage[] = [
         name: '@drawsmith/core/font-set',
         types: 'packages/core/dist/font-set/index.d.ts',
       },
+      {
+        name: '@drawsmith/core/kind-kit',
+        types: 'packages/core/dist/kind-kit/index.d.ts',
+      },
+      {
+        name: '@drawsmith/core/kind-kit/test',
+        types: 'packages/core/dist/kind-kit/test.d.ts',
+      },
+      {
+        name: '@drawsmith/core/kinds',
+        types: 'packages/core/dist/kinds/own/index.d.ts',
+      },
     ],
     pages: [
       {
@@ -343,7 +355,7 @@ export const REFERENCE: readonly RefPackage[] = [
             title: 'A theme as CSS',
             entry: SVG,
             match:
-              /^(themeCss|themeVariables|scopedThemeCss|shadowLooks|shadowVariables|Shadow)$/,
+              /^(themeCss|themeVariables|themeSwatches|Swatch|SwatchColors|scopedThemeCss|shadowLooks|shadowVariables|Shadow)$/,
           },
           {
             title: 'The parts of a theme',
@@ -425,13 +437,14 @@ export const REFERENCE: readonly RefPackage[] = [
         slug: 'arranging',
         title: 'Commands that arrange',
         about:
-          'The commands that move, size, turn, align, lay out and bend lines, and set the canvas.',
+          'The commands that move, size, turn, flip, align, lay out and bend lines, and set the canvas.',
         splitFrom: 'commands',
         groups: [
           {
             title: 'Moving and sizing',
             entry: EDIT,
-            match: /^(move\w*|resize\w*|rotate|grow|matchSize|moveWaypoint)$/,
+            match:
+              /^(move\w*|resize\w*|rotate|flip|grow|matchSize|moveWaypoint)$/,
           },
           {
             title: 'Aligning, ordering and laying out',
@@ -562,6 +575,48 @@ export const REFERENCE: readonly RefPackage[] = [
           {
             title: 'Building metric tables',
             entry: '@drawsmith/core/text/build',
+            rest: true,
+          },
+        ],
+      },
+      {
+        slug: 'kinds',
+        title: 'Diagram kinds',
+        about:
+          "A kind of diagram of your own: its fields, its moves, the helpers that write one, the test that asks it what an editor asks, and the library's own kinds to start from.",
+        splitFrom: 'types',
+        groups: [
+          {
+            title: 'The kind',
+            entry: CORE,
+            match:
+              /^(Kind|KindSpec|AnyKindTypes|defineKind|KindName|kindLabel|kindProblems|KindWords|KindEntries|KindBuiltinLayout|KindLayout|KindLook|KindEditing|KindNode|KindMenuRow|KindMenuAction|KindPanelRow|KindFieldType|KindFieldValue|KindSize|KindDrawn|KindRule|KindHandle|KindHandleGlyph|KindKey|KindKeys|KindWalkKey|shapesWithKinds)$/,
+          },
+          {
+            title: 'Moves',
+            entry: CORE,
+            match:
+              /^(Move|Landing|LandingRun|KindContext|KindBox|KindStart|KindThing|KindUnit)$/,
+          },
+          {
+            title: 'Its text',
+            entry: CORE,
+            match:
+              /^(KindRead|KindReadOptions|KindTextRead|KindWarning|readKindText|writeKindText)$/,
+          },
+          {
+            title: 'Helpers that write a kind',
+            entry: '@drawsmith/core/kind-kit',
+            rest: true,
+          },
+          {
+            title: 'Testing a kind',
+            entry: '@drawsmith/core/kind-kit/test',
+            rest: true,
+          },
+          {
+            title: "The library's own kinds",
+            entry: '@drawsmith/core/kinds',
             rest: true,
           },
         ],

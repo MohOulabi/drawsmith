@@ -5,8 +5,14 @@ import {
   type ShapeDefinition,
 } from '@drawsmith/core';
 import * as edit from '@drawsmith/core/edit';
+import type { DiagramFile } from '@drawsmith/core/file';
 import { toMermaid } from '@drawsmith/core/mermaid/write';
-import { combineIcons, createTheme, type IconSet } from '@drawsmith/core/svg';
+import {
+  combineIcons,
+  createTheme,
+  type IconSet,
+  type Theme,
+} from '@drawsmith/core/svg';
 import { pngExporter } from '@drawsmith/export/browser';
 import {
   PDF_PAPER_WORDS,
@@ -57,6 +63,7 @@ import { LINEWEIGHT_THEME } from '@/lib/lineweight-theme';
 import type { Lang } from '../copy';
 import { Logo } from '../logo';
 import { EDITOR_FONTS } from './fonts/set';
+import { pagesFile } from './pages-file';
 import { largeDoc, sampleDoc } from './sample';
 import { TIMELINE, TIMELINE_DOC } from './timeline';
 
@@ -83,6 +90,51 @@ const MARKED_THEME = createTheme(
   { marks: { flagged: { color: 'rose', strokeWidth: 2.4, dash: true } } },
   LINEWEIGHT_THEME
 );
+
+/* With `?palette`, a host's theme whose palette is its own in both modes,
+   with names of its own, and a second such theme the checks swap in while
+   the editor runs (`window.lineweightPalette(1)`), so the colour swatches
+   are seen to follow the editor's theme. */
+const PALETTE_THEMES: readonly Theme[] = [
+  createTheme(
+    {
+      light: {
+        palette: {
+          slate: '#5b6470',
+          rose: '#c0265e',
+          amber: '#b35c00',
+          emerald: '#1f7a3a',
+          teal: '#00707a',
+          sky: '#1f5fbf',
+          indigo: '#3b2fa0',
+          violet: '#8a2fb0',
+        },
+      },
+      dark: {
+        palette: {
+          slate: '#a9b2bd',
+          rose: '#ff7aa8',
+          amber: '#ffb15c',
+          emerald: '#6fdc8c',
+          teal: '#5fd6df',
+          sky: '#7fb0ff',
+          indigo: '#a59bff',
+          violet: '#d68bff',
+        },
+      },
+      paletteNames: { rose: 'Brand red', sky: 'Brand blue' },
+    },
+    LINEWEIGHT_THEME
+  ),
+  createTheme(
+    {
+      light: { palette: { rose: '#7a1030', sky: '#0b3d6b' } },
+      dark: { palette: { rose: '#ffb3c8', sky: '#b8d6ff' } },
+      paletteNames: { rose: 'Wine', sky: 'Navy' },
+    },
+    LINEWEIGHT_THEME
+  ),
+];
 
 /** With `?format`, an exporter of the host's own that takes every picture
  *  choice and two inputs of its own, and writes what it was given, for the
@@ -285,6 +337,14 @@ declare global {
   interface Window {
     lineweightEditor?: EditorForChecks;
     lineweightEditors?: EditorForChecks[];
+    /** With `?palette`, puts the page's nth palette theme on the editor. */
+    lineweightPalette?: (index: number) => void;
+    /** With `?pages`, the file the editor last reported and how many it
+     *  reported. */
+    lineweightPages?: {
+      file(): DiagramFile | null;
+      reported(): number;
+    };
     lineweightHost?: {
       /** The document as the page last passed it to the editor. */
       doc(): DiagramDoc;
@@ -385,6 +445,56 @@ function Controlled({
       onChange={next => {
         count.current++;
         setDoc(next);
+      }}
+    >
+      {children}
+    </Editor>
+  );
+}
+
+/** The editor over a file of pages, which reports each change to the
+ *  page's checks. */
+function PagesEditor({
+  kind,
+  lang,
+  children,
+  ...props
+}: Omit<EditorProps, 'file' | 'defaultFile' | 'onFileChange'> & {
+  kind: string;
+  lang: Lang;
+}): React.JSX.Element {
+  const [file] = React.useState(() => {
+    const three = pagesFile(lang);
+    if (kind !== 'twenty') return three;
+    return {
+      ...three,
+      pages: Array.from({ length: 20 }, (_, i) => ({
+        ...(three.pages[i % 3] as DiagramFile['pages'][number]),
+        id: `page:${i + 1}`,
+        ...(i < 3
+          ? {}
+          : {
+              name: `${(three.pages[i % 3]?.name ?? '').slice(0, 12)} ${i + 1}`,
+            }),
+      })),
+    };
+  });
+  const last = React.useRef<DiagramFile | null>(null);
+  const count = React.useRef(0);
+  React.useEffect(() => {
+    window.lineweightPages = {
+      file: () => last.current,
+      reported: () => count.current,
+    };
+  }, []);
+  return (
+    <Editor
+      {...props}
+      defaultFile={file}
+      readOnly={kind === 'readonly'}
+      onFileChange={next => {
+        count.current++;
+        last.current = next;
       }}
     >
       {children}
@@ -550,7 +660,8 @@ const OWN_HANDLES = (
  *  editor's own; `?bare` is the shell with no slot filled, `?hooks` the
  *  editor with the host's own rows and shapes, `?readonly` the editor
  *  read-only, where nothing a person does changes the diagram, `?marks`
- *  a theme with a style for a live state, and `?format` an exporter of the
+ *  a theme with a style for a live state, `?palette` a theme with a
+ *  palette of its own, and `?format` an exporter of the
  *  host's own beside PNG, `?shapes` a shape of the host's own, and
  *  `?nofind` the editor with Mod+F unbound, `?bar` with the selection
  *  bar, `?cards` with the hover card, and `?icons=sets` or `?icons=none`
@@ -565,14 +676,23 @@ export function EditorPage(): React.JSX.Element {
   const w = WORDS[lang];
   const rtl = lang === 'ar';
   const doc = useSample(lang);
-  const { hostExporter, marked, hostShapes } = React.useMemo(() => {
+  const { hostExporter, marked, hostShapes, palette } = React.useMemo(() => {
     const q = new URLSearchParams(location.search);
     return {
       hostExporter: q.has('format'),
       marked: q.has('marks'),
       hostShapes: q.has('shapes'),
+      palette: q.has('palette'),
     };
   }, []);
+  const [paletteIndex, setPaletteIndex] = React.useState(0);
+  React.useEffect(() => {
+    if (!palette) return;
+    window.lineweightPalette = setPaletteIndex;
+    return () => {
+      delete window.lineweightPalette;
+    };
+  }, [palette]);
   const exporters = React.useCallback(
     (defaults: readonly Exporter[]): readonly Exporter[] => [
       ...defaults,
@@ -607,6 +727,13 @@ export function EditorPage(): React.JSX.Element {
     () => new URLSearchParams(location.search).has('readonly'),
     []
   );
+  // `?pages` opens a file of three pages that link to each other,
+  // `?pages=twenty` one of twenty, and `?pages=readonly` the three read
+  // only.
+  const pagesAsked = React.useMemo(
+    () => new URLSearchParams(location.search).get('pages'),
+    []
+  );
   // `?icons=sets` adds a large set of the host's own to the built-in
   // icons, and `?icons=none` gives the editor no icon set at all.
   const icons = React.useMemo((): Pick<EditorProps, 'icons'> => {
@@ -626,10 +753,14 @@ export function EditorPage(): React.JSX.Element {
   // `?bar` turns on the bars that float by the selection and by an open
   // text field, `?cards` the card beside the element under the pointer,
   // `?nomarks` draws no hairline and chip round a region, and
-  // `?nosequencebuttons` shows no plus buttons by a lifeline or message.
+  // `?nosequencebuttons` shows no plus buttons by a lifeline or message,
+  // and `?readable=<n>` opens the drawing with labels no smaller than n
+  // pixels.
   const floating = React.useMemo(() => {
     const q = new URLSearchParams(location.search);
+    const readable = Number(q.get('readable'));
     return {
+      ...(readable > 0 ? { readableFit: readable } : {}),
       selectionBar: q.has('bar'),
       textBar: q.has('bar'),
       hoverCard: q.has('cards'),
@@ -724,6 +855,24 @@ export function EditorPage(): React.JSX.Element {
         </Controlled>
       </main>
     );
+  if (pagesAsked !== null)
+    return (
+      <main className='flex h-dvh flex-col'>
+        <h1 className='sr-only'>{w.title}</h1>
+        <PagesEditor
+          kind={pagesAsked}
+          lang={lang}
+          dir={rtl ? 'rtl' : 'ltr'}
+          extensions={EXTENSIONS}
+          exporters={exporters}
+          exportFileName='checkout-flow'
+          fileName='checkout-flow.drawsmith'
+          {...words}
+        >
+          <ForChecks />
+        </PagesEditor>
+      </main>
+    );
   if (host.kind)
     return (
       <main className='flex h-dvh flex-col'>
@@ -771,6 +920,7 @@ export function EditorPage(): React.JSX.Element {
         {...words}
         {...(hooks ? HOOKS : {})}
         {...(marked ? { theme: MARKED_THEME } : {})}
+        {...(palette ? { theme: PALETTE_THEMES[paletteIndex] } : {})}
         {...(drawio ? { bindings: withDrawio } : {})}
         {...(hostShapes ? { shapes: HOST_SHAPES } : {})}
         readOnly={readOnly}

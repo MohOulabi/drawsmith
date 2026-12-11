@@ -20,6 +20,8 @@ export interface Problem {
   path?: string;
   /** The id of the element it is about. */
   id?: string;
+  /** In a file of pages, the id of the page it is about. */
+  page?: string;
 }
 
 /** The command's own problem codes. */
@@ -41,6 +43,8 @@ export const CLI_CODES: readonly string[] = [
   'not-drawio',
   'convert-first',
   'not-plantuml',
+  'no-page',
+  'page-needed',
 ];
 
 /** What happened to one input. */
@@ -60,7 +64,7 @@ export interface FileReport {
 /** The whole run, as `--json` prints it. */
 export interface RunReport {
   /** The shape of this object. Raised only when a field changes meaning
-   *  or goes away. */
+   *  or goes away: a field added, as a problem's `page`, keeps it. */
   reportVersion: 1;
   command: string;
   exitCode: number;
@@ -85,17 +89,23 @@ export function shownName(file: string): string {
 }
 
 /** `file:line:column: severity: message [code]`, leaving out what is not
- *  known. A document path goes before the message. */
+ *  known. The page of a file of pages and a document path go before the
+ *  message. */
 export function formatProblem(file: string, p: Problem): string {
   let where = shownName(file);
   if (p.line !== undefined) {
     where += `:${p.line}`;
     if (p.column !== undefined) where += `:${p.column}`;
   }
-  const path = p.path ? `${p.path}: ` : '';
+  const path = `${pageWord(p)}${p.path ? `${p.path}: ` : ''}`;
   const id =
     p.id !== undefined && !p.path ? ` (element ${JSON.stringify(p.id)})` : '';
   return `${where}: ${p.severity}: ${path}${p.message}${id} [${p.code}]`;
+}
+
+/** `page <id>: ` for a problem about a page, else nothing. */
+function pageWord(p: Problem): string {
+  return p.page !== undefined ? `page ${JSON.stringify(p.page)}: ` : '';
 }
 
 function escapeData(text: string): string {
@@ -116,7 +126,7 @@ export function formatAnnotation(file: string, p: Problem): string | undefined {
   if (p.line !== undefined) props.push(`line=${p.line}`);
   if (p.column !== undefined) props.push(`col=${p.column}`);
   props.push(`title=${escapeProperty(`drawsmith ${p.code}`)}`);
-  const path = p.path ? `${p.path}: ` : '';
+  const path = `${pageWord(p)}${p.path ? `${p.path}: ` : ''}`;
   return `::${p.severity} ${props.join(',')}::${escapeData(`${path}${p.message}`)}`;
 }
 
@@ -175,6 +185,7 @@ function orderProblem(p: Problem): Problem {
     ...(p.column !== undefined ? { column: p.column } : {}),
     ...(p.path !== undefined ? { path: p.path } : {}),
     ...(p.id !== undefined ? { id: p.id } : {}),
+    ...(p.page !== undefined ? { page: p.page } : {}),
   };
 }
 

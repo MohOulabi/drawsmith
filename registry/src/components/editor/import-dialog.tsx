@@ -8,6 +8,7 @@ import {
 } from '@drawsmith/core';
 import type { DrawioFont, DrawioWarning } from '@drawsmith/core/drawio';
 import type { DiagramStore } from '@drawsmith/core/edit';
+import type { DiagramFile } from '@drawsmith/core/file';
 import {
   MAX_PASTE_CHARS,
   useAbilities,
@@ -26,6 +27,7 @@ import {
   type ImportSubject,
   useEditorLabels,
 } from '@/components/editor/labels';
+import { usePages } from '@/components/editor/pages';
 import { ImportIcon } from '@/components/icons/import';
 import { Button } from '@/components/ui/button';
 import {
@@ -231,6 +233,16 @@ export type ReadImportResult =
        *  them. Never fetched. */
       readonly fonts?: readonly DrawioFont[];
     }
+  /** A file of several pages: our own JSON with pages, or a draw.io file
+   *  of more than one page, read whole. Given only when `readImport` is
+   *  asked to read files. */
+  | {
+      readonly status: 'file';
+      readonly format: 'json' | 'drawio';
+      readonly file: DiagramFile;
+      readonly warnings: readonly ImportWarning[];
+      readonly fonts?: readonly DrawioFont[];
+    }
   /** Mermaid of a type that cannot be drawn, `keyword` as written; or,
    *  with `format: 'plantuml'`, PlantUML of a type that is not read, with
    *  the type as `keyword`. */
@@ -248,6 +260,25 @@ export type ReadImportResult =
   /** Longer than a paste may be. */
   | { readonly status: 'too-large' };
 
+/** What `readImport` is asked besides the text. */
+export interface ReadImportOptions {
+  /** Read files of pages whole: our own JSON with `pages`, read by this
+   *  function (as `coerceFile` reads it), and every page of a draw.io
+   *  file. Absent: a document is read, and a draw.io file's first page
+   *  with a warning that names the others. */
+  readFile?: (value: unknown) => DiagramFile;
+}
+
+/** Whether `value` holds pages and no nodes, as a file does. */
+function looksLikeFile(value: unknown): boolean {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Array.isArray((value as { pages?: unknown }).pages) &&
+    !Object.hasOwn(value, 'nodes')
+  );
+}
+
 /**
  * Reads text as Drawsmith JSON (when it starts with `{`), as the text of
  * the first of `kinds` whose `read` takes it, as a draw.io
@@ -259,7 +290,8 @@ export type ReadImportResult =
  */
 export async function readImport(
   text: string,
-  kinds?: readonly Kind[]
+  kinds?: readonly Kind[],
+  options: ReadImportOptions = {}
 ): Promise<ReadImportResult> {
   if (text.length > MAX_PASTE_CHARS) return { status: 'too-large' };
   const trimmed = text.trim();
@@ -270,6 +302,12 @@ export async function readImport(
       value = JSON.parse(trimmed);
     } catch {
       return { status: 'invalid' };
+    }
+    if (options.readFile && looksLikeFile(value)) {
+      const file = options.readFile(value);
+      if (file.pages.length > 1)
+        return { status: 'file', format: 'json', file, warnings: [] };
+      value = (file.pages[0] as DiagramFile['pages'][number]).doc;
     }
     const { doc, notes } = coerceDoc(value);
     if (doc.nodes.length + (doc.groups?.length ?? 0) === 0)
@@ -296,6 +334,38 @@ export async function readImport(
         text: w.line === undefined ? w.message : `${w.line} ${w.message}`,
       })),
     };
+  if (/^(<|%3C)/i.test(trimmed) && options.readFile) {
+    const { fromDrawioFile } = await import('@drawsmith/core/drawio');
+    const read = await fromDrawioFile(trimmed);
+    if (read.status === 'unsupported')
+      return { status: 'other-xml', root: read.root };
+    if (read.status !== 'ok' || read.file.pages.every(p => !p.doc.nodes.length))
+      return { status: 'empty' };
+    const warnings = read.warnings.filter(w => w.severity === 'warning');
+    if (read.file.pages.length > 1)
+      return {
+        status: 'file',
+        format: 'drawio',
+        file: read.file,
+        warnings: warnings.map(w =>
+          drawioWarning(
+            w,
+            read.file.pages.find(p => p.id === w.pageId)?.doc ??
+              (read.file.pages[0] as DiagramFile['pages'][number]).doc
+          )
+        ),
+        fonts: read.fonts,
+      };
+    const doc = (read.file.pages[0] as DiagramFile['pages'][number]).doc;
+    return {
+      status: 'ok',
+      format: 'drawio',
+      kind: doc.kind ?? 'free',
+      doc,
+      warnings: warnings.map(w => drawioWarning(w, doc)),
+      fonts: read.fonts,
+    };
+  }
   if (/^(<|%3C)/i.test(trimmed)) {
     const { fromDrawio } = await import('@drawsmith/core/drawio');
     const read = await fromDrawio(trimmed);
@@ -401,6 +471,7 @@ function unselectWholeDiagrams(store: DiagramStore): void {
 function ImportBody({ onDone }: { onDone(): void }): React.JSX.Element {
   const words = useEditorLabels();
   const labels = useLabels();
+  const pages = usePages();
   const bring = useImportDoc();
   const view = useViewport();
   const store = useDiagramStore();
@@ -422,7 +493,11 @@ function ImportBody({ onDone }: { onDone(): void }): React.JSX.Element {
       setReading(null);
       return;
     }
-    readImport(text, store.getState().kinds).then(
+    readImport(
+      text,
+      store.getState().kinds,
+      pages ? { readFile: pages.readFile } : {}
+    ).then(
       r => {
         if (live) setReading(r);
       },
@@ -433,7 +508,7 @@ function ImportBody({ onDone }: { onDone(): void }): React.JSX.Element {
     return () => {
       live = false;
     };
-  }, [text, store]);
+  }, [text, store, pages]);
 
   const readFile = (file: File | undefined) => {
     if (!file) return;
@@ -445,14 +520,16 @@ function ImportBody({ onDone }: { onDone(): void }): React.JSX.Element {
   };
 
   const found = reading?.status === 'ok' ? reading : null;
+  const whole = reading?.status === 'file' ? reading : null;
+  const read = found ?? whole;
   // The fonts a file asks for that this page cannot draw, said once; the
   // dialog never loads one.
   const missingFonts = React.useMemo(
     () =>
-      (found?.fonts ?? [])
+      (read?.fonts ?? [])
         .map(f => f.family)
         .filter(family => !pageHasFont(family)),
-    [found]
+    [read]
   );
   const go = (how: 'replace' | 'beside') => {
     if (!found || busy) return;
@@ -482,9 +559,22 @@ function ImportBody({ onDone }: { onDone(): void }): React.JSX.Element {
     );
   };
 
+  // With pages: a file opens whole or adds its pages, and one diagram
+  // goes into a page of its own, as well as in place of or beside what
+  // the page shows.
+  const pagesGo = (how: 'open' | 'add' | 'page') => {
+    if (!pages || busy) return;
+    if (how === 'page' && found) pages.addPage(found.doc);
+    else if (how === 'open' && whole) pages.openFile(whole.file);
+    else if (how === 'add' && whole) pages.addPages(whole.file.pages);
+    else return;
+    onDone();
+  };
+
   let summary = '';
   let problem = '';
-  if (reading?.status === 'ok')
+  if (whole) summary = words.importPagesFound(whole.file.pages.length);
+  else if (reading?.status === 'ok')
     summary = words.importFound({
       format: reading.format,
       // A kind of the app's own is called by its name in words.
@@ -597,13 +687,13 @@ function ImportBody({ onDone }: { onDone(): void }): React.JSX.Element {
           {words.importFontsMissing(missingFonts)}
         </p>
       ) : null}
-      {found && found.warnings.length > 0 ? (
+      {read && read.warnings.length > 0 ? (
         <div className='grid gap-1' data-slot='import-warnings'>
           <h3 className='text-meta font-[650] text-ink'>
             {words.importWarnings}
           </h3>
           <ul className='m-0 grid max-h-32 list-none gap-1 overflow-y-auto p-0'>
-            {importWarningLines(found.warnings, words, labels.shape).map(
+            {importWarningLines(read.warnings, words, labels.shape).map(
               (w, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: warnings may repeat and never move
                 <li key={i}>
@@ -622,21 +712,53 @@ function ImportBody({ onDone }: { onDone(): void }): React.JSX.Element {
         >
           {busy ? words.importBusy : ''}
         </span>
-        <Button
-          variant='plain'
-          data-action='import-replace'
-          disabled={!found || busy || readOnly}
-          onClick={() => go('replace')}
-        >
-          {words.importReplace}
-        </Button>
-        <Button
-          data-action='import-beside'
-          disabled={!found || busy || readOnly}
-          onClick={() => go('beside')}
-        >
-          {words.importBeside}
-        </Button>
+        {pages && whole ? (
+          <>
+            <Button
+              variant='plain'
+              data-action='import-open-pages'
+              disabled={busy || readOnly}
+              onClick={() => pagesGo('open')}
+            >
+              {words.importOpenPages}
+            </Button>
+            <Button
+              data-action='import-add-pages'
+              disabled={busy || readOnly}
+              onClick={() => pagesGo('add')}
+            >
+              {words.importAddPages}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button
+              variant='plain'
+              data-action='import-replace'
+              disabled={!found || busy || readOnly}
+              onClick={() => go('replace')}
+            >
+              {pages ? words.importReplacePage : words.importReplace}
+            </Button>
+            <Button
+              variant={pages ? 'plain' : 'primary'}
+              data-action='import-beside'
+              disabled={!found || busy || readOnly}
+              onClick={() => go('beside')}
+            >
+              {words.importBeside}
+            </Button>
+            {pages ? (
+              <Button
+                data-action='import-new-page'
+                disabled={!found || busy || readOnly}
+                onClick={() => pagesGo('page')}
+              >
+                {words.importNewPage}
+              </Button>
+            ) : null}
+          </>
+        )}
       </DialogFooter>
     </div>
   );

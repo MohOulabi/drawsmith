@@ -1,7 +1,8 @@
 /* Commands that add, connect, remove and edit single elements. */
 
+import { isSequenceCanvas, isSequenceRule } from '../kinds/find';
+import type { Kind } from '../kinds/kind';
 import { unmetNeeds } from '../kinds/unit';
-import { isSequenceDoc } from '../model/backdrop';
 import { isActivationBar } from '../model/bar';
 import { isSide } from '../model/constants';
 import { editingOf } from '../model/editing';
@@ -72,8 +73,11 @@ export const addNode: Command<AddNodeArgs> = (ctx, args) => {
   if (
     node.shape === 'lifeline' &&
     (node.group === undefined
-      ? editingOf(ctx.doc, null, ctx).model === 'sequence'
-      : regionsOf(ctx.doc).byId.get(node.group)?.rule === 'sequence')
+      ? editingOf(ctx.doc, null, ctx).drawnAs === 'sequence'
+      : isSequenceRule(
+          regionsOf(ctx.doc).byId.get(node.group)?.rule,
+          ctx.kinds
+        ))
   ) {
     delete node.x;
     delete node.y;
@@ -630,9 +634,14 @@ export interface SetBackdropArgs extends TargetArgs {
 /** The nodes `setBackdrop` acts on for `ids`: nodes themselves, and the
  *  nodes inside a group that is not drawn, which stands for what it holds.
  *  A frame, an edge and a lifeline are left alone, and so is every node of
- *  a sequence diagram, which ignores backdrops. */
-function backdropTargets(doc: DiagramDoc, ids: readonly Id[]): Id[] {
-  if (isSequenceDoc(doc)) return [];
+ *  a sequence diagram, which ignores backdrops, a host's kind made from
+ *  it among `kinds` too. */
+function backdropTargets(
+  doc: DiagramDoc,
+  ids: readonly Id[],
+  kinds: readonly Kind[] | undefined
+): Id[] {
+  if (isSequenceCanvas(doc, kinds)) return [];
   const out: Id[] = [];
   const seen = new Set<Id>();
   const visit = (id: Id): void => {
@@ -656,7 +665,7 @@ function backdropTargets(doc: DiagramDoc, ids: readonly Id[]): Id[] {
  *  front: drawn beneath every edge, out of their way, and left where they
  *  are by layout. */
 export const setBackdrop: Command<SetBackdropArgs> = (ctx, args) => {
-  const ids = backdropTargets(ctx.doc, targets(ctx, args.ids));
+  const ids = backdropTargets(ctx.doc, targets(ctx, args.ids), ctx.kinds);
   const isOn = (id: Id) =>
     (lookup(ctx.doc, id)?.el as DiagramNode | undefined)?.backdrop === true;
   const on = args.backdrop ?? ids.some(id => !isOn(id));

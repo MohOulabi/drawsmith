@@ -10,7 +10,7 @@ import {
   type Rect,
   type ShapeRegistry,
 } from '@drawsmith/core';
-import { frameInsets, frameMinWidth } from '@drawsmith/core/routing/edit';
+import { frameLeast, frameRoom } from '@drawsmith/core/layout';
 import type { NodeText } from '@drawsmith/core/svg';
 import type { MeasureNode, Picture } from './picture';
 
@@ -111,9 +111,10 @@ export function nodeLimits(ctx: LimitsContext, node: DiagramNode): Limits {
 /** How small frame `id` may be: its title, and the members it holds. */
 export function frameLimits(picture: Picture, id: Id): Limits {
   const title = picture.title(id);
-  const [t, , b] = frameInsets(title);
+  const pad = picture.padding(id);
+  const [t, , b] = frameRoom(title, pad);
   const holds = picture.fitted(id);
-  const minW = Math.ceil(frameMinWidth(title));
+  const minW = Math.ceil(frameLeast(title, pad));
   const minH = Math.ceil(t + b);
   return holds ? { w: minW, h: () => minH, holds } : { w: minW, h: () => minH };
 }

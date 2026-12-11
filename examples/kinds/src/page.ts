@@ -30,17 +30,21 @@ const SVG = 'http://www.w3.org/2000/svg';
 export interface KindPage {
   /** The kind the page edits. */
   readonly kind: Kind;
-  /** The kind's text the page opens with. */
-  readonly sample: string;
+  /** The kind's text the page opens with, for a kind that has text. */
+  readonly sample?: string;
+  /** The document the page opens with, in place of `sample`. */
+  readonly doc?: DiagramDoc;
 }
 
 /** Makes the page in `#app`. */
-export function openKindPage({ kind, sample }: KindPage): void {
+export function openKindPage({ kind, sample, doc }: KindPage): void {
   const kinds = [kind];
-  const first = readKindText(sample, kinds);
+  const first =
+    doc ??
+    (sample === undefined ? undefined : readKindText(sample, kinds)?.doc);
   const store = createDiagramStore({
     kinds,
-    ...(first ? { doc: first.doc } : {}),
+    ...(first ? { doc: first } : {}),
   });
   const about = describeKind(kind);
 
@@ -70,8 +74,8 @@ export function openKindPage({ kind, sample }: KindPage): void {
 
   /** Runs one of the kind's commands on the selection. */
   const run = (command: string, args?: unknown) => {
-    const name = about.commands.find(c => c.name === command)?.runAs;
-    if (name === undefined) return;
+    // A row may name one of the kind's own commands or a built-in one.
+    const name = about.commands.find(c => c.name === command)?.runAs ?? command;
     runCommand(store, undefined, name, args ?? {});
     svg.focus();
   };
@@ -94,7 +98,9 @@ export function openKindPage({ kind, sample }: KindPage): void {
     const word = about.menu[i]?.word ?? command;
     return [{ row, el: button(word, () => run(command, row.args)) }];
   });
-  const fields = (kind.panel ?? []).map((row, i) => {
+  // Only a switch is drawn here, as a check box.
+  const fields = (kind.panel ?? []).flatMap((row, i) => {
+    if (row.type !== 'switch') return [];
     const label = document.createElement('label');
     const box = document.createElement('input');
     box.type = 'checkbox';
@@ -104,12 +110,14 @@ export function openKindPage({ kind, sample }: KindPage): void {
       run(row.command, { value: box.checked })
     );
     bar.append(label);
-    return { row, box };
+    return [{ row, box }];
   });
   const undo = button('Undo', () => store.undo());
   const redo = button('Redo', () => store.redo());
 
   help.textContent = about.words.keysHelp ?? '';
+  // A kind with no text of its own shows none.
+  if (!kind.write) (text.closest('aside') as HTMLElement).hidden = true;
 
   // The kind's text, written as the document changes. Text typed here is
   // read back once it reads as the kind's.
@@ -127,11 +135,37 @@ export function openKindPage({ kind, sample }: KindPage): void {
     typing = false;
   });
 
+  /** Whether a scene is wholly inside the part of the canvas shown. */
+  const inView = (scene: Scene | null) => {
+    if (!scene) return true;
+    const box = scene.viewBox;
+    const seen = session.viewport.visibleRect();
+    return (
+      box.x >= seen.x - 1 &&
+      box.y >= seen.y - 1 &&
+      box.x + box.w <= seen.x + seen.w + 1 &&
+      box.y + box.h <= seen.y + seen.h + 1
+    );
+  };
+
   let drawn: Scene | null = null;
   let lastDoc: DiagramDoc | null = null;
+  /** Whether the view is gliding to take in a drawing that grew: an edit
+   *  made on the way stops the glide, and the page starts it again. */
+  let fitting = false;
+  session.viewport.subscribe(() => {
+    if (fitting && inView(drawn)) fitting = false;
+  });
   const refresh = () => {
     const scene = session.getScene();
     if (scene !== drawn) {
+      // A drawing that grows past the edge of the view, as a timeline
+      // does with each event added, is fitted again, so the whole of it
+      // stays in sight. A view a person zoomed into is left as it is.
+      if (drawn && (fitting || inView(drawn)) && !inView(scene)) {
+        fitting = true;
+        session.viewport.fit({ animate: true });
+      }
       drawn = scene;
       picture.innerHTML = scene ? renderSvg(scene, { colors: 'page' }) : '';
       const inner = picture.firstElementChild;

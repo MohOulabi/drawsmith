@@ -22,6 +22,14 @@ import {
   targets,
   withDescendants,
 } from './model';
+import type {
+  BoxesById,
+  MoveQuestion,
+  MoveSource,
+  ResizeQuestion,
+  ResizeSource,
+} from './policy';
+import { type ResizeSelectionArgs, selectionResized } from './resize-selection';
 import { sequenceOf } from './sequence';
 import { alignLifelineTops, spaceLifelines } from './sequence-lifeline';
 import type { Command, CommandContext, CommandResult } from './types';
@@ -114,6 +122,66 @@ export interface MoveArgs extends TargetArgs, DrawnBoxesArgs {
   /** When true and the document shows a grid, `by` counts grid cells, as
    *  the arrow keys move by one. Absent: canvas units. */
   grid?: boolean;
+  /** Who asks for the move, as the store's `onMove` is told: `keys` for
+   *  an arrow key, `pointer` for a drag, whose place the editor has asked
+   *  about already. Absent: a command. @internal */
+  source?: MoveSource | undefined;
+}
+
+/** The box round `a` and `b`. */
+function around(a: Rect, b: Rect): Rect {
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return {
+    x,
+    y,
+    w: Math.max(a.x + a.w, b.x + b.w) - x,
+    h: Math.max(a.y + a.h, b.y + b.h) - y,
+  };
+}
+
+/** Everything a move of `ids` carries, as `moveBy` moves it: each node
+ *  and group, what each group holds, and the notes pinned to a moving
+ *  lifeline. @internal */
+export function carriedBy(doc: DiagramDoc, ids: readonly Id[]): Id[] {
+  return [...carried(doc, ids)];
+}
+
+/** What `onMove` is asked about `moveBy` run with `args` in `ctx`, but
+ *  `via`, which the asker adds: what the move carries and the box round
+ *  it as drawn before and after. Undefined when the move moves nothing,
+ *  or nothing it moves has a box. @internal */
+export function moveQuestion(
+  ctx: CommandContext,
+  args: MoveArgs
+): Omit<MoveQuestion, 'via'> | undefined {
+  const by = args.by as Partial<Point> | undefined;
+  if (
+    typeof by?.x !== 'number' ||
+    typeof by.y !== 'number' ||
+    !Number.isFinite(by.x) ||
+    !Number.isFinite(by.y) ||
+    (by.x === 0 && by.y === 0)
+  )
+    return undefined;
+  const ids = movable(ctx, targets(ctx, args.ids));
+  if (ids.length === 0) return undefined;
+  const all = carried(ctx.doc, ids);
+  let from: Rect | undefined;
+  for (const id of all) {
+    const b = drawnBounds(ctx, args.boxes, id);
+    if (!b) continue;
+    from = from ? around(from, b) : b;
+  }
+  if (!from) return undefined;
+  const grid = args.grid ? editorGrid(ctx.doc) : null;
+  const step = grid && grid.style !== 'none' ? grid.size : 1;
+  return {
+    ids: [...all],
+    from,
+    to: { ...from, x: from.x + by.x * step, y: from.y + by.y * step },
+    doc: ctx.doc,
+  };
 }
 
 /**
@@ -175,7 +243,7 @@ export const moveBy: Command<MoveArgs> = (ctx, args) => {
 };
 
 /** Arguments of `resize`. */
-export interface ResizeArgs extends DrawnBoxesArgs {
+export interface ResizeArgs extends DrawnBoxesArgs, AskedResizeArgs {
   /** A node, or a group whose frame is resized. */
   id: Id;
   /** The new box. Absent: the box stays, as when only `stem` is given. */
@@ -184,6 +252,47 @@ export interface ResizeArgs extends DrawnBoxesArgs {
    *  header, in canvas units (the document's `stem`); null gives the
    *  length back to the layout. Absent: the tail stays as it is. */
   stem?: number | null;
+  /** The box it had where the change began, as the host's `onResize` is
+   *  told: a drag's box at the press, whose frames each run from the
+   *  box of the frame before. Absent: its box now. @internal */
+  from?: Rect | undefined;
+}
+
+/** What the store adds to a resize command's arguments for the host's
+ *  `onResize`. */
+export interface AskedResizeArgs {
+  /** Who asks for the resize, as the store's `onResize` is told: `keys`
+   *  for a key, `pointer` for a drag of a handle, whose boxes the editor
+   *  has asked about already. Absent: a command. @internal */
+  source?: ResizeSource | undefined;
+  /** The boxes the host's `onResize` answered, by id, written in place of
+   *  the command's own for those elements. @internal */
+  answered?: BoxesById | undefined;
+}
+
+/** One element a resize gives a new box: its own box (before turning)
+ *  before, when it has one, and after. @internal */
+export interface Resized {
+  readonly id: Id;
+  readonly from: Rect | undefined;
+  readonly to: Rect;
+}
+
+/** The element `resize` gives a new box, or undefined where it writes
+ *  none, or only a size the layout places (a lifeline's header, a note
+ *  pinned to a lifeline). */
+function resizeTarget(
+  ctx: CommandContext,
+  args: ResizeArgs
+): Resized | undefined {
+  const { id, box } = args;
+  const found = lookup(ctx.doc, id);
+  if (!found || found.kind === 'edge' || isLocked(ctx, id) || !box)
+    return undefined;
+  if (!editingOf(ctx.doc, id, ctx).byPosition) return undefined;
+  if (stackOf(ctx.doc, id) || (found.kind === 'group' && isStack(found.el)))
+    return undefined;
+  return { id, from: args.from ?? boxOf(ctx.doc, args.boxes, id), to: box };
 }
 
 /** Gives a node or a group frame a new box. The node's lines keep their
@@ -197,27 +306,27 @@ export interface ResizeArgs extends DrawnBoxesArgs {
  *  gives, and its tail the length `stem` says. A note pinned to a lifeline
  *  takes the width and height of `box` the same way. */
 export const resize: Command<ResizeArgs> = (ctx, args) => {
-  const { id, box } = args;
+  const { id } = args;
   const found = lookup(ctx.doc, id);
   if (!found || found.kind === 'edge' || isLocked(ctx, id)) return NOTHING;
   const editing = editingOf(ctx.doc, id, ctx);
   if (
     found.kind === 'node' &&
     found.el.shape === 'lifeline' &&
-    editing.model === 'sequence'
+    editing.drawnAs === 'sequence'
   )
-    return lifelineSized(id, box, args.stem);
+    return lifelineSized(id, args.box, args.stem);
   // A note pinned to a lifeline is sized by hand and placed by the layout.
   if (
     found.kind === 'node' &&
     found.el.shape === 'note' &&
     found.el.lifeline !== undefined &&
-    editing.model === 'sequence'
+    editing.drawnAs === 'sequence'
   )
-    return lifelineSized(id, box, undefined);
-  if (!editing.byPosition || !box) return NOTHING;
-  if (stackOf(ctx.doc, id) || (found.kind === 'group' && isStack(found.el)))
-    return NOTHING;
+    return lifelineSized(id, args.box, undefined);
+  const target = resizeTarget(ctx, args);
+  if (!target) return NOTHING;
+  const box = args.answered?.[id] ?? target.to;
   const { x, y, w, h } = box;
   const ops: Op[] = [{ op: 'update', id, set: { x, y, w, h } }];
   const was = boxOf(ctx.doc, args.boxes, id);
@@ -332,36 +441,102 @@ function round2(n: number): number {
 }
 
 /**
- * Notes node `id`, drawn in `was`, taking the size `w` by `h` and keeping
- * its top left corner: in `moved` for its bends, and for a turned node in
- * `set` as the place that keeps its own top left corner where it is drawn
- * (`resizedAbout`), so that it never creeps across the page.
+ * The place node `id`, drawn in `was`, takes when it takes the size `w` by
+ * `h` and keeps its top left corner: for a turned node, the place that
+ * keeps its own top left corner where it is drawn (`resizedAbout`), so
+ * that it never creeps across the page; else none, the place it has.
  */
-function sized(
+function cornerKept(
+  ctx: CommandContext,
+  id: Id,
+  was: Rect | undefined,
+  w: number,
+  h: number
+): Point | undefined {
+  if (!was) return undefined;
+  const found = lookup(ctx.doc, id);
+  const angle = found?.kind === 'node' ? angleOf(ctx.doc, found.el, ctx) : 0;
+  if (angle === 0) return undefined;
+  const now = resizedAbout({ ...was, angle }, { x: 0, y: 0, w, h });
+  return { x: now.x, y: now.y };
+}
+
+/** The box node `id` is drawn in on the page when its own box is `box`:
+ *  its bounds when it is turned. */
+function pageBox(ctx: CommandContext, id: Id, box: Rect): Rect {
+  const found = lookup(ctx.doc, id);
+  const angle = found?.kind === 'node' ? angleOf(ctx.doc, found.el, ctx) : 0;
+  return angle === 0 ? box : rotatedBounds({ ...box, angle });
+}
+
+/** One node a resize that keeps corners changes: the fields it writes,
+ *  and its own box before and after. */
+interface Sizing extends Resized {
+  readonly set: Record<string, number>;
+}
+
+/** The ops for `sizings`, each written as the host's `onResize` answered
+ *  where it did, with the bends of their lines. */
+function sizingOps(
+  ctx: CommandContext,
+  sizings: readonly Sizing[],
+  args: DrawnBoxesArgs & AskedResizeArgs
+): CommandResult {
+  const ops: Op[] = [];
+  const moved = new Map<Id, MovedBox>();
+  for (const { id, from, to, set } of sizings) {
+    const answer = args.answered?.[id];
+    const now = answer ?? to;
+    if (from)
+      moved.set(id, {
+        was: pageBox(ctx, id, from),
+        now: pageBox(ctx, id, now),
+      });
+    ops.push({
+      op: 'update',
+      id,
+      set: answer
+        ? { x: answer.x, y: answer.y, w: answer.w, h: answer.h }
+        : set,
+    });
+  }
+  if (ops.length === 0) return NOTHING;
+  return { ops: [...ops, ...bendOps(ctx, moved, args.boxes)] };
+}
+
+/** One node's sizing to `w` by `h` from `was`, keeping its corner: the
+ *  fields written, with `place` for a node whose place is layout's. */
+function sizing(
   ctx: CommandContext,
   id: Id,
   was: Rect | undefined,
   w: number,
   h: number,
-  set: Record<string, number>,
-  moved: Map<Id, MovedBox>
-): void {
-  if (!was) return;
-  const found = lookup(ctx.doc, id);
-  const angle = found?.kind === 'node' ? angleOf(ctx.doc, found.el, ctx) : 0;
-  if (angle === 0) {
-    moved.set(id, { was, now: { ...was, w, h } });
-    return;
+  place: Point | undefined
+): Sizing {
+  const set: Record<string, number> = { w, h };
+  // A node placed by layout gets the place it is drawn at, so it grows
+  // from there rather than being laid out again round its new size.
+  if (place) {
+    set.x = place.x;
+    set.y = place.y;
   }
-  const from = { ...was, angle };
-  const now = resizedAbout(from, { x: 0, y: 0, w, h });
-  set.x = now.x;
-  set.y = now.y;
-  moved.set(id, { was: rotatedBounds(from), now: rotatedBounds(now) });
+  const corner = cornerKept(ctx, id, was, w, h);
+  if (corner) {
+    set.x = corner.x;
+    set.y = corner.y;
+  }
+  const to = was
+    ? { x: set.x ?? was.x, y: set.y ?? was.y, w, h }
+    : { x: set.x ?? 0, y: set.y ?? 0, w, h };
+  return { id, from: was, to, set };
 }
 
 /** Arguments of `resizeBy`. */
-export interface ResizeByArgs extends TargetArgs, DrawnBoxesArgs {
+export interface ResizeByArgs
+  extends TargetArgs,
+    DrawnBoxesArgs,
+    AskedResizeArgs {
   /** How much wider (`x`) and taller (`y`), negative to shrink. */
   by: Point;
   /** When true and the document shows a grid, `by` counts grid cells, as
@@ -372,19 +547,13 @@ export interface ResizeByArgs extends TargetArgs, DrawnBoxesArgs {
   least?: Readonly<Record<Id, { w: number; h: number }>>;
 }
 
-/**
- * Makes the selected nodes wider or taller (or narrower and shorter) by
- * `by`, keeping their top-left corners (a turned node its own top left
- * corner, where it is drawn), as Mod with an arrow key does: a run of
- * presses is one undo step in the editor. Nodes already at their
- * least size in a direction stay so; locked nodes and members of a stack
- * stay as they are.
- */
-export const resizeBy: Command<ResizeByArgs> = (ctx, args) => {
+/** The nodes `resizeBy` changes, each with what it writes. */
+function resizeBySizings(ctx: CommandContext, args: ResizeByArgs): Sizing[] {
+  const by = args.by as Partial<Point> | undefined;
+  if (typeof by?.x !== 'number' || typeof by.y !== 'number') return [];
   const grid = args.grid ? editorGrid(ctx.doc) : null;
   const step = grid && grid.style !== 'none' ? grid.size : 1;
-  const ops: Op[] = [];
-  const moved = new Map<Id, MovedBox>();
+  const out: Sizing[] = [];
   for (const id of targets(ctx, args.ids)) {
     const found = lookup(ctx.doc, id);
     if (found?.kind !== 'node' || isLocked(ctx, id) || isSeated(ctx.doc, id))
@@ -396,36 +565,36 @@ export const resizeBy: Command<ResizeByArgs> = (ctx, args) => {
     const h0 = was?.h ?? el.h;
     if (w0 === undefined || h0 === undefined) continue;
     const least = args.least?.[id] ?? { w: 1, h: 1 };
-    const w = Math.max(Math.ceil(least.w), w0 + args.by.x * step);
-    const h = Math.max(Math.ceil(least.h), h0 + args.by.y * step);
+    const w = Math.max(Math.ceil(least.w), w0 + by.x * step);
+    const h = Math.max(Math.ceil(least.h), h0 + by.y * step);
     if (w === el.w && h === el.h) continue;
-    const set: Record<string, number> = { w, h };
-    // A node placed by layout gets the place it is drawn at, so it grows
-    // from there rather than being laid out again round its new size.
-    if (el.x === undefined && box) {
-      set.x = box.x;
-      set.y = box.y;
-    }
-    sized(ctx, id, was, w, h, set, moved);
-    ops.push({ op: 'update', id, set });
+    out.push(sizing(ctx, id, was, w, h, el.x === undefined ? box : undefined));
   }
-  if (ops.length === 0) return NOTHING;
-  return { ops: [...ops, ...bendOps(ctx, moved, args.boxes)] };
-};
+  return out;
+}
+
+/**
+ * Makes the selected nodes wider or taller (or narrower and shorter) by
+ * `by`, keeping their top-left corners (a turned node its own top left
+ * corner, where it is drawn), as Mod with an arrow key does: a run of
+ * presses is one undo step in the editor. Nodes already at their
+ * least size in a direction stay so; locked nodes and members of a stack
+ * stay as they are.
+ */
+export const resizeBy: Command<ResizeByArgs> = (ctx, args) =>
+  sizingOps(ctx, resizeBySizings(ctx, args), args);
 
 /** Arguments of `matchSize`. */
-export interface MatchSizeArgs extends TargetArgs, DrawnBoxesArgs {
+export interface MatchSizeArgs
+  extends TargetArgs,
+    DrawnBoxesArgs,
+    AskedResizeArgs {
   /** Which to match. Absent: both. */
   size?: 'width' | 'height' | 'both';
 }
 
-/**
- * Gives every selected node the width, the height or both of the first
- * selected node, keeping its top-left corner (a turned node its own top
- * left corner, where it is drawn). Locked nodes and members of a stack
- * stay as they are.
- */
-export const matchSize: Command<MatchSizeArgs> = (ctx, args) => {
+/** The nodes `matchSize` changes, each with what it writes. */
+function matchSizings(ctx: CommandContext, args: MatchSizeArgs): Sizing[] {
   const nodes = targets(ctx, args.ids).filter(
     id => lookup(ctx.doc, id)?.kind === 'node'
   );
@@ -438,10 +607,9 @@ export const matchSize: Command<MatchSizeArgs> = (ctx, args) => {
   };
   const first = nodes[0];
   const to = first === undefined ? null : sizeOf(first);
-  if (!to) return NOTHING;
+  if (!to) return [];
   const which = args.size ?? 'both';
-  const ops: Op[] = [];
-  const moved = new Map<Id, MovedBox>();
+  const out: Sizing[] = [];
   for (const id of nodes.slice(1)) {
     if (isLocked(ctx, id) || isSeated(ctx.doc, id)) continue;
     const now = sizeOf(id);
@@ -454,18 +622,68 @@ export const matchSize: Command<MatchSizeArgs> = (ctx, args) => {
       x?: number;
     };
     if (w === el.w && h === el.h) continue;
-    const set: Record<string, number> = { w, h };
     const box = args.boxes?.[id];
-    if (el.x === undefined && box) {
-      set.x = box.x;
-      set.y = box.y;
-    }
-    sized(ctx, id, boxOf(ctx.doc, args.boxes, id), w, h, set, moved);
-    ops.push({ op: 'update', id, set });
+    out.push(
+      sizing(
+        ctx,
+        id,
+        boxOf(ctx.doc, args.boxes, id),
+        w,
+        h,
+        el.x === undefined ? box : undefined
+      )
+    );
   }
-  if (ops.length === 0) return NOTHING;
-  return { ops: [...ops, ...bendOps(ctx, moved, args.boxes)] };
-};
+  return out;
+}
+
+/**
+ * Gives every selected node the width, the height or both of the first
+ * selected node, keeping its top-left corner (a turned node its own top
+ * left corner, where it is drawn). Locked nodes and members of a stack
+ * stay as they are.
+ */
+export const matchSize: Command<MatchSizeArgs> = (ctx, args) =>
+  sizingOps(ctx, matchSizings(ctx, args), args);
+
+/** What `onResize` is asked about the resize command `name` run with
+ *  `args` in `ctx`, but `via`, which the asker adds: the elements it
+ *  gives a new box, each with its own box before and after. Undefined
+ *  for any other command, and when the command changes no box the host
+ *  is asked about. @internal */
+export function resizeQuestion(
+  ctx: CommandContext,
+  name: string,
+  args: unknown
+): Omit<ResizeQuestion, 'via'> | undefined {
+  if (typeof args !== 'object' || args === null) return undefined;
+  let changed: readonly Resized[];
+  if (name === 'resize') {
+    const t = resizeTarget(ctx, args as ResizeArgs);
+    changed = t ? [t] : [];
+  } else if (name === 'resizeBy')
+    changed = resizeBySizings(ctx, args as ResizeByArgs);
+  else if (name === 'matchSize')
+    changed = matchSizings(ctx, args as MatchSizeArgs);
+  else if (name === 'resizeSelection')
+    changed = selectionResized(ctx, args as ResizeSelectionArgs);
+  else return undefined;
+  const ids: Id[] = [];
+  const from: Record<Id, Rect> = {};
+  const to: Record<Id, Rect> = {};
+  for (const r of changed) {
+    // An element with no box before is not asked about: there is no
+    // change to judge.
+    if (!r.from) continue;
+    const a = r.from;
+    const b = r.to;
+    if (a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h) continue;
+    ids.push(r.id);
+    from[r.id] = { x: a.x, y: a.y, w: a.w, h: a.h };
+    to[r.id] = { x: b.x, y: b.y, w: b.w, h: b.h };
+  }
+  return ids.length === 0 ? undefined : { ids, from, to, doc: ctx.doc };
+}
 
 /** Arguments of `setWaypoints`. */
 export interface WaypointsArgs {
@@ -639,7 +857,7 @@ function lifelineTargets(ctx: CommandContext, args: ArrangeArgs): Id[] | null {
     if (
       found.kind !== 'node' ||
       found.el.shape !== 'lifeline' ||
-      !sequenceOf(ctx.doc, id)
+      !sequenceOf(ctx.doc, id, ctx.kinds)
     )
       return null;
     out.push(id);
@@ -655,7 +873,7 @@ function stemsOf(
   boxes: DrawnBoxes | undefined
 ): Record<Id, number> {
   const out: Record<Id, number> = {};
-  for (const l of sequenceOf(ctx.doc, id)?.lifelines ?? []) {
+  for (const l of sequenceOf(ctx.doc, id, ctx.kinds)?.lifelines ?? []) {
     const b = boxOf(ctx.doc, boxes, l.id);
     if (b) out[l.id] = b.x + b.w / 2;
   }

@@ -66,7 +66,8 @@ export interface TextBarProps {
   className?: string;
 }
 
-/** The text field open on the canvas, as the session's overlay has it. */
+/** The text field open on the canvas, as the session's overlay has it:
+ *  none for a cell of a row, which is plain text and has no looks. */
 function useOpenField(): OpenField | null {
   const session = useEditorSession();
   const subscribe = React.useCallback(
@@ -75,7 +76,10 @@ function useOpenField(): OpenField | null {
   );
   return React.useSyncExternalStore(
     subscribe,
-    () => session?.getOverlay().field ?? null,
+    () => {
+      const field = session?.getOverlay().field ?? null;
+      return field?.part === 'cell' ? null : field;
+    },
     () => null
   );
 }

@@ -68,6 +68,10 @@ export interface LayoutDocOptions {
   /** Cancels the call. A newer layout of the same diagram passes a fresh
    *  signal and aborts the older one's. */
   signal?: LayoutSignal;
+  /** How the page reads, handed to a host's layout and a kind's
+   *  (`LayoutOptions.reading`). The built-in layouts do not read it.
+   *  Absent: left to right. */
+  reading?: 'ltr' | 'rtl' | undefined;
   /** An ELK instance to lay out with, used as it is (for example elkjs's
    *  own `new ELK({ workerUrl })`). Absent: layout loads ELK itself. */
   elk?: ElkInstance;
@@ -310,7 +314,13 @@ async function run(
 ): Promise<LayoutDocResult> {
   const shapes = o.shapes ?? shapeRegistry();
   if (o.signal?.aborted) return aborted(notes);
-  if (isSequence(doc)) {
+  // A name a kind has goes to the kind first: the built-in layout it
+  // names, or its own engine. So a region's rule goes from the rule to
+  // the kind to the engine, as a document's kind does.
+  const named = layoutOf(doc);
+  const kind = kindNamed(o.kinds, named);
+  const asked = (kind && kindBuiltinLayout(kind)) ?? named;
+  if (isSequence(doc) || asked === 'sequence') {
     // The sequence layout is its own entry
     // (`@drawsmith/core/internal/layout/sequence`), loaded on first use.
     let sequence: typeof import('./sequence');
@@ -337,9 +347,6 @@ async function run(
 
   // A node that may make room sends a document whose every node has a
   // place to the keeper, laid out layered or as a tree.
-  const named = layoutOf(doc);
-  const kind = kindNamed(o.kinds, named);
-  const asked = (kind && kindBuiltinLayout(kind)) ?? named;
   const movable =
     !!o.mayMove &&
     o.positions !== 'fresh' &&
@@ -375,9 +382,6 @@ async function run(
       o
     );
 
-  // A name a kind has goes to the kind first: the built-in layout it
-  // names, or its own engine. So a region's rule goes from the rule to
-  // the kind to the engine, as a document's kind does.
   if (
     o.positions !== 'fresh' &&
     ((asked === 'layered' && (o.previous || movable)) ||
@@ -515,27 +519,42 @@ function isBuiltIn(name: string): boolean {
  * its result cannot be used, after noting why, so the caller lays the
  * document out layered instead.
  */
-/** The `angle-not-drawn` note for a document laid out by a host's layout
- *  that sets every place itself, which only layout knows of: one for the
- *  document, naming its turned visible nodes. Sizing gives the note for
- *  sequence diagrams, radial layouts and bars. */
+/** The `angle-not-drawn` and `flip-not-drawn` notes for a document laid
+ *  out by a host's layout that sets every place itself, which only layout
+ *  knows of: one of each for the document, naming its turned or mirrored
+ *  visible nodes. Sizing gives the notes for sequence diagrams, radial
+ *  layouts and bars. */
 function hostAngleNote(
   doc: DiagramDoc,
   o: LayoutDocOptions,
   notes: LayoutNote[]
 ): void {
   if (placesOwnNodes(doc) || !placesOwnNodes(doc, o)) return;
-  const ids = doc.nodes
-    .filter(n => !n.hidden && normalAngle(n.angle ?? 0) !== 0)
-    .map(n => n.id);
-  if (ids.length === 0) return;
-  const more = ids.length - 3;
-  notes.push(
-    layoutNote(
-      'angle-not-drawn',
-      `This diagram's layout places its own nodes, so they are drawn unturned (${ids.slice(0, 3).join(', ')}${more > 0 ? ` and ${more} more` : ''}).`,
-      ids[0]
-    )
+  const say = (
+    code: 'angle-not-drawn' | 'flip-not-drawn',
+    drawn: string,
+    ids: Id[]
+  ): void => {
+    if (ids.length === 0) return;
+    const more = ids.length - 3;
+    notes.push(
+      layoutNote(
+        code,
+        `This diagram's layout places its own nodes, so they are drawn ${drawn} (${ids.slice(0, 3).join(', ')}${more > 0 ? ` and ${more} more` : ''}).`,
+        ids[0]
+      )
+    );
+  };
+  const shown = doc.nodes.filter(n => !n.hidden);
+  say(
+    'angle-not-drawn',
+    'unturned',
+    shown.filter(n => normalAngle(n.angle ?? 0) !== 0).map(n => n.id)
+  );
+  say(
+    'flip-not-drawn',
+    'unmirrored',
+    shown.filter(n => n.flipX === true || n.flipY === true).map(n => n.id)
   );
 }
 
@@ -557,6 +576,7 @@ async function runEngine(
       sizes,
       ...(o.previous ? { previous: o.previous } : {}),
       ...(o.signal ? { signal: o.signal } : {}),
+      ...(o.reading === 'rtl' ? { reading: 'rtl' as const } : {}),
     });
   } catch (error) {
     if (o.signal?.aborted) return aborted(notes);
@@ -627,7 +647,17 @@ async function runEngine(
     );
   }
   const placed = placeAsGiven(p, notes);
-  const own = ownRoutes(result?.edges, p, name, notes);
+  // A host's routes end on the outlines, through the routing entry; a
+  // built-in's are drawn as it drew them, its ends placed by its own rules.
+  const routes = result?.edges;
+  const ends =
+    isBuiltIn(name) || !Array.isArray(routes) || routes.length === 0
+      ? undefined
+      : (
+          await withinLoadLimit(import('../routing'), 'the edge router')
+        ).outlineEnds(p.nodes, placed.nodes, shapes);
+  if (o.signal?.aborted) return aborted(notes);
+  const own = ownRoutes(routes, p, name, notes, ends);
   let edges: EdgePath[];
   if (own.size === 0)
     edges = await routed(laid, placed.nodes, placed.ends, sizes, shapes);
@@ -674,7 +704,12 @@ export type SequenceRegionLayout = (
   doc: DiagramDoc,
   region: Id,
   sizes: Sizes,
-  options?: { shapes?: ShapeRegistry; fresh?: boolean; inner?: DiagramDoc }
+  options?: {
+    shapes?: ShapeRegistry;
+    fresh?: boolean;
+    inner?: DiagramDoc;
+    kinds?: readonly Kind[];
+  }
 ) => RegionDrawing | undefined;
 
 /**
@@ -698,6 +733,7 @@ export async function loadSequenceRegion(): Promise<SequenceRegionLayout> {
       sizes,
       options.shapes ?? shapeRegistry(),
       options.fresh === true,
-      options.inner
+      options.inner,
+      options.kinds
     );
 }

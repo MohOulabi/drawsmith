@@ -1,3 +1,4 @@
+import { defineKind } from '@drawsmith/core';
 import { BUILTIN_COMMANDS } from '@drawsmith/core/edit';
 import { describe, expect, it } from 'vitest';
 import { EDITED_TIMELINE } from '../../../core/src/kinds/test-timeline';
@@ -225,6 +226,38 @@ describe('the words of a kind', () => {
     expect(stepLabel({ command: 'custom:timeline/addAfter' }, host)).toBe(
       'أضف حدثًا بعده'
     );
+  });
+
+  it('name a host shape a kind offers by the kind’s word for its node', () => {
+    const steps = defineKind({
+      name: 'custom:steps',
+      words: { check: 'Check' },
+      nodes: {
+        check: { shape: 'custom:steps/check' },
+        plain: { shape: 'round' },
+      },
+    });
+    const own = withKinds(DEFAULT_LABELS, [steps]);
+    expect(own.shape('custom:steps/check')).toBe('Check');
+    // A built-in shape keeps its own name, and a shape no kind offers too.
+    expect(own.shape('round')).toBe(DEFAULT_LABELS.shape('round'));
+    expect(own.shape('custom:other')).toBe(
+      DEFAULT_LABELS.shape('custom:other')
+    );
+    const host = withKinds(
+      mergeLabels({
+        kinds: { 'custom:steps': { words: { check: 'فحص' } } },
+      }),
+      [steps]
+    );
+    expect(host.shape('custom:steps/check')).toBe('فحص');
+  });
+
+  it('name the command of a kind that takes the mind map’s name', () => {
+    const labels = mergeLabels({
+      kinds: { mindmap: { label: 'Mind map', words: { mark: 'Mark' } } },
+    });
+    expect(kindCommandWord(labels, 'mindmap/mark')).toBe('Mark');
   });
 
   it('are the same dictionary for the same arguments', () => {

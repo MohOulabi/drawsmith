@@ -13,17 +13,17 @@ import {
   type DiagramNode,
   defineKind,
   type Id,
-  type Kind,
   type KindContext,
   type KindRead,
   type KindReadOptions,
   type KindUnit,
 } from '@drawsmith/core';
-import {
-  deleteElements,
-  type KindCommand,
-  type KindCommands,
-  type Op,
+import type {
+  DeleteArgs,
+  KindCommand,
+  KindForm,
+  KindTypes,
+  Op,
 } from '@drawsmith/core/edit';
 import {
   between,
@@ -179,9 +179,9 @@ const setMilestone: KindCommand<{ readonly value: boolean }> = {
 /** The timeline's own delete: the editor's, then the events either side
  *  of those taken away are joined, so the chain stays whole. A line taken
  *  away alone is joined again: the lines are the timeline's own. */
-const deleteEvents: NonNullable<KindCommands['deleteElements']> = {
+const deleteEvents: KindForm<DeleteArgs> = {
   run(ctx, args) {
-    const out = deleteElements(ctx, args);
+    const out = ctx.builtin(args);
     const going = new Set(
       out.ops.flatMap(op => (op.op === 'remove' ? [op.id] : []))
     );
@@ -245,10 +245,9 @@ function gapAt(
         ? a.x + a.w + GAP / 2
         : (b?.x ?? 0) - GAP / 2;
   const beside = others[index - 1] ?? others[index];
-  const word = fillWord(
-    ctx.words[others[index - 1] ? 'after' : 'before'] ?? '',
-    { name: beside?.label ?? '' }
-  );
+  const word = fillWord(ctx.words, others[index - 1] ? 'after' : 'before', {
+    name: beside?.label ?? '',
+  });
   return {
     index,
     line: { from: { x, y: top }, to: { x, y: bottom } },
@@ -333,7 +332,7 @@ function writeTimeline(doc: DiagramDoc): string {
 }
 
 /** The timeline. */
-export const timeline: Kind = defineKind({
+export const timeline = defineKind<KindTypes>({
   name: TIMELINE_KIND,
   label: 'Timeline',
   words: {
@@ -392,7 +391,7 @@ export const timeline: Kind = defineKind({
     moveEvent,
     setMilestone,
     deleteElements: deleteEvents,
-  } satisfies KindCommands,
+  },
   keys: {
     Enter: 'addAfter',
     'Shift+Enter': {
@@ -437,9 +436,7 @@ export const timeline: Kind = defineKind({
     const first = doc.nodes[0]?.label;
     const last = doc.nodes.at(-1)?.label;
     if (!first || !last || doc.nodes.length < 2) return [];
-    return [
-      fillWord(words.runs ?? '', { first, last, count: doc.nodes.length }),
-    ];
+    return [fillWord(words, 'runs', { first, last, count: doc.nodes.length })];
   },
   rules: {
     named: {

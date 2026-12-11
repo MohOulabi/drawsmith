@@ -45,6 +45,14 @@ Each face is its own module, so a page loads only what it uses:
 | `@drawsmith/core/text/faces/700` (`FUSTAT_700`) | Bold | 8.3 kB |
 | `@drawsmith/core/text/faces/default` (`DEFAULT_FACES`) | all four | 20.7 kB |
 
+The optional monospace set, `@drawsmith/core/font-set/mono`
+(`MONO_FONT_SET`), is a font set of Cascadia Mono 2407.024 (SIL OFL 1.1,
+text in `packages/core/fonts/`) at 400, 500, 600 and 700, one table per face, built
+by the same scripts from `fonts/CascadiaMono-*.ttf`: the Latin, Latin
+Extended and Arabic files of `@fontsource/cascadia-mono` joined by glyph
+name (`scripts/text/lib/merge-slices.ts`) and cut to the characters the
+bundled faces measure. Its tables are about 1 kB gzipped together.
+
 A measurer uses only the faces it is given, and snaps a style to them as CSS
 Fonts 4 does: family (matched without regard to case), then italic (the
 other style when none matches), then weight (`snapWeight`: 550 becomes 600,

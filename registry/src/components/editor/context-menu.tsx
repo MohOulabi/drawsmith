@@ -28,6 +28,7 @@ import { Direction } from 'radix-ui';
 import * as React from 'react';
 import {
   ARRANGING,
+  FLIP_CALLS,
   FRAME_CALLS,
   ORDER_CALLS,
   TREE_CALLS,
@@ -35,7 +36,7 @@ import {
   useFitToContents,
 } from '@/components/editor/arrange';
 import { useEditorLabels } from '@/components/editor/labels';
-import { PIGMENTS } from '@/components/swatch-picker';
+import { PIGMENTS, swatchStyle, useSwatches } from '@/components/swatch-picker';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -62,10 +63,14 @@ function CommandRow({
   command,
   args,
   label,
+  call,
 }: {
   command: string;
   args?: unknown;
   label?: string;
+  /** The id of the named call the row runs, for a command offered
+   *  more than one way. */
+  call?: string;
 }): React.JSX.Element {
   const value = useCommand(command, args);
   const refusal = useArrangeRefusal();
@@ -76,6 +81,7 @@ function CommandRow({
   return (
     <ContextMenuItem
       data-command={command}
+      data-call={call}
       disabled={!value.enabled}
       aria-keyshortcuts={value.shortcut?.aria}
       aria-describedby={why ? whyId : undefined}
@@ -178,10 +184,12 @@ function ClipboardRows(): React.JSX.Element {
 }
 
 /** The colour of the selection, as a submenu of the pigments: each row is
- *  the pigment's swatch and its name, the one in use marked. */
+ *  the pigment's swatch, as the theme draws it, and its name, the one in
+ *  use marked. */
 function ColourRows(): React.JSX.Element | null {
   const words = useEditorLabels();
   const style = useStyle();
+  const swatches = useSwatches();
   const { readOnly } = useAbilities();
   if (!('color' in style.values) || style.count === 0) return null;
   const now = style.values.color;
@@ -202,9 +210,9 @@ function ColourRows(): React.JSX.Element | null {
               <span
                 aria-hidden='true'
                 className='size-3.5 shrink-0 rounded-soft border border-rule'
-                style={{ background: `var(--drawsmith-${key})` }}
+                style={swatchStyle(swatches[key])}
               />
-              {(words.pigments ?? style.paletteNames)[key]}
+              {words.pigments?.[key] ?? swatches[key].name}
             </ContextMenuRadioItem>
           ))}
         </ContextMenuRadioGroup>
@@ -338,6 +346,27 @@ function NodeRows({
   const nodes = selection.filter(id => doc.nodes.some(n => n.id === id));
   if (nodes.length < 2 || !registered.has('matchSize')) return null;
   return <CommandRow command='matchSize' />;
+}
+
+/** Mirroring the selection across and down, each turned off where it
+ *  would do nothing. */
+function FlipRows(): React.JSX.Element | null {
+  const words = useEditorLabels();
+  const registered = new Set(useCommands().map(c => c.name));
+  if (!registered.has('flip')) return null;
+  return (
+    <>
+      {FLIP_CALLS.map(c => (
+        <CommandRow
+          key={c.id}
+          call={c.id}
+          command={c.name}
+          args={c.args}
+          label={words[c.word]}
+        />
+      ))}
+    </>
+  );
 }
 
 /** For one topic of a tree (a mind map, or a document laid out as a
@@ -678,6 +707,7 @@ function Rows({ request }: { request: ContextMenuRequest }): React.JSX.Element {
       {row('connectSelected')}
       <MergeRows selection={request.selection} />
       <NodeRows selection={request.selection} />
+      <FlipRows />
       <ColourRows />
       <OrderRows />
       <ContextMenuSeparator />

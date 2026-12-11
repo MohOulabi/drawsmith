@@ -3,7 +3,8 @@ import type { DiagramDoc, Id } from '../../model/types';
 /** A note from sizing: a font no face measured, a weight or style a
  *  family has no face for, an icon no set draws, a host's shape with no
  *  definition, a shadow the theme does not draw, an angle a node is not
- *  drawn turned by, or a field read but not drawn. Layout's notes have the same
+ *  drawn turned by, a flip a node is not drawn mirrored by, or a field
+ *  read but not drawn. Layout's notes have the same
  *  shape. */
 export interface MeasureNote {
   code:
@@ -13,6 +14,7 @@ export interface MeasureNote {
     | 'shape-not-drawn'
     | 'shadow-not-drawn'
     | 'angle-not-drawn'
+    | 'flip-not-drawn'
     | 'not-drawn';
   message: string;
   id?: Id;

@@ -41,7 +41,7 @@ Make the two new files. In `app/edit/order-editor.tsx`, add the two marked lines
 
 **5. Draw a PNG on your server.** Other programs, such as an email or a chat message, need a picture at an address. The route reads the saved diagram and draws it with `renderDiagramPng`, in <Lines example='export' file='app/api/diagram/png/route.ts' mark='route' />. `renderDiagramPng` never throws. It gives back `status: 'ok'` with the PNG, or another status that says why there is no picture.
 
-**6. Tell Next.js to leave the PNG renderer alone.** On a server, the PNG is drawn by a renderer written in native code. Next.js cannot bundle native code, so the line in <Lines example='export' file='next.config.ts' mark='config' /> tells it to load that package from `node_modules` as it is.
+**6. Tell Next.js to leave the PNG renderer alone.** On a server, the PNG is drawn by a renderer written in native code. Next.js cannot bundle native code, so the line in <Lines example='export' file='next.config.ts' mark='config' /> tells it to load that package from `node_modules` as it is. With `next build --webpack` and pnpm, also run `pnpm add @resvg/resvg-js@2.6.2`, so your app itself can load it.
 
 ## Check it works
 
@@ -53,7 +53,7 @@ Make the two new files. In `app/edit/order-editor.tsx`, add the two marked lines
 
 ## If it does not work
 
-- **The build stops with "non-ecmascript placeable asset" and names `resvgjs` with a `.node` file.** Next.js tried to bundle the PNG renderer. Add the line to `next.config.ts`, as in step 6.
+- **The build stops with "non-ecmascript placeable asset" and names `resvgjs` with a `.node` file.** Next.js tried to bundle the PNG renderer. Add the line to `next.config.ts`, as in step 6. With `next build --webpack` the same mistake reads "Module parse failed: Unexpected character" and names the same file.
 - **The PNG button shows "The PNG could not be made."** `renderPng` threw. The usual reason is a picture over its size limit of 40 million pixels. Pass a smaller `scale`.
 
 [Troubleshooting](/docs/learn/troubleshooting) gathers what can go wrong on every step.

@@ -171,6 +171,8 @@ describe('Diagram', () => {
             },
             { id: 'b', label: 'Two words\nover lines' },
             { id: 'c', label: 'One line' },
+            // Too long for a line, so it is broken inside the word.
+            { id: 'd', label: 'A supercalifragilisticexpialidociousword here' },
           ],
           edges: [],
         }}
@@ -179,11 +181,11 @@ describe('Diagram', () => {
       />
     );
     await drawn(container);
-    for (const id of ['a', 'b']) {
+    for (const id of ['a', 'b', 'd']) {
       const button = container.querySelector(
         `[data-drawsmith-id="${id}"][role="button"]`
       ) as Element;
-      expect(button.querySelectorAll('text').length).toBe(2);
+      expect(button.querySelectorAll('text').length).toBeGreaterThan(1);
       // The text nodes joined as they stand, as a checker reads what is
       // shown, with runs of spaces made one.
       const shown = (button.textContent ?? '').replace(/\s+/g, ' ').trim();
@@ -194,6 +196,31 @@ describe('Diagram', () => {
       '[data-drawsmith-id="c"][role="button"]'
     ) as Element;
     expect(one.textContent).toBe('One line');
+  });
+
+  it('names a node with a link by its text as it reads, a broken word whole', async () => {
+    const { container } = render(
+      <Diagram
+        doc={{
+          version: 1,
+          nodes: [
+            {
+              id: 'd',
+              label: 'A supercalifragilisticexpialidociousword here',
+              link: 'https://example.com/d',
+            },
+          ],
+          edges: [],
+        }}
+        worker={false}
+      />
+    );
+    await drawn(container);
+    const a = container.querySelector('[data-drawsmith-id="d"] a') as Element;
+    expect(a.querySelectorAll('text').length).toBeGreaterThan(1);
+    const shown = (a.textContent ?? '').replace(/\s+/g, ' ').trim();
+    expect(shown).toBe('A supercalifragilisticexpialidociousword here');
+    expect(a.getAttribute('aria-label')).toContain(shown);
   });
 
   it('does not click a node at the end of a pan', async () => {

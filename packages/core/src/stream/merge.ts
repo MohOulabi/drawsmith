@@ -32,6 +32,7 @@
    canvas, and one that others need is not taken back. */
 
 import type { ElementKind, IdFactory } from '../commands/types';
+import { renameInFields } from '../model/id-fields';
 import { lockedBy } from '../model/locked';
 import type {
   DiagramDoc,
@@ -103,6 +104,12 @@ export interface MergeContext {
    *  and not the kinds, so that this module holds no code that reads a
    *  kind. Absent: nothing is left out for this. */
   readonly lacking?: ((ops: readonly Op[]) => readonly Id[]) | undefined;
+  /** Fields of a host's own that hold the id of another element, as dot
+   *  paths (`meta.stage`), from the kinds' `editing.idFields`: an
+   *  element the text names under an id the canvas gives another names
+   *  that id in these fields too. Paths and not the kinds, as with
+   *  `lacking`. Absent: none. */
+  readonly idFields?: readonly string[] | undefined;
   /** Where fresh ids come from, as the store's `idFactory`: called with
    *  the canvas once a merge, and asked again while what it gives is held
    *  by something else. Absent: `n1`, `e1`, `g1` and on, the first free. */
@@ -229,9 +236,12 @@ function mapped(
   kind: ElementKind,
   el: Rec,
   ids: ReadonlyMap<Id, Id>,
-  canvasHas: (id: Id, ref: string) => boolean
+  canvasHas: (id: Id, ref: string) => boolean,
+  idFields: readonly string[] | undefined
 ): Rec | undefined {
-  let out = el;
+  let out = idFields?.length
+    ? renameInFields(el, idFields, id => ids.get(id))
+    : el;
   for (const ref of REFS[kind]) {
     const v = el[ref];
     if (typeof v !== 'string') continue;
@@ -643,7 +653,7 @@ function mergeLeaving(
         if (!kept) return;
       }
       const id = idFor(kind, textId);
-      const content = mapped(kind, { ...el, id }, ids, fits);
+      const content = mapped(kind, { ...el, id }, ids, fits, context.idFields);
       if (!content) {
         // A line whose end is not on the canvas waits; the id it would have
         // had stays free.
@@ -699,7 +709,13 @@ function mergeLeaving(
     const w = written.get(known);
     if (!w) return;
     if (lockedBy(canvas, known) !== undefined) return;
-    const content = mapped(kind, { ...el, id: known }, ids, fits);
+    const content = mapped(
+      kind,
+      { ...el, id: known },
+      ids,
+      fits,
+      context.idFields
+    );
     if (!content) return;
     const set: Rec = {};
     const unset: string[] = [];

@@ -11,8 +11,20 @@ const SHORT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
  *  (`extends: mindMap`, `extends: sequence`). */
 const OWN_NAMES: readonly unknown[] = ['mindmap', 'sequence'];
 
+/** Whether `name` is the name of one of the library's own kinds
+ *  (`mindmap`, `sequence`), which a kind given in a list may have in
+ *  place of a `custom:` name.
+ *  @internal */
+export function isOwnKindName(name: unknown): boolean {
+  return OWN_NAMES.includes(name);
+}
+
+/** The built-in layouts a kind may name: those a document may, and the
+ *  sequence layout. */
+const KIND_LAYOUTS: readonly string[] = [...LAYOUTS, 'sequence'];
+
 /** The facets of `Kind.editing`, each a switch. */
-const FACETS = ['byPosition', 'bends', 'ends'] as const;
+const FACETS = ['byPosition', 'bySize', 'bends', 'ends', 'reshape'] as const;
 
 /**
  * Everything that keeps `kind` from being drawn, each as a sentence
@@ -35,9 +47,9 @@ export function kindProblems(kind: Kind): string[] {
     out.push('extends is read by defineKind: make the kind with it');
   const layout = k.layout;
   if (typeof layout === 'string') {
-    if (!(LAYOUTS as readonly string[]).includes(layout))
+    if (!KIND_LAYOUTS.includes(layout))
       out.push(
-        `layout ${JSON.stringify(layout)} is not a built-in layout (${LAYOUTS.join(', ')}); give a layout of the kind's own as an object with run`
+        `layout ${JSON.stringify(layout)} is not a built-in layout (${KIND_LAYOUTS.join(', ')}); give a layout of the kind's own as an object with run`
       );
   } else if (layout !== undefined) {
     const own = layout as Record<string, unknown> | null;
@@ -67,6 +79,17 @@ export function kindProblems(kind: Kind): string[] {
         if (value !== undefined && typeof value !== 'function')
           out.push(`editing.${asked} must be a function`);
       }
+      const idFields = (editing as Record<string, unknown>).idFields;
+      if (
+        idFields !== undefined &&
+        (!Array.isArray(idFields) ||
+          !idFields.every(
+            f => typeof f === 'string' && /^[^.]+(\.[^.]+)*$/.test(f)
+          ))
+      )
+        out.push(
+          "editing.idFields must be a list of dot paths to the fields that hold ids, as 'meta.stage'"
+        );
       const needs = (editing as Record<string, unknown>).needs;
       if (needs !== undefined && typeof needs !== 'function')
         out.push(
@@ -132,14 +155,15 @@ export function kindProblems(kind: Kind): string[] {
 
 /** Whether a kind with this `layout` and `editing` sets every place of
  *  its things itself, as the editor reads it: `editing.byPosition` when
- *  given, else true only under a mind map's layout. */
+ *  given, else true only under a mind map's or a sequence diagram's
+ *  layout. */
 function setsEveryPlace(layout: unknown, editing: unknown): boolean {
   const byPosition =
     editing && typeof editing === 'object'
       ? (editing as Record<string, unknown>).byPosition
       : undefined;
   if (typeof byPosition === 'boolean') return !byPosition;
-  return layout === 'radial';
+  return layout === 'radial' || layout === 'sequence';
 }
 
 /** The problems of each list checked, so the same array is read once. */

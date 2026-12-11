@@ -112,7 +112,9 @@ describe.each([
     expect(node(store, 'b')?.stem).toBeUndefined();
     if (box) expect(node(store, 'box')).toEqual(box);
     expect(lastStep(store)).toBe("Resized Payments's tail");
-    expect(editor.getAnnouncement()).toBe(`Tail ${Math.round(was + 80)}`);
+    expect(editor.getAnnouncement()).toBe(
+      `The tail of Payments is ${Math.round(was + 80)} long.`
+    );
     expect(store.undo()).toBe(true);
     expect(node(store, 'c')?.stem).toBeUndefined();
     expect(store.getState().history.undo.length).toBe(0);

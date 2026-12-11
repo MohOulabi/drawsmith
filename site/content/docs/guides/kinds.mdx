@@ -1,0 +1,73 @@
+---
+title: Write a diagram kind of your own
+description: Make a kind of diagram that Drawsmith does not have, here a roadmap of stages, and open it in the ready-made editor. The first of eight pages that build one kind step by step.
+---
+
+By the end of this page your app has a page at `/roadmap` where a launch plan is drawn as five stages in a row, each as long as its weeks, and the stages close up when one is deleted.
+
+This is the first of eight pages. Each builds on the one before, and the roadmap grows a look, moves, adding, keys, a text form, tests and a pack as you go.
+
+## Is this the one you want?
+
+A kind is one object that says everything about a kind of diagram: how it is laid out and drawn, how people move and add things in it, its keys, menu and inspector rows, its words, its rules and its text. Give it to the editor and every document whose `kind` field names it is edited its way.
+
+- **Use this** when your diagram has rules of its own that people should not have to keep by hand. In a roadmap the stages always stand in a row and a stage's length is its weeks, so a drag should change the order or the weeks, never leave a stage somewhere else.
+- **Only placing nodes your way?** [Use your own layout engine](/docs/guides/custom-layout). A layout places nodes and draws lines, and the editor moves things as in any diagram.
+- **Only a shape of your own?** [Draw nodes in shapes of your own](/docs/guides/custom-shapes).
+- **Changing the library's mind map or sequence diagram?** Start from them, in [Extend the mind map](/docs/guides/kind-extend).
+
+## What you need
+
+- The app from [Open the ready-made editor](/docs/learn/ready-made-editor), with the editor's files copied in.
+- Nothing new to install. `defineKind` is in `@drawsmith/core`, and the helpers are in `@drawsmith/core/kind-kit`.
+
+## The example
+
+<Example name='kind-first' />
+
+Make the four files. `lib/roadmap.ts` is the kind, `lib/launch-plan.json` is the document it opens, and the two files in `app/roadmap` show it at `/roadmap`.
+
+## Steps
+
+**1. Name the kind.** A kind's name starts with `custom:`, so it never clashes with one of the library's, and `label` is what the editor calls it, in <Lines example='kind-first' file='lib/roadmap.ts' mark='name' />. A document is of the kind when its `kind` field holds that name, as the first lines of `lib/launch-plan.json` do.
+
+**2. Place every stage.** `layout.run` gets the document and the size each node needs for its words, and gives the document back with a place on every node, in <Lines example='kind-first' file='lib/roadmap.ts' mark='layout' />. A stage's weeks are in its `meta`, a field Drawsmith keeps and never reads, so a roadmap can carry what it likes there. `placed` from the kit writes the places onto the nodes, and a `w` it is given makes the node that wide.
+
+**3. Say that the kind places everything.** `editing.byPosition: false` tells the editor that a place a person drags to means nothing here, in <Lines example='kind-first' file='lib/roadmap.ts' mark='editing' />. The editor then lays the roadmap out again after every change, which is why the stages close up after a delete.
+
+**4. Give it to the editor.** Make the list of kinds once, outside the component, in <Lines example='kind-first' file='app/roadmap/roadmap-editor.tsx' mark='kinds' />, and pass it as `kinds`, in <Lines example='kind-first' file='app/roadmap/roadmap-editor.tsx' mark='editor' />.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open `/roadmap`.
+2. You see five boxes in one row: Research, Design, Build, Beta and Launch. Build is the longest, at five weeks.
+3. Select Build and press Delete. Beta and Launch move left to close the gap.
+4. Press Ctrl+Z, or Cmd+Z on a Mac. Build comes back where it was.
+
+## If it does not work
+
+- **The stages are laid out in layers, one under another.** The document's `kind` is not the kind's `name`. Both must be `custom:roadmap`.
+- **The editor throws `These definitions cannot be used`.** The message names what is wrong. A name without `custom:` is the usual cause.
+- **The page is blank.** The editor needs a height. The wrapping `div` gives it 460 pixels.
+
+[Troubleshooting](/docs/learn/troubleshooting) gathers what can go wrong on every step.
+
+## Options
+
+- **On a page that only shows it.** `Diagram` and `renderDiagram` take the same `kinds`, and draw a roadmap the same way.
+- **Your own layout by name.** `layout` may name a built-in layout, such as `'tree'`, in place of `run`.
+- **Things people drag.** Leave `byPosition` out, and the kind keeps the places people drag to. Its layout then runs only for nodes with no place.
+
+## What this does not do
+
+- A kind with only `run` is laid out once the layout has answered, a moment after each change. The next page adds `runNow`, which answers at once and which a drag and the tests need.
+- A document whose `kind` names a kind the page was not given is drawn as an ordinary diagram, from its own places.
+
+## Reference used
+
+- [`defineKind` and `Kind`](/docs/reference/core/kinds#Kind), every field a kind may have, from `@drawsmith/core`
+- [`placed`](/docs/reference/core/kinds#placed), from `@drawsmith/core/kind-kit`
+
+## Next
+
+- [Give a kind its own look](/docs/guides/kind-look), the stages drawn as arrows, coloured by where they are.

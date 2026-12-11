@@ -28,9 +28,11 @@
    dropGroupBounds), so the difference shows only those. */
 
 import type { DiagramDoc } from '@drawsmith/core';
+import type { DiagramPage } from '@drawsmith/core/file';
 import type { LayoutOptions } from '../args';
 import { commonFolder, type Input, OutputPlan, outputPath } from '../files';
 import { dropGroupBounds, writeNodePlaces } from '../json-position';
+import { onPage } from '../pages';
 import type { FileReport, Problem } from '../report';
 import {
   atPath,
@@ -139,7 +141,7 @@ type Tools = Awaited<ReturnType<typeof loadTools>>;
 /** The layout and measuring code, loaded only for this command, with the
  *  host's definitions and theme as `renderDiagram` would draw with them. */
 async function loadTools(given: Context['options']) {
-  const [core, svg, text, faces, layoutEntry, validate, mermaid] =
+  const [core, svg, text, faces, layoutEntry, validate, mermaid, file] =
     await Promise.all([
       import('@drawsmith/core'),
       import('@drawsmith/core/svg'),
@@ -148,6 +150,7 @@ async function loadTools(given: Context['options']) {
       import('@drawsmith/core/layout'),
       import('@drawsmith/core/validate'),
       import('@drawsmith/core/mermaid'),
+      import('@drawsmith/core/file'),
     ]);
   const base = text.createTableMeasurer(faces.DEFAULT_FACES);
   const fontSet = given.fontSet;
@@ -181,6 +184,8 @@ async function loadTools(given: Context['options']) {
     },
     layoutDoc: layoutEntry.layoutDoc,
     validateDoc: validate.validateDoc,
+    validateFile: validate.validateFile,
+    isDiagramFile: file.isDiagramFile,
     fromMermaid: mermaid.fromMermaid,
   };
 }
@@ -198,6 +203,7 @@ async function layoutOne(
   const problems: Problem[] = [];
 
   let doc: DiagramDoc;
+  let pages: DiagramPage[] | undefined;
   if (source.kind === 'mermaid') {
     if (options.write)
       return failed(input, [
@@ -225,88 +231,71 @@ async function layoutOne(
     const json = readJson(source.text);
     if (!json.ok) return failed(input, [json.problem]);
     // Positions are written into the file as it is, so it must be a valid
-    // document first; repairing it would change more than the positions.
-    const valid = tools.validateDoc(json.value);
-    if (!valid.ok) {
-      for (const issue of valid.issues)
-        problems.push(
-          atPath(
-            { severity: 'error', code: issue.code, message: issue.message },
-            issue.path,
-            json.locate
-          )
-        );
-      return failed(input, problems);
+    // document or file first; repairing it would change more than the
+    // positions.
+    if (source.kind === 'file' || tools.isDiagramFile(json.value)) {
+      const valid = tools.validateFile(json.value);
+      if (!valid.ok) {
+        for (const issue of valid.issues)
+          problems.push(
+            onPage(
+              atPath(
+                { severity: 'error', code: issue.code, message: issue.message },
+                issue.path,
+                json.locate
+              ),
+              pageId(json.value, issue.path)
+            )
+          );
+        return failed(input, problems);
+      }
+      pages = valid.file.pages;
+      doc = (pages[0] as (typeof pages)[number]).doc;
+    } else {
+      const valid = tools.validateDoc(json.value);
+      if (!valid.ok) {
+        for (const issue of valid.issues)
+          problems.push(
+            atPath(
+              { severity: 'error', code: issue.code, message: issue.message },
+              issue.path,
+              json.locate
+            )
+          );
+        return failed(input, problems);
+      }
+      doc = valid.doc;
     }
-    doc = valid.doc;
   }
 
-  const measured = tools.measure(doc, {
-    shapes: tools.shapes,
-    measurer: tools.measurer,
-    ...tools.measureWith,
-  });
-  const laid = await tools.layoutDoc(doc, measured.sizes, {
-    shapes: tools.shapes,
-    worker: false,
-    ...tools.layoutWith,
-    ...(options.fresh ? { positions: 'fresh' as const } : {}),
-  });
-  for (const n of [...measured.notes, ...laid.notes])
-    problems.push({
-      severity: 'warning',
-      code: n.code,
-      message: n.message,
-      ...(n.id !== undefined ? { id: n.id } : {}),
-    });
-  if (!laid.ok) {
-    problems.push({
-      severity: 'error',
-      code: 'invalid',
-      message: 'The document could not be laid out.',
-    });
-    return failed(input, problems);
-  }
-
-  let ids: Set<string> | undefined;
-  if (laid.method === 'layered') ids = undefined;
-  else if (laid.method === 'arranged')
-    ids = new Set([
-      ...(laid.arranged?.placed ?? []),
-      ...(laid.arranged?.moved ?? []),
-    ]);
-  else ids = new Set();
-  if (laid.method.startsWith('custom:'))
-    problems.push({
-      severity: 'info',
-      code: 'not-positioned',
-      message: `A diagram laid out by the host's own layout (${laid.method}) is laid out by it every time, so no positions are written.`,
-    });
-  else if (
-    laid.method === 'sequence' ||
-    laid.method === 'radial' ||
-    laid.method === 'tree'
-  )
-    problems.push({
-      severity: 'info',
-      code: 'not-positioned',
-      message: `A ${laid.method === 'sequence' ? 'sequence diagram' : laid.method === 'tree' ? 'tree' : 'mind map'} is laid out the same way every time, so no positions are written.`,
-    });
-  const members = stackMembers(doc);
-  const places: Place[] = laid.geometry.nodes
-    .filter(b => (!ids || ids.has(b.id)) && !members.has(b.id))
-    .map(b => ({ id: b.id, x: Math.round(b.x), y: Math.round(b.y) }));
-  const unbound =
-    laid.method === 'layered' ? holdingNodes(doc) : new Set<string>();
-  // A document read from JSON keeps its own text, so the change is only the
-  // positions and bounds; one read from Mermaid is written out whole.
   let text: string;
-  if (source.kind === 'json')
-    text = dropGroupBounds(writeNodePlaces(source.text, places), unbound);
-  else {
-    writePlaces(doc, places);
-    dropBounds(doc, unbound);
-    text = stableJson(doc);
+  if (pages) {
+    text = source.text;
+    for (const [at, page] of pages.entries()) {
+      const laid = await placesOf(page.doc, options, tools, problems, page.id);
+      if (!laid) return failed(input, problems);
+      const steps = ['pages', at, 'doc'];
+      text = dropGroupBounds(
+        writeNodePlaces(text, laid.places, steps),
+        laid.unbound,
+        steps
+      );
+    }
+  } else {
+    const laid = await placesOf(doc, options, tools, problems, undefined);
+    if (!laid) return failed(input, problems);
+    // A document read from JSON keeps its own text, so the change is only
+    // the positions and bounds; one read from Mermaid is written out whole.
+    if (source.kind !== 'mermaid')
+      text = dropGroupBounds(
+        writeNodePlaces(source.text, laid.places),
+        laid.unbound
+      );
+    else {
+      writePlaces(doc, laid.places);
+      dropBounds(doc, laid.unbound);
+      text = stableJson(doc);
+    }
   }
   const changed = text !== source.text;
 
@@ -331,7 +320,7 @@ async function layoutOne(
     };
   }
   const name =
-    source.kind === 'json' && input.path
+    source.kind !== 'mermaid' && input.path
       ? (input.path.split(/[\\/]/).pop() as string)
       : `${input.stem}.drawsmith.json`;
   const path =
@@ -348,4 +337,107 @@ async function layoutOne(
     problems
   );
   return { file: input.shown, status: ok ? 'ok' : 'failed', outputs, problems };
+}
+
+/** The id a file's page at the start of `path` has, as the file names
+ *  it. */
+function pageId(value: unknown, path: string): string | undefined {
+  const at = /^pages\[(\d+)\]/.exec(path)?.[1];
+  const list = (value as { pages?: unknown } | null)?.pages;
+  const page = Array.isArray(list) ? list[Number(at)] : undefined;
+  const id = (page as { id?: unknown } | null | undefined)?.id;
+  return typeof id === 'string' ? id : undefined;
+}
+
+/**
+ * Lays one document out and gives the places to write and the groups
+ * whose bounds to take off, what was said added to `problems`, each
+ * naming `page` when there is one. Undefined when it could not be laid
+ * out.
+ */
+async function placesOf(
+  doc: DiagramDoc,
+  options: LayoutOptions,
+  tools: Tools,
+  problems: Problem[],
+  page: string | undefined
+): Promise<{ places: Place[]; unbound: Set<string> } | undefined> {
+  const measured = tools.measure(doc, {
+    shapes: tools.shapes,
+    measurer: tools.measurer,
+    ...tools.measureWith,
+  });
+  const laid = await tools.layoutDoc(doc, measured.sizes, {
+    shapes: tools.shapes,
+    worker: false,
+    ...tools.layoutWith,
+    ...(options.fresh ? { positions: 'fresh' as const } : {}),
+  });
+  for (const n of [...measured.notes, ...laid.notes])
+    problems.push(
+      onPage(
+        {
+          severity: 'warning',
+          code: n.code,
+          message: n.message,
+          ...(n.id !== undefined ? { id: n.id } : {}),
+        },
+        page
+      )
+    );
+  if (!laid.ok) {
+    problems.push(
+      onPage(
+        {
+          severity: 'error',
+          code: 'invalid',
+          message: 'The document could not be laid out.',
+        },
+        page
+      )
+    );
+    return undefined;
+  }
+
+  let ids: Set<string> | undefined;
+  if (laid.method === 'layered') ids = undefined;
+  else if (laid.method === 'arranged')
+    ids = new Set([
+      ...(laid.arranged?.placed ?? []),
+      ...(laid.arranged?.moved ?? []),
+    ]);
+  else ids = new Set();
+  if (laid.method.startsWith('custom:'))
+    problems.push(
+      onPage(
+        {
+          severity: 'info',
+          code: 'not-positioned',
+          message: `A diagram laid out by the host's own layout (${laid.method}) is laid out by it every time, so no positions are written.`,
+        },
+        page
+      )
+    );
+  else if (
+    laid.method === 'sequence' ||
+    laid.method === 'radial' ||
+    laid.method === 'tree'
+  )
+    problems.push(
+      onPage(
+        {
+          severity: 'info',
+          code: 'not-positioned',
+          message: `A ${laid.method === 'sequence' ? 'sequence diagram' : laid.method === 'tree' ? 'tree' : 'mind map'} is laid out the same way every time, so no positions are written.`,
+        },
+        page
+      )
+    );
+  const members = stackMembers(doc);
+  const places: Place[] = laid.geometry.nodes
+    .filter(b => (!ids || ids.has(b.id)) && !members.has(b.id))
+    .map(b => ({ id: b.id, x: Math.round(b.x), y: Math.round(b.y) }));
+  const unbound =
+    laid.method === 'layered' ? holdingNodes(doc) : new Set<string>();
+  return { places, unbound };
 }

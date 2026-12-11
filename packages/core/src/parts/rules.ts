@@ -158,7 +158,7 @@ export function runRules(
   const units: [Kind, DiagramDoc, (path: string) => string][] = [];
   const whole = kindCalled(kinds, doc.kind);
   if (whole) units.push([whole, doc, SAME]);
-  for (const part of regionParts(doc).parts) {
+  for (const part of regionParts(doc, kinds).parts) {
     const kind = kindCalled(kinds, part.group.layout?.name);
     if (kind) units.push([kind, part.doc, inWhole(doc, part.doc, part.group)]);
   }

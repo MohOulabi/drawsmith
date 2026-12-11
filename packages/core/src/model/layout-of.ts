@@ -15,7 +15,7 @@ type Host = Pick<HostLayouts, 'defaultLayout' | 'kinds'>;
  * The layout `doc` is laid out with. A document of a host's kind
  * (`kind: 'custom:<name>'`) that `host.kinds` holds and that has a layout
  * is laid out by the kind: the built-in layout it names, or its own,
- * under the kind's name. The kind wins over the document's `layout` and
+ * under the kind's name, as is one laid out as a sequence diagram. The kind wins over the document's `layout` and
  * the host's default. Otherwise: `layout` when the document names one;
  * else the host's `defaultLayout` for a document of its kind, when `host`
  * gives one; else `radial` for a mind map, `tree` for an org chart that
@@ -25,7 +25,14 @@ type Host = Pick<HostLayouts, 'defaultLayout' | 'kinds'>;
  */
 export function layoutOf(doc: DiagramDoc, host?: Host): LayoutName {
   const kind = kindOf(doc, host?.kinds);
-  if (kind?.layout) return kindBuiltinLayout(kind) ?? (kind.name as LayoutName);
+  if (kind?.layout) {
+    // The sequence layout is no document layout: a kind laid out by it
+    // is laid out under its own name, which layout reads back to it.
+    const builtin = kindBuiltinLayout(kind);
+    return builtin && builtin !== 'sequence'
+      ? builtin
+      : (kind.name as LayoutName);
+  }
   if (doc.layout) return doc.layout;
   const given = host?.defaultLayout;
   const named =

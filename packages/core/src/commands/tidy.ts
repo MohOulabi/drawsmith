@@ -12,14 +12,14 @@
 
 import { rotatedBounds } from '../geometry/angle';
 import { keptBends, type MovedBox } from '../geometry/bends';
+import { frameLeast, frameRoom } from '../geometry/frame-room';
 import type { Rect, Size } from '../geometry/types';
 import { angleOf } from '../model/angle';
 import { backdropIds } from '../model/backdrop';
 import { editingOf, placesByHand } from '../model/editing';
 import { isSeated, isStack } from '../model/stack';
-import type { DiagramGroup, Id, Point } from '../model/types';
+import type { DiagramGroup, Id, Padding, Point } from '../model/types';
 import type { Op } from '../ops/types';
-import { frameInsets, frameMinWidth } from '../routing/frames';
 import { bendOp } from './bends';
 import { boxOf, type DrawnBoxes, type DrawnBoxesArgs, wholeBox } from './boxes';
 import { editorGrid } from './document';
@@ -43,6 +43,9 @@ export interface TidyArgs extends DrawnBoxesArgs {
    *  its members as layout fits it. Absent: frames are fitted as if they
    *  had no title. */
   titles?: Readonly<Record<Id, Size>>;
+  /** The room inside a frame whose group gives no `style.padding`, as the
+   *  theme gives it (`Sizes.framePadding`). Absent: the default room. */
+  framePadding?: number | Padding;
 }
 
 /** Arguments of `tidySelection`. */
@@ -108,8 +111,8 @@ function sceneOf(
         ? {}
         : {
             frame: {
-              pad: frameInsets(title),
-              minW: frameMinWidth(title),
+              pad: frameRoom(title, g.style?.padding ?? args.framePadding),
+              minW: frameLeast(title, g.style?.padding ?? args.framePadding),
               ...(bounds ? { bounds } : {}),
             },
           }),

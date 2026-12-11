@@ -5,10 +5,16 @@
    and layouts each in their own way, so a bend is offered exactly where
    it is kept. */
 
-import { kindBuiltinLayout, kindNamed, kindOf } from '../kinds/find';
+import {
+  isSequenceCanvas,
+  kindBuiltinLayout,
+  kindNamed,
+  kindOf,
+  ruleDrawnAs,
+} from '../kinds/find';
 import type { Kind } from '../kinds/kind';
 import type { HostLayouts } from '../parts/layouts';
-import { backdropIds, isSequenceDoc } from './backdrop';
+import { backdropIds } from './backdrop';
 import { DIRECTIONS } from './constants';
 import { layoutOf } from './layout-of';
 import { placingRegion, type Region, regionsOf } from './region';
@@ -34,10 +40,24 @@ export interface DocEditing {
    *  be dragged out of the place the layout gives it and adding a node at
    *  a point, tidying and resizing several together do nothing there. */
   readonly byPosition: boolean;
+  /** Whether the sizes a person gives nodes are written and drawn: false
+   *  wherever `byPosition` is, and where the layout gives every node its
+   *  size (`LayoutEditing.bySize`), so no resize handle or size field is
+   *  offered there. */
+  readonly bySize: boolean;
   /** The diagram whose own commands and keys apply, or null for one with
    *  none of its own: a plain diagram of boxes and lines (layered, or an
    *  org chart laid out as a tree). */
   readonly model: EditingModel | null;
+  /** The library's own diagram its things are laid out and drawn as: a
+   *  mind map, a sequence diagram, or null for neither. The same as
+   *  `model` for the library's own, and for a host's kind laid out by the
+   *  radial or sequence layout (one made with `extends: mindMap` or
+   *  `extends: sequence`) the diagram that layout draws, where `model` is
+   *  the kind's name. What a layout decides (a lifeline's header sized by
+   *  hand, no node turned) asks this; whose moves and keys apply asks
+   *  `model`. */
+  readonly drawnAs: 'mindmap' | 'sequence' | null;
   /** Whether a line's bends, the places of its ends along their sides
    *  and its label's place can be set, and are kept through a move: false
    *  in a sequence diagram and a mind map, whose layouts draw every line
@@ -138,8 +158,9 @@ export function modelOf(
 
 /* How the canvas of `doc` is edited: by the document's own rule. */
 function canvasEditing(doc: DiagramDoc, host?: HostLayouts): DocEditing {
-  if (isSequenceDoc(doc)) return SEQUENCE;
   const kind = kindOf(doc, host?.kinds);
+  if (kind?.layout) return kindEditing(kind, undefined, host);
+  if (isSequenceCanvas(doc, host?.kinds)) return SEQUENCE;
   if (kind) return kindEditing(kind, layoutOf(doc, host), host);
   return layoutEditing(layoutOf(doc, host), host);
 }
@@ -155,9 +176,12 @@ function kindEditing(
   const own = kind.layout ? kindBuiltinLayout(kind) : layout;
   const base = own ? layoutEditing(own, host) : PLAIN;
   const says = kind.editing;
+  const byPosition = says?.byPosition ?? base.byPosition;
   return {
-    byPosition: says?.byPosition ?? base.byPosition,
+    byPosition,
+    bySize: byPosition && (says?.bySize ?? base.bySize),
     model: kind.name as EditingModel,
+    drawnAs: base.drawnAs,
     bends: says?.bends ?? base.bends,
     ends: says?.ends ?? base.ends,
   };
@@ -178,6 +202,7 @@ function layoutEditing(
   host?: HostLayouts
 ): DocEditing {
   if (layout === 'radial') return MIND_MAP;
+  if (layout === 'sequence') return SEQUENCE;
   if (layout === 'tree' || layout === 'layered' || layout === 'stack')
     return PLAIN;
   const kind = kindNamed(host?.kinds, layout);
@@ -188,9 +213,12 @@ function layoutEditing(
   const keeps = Array.isArray(list)
     ? list.find(l => l?.name === layout)?.editing
     : undefined;
+  const byPosition = keeps?.byPosition !== false;
   return {
-    byPosition: keeps?.byPosition !== false,
+    byPosition,
+    bySize: byPosition && keeps?.bySize !== false,
     model: layout,
+    drawnAs: null,
     bends: keeps?.bends !== false,
     ends: true,
   };
@@ -198,19 +226,25 @@ function layoutEditing(
 
 const SEQUENCE: DocEditing = Object.freeze({
   byPosition: false,
+  bySize: false,
   model: 'sequence',
+  drawnAs: 'sequence',
   bends: false,
   ends: true,
 });
 const MIND_MAP: DocEditing = Object.freeze({
   byPosition: false,
+  bySize: false,
   model: 'mindmap',
+  drawnAs: 'mindmap',
   bends: false,
   ends: false,
 });
 const PLAIN: DocEditing = Object.freeze({
   byPosition: true,
+  bySize: true,
   model: null,
+  drawnAs: null,
   bends: true,
   ends: true,
 });
@@ -275,8 +309,9 @@ export function directionsOf(
       : id === null
         ? undefined
         : placingRegion(doc, id);
+  const drawn = region && ruleDrawnAs(region.rule, host?.kinds);
   const across = region
-    ? region.rule === 'radial' || region.rule === 'sequence'
+    ? drawn === 'radial' || drawn === 'sequence'
     : readsAcross(doc, host);
   const direction = region?.group?.layout?.direction ?? doc.direction;
   if (across)
@@ -285,7 +320,8 @@ export function directionsOf(
 }
 
 function readsAcross(doc: DiagramDoc, host?: HostLayouts): boolean {
-  if (isSequenceDoc(doc) || layoutOf(doc, host) === 'radial') return true;
+  if (isSequenceCanvas(doc, host?.kinds) || layoutOf(doc, host) === 'radial')
+    return true;
   const backdrops = backdropIds(doc);
   const drawn = doc.nodes.filter(n => !n.hidden && !backdrops.has(n.id));
   return drawn.length > 0 && drawn.every(n => stackOf(doc, n.id));

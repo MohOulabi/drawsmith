@@ -6,7 +6,13 @@
    they read and keep the value they gave while the boxes are the same. */
 
 import type { Geometry, Id, Rect } from '@drawsmith/core';
-import { type Rotated, rotatedBounds } from '@drawsmith/core/svg';
+import {
+  type Flips,
+  flipFields,
+  type Rotated,
+  rotatedBounds,
+  sameFlips,
+} from '@drawsmith/core/svg';
 import { useRef, useSyncExternalStore } from 'react';
 import { useSessionOf } from './use-editor';
 
@@ -24,7 +30,10 @@ function indexOf(geometry: Geometry): Map<Id, Rect> {
   return index;
 }
 
-function sameBox(a: Rotated | null, b: Rotated | null): boolean {
+function sameBox(
+  a: (Rotated & Flips) | null,
+  b: (Rotated & Flips) | null
+): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
   return (
@@ -32,7 +41,8 @@ function sameBox(a: Rotated | null, b: Rotated | null): boolean {
     a.y === b.y &&
     a.w === b.w &&
     a.h === b.h &&
-    (a.angle ?? 0) === (b.angle ?? 0)
+    (a.angle ?? 0) === (b.angle ?? 0) &&
+    sameFlips(a, b)
   );
 }
 
@@ -40,10 +50,14 @@ function plain(b: Rect): Rect {
   return { x: b.x, y: b.y, w: b.w, h: b.h };
 }
 
-/** `b` with its angle, when it is turned, for the commands that read the
- *  angle beside the box. */
-function withAngle(b: Rotated): Rotated {
-  return b.angle ? { ...plain(b), angle: b.angle } : plain(b);
+/** `b` with its angle and flips, when it has them, for the commands that
+ *  read them beside the box. */
+function withAngle(b: Rotated & Flips): Rotated & Flips {
+  return {
+    ...plain(b),
+    ...(b.angle ? { angle: b.angle } : {}),
+    ...flipFields(b),
+  };
 }
 
 const NO_SUBSCRIBE = (): (() => void) => () => {};
@@ -81,8 +95,8 @@ const NO_BOXES: Readonly<Record<Id, Rect>> = Object.freeze({});
 /**
  * The boxes of several nodes and frames as the canvas drew them, by id,
  * for commands that line things up (`align`, `distribute`); ids not drawn
- * are left out. A turned node's is its box before turning, with its
- * `angle`, as the commands read it. The same object while every one of them stays where it
+ * are left out. A turned or mirrored node's is its box before turning,
+ * with its `angle` and flips, as the commands read them. The same object while every one of them stays where it
  * is, so it re-renders only when one of them moves or changes size.
  */
 export function useBoxes(ids: readonly Id[]): Readonly<Record<Id, Rect>> {

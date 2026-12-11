@@ -23,19 +23,23 @@ function prefersDark(): boolean | undefined {
  * on `[data-drawsmith-mode="dark"]`, so the attribute scopes the diagram's colours
  * whatever the page uses. `page` (or absent) leaves the attribute off, so
  * the page's own variables apply. `system` is unknown on the server and
- * during hydration, so it is left off until the page is live, rather than
- * guessed and then corrected with a mismatch. @internal
+ * during hydration, so the attribute says `system` until the page is live:
+ * `theme.css` answers that with the reader's setting through
+ * `prefers-color-scheme`, in the same colours the named mode then gives,
+ * so the first paint is right with no script and nothing changes when the
+ * page goes live. @internal
  */
 export function useColorModeAttribute(
   colors: Colors | undefined
-): ColorMode | undefined {
+): ColorMode | 'system' | undefined {
   const dark = useSyncExternalStore(
     subscribe,
     prefersDark,
     (): boolean | undefined => undefined
   );
   if (colors === 'light' || colors === 'dark') return colors;
-  if (colors === 'system' && dark !== undefined) return dark ? 'dark' : 'light';
+  if (colors === 'system')
+    return dark === undefined ? 'system' : dark ? 'dark' : 'light';
   return undefined;
 }
 

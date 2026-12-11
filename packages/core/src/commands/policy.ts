@@ -3,7 +3,8 @@
    Every route a person has (a key, a pointer, a hook, a control, a
    command) reads it from there, so each gets the same answer. */
 
-import type { DiagramDoc, DiagramEdge, Id } from '../model/types';
+import type { Rect } from '../geometry/types';
+import type { DiagramDoc, DiagramEdge, Id, Point } from '../model/types';
 import type { CommandContext } from './types';
 
 /** The things a person can be kept from doing, each a switch. */
@@ -77,7 +78,7 @@ export const ABILITY_COMMANDS: {
     'resizeActivation',
     'setFragmentRange',
   ],
-  rotate: ['rotate'],
+  rotate: ['rotate', 'flip'],
   connect: [
     'connect',
     'addMessage',
@@ -116,6 +117,7 @@ export const BEND_COMMANDS: ReadonlySet<string> = new Set([
   'resizeBy',
   'matchSize',
   'rotate',
+  'flip',
   'align',
   'distribute',
   'tidy',
@@ -130,7 +132,7 @@ export const BEND_COMMANDS: ReadonlySet<string> = new Set([
 export const PATCH_FIELDS: { readonly [K in Ability]: readonly string[] } = {
   move: ['x', 'y', 'waypoints', 'labelAt', 'labelOffset'],
   resize: ['w', 'h', 'stem'],
-  rotate: ['angle'],
+  rotate: ['angle', 'flipX', 'flipY'],
   connect: ['from', 'to', 'fromPort', 'toPort', 'fromAt', 'toAt'],
   editText: ['label', 'compartments', 'stereotype'],
   delete: [],
@@ -216,7 +218,95 @@ export interface EditPolicy {
    * that throws refuses too. Absent: everything leaves as it is.
    */
   onExport?: OnExport | undefined;
+  /**
+   * Asked about every move of nodes and groups a person makes, after the
+   * editor's own snapping: each frame of a drag, each press of an arrow
+   * key, and `moveBy` run through the store (the inspector's place
+   * fields among it). It returns the place to use for the corner of the
+   * box round what moves, the editor's own (`question.to`) or another,
+   * or false to refuse, which leaves a drag where it last was allowed
+   * and a key or `moveBy` doing nothing. The place is taken to whole
+   * units. A function that throws, or gives anything else, leaves the
+   * editor's own place, with one warning. Resizing, turning, aligning,
+   * tidying, auto layout and the moves a kind makes of its own things
+   * (a sequence diagram's, a mind map's) are not asked. Absent: every
+   * move, at no cost.
+   */
+  onMove?: OnMove | undefined;
+  /**
+   * Asked about every resize of nodes and frames a person makes, after
+   * the editor's own snapping and least sizes: each frame of a drag of a
+   * resize handle, each press of a key that sizes (`resizeBy`), and
+   * `resize`, `resizeBy`, `matchSize` and `resizeSelection` run through
+   * the store (the inspector's width and height among them). It returns
+   * the box to use for each element, the editor's own (`question.to`) or
+   * another, or false to refuse, which leaves a drag at the last size
+   * allowed and a key or a command doing nothing. Boxes are taken to
+   * whole units, at least one unit wide and tall; an element it gives no
+   * box for takes the editor's own. A function that throws, or gives
+   * anything else, leaves the editor's own boxes, with one warning.
+   * Layout, a frame fitted round what it holds, and the sizes a kind
+   * gives its own things (a sequence diagram's headers and notes, a mind
+   * map's topics) are not asked. Absent: every resize, at no cost.
+   */
+  onResize?: OnResize | undefined;
 }
+
+/** Who a move comes from, as `onMove` is told: `pointer`, a drag;
+ *  `keys`, an arrow key; `command`, `moveBy` run through the store. */
+export type MoveSource = 'pointer' | 'keys' | 'command';
+
+/** What `onMove` is asked about: one move of nodes and groups. */
+export interface MoveQuestion {
+  /** Every node and group the move carries: what was asked to move, what
+   *  each group holds, and the notes pinned to a moving lifeline. */
+  readonly ids: readonly Id[];
+  /** The box round what moves, as it is drawn, where the move started:
+   *  at the press for a drag, before the press for an arrow key, before
+   *  the command for `moveBy`. */
+  readonly from: Rect;
+  /** The same box where the editor would put it, after its own snapping,
+   *  grid and Shift. It has the size of `from`. */
+  readonly to: Rect;
+  /** Who asks. */
+  readonly via: MoveSource;
+  /** The document as it was when the move started. */
+  readonly doc: DiagramDoc;
+}
+
+/** The host's say on where things move; see `EditPolicy.onMove`. It
+ *  answers the corner of the box round what moves, or false. */
+export type OnMove = (question: MoveQuestion) => Point | false;
+
+/** Who a resize comes from, as `onResize` is told: `pointer`, a drag of a
+ *  resize handle; `keys`, a key that sizes; `command`, a resize command
+ *  run through the store (the inspector's width and height among them). */
+export type ResizeSource = 'pointer' | 'keys' | 'command';
+
+/** Boxes by element id. */
+export type BoxesById = Readonly<Record<Id, Rect>>;
+
+/** What `onResize` is asked about: one resize of nodes and frames. Each
+ *  box is the element's own, before turning, as the document stores it. */
+export interface ResizeQuestion {
+  /** The nodes and frames the resize gives a new box, in the order the
+   *  command takes them. */
+  readonly ids: readonly Id[];
+  /** The box each had where the resize started: at the press for a drag,
+   *  before the press for a key, before the command otherwise. */
+  readonly from: BoxesById;
+  /** The box each would have, after the editor's own snapping, grid,
+   *  Shift and least sizes. */
+  readonly to: BoxesById;
+  /** Who asks. */
+  readonly via: ResizeSource;
+  /** The document as it was when the resize started. */
+  readonly doc: DiagramDoc;
+}
+
+/** The host's say on how things are sized; see `EditPolicy.onResize`. It
+ *  answers a box for each element, or false. */
+export type OnResize = (question: ResizeQuestion) => BoxesById | false;
 
 /** Where a document that comes in was read from: `drawsmith`, our own
  *  copy or a document as it is; `json`, a document or a copy as JSON
@@ -295,6 +385,7 @@ export function samePolicy(a: EditPolicy, b: EditPolicy): boolean {
   if ((a.readOnly === true) !== (b.readOnly === true)) return false;
   if (a.canConnect !== b.canConnect) return false;
   if (a.onImport !== b.onImport || a.onExport !== b.onExport) return false;
+  if (a.onMove !== b.onMove || a.onResize !== b.onResize) return false;
   return ABILITIES.every(
     k => (a.abilities?.[k] !== false) === (b.abilities?.[k] !== false)
   );
@@ -329,4 +420,146 @@ export function askCanConnect(
   if (answer === true || (typeof answer === 'object' && answer?.allowed))
     return true;
   return (typeof answer === 'object' && answer?.reason) || '';
+}
+
+const WARNED_MOVE = new WeakSet<OnMove>();
+
+/** One warning on the console for each `onMove` that misbehaves. */
+function warnMove(onMove: OnMove, text: string, error?: unknown): void {
+  if (WARNED_MOVE.has(onMove)) return;
+  WARNED_MOVE.add(onMove);
+  (
+    globalThis as {
+      console?: { warn?: (...args: unknown[]) => void };
+    }
+  ).console?.warn?.(
+    `drawsmith: ${text}; the editor's own place is used.`,
+    ...(error === undefined ? [] : [error])
+  );
+}
+
+/**
+ * Asks `onMove` about `question`: the place to use for the corner of the
+ * box round what moves, or false when it refuses. A function that throws,
+ * or answers anything but false or a place of two finite numbers, gives
+ * the editor's own place, with one warning on the console for that
+ * function.
+ * @internal
+ */
+export function askOnMove(
+  onMove: OnMove,
+  question: MoveQuestion
+): Point | false {
+  const own = { x: question.to.x, y: question.to.y };
+  let answer: unknown;
+  try {
+    answer = onMove(question);
+  } catch (error) {
+    warnMove(onMove, 'onMove threw', error);
+    return own;
+  }
+  if (answer === false) return false;
+  const p = answer as { x?: unknown; y?: unknown } | null;
+  if (
+    typeof p === 'object' &&
+    p !== null &&
+    typeof p.x === 'number' &&
+    typeof p.y === 'number' &&
+    Number.isFinite(p.x) &&
+    Number.isFinite(p.y)
+  )
+    return { x: p.x, y: p.y };
+  warnMove(onMove, 'onMove gave neither a place nor false');
+  return own;
+}
+
+const WARNED_RESIZE = new WeakSet<OnResize>();
+
+/** One warning on the console for each `onResize` that misbehaves. */
+function warnResize(onResize: OnResize, text: string, error?: unknown): void {
+  if (WARNED_RESIZE.has(onResize)) return;
+  WARNED_RESIZE.add(onResize);
+  (
+    globalThis as {
+      console?: { warn?: (...args: unknown[]) => void };
+    }
+  ).console?.warn?.(
+    `drawsmith: ${text}; the editor's own sizes are used.`,
+    ...(error === undefined ? [] : [error])
+  );
+}
+
+/** `v` as a box in whole units, at least one unit wide and tall, or
+ *  undefined when it is no box of four finite numbers. */
+function wholeRect(v: unknown): Rect | undefined {
+  if (typeof v !== 'object' || v === null) return undefined;
+  const { x, y, w, h } = v as Record<string, unknown>;
+  const n = [x, y, w, h];
+  if (!n.every(k => typeof k === 'number' && Number.isFinite(k)))
+    return undefined;
+  return {
+    x: Math.round(x as number),
+    y: Math.round(y as number),
+    w: Math.max(1, Math.round(w as number)),
+    h: Math.max(1, Math.round(h as number)),
+  };
+}
+
+/** Whether boxes `a` and `b` are the same. */
+function sameRect(a: Rect, b: Rect): boolean {
+  return a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+}
+
+/**
+ * Asks `onResize` about `question`: the box to use for each element whose
+ * box the answer changes, empty when it takes the editor's own for every
+ * one, or false when it refuses. A box answered is taken to whole units,
+ * at least one unit wide and tall; an element it gives no box for, or a
+ * box it gives that is the editor's own, is left out. A function that
+ * throws, or answers anything but false or an object, gives the editor's
+ * own, with one warning on the console for that function; so does a box
+ * that is not four finite numbers, for that element.
+ * @internal
+ */
+export function askOnResize(
+  onResize: OnResize,
+  question: ResizeQuestion
+): Record<Id, Rect> | false {
+  let answer: unknown;
+  try {
+    answer = onResize(question);
+  } catch (error) {
+    warnResize(onResize, 'onResize threw', error);
+    return {};
+  }
+  if (answer === false) return false;
+  if (typeof answer !== 'object' || answer === null) {
+    warnResize(onResize, 'onResize gave neither boxes nor false');
+    return {};
+  }
+  const given = answer as Record<string, unknown>;
+  const out: Record<Id, Rect> = {};
+  for (const id of question.ids) {
+    const own = question.to[id];
+    if (!own || !Object.hasOwn(given, id)) continue;
+    const raw = given[id] as Partial<Rect> | null;
+    // The editor's own box, as given back, is kept as it is, even where
+    // a turned node's place is off whole units.
+    if (
+      typeof raw === 'object' &&
+      raw !== null &&
+      raw.x === own.x &&
+      raw.y === own.y &&
+      raw.w === own.w &&
+      raw.h === own.h
+    )
+      continue;
+    const box = wholeRect(raw);
+    if (!box) {
+      warnResize(onResize, `onResize gave no box for ${id}`);
+      continue;
+    }
+    if (!sameRect(box, own)) out[id] = box;
+  }
+  return out;
 }

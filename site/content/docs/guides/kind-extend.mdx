@@ -1,0 +1,73 @@
+---
+title: Extend the mind map
+description: Start a kind from the library's mind map or sequence diagram with extends, and change a key, a command, a menu row or an inspector row while keeping the rest. The last of eight pages on diagram kinds.
+---
+
+By the end of this page your app has a page at `/review` with a mind map of open questions, where a topic can be marked decided from a key, the context menu or the inspector, and everything else works as in any mind map.
+
+This is the last of the pages on diagram kinds. It stands on its own, so you can start here.
+
+## Is this the one you want?
+
+- **Use this** to change a few things about the library's mind map or sequence diagram and keep all the rest: its layout, its look, its moves and its keys.
+- **A diagram that is not a tree or a sequence?** Write a kind from nothing, starting from [Write a diagram kind of your own](/docs/guides/kinds).
+- **Only the mind map's keys?** [Change the keyboard shortcuts](/docs/guides/shortcuts) changes them for the whole editor.
+
+## What you need
+
+- The app from [Open the ready-made editor](/docs/learn/ready-made-editor), with the editor's files copied in.
+- Nothing new to install. `mindMap` and `sequence` are in `@drawsmith/core/kinds`.
+
+## The example
+
+<Example name='kind-extend' />
+
+Make the four files. `lib/review-map.ts` is the kind, `lib/questions.json` the map it opens, and the two files in `app/review` show it at `/review`.
+
+## Steps
+
+**1. Write the command.** `setDecided` marks the selected topics decided, or open again, in <Lines example='kind-extend' file='lib/review-map.ts' mark='command' />. Marking one writes `meta.decided` and the colour teal on the topic itself, so a saved picture shows it with no kind given. A topic drawn as a pill turns teal, and one drawn as words on a line has its line turned teal.
+
+**2. Start from the mind map.** `defineKind<KindTypes>` types every part of the kind as an editor reads it, so the command needs no cast. `extends: mindMap` takes everything the mind map says, and `name` gives the new kind a name of its own, in <Lines example='kind-extend' file='lib/review-map.ts' mark='extends' />. A document whose `kind` is `custom:review-map` is laid out, drawn and edited as a mind map with your changes.
+
+**3. Add words.** `words` is merged with the mind map's by key, in <Lines example='kind-extend' file='lib/review-map.ts' mark='words' />. Giving `keysHelp` again replaces what the editor says when the canvas takes the keyboard.
+
+**4. Add the command and a key.** `commands` is merged by name, in <Lines example='kind-extend' file='lib/review-map.ts' mark='commands' />, and `keys` by chord, in <Lines example='kind-extend' file='lib/review-map.ts' mark='keys' />. Alt with D marks a topic decided. A key given as `null` is taken out, so Space no longer folds a branch here.
+
+**5. Add menu and inspector rows.** `menu` and `panel` are replaced whole, not merged, so spread the mind map's own rows first, in <Lines example='kind-extend' file='lib/review-map.ts' mark='menu' /> and <Lines example='kind-extend' file='lib/review-map.ts' mark='panel' />. The mind map has none today, and spreading them keeps any it gains later.
+
+**6. Give it to the editor.** Make the list once, outside the component, in <Lines example='kind-extend' file='app/review/review-editor.tsx' mark='kinds' />.
+
+## Check it works
+
+1. Open `/review`. You see Launch questions in the middle, with Price, Date and People round it.
+2. Select Price and press Alt+D. Price and its branch turn teal.
+3. Right-click Free tier? and choose Mark decided. The line under it turns teal. Right-click it again: Mark decided is greyed out, and Open again puts it back.
+4. Select Date and open the inspector. Press Decided. Date turns teal.
+5. Select Date on the canvas and press Tab. A new topic is added under it, as in any mind map.
+
+## If it does not work
+
+- **Your key does nothing.** A key the editor's text field takes, such as a single letter, types into the topic. Use a chord with Alt or Ctrl.
+
+## Options
+
+- **Replace the library's mind map.** Name the kind `mindmap` in place of `custom:review-map`, and every mind map the editor opens is edited by it, with its commands, keys and rows. Its commands are named `mindmap/setDecided`, as the commands of a kind named `custom:review-map` are named `custom:review-map/setDecided`. A `look` you give it is used in the editor alone, since a page that only shows a mind map draws it the library's way.
+- **The sequence diagram.** `extends: sequence` works the same way. A kind named `custom:call-flow` made from it is laid out and drawn as a sequence diagram under its own name.
+- **Take out a move or a command.** Give its name as `null` under `editing.moves` or `commands`.
+
+## What this does not do
+
+- `extends` does not merge `menu`, `panel` or `shapes`. Each you give replaces the one before.
+- Mermaid has no place for your kind's name. A map written as Mermaid is read back as a plain mind map, with `meta.decided` left out.
+
+## Reference used
+
+- [`mindMap` and `sequence`](/docs/reference/core/kinds#mindMap), from `@drawsmith/core/kinds`
+- [`KindSpec`](/docs/reference/core/kinds#KindSpec), whose `extends` is used here, from `@drawsmith/core`
+- [`KindTypes`](/docs/reference/core/command-reads#KindTypes), from `@drawsmith/core/edit`
+
+## Next
+
+- [Mind maps](/docs/guides/mind-maps), for what the library's mind map already does.
+- [Write a diagram kind of your own](/docs/guides/kinds), to start the roadmap from the beginning.

@@ -56,13 +56,25 @@ Make the four new files. In `app/layout.tsx` add the marked line. `app/mode-butt
 
 ### Where light and dark come from
 
-`colors` on `Diagram` says where the mode comes from. `page`, the default, follows a `dark` class or `data-theme` on any ancestor. It does not read the reader's system setting, because a page that never says its mode may be light whatever the system says: a page that turns dark by that setting alone, with no class or attribute, gets light diagrams under `page`, so give it `colors='system'`, or set the `dark` class from the same setting. `light` and `dark` fix one mode whatever the page does. `system` follows the reader's system setting. The last three put the default colours on the diagram's root, so use them only with the default colours or with a theme that holds your own.
+`colors` on `Diagram` says where the mode comes from. `page`, the default, follows a `dark` class or `data-theme` on any ancestor. It does not read the reader's system setting, because a page that never says its mode may be light whatever the system says: a page that turns dark by that setting alone, with no class or attribute, gets light diagrams under `page`, so give it `colors='system'`, or set the `dark` class from the same setting. `light` and `dark` fix one mode whatever the page does. `system` follows the reader's system setting, from the first paint and with no script, because `theme.css` reads the setting itself. The last three put the default colours on the diagram's root, so use them only with the default colours or with a theme that holds your own.
 
 <Example name='diagram-colors' />
 
 ### Your colours inside a theme
 
 A theme holds colours too, one set for `light` and one for `dark`, such as `createTheme({ light: { palette: { slate: '#1f6fb5' } }, dark: { palette: { slate: '#7db7ea' } } })`. Use that when a diagram has a fixed mode, or when the theme travels to a server or a picture with no stylesheet. The engine then works out `-soft`, `-faint`, `-ink` and `-on` for you, so text stays readable. When you set a palette colour with CSS, set those four forms yourself, or text drawn in them may no longer read.
+
+### A colour picker from the theme
+
+`themeSwatches(theme)` from `@drawsmith/core/svg` gives the palette as data, one swatch per key in the theme's order: its `key`, the `name` a person reads (from `paletteNames`, else the key), and for `light` and for `dark` the `color`, its text form `ink` and the ink that reads on it as a fill, `on`. A picker drawn from it shows what the diagram draws in either mode, with no stylesheet read.
+
+### A font for the whole diagram
+
+`font` names the font key labels, line labels and frame titles are set in when the document names none: `createTheme({ font: 'rounded' })`. A font an element or a run names still wins. Labels are measured in the face they are drawn in, so they still fit. The default theme names none and sets them in `sans`.
+
+### Dashed outlines
+
+A node or a frame takes `style.dash`, the word a line takes, and its outline is drawn in the theme's dash for lines, or a frame's in `frame.dash` when the theme sets one. A frame with `dash: false` is drawn solid whatever the theme says.
 
 ### Several looks for one diagram
 

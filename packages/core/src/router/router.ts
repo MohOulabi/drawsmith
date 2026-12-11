@@ -18,6 +18,7 @@
 import {
   Buckets,
   backs,
+  crossCount,
   DX,
   DY,
   face,
@@ -98,6 +99,9 @@ interface Ed {
   failed: boolean;
   /** How many other edges the route crossed when it was found. */
   crossed: number;
+  /** What the search that found the route paid for it, its crossings
+   *  among the rest; infinite for a route not found. */
+  cost: number;
   boxes: Box[];
   slots?: RoutedEdge['slots'];
 }
@@ -151,6 +155,16 @@ const DRAG_GREED = 1.1;
  *  can take the whole diagram: a few hundred of them take seconds. */
 const FRESH_REPAIRS = 32;
 
+/** On a fresh route, the most lines searched again because a line that
+ *  crosses them could not go round. */
+const CROSS_PAIRS = 32;
+
+/** How far apart two places worked out from the same drawing may be and
+ *  still be one place: every drawer rounds what it draws to hundredths, so
+ *  a place worked out again from rounded boxes (the middle of a side, a
+ *  straight edge's line) can differ from the drawn one by up to that. */
+const ROUNDING = 0.01;
+
 function contains(f: Box, b: Box): boolean {
   return (
     b.x >= f.x && b.y >= f.y && b.x + b.w <= f.x + f.w && b.y + b.h <= f.y + f.h
@@ -163,6 +177,27 @@ function heading(a: Point, b: Point): number {
   if (b.y > a.y) return 1;
   if (b.x < a.x) return 2;
   return 3;
+}
+
+/**
+ * The terminals of an end whose nearest bend set by hand is `w`: one whose
+ * port is in line with `w`, with `w` nearer its side than the end's run,
+ * has its run end at `w`, so the line runs straight from the bend into the
+ * port. Otherwise the search would reach the run's length past the bend
+ * and turn back, a step just before the node, or leave the end out of
+ * line with its bend.
+ */
+function ontoBend(ts: Terminal[], w: Point | undefined): Terminal[] {
+  if (!w) return ts;
+  return ts.map(t => {
+    if (t.d < 0) return t;
+    const dx = DX[t.d] as number;
+    const dy = DY[t.d] as number;
+    const along = (w.x - t.port.x) * dx + (w.y - t.port.y) * dy;
+    const across = (w.x - t.port.x) * dy - (w.y - t.port.y) * dx;
+    const run = (t.stub.x - t.port.x) * dx + (t.stub.y - t.port.y) * dy;
+    return across === 0 && along > 0 && along < run ? { ...t, stub: w } : t;
+  });
 }
 
 class Engine implements Router {
@@ -215,6 +250,7 @@ class Engine implements Router {
       frame: this.o.frameCost,
       border: this.o.borderCost,
       hysteresis: 0,
+      runs: false,
       greed: 1,
     };
     this.searcher = new Searcher(costs);
@@ -247,6 +283,7 @@ class Engine implements Router {
         runs: [0, 0],
         failed: false,
         crossed: 0,
+        cost: Number.POSITIVE_INFINITY,
         boxes: [],
       });
       for (const i of a === b ? [a] : [a, b]) {
@@ -278,12 +315,92 @@ class Engine implements Router {
     // Each edge saw only the edges before it. Edges that cross others
     // are searched again now that every route is known.
     for (const e of todo) if (e.crossed) this.routeBase(e, e.req.previous);
+    this.uncross(todo);
     // Twice, so a straight edge's two ends can agree on their line.
     const keys = [...this.groups.keys()].sort((x, y) => x - y);
     for (const key of [...keys, ...keys]) this.spread(key);
     const list = this.edges.filter(e => this.free.has(e.n));
     for (const e of list) this.applySlides(e);
     this.settleFree(list);
+  }
+
+  /** A line still crossing others after its second search may cross a
+   *  line routed before it, which never saw it: that line's own search
+   *  may have had a way round as cheap but for a small toll. Each line it
+   *  crosses is searched again with the crossing line held as drawn, and
+   *  its new route kept only when it no longer crosses that line, crosses
+   *  fewer lines in all, keeps the sides it leaves and enters by and has
+   *  no more bends, and the two lines together cost less than before;
+   *  otherwise it is put back exactly as it was. A route that moves only
+   *  a stretch over leaves the spreading and settling that follow as they
+   *  were; one that moves more could undo there what it gained. A line is
+   *  searched again so at most once, and at most `CROSS_PAIRS` are. */
+  private uncross(todo: Ed[]): void {
+    const open = new Set(todo.map(e => e.n));
+    const toll = this.o.crossingCost;
+    let pairs = 0;
+    for (const e of todo) {
+      if (!e.crossed || e.failed) continue;
+      for (const n of this.near(e)) {
+        if (!e.crossed) break;
+        if (pairs >= CROSS_PAIRS) return;
+        const f = this.edges[n] as Ed;
+        if (f === e || !open.has(n) || f.failed) continue;
+        const k = crossCount(e.raw, f.raw);
+        if (!k) continue;
+        open.delete(n);
+        pairs++;
+        const before = this.crossings(f);
+        const was = this.copy(f);
+        const lists = new Map<number, number[]>();
+        for (const end of [0, 1]) {
+          const side = f.sides[end] as number;
+          if (side < 0) continue;
+          const key = (f.ends[end] as number) * 4 + side;
+          lists.set(key, [...(this.groups.get(key) ?? [])]);
+        }
+        // The search pays for what the ends' straight runs cross too, so
+        // that a route that goes round only at its end is not taken.
+        this.searcher.costs.runs = true;
+        this.routeBase(f, f.req.previous);
+        this.searcher.costs.runs = false;
+        if (
+          !f.failed &&
+          crossCount(e.raw, f.raw) === 0 &&
+          f.cost < was.cost + k * toll &&
+          this.crossings(f) < before &&
+          f.sides[0] === was.sides[0] &&
+          f.sides[1] === was.sides[1] &&
+          f.base.length <= was.base.length
+        ) {
+          e.cost -= k * toll;
+          e.crossed = Math.max(0, e.crossed - k);
+          continue;
+        }
+        // Put back as it was, with its sides' ends in their old order.
+        this.leaveGroups(f);
+        for (const [key, list] of lists) this.groups.set(key, list);
+        Object.assign(f, { ...was, boxes: f.boxes });
+        this.setRaw(f, was.raw);
+      }
+    }
+  }
+
+  /** The other edges with a segment near one of `e`'s, in order. */
+  private near(e: Ed): number[] {
+    const out = new Set<number>();
+    for (const b of e.boxes)
+      for (const id of this.segs.query(b))
+        if (id >> SEG_BITS !== e.n) out.add(id >> SEG_BITS);
+    return [...out].sort((x, y) => x - y);
+  }
+
+  /** How many times `e`'s route crosses the others'. */
+  private crossings(e: Ed): number {
+    let n = 0;
+    for (const m of this.near(e))
+      n += crossCount(e.raw, (this.edges[m] as Ed).raw);
+    return n;
   }
 
   /** Settles the edges this edit changed round the edges that stay. One
@@ -622,9 +739,10 @@ class Engine implements Router {
       if (common !== undefined && Math.abs(common - (ts[0] as number)) > 0.5)
         ts.push(common);
       // In line with the nearest waypoint, so a route bent by hand leaves
-      // straight towards its first bend.
+      // straight towards its first bend; a self loop's two ends too, so
+      // it runs through its bends whichever way round it was bent.
       const w = e.req.waypoints?.at(-end);
-      const t = w && !fix && !loop && !middle ? lat(w, s) : lo;
+      const t = w && !fix && !middle ? lat(w, s) : lo;
       if (t > lo && t < hi) ts.push(t);
       for (const t of ts) {
         const term = this.terminal(e, end, s, t, L(s));
@@ -735,7 +853,12 @@ class Engine implements Router {
     prev: Point[] | undefined,
     fix?: [number | undefined, number | undefined],
     loopRun?: number
-  ): { points: Point[]; runs: [number, number]; crossings: number } | null {
+  ): {
+    points: Point[];
+    runs: [number, number];
+    crossings: number;
+    cost: number;
+  } | null {
     const { margin: m, run } = this.o;
     const A = this.items[e.ends[0]] as Item;
     const B = this.items[e.ends[1]] as Item;
@@ -782,7 +905,11 @@ class Engine implements Router {
       return null;
     }
     const wps = e.req.waypoints ?? [];
-    const stops: (Terminal[] | Point)[] = [starts, ...wps, goals];
+    const stops: (Terminal[] | Point)[] = [
+      ontoBend(starts, wps[0]),
+      ...wps,
+      ontoBend(goals, wps.at(-1)),
+    ];
     this.searcher.costs.hysteresis = prev ? this.o.hysteresis : 0;
     const asTerm = (p: Terminal[] | Point): Terminal[] =>
       Array.isArray(p) ? p : [{ port: p, stub: p, d: -1, extra: 0 }];
@@ -792,6 +919,7 @@ class Engine implements Router {
     for (const pad of fix ? PADS : [...PADS, -1]) {
       const pts: Point[] = [];
       let crossings = 0;
+      let cost = 0;
       let ok = true;
       for (let k = 0; k + 1 < stops.length && ok; k++) {
         const st = asTerm(stops[k] as Terminal[] | Point);
@@ -829,6 +957,7 @@ class Engine implements Router {
         else {
           pts.push(...found.points);
           crossings += found.crossings;
+          cost += found.cost;
         }
       }
       if (!ok) continue;
@@ -844,10 +973,12 @@ class Engine implements Router {
         const b = out[j] as Point;
         return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
       };
-      if (cA !== undefined && n > 1) runs[0] = Math.min(runs[0], first(0, 1));
-      if (cB !== undefined && n > 1)
+      // So is one that ends at a bend set nearer the side than the run.
+      if ((cA !== undefined || wps.length > 0) && n > 1)
+        runs[0] = Math.min(runs[0], first(0, 1));
+      if ((cB !== undefined || wps.length > 0) && n > 1)
         runs[1] = Math.min(runs[1], first(n - 1, n - 2));
-      return { points: out, runs, crossings };
+      return { points: out, runs, crossings, cost };
     }
     this.squeeze.clear();
     return null;
@@ -938,12 +1069,14 @@ class Engine implements Router {
         e.req.to.port ? this.portSide(e, 1) : -1,
       ];
       e.failed = true;
+      e.cost = Number.POSITIVE_INFINITY;
       e.runs = [0, 0];
     } else {
       const fixed = this.fixedIndices(e, found.points);
       e.base = unstair(this.ctx, found.points, fixed);
       e.runs = found.runs;
       e.crossed = found.crossings;
+      e.cost = found.cost;
       e.failed = false;
       const n = e.base.length;
       for (const end of [0, 1]) {
@@ -1149,28 +1282,46 @@ class Engine implements Router {
         weight,
       };
     };
-    // Fixed ends go among the others by their place, the others by where
+    // Where an end stands that goes by its place: a fixed end's, or that
+    // of an end of an edge bent by hand that the search set in line with
+    // its nearest bend.
+    // The turn of such an end says nothing of its order: a step of a few
+    // units towards a neighbour would put it on the wrong side of one that
+    // stands where the spread would put it, and push it out of line.
+    const placeOf = (row: (typeof all)[number]): number | undefined => {
+      if (row.fixed !== undefined) return row.fixed;
+      if (row.middle || row.refs.length > 1) return undefined;
+      const e = this.edges[row.ref >> 1] as Ed;
+      const end = row.ref & 1;
+      const w = e.req.waypoints?.at(-end);
+      if (!w || e.base.length < 3 || e.failed) return undefined;
+      const t = lat(e.base[end ? e.base.length - 1 : 0] as Point, s);
+      return t === lat(w, s) ? t : undefined;
+    };
+    // Those ends go among the others by their place, the others by where
     // they would go without them.
-    const fixedRows = all
-      .filter(row => row.fixed !== undefined)
-      .sort(
-        (a, b) => (a.fixed as number) - (b.fixed as number) || a.ref - b.ref
-      );
-    if (fixedRows.length > 0) {
+    const placedRows = all
+      .map(row => ({ row, at: placeOf(row) }))
+      .filter(
+        (p): p is { row: (typeof all)[number]; at: number } =>
+          p.at !== undefined
+      )
+      .sort((a, b) => a.at - b.at || a.row.ref - b.row.ref);
+    if (placedRows.length > 0) {
+      rows = rows.filter(row => placeOf(row) === undefined);
       const own = rows.map((row, k) => wishOf(row, k, rows.length).wish);
       const merged: typeof rows = [];
       let j = 0;
       rows.forEach((row, k) => {
         while (
-          j < fixedRows.length &&
-          ((fixedRows[j] as (typeof all)[number]).fixed as number) <
-            (own[k] as number)
+          j < placedRows.length &&
+          (placedRows[j] as { at: number }).at < (own[k] as number)
         )
-          merged.push(fixedRows[j++] as (typeof all)[number]);
+          merged.push((placedRows[j++] as { row: (typeof all)[number] }).row);
         merged.push(row);
       });
-      while (j < fixedRows.length)
-        merged.push(fixedRows[j++] as (typeof all)[number]);
+      while (j < placedRows.length)
+        merged.push((placedRows[j++] as { row: (typeof all)[number] }).row);
       rows = merged;
     }
     const n = rows.length;
@@ -1221,6 +1372,13 @@ class Engine implements Router {
         : rows.map(() => 0);
     const shift = (v: number, k: number): number => v - (off[k] as number);
     let at: number[] | undefined;
+    // The place of each end of an edge bent by hand that stands in line
+    // with its bend. Such an end goes by its weight first, which keeps
+    // straight edges beside it straight; when that moves it more than the
+    // drawers' rounding, it holds its place as an end that has not changed
+    // does, and lets go only when the others find no room round it.
+    const bends = rows.map(row => placeOf(row));
+    let pinned = false;
     // The room kept between ends round held ones. When only fixed ends
     // are left holding and still the others find no room, they are put
     // closer together, at last on top of one another: only the ends that
@@ -1233,7 +1391,17 @@ class Engine implements Router {
       const l0 = lines.map((l, k): [number, number] | undefined =>
         l ? [shift(l[0], k), shift(l[1], k)] : undefined
       );
-      if (held.every(h => h === undefined))
+      // A bent end holds beside the ends that hold already only with room
+      // between them; closer, it lets go.
+      const hold = held.slice();
+      if (pinned)
+        bends.forEach((b, k) => {
+          if (b === undefined || hold[k] !== undefined) return;
+          if (hold.some(h => h !== undefined && Math.abs(h - b) < room - 1e-9))
+            bends[k] = undefined;
+          else hold[k] = b;
+        });
+      if (hold.every(h => h === undefined))
         at =
           n < 2
             ? w0.map((w, k) => {
@@ -1254,7 +1422,7 @@ class Engine implements Router {
       else {
         const fit = fitAround(
           w0,
-          held.map((h, k) => (h === undefined ? undefined : shift(h, k))),
+          hold.map((h, k) => (h === undefined ? undefined : shift(h, k))),
           lo + room / 2,
           top - room / 2,
           room,
@@ -1263,14 +1431,38 @@ class Engine implements Router {
         );
         if (typeof fit !== 'number') at = fit;
         else if (fit >= 0) {
-          held[fit] = undefined;
-          for (const ref of (rows[fit] as (typeof rows)[number]).refs)
-            this.free.add(ref >> 1);
+          bends[fit] = undefined;
+          if (held[fit] !== undefined) {
+            held[fit] = undefined;
+            for (const ref of (rows[fit] as (typeof rows)[number]).refs)
+              this.free.add(ref >> 1);
+          }
         } else if (off.some(o => o > 0)) off = rows.map(() => 0);
         else room = room > gap / 16 ? room / 2 : 0;
       }
+      // Moved off its bend by more than rounding, a bent end holds its
+      // place instead, and the ends are placed again round it.
+      const got = at;
+      if (
+        got &&
+        !pinned &&
+        bends.some(
+          (b, k) =>
+            b !== undefined &&
+            held[k] === undefined &&
+            Math.abs((got[k] as number) + (off[k] as number) - b) > ROUNDING
+        )
+      ) {
+        at = undefined;
+        pinned = true;
+      }
     }
-    at = at.map((v, k) => v + (off[k] as number));
+    at = at.map((v, k) => {
+      const placed = v + (off[k] as number);
+      const b = bends[k];
+      // Off its bend by no more than rounding, it stays in line.
+      return b !== undefined && Math.abs(placed - b) <= ROUNDING ? b : placed;
+    });
     rows.forEach((row, k) => {
       for (const ref of row.refs) {
         const e = this.edges[ref >> 1] as Ed;

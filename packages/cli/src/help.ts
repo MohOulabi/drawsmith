@@ -46,6 +46,13 @@ flow.mmd gives flow.svg, or flow.png with --to png and flow.pdf with
 the diagram is read from standard input and the picture written to
 standard output.
 
+A file of pages (.drawsmith, or a .json file that holds one) gives a
+picture for each page, named after the input and the page: flow.drawsmith
+with the pages Overview and Details gives flow.Overview.svg and
+flow.Details.svg. With --to pdf it gives one PDF with a page each, links
+between pages jumping inside it and the pages' names as its bookmarks.
+--page draws one page, named as one diagram is.
+
 Icons are drawn from the built-in set of @drawsmith/icons. A node that
 names an icon the set does not have is drawn without one, with a warning.
 
@@ -94,6 +101,8 @@ Options:
                           {"build": "running"}: each element is drawn in the
                           style its words have in the theme's "marks", as a
                           still picture of a live state.
+      --page <page>       For a file of pages: draw only this page, named by
+                          its id, its name or its place counted from 1.
       --strict            Count a Mermaid type that is not drawn yet as a
                           failure instead of skipping it with a warning.
 
@@ -113,13 +122,18 @@ mermaid, documents become Mermaid text (flow.drawsmith.json gives flow.mmd),
 and draw.io files too, through the document. Neither Mermaid nor the
 document can hold everything draw.io can, and Mermaid cannot hold
 everything a document can, so whatever is left out is listed as a warning.
-A draw.io file's first page is read; the others are named in a warning.
+A draw.io file of several pages becomes a file of pages (flow.drawio
+gives flow.drawsmith), its links between pages kept.
 PlantUML (.puml, .plantuml, .pu, or text with an @startuml line) is read
 the same way: its first diagram becomes a document, and with --to mermaid
 it is written as Mermaid through the document.
 With --to drawio, Mermaid files, PlantUML and documents become draw.io files
 (flow.mmd gives flow.drawio), laid out as render lays them out, with what
 draw.io cannot hold listed as a warning.
+A file of pages (.drawsmith, or a .json file that holds one) becomes one
+draw.io file with every page, or with --to mermaid a text for each page
+(flow.Overview.mmd and flow.Details.mmd), so it needs --out when it has
+several pages.
 
 Options:
       --to <format>     mermaid, json or drawio. Required.
@@ -129,7 +143,7 @@ Options:
                         The module is run as your own code is, so name
                         only a file you trust.
       --from <kind>     What every input holds, whatever its name says:
-                        mermaid, json, drawio or plantuml.
+                        mermaid, json, file, drawio or plantuml.
       --type <type>     With --to mermaid, the Mermaid type to write:
                         flowchart, sequence, class, er, state, mindmap,
                         architecture, requirement, timeline, c4, journey or
@@ -137,6 +151,9 @@ Options:
                         type it was read from, or the one chosen for it.
   -o, --out <folder>    Where to write. Without it, a single input is written
                         to standard output; several inputs need a folder.
+      --page <page>     For a file of pages or a draw.io file: convert only
+                        this page, named by its id, its name or its place
+                        counted from 1, as one diagram is converted.
       --strict          Count a Mermaid type that cannot be read yet as a
                         failure instead of skipping it with a warning.
 
@@ -153,7 +170,8 @@ Usage:
 A Drawsmith document is checked strictly against the schema, and every
 problem is listed at once with the line and column where it is. Mermaid
 files are read and anything the reader had to skip or guess is listed as a
-warning. A Mermaid type that is not drawn yet is a warning too.
+warning. A Mermaid type that is not drawn yet is a warning too. Every
+page of a file of pages is checked, and each problem names its page.
 
 Exits with 1 when any file is invalid, so a build can stop on it.
 
@@ -184,7 +202,8 @@ A document whose nodes all have positions is left as it is. When only some
 nodes have positions, those stay exactly where they are and the others are
 placed beside their neighbours. Use --fresh to lay out every node again.
 Sequence diagrams and mind maps are laid out the same way every time, so no
-positions are written for them.
+positions are written for them. Each page of a file of pages is laid out
+and written in its place in the file, and nothing else in it changes.
 
 Only places are written, even with --fresh: unlike the editor's Auto layout,
 it never takes anything out of a file, so a line's bends, its ends' places

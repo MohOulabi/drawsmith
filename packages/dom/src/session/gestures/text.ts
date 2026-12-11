@@ -28,6 +28,16 @@
 // step; a text element still empty when its field closes is taken back
 // with no step at all. The tool goes back to select when the edit ends,
 // unless Shift was held for the click.
+//
+// A cell of a row of a table or a class box is typed in by the same
+// field, as plain text: with a row selected, F2 opens its cell (the one
+// clicked, else the first), a typed character starts its first cell, and
+// a double click opens the cell under the pointer. The field stands over
+// the cell's box (`rowBoxes`), Enter writes the cell through `setRow` as
+// one undo step and keeps the row selected, Escape cancels, and Tab and
+// Shift+Tab write it and open the next or previous cell, going on to the
+// next or previous row, Tab past the last cell of the last row adding a
+// row (`addRow`) and opening its first cell once it is drawn.
 
 import type {
   DiagramDoc,
@@ -37,12 +47,14 @@ import type {
   Id,
   NodeBox,
   Point,
+  Rect,
   RunStyle,
   TextRun,
 } from '@drawsmith/core';
 import { isUsableLink, LIMITS } from '@drawsmith/core';
 import {
   addNode,
+  addRow,
   ancestors,
   clearRunStyle,
   lookup,
@@ -53,6 +65,7 @@ import {
   relabel,
   replaceText,
   runStyleOver,
+  setRow,
   setRunStyle,
 } from '@drawsmith/core/edit';
 import {
@@ -63,11 +76,14 @@ import {
   measure,
   normalAngle,
   ownElements,
+  type RowBox,
+  readRows,
   resizedAbout,
   type Scene,
   type SceneElement,
   type SceneText,
   type TextBlock,
+  writeRows,
 } from '@drawsmith/core/svg';
 import { runsFromHtml } from '../../clipboard/html-runs';
 import { typesCharacter } from '../../keys/chord';
@@ -99,6 +115,9 @@ const INK = 'var(--drawsmith-ink)';
 type Kind = TextField['kind'];
 type Part = TextField['part'];
 type Align = TextField['align'];
+/** A cell of a row of a table or a class box: the row, and which of the
+ *  cells drawn in it (`rowBoxes`). */
+type Cell = NonNullable<TextField['cell']>;
 
 /** Where a block of text is laid out. */
 export interface Placed {
@@ -153,6 +172,9 @@ interface Open {
   /** The text tool chose this edit and goes back to select when it ends
    *  (false when Shift kept it). */
   toolBack: boolean;
+  /** The cell of a row this field types in, written through `setRow`
+   *  when it ends; null for a label or a title. */
+  cell: Cell | null;
 }
 
 /** An element with `runs` as its label's runs, or with none. */
@@ -399,6 +421,9 @@ export interface TextGesture extends SessionGesture {
    *  selected node's text, or the first node of an empty document whose
    *  kind says what adding runs (the first topic of a mind map). */
   types(): boolean;
+  /** Whether the field open now types in a cell of a row, whose Tab goes
+   *  to the next cell. */
+  inCell(): boolean;
 }
 
 export const createTextEdit = (ctx: GestureContext): TextGesture => {
@@ -407,7 +432,14 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
   /** Text written as one command: the drawn text stays out of the scene
    *  until the picture drawn from the new document is shown, so the old
    *  text does not show meanwhile. */
-  let pending: { id: Id; part: Part; picture: Picture | null } | null = null;
+  let pending: {
+    id: Id;
+    part: Part;
+    picture: Picture | null;
+    cell?: Cell;
+  } | null = null;
+  /** The first cell of a row Tab just added, opened once it is drawn. */
+  let waitingCell: { id: Id; cell: Cell } | null = null;
   let record: { key: string; scene: Scene; field: TextField } | null = null;
   /** A node added in a live edit, waiting to be drawn before its field
    *  opens. */
@@ -507,6 +539,7 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
    *  from the scene; anything else keeps where it was, the new lines
    *  kept about the same middle (a frame title, the same top). */
   function place(o: Open): Placed | null {
+    if (o.cell) return cellPlaced(o.id, o.cell, o.value);
     const p = ctx.picture();
     const b = p && blockOf(o, p);
     if (!p || !b) return null;
@@ -610,6 +643,7 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
       id: o.id,
       kind: o.kind,
       part: o.part,
+      ...(o.cell && { cell: o.cell }),
       serial: o.serial,
       initial: o.initial,
       runs: o.runs ?? null,
@@ -630,15 +664,20 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
       lineHeight: 0,
       color: at.color,
       background:
-        o.kind === 'node' ? null : (o.backing ?? 'var(--drawsmith-bg)'),
+        o.kind === 'node' && !o.cell
+          ? null
+          : (o.backing ?? 'var(--drawsmith-bg)'),
     });
     const style = (lookup(doc(), o.id)?.el as DiagramNode | undefined)?.style;
-    field.looks = fieldLooks(
-      o.runs,
-      field.fontSize,
-      { underline: style?.underline, strikethrough: style?.strikethrough },
-      joinsOf(at.block)
-    );
+    // A cell is plain text: no looks, and no line through or under it.
+    field.looks = o.cell
+      ? null
+      : fieldLooks(
+          o.runs,
+          field.fontSize,
+          { underline: style?.underline, strikethrough: style?.strikethrough },
+          joinsOf(at.block)
+        );
     // A turned node's label is laid out in its own frame and drawn turned
     // about the middle of its box: so is the field over it.
     const box = o.kind === 'node' ? p.node(o.id) : undefined;
@@ -648,6 +687,288 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
     }
     record = { key, scene: p.scene, field };
     return field;
+  }
+
+  /** The drawn row of `cell` of node `id`, and the cell's box in it. */
+  function cellBox(
+    p: Picture,
+    id: Id,
+    cell: Cell
+  ): { row: RowBox; box: Rect } | null {
+    const row = p
+      .rows(id)
+      .find(r => r.compartment === cell.compartment && r.row === cell.row);
+    const box = row?.cells[cell.column];
+    return row && box ? { row, box } : null;
+  }
+
+  /** The cells of `cell`'s row as the row commands read them, as many as
+   *  the compartment has columns, and which of them the cell is. A list
+   *  row is drawn as one cell, its words, but has the cells its reading
+   *  gives it (`Picture.rows`), as an entity's key, name, type and
+   *  comment, its words being its name. */
+  function cellsOf(id: Id, cell: Cell): { cells: string[]; at: number } | null {
+    const d = doc();
+    const node = lookup(d, id)?.el as DiagramNode | undefined;
+    const rs = node?.compartments?.[cell.compartment];
+    if (rs?.[cell.row] === undefined) return null;
+    const read = readRows(rs, d.kind);
+    const cells = [...(read.cells[cell.row] ?? [])];
+    while (cells.length < read.columns.length) cells.push('');
+    return { cells, at: Math.min(cell.column, cells.length - 1) };
+  }
+
+  /** The text of `cell` as it would be drawn holding `value`. */
+  function cellBlock(id: Id, cell: Cell, value: string): TextBlock | undefined {
+    const d = doc();
+    const node = lookup(d, id)?.el as DiagramNode | undefined;
+    const now = cellsOf(id, cell);
+    if (!node?.compartments || !now) return;
+    const read = readRows(node.compartments[cell.compartment] ?? [], d.kind);
+    const all = read.cells.map(r => [...r]);
+    const cells = now.cells.map((c, i) => (i === now.at ? value : c));
+    all[cell.row] = cells;
+    // Written as the row command writes it: a list the cells make a
+    // table is drawn as one.
+    const table =
+      read.form === 'table' || writeRows([cells]).some(r => r.includes('\t'));
+    const compartments = node.compartments.map((rs, i) =>
+      i === cell.compartment ? writeRows(all, table ? 'table' : 'list') : rs
+    );
+    const row = ctx.measureNode({ ...node, compartments })?.text.compartments?.[
+      cell.compartment
+    ]?.rows[cell.row];
+    return row?.[cell.column] ?? row?.[0];
+  }
+
+  /** The drawn text of `cell`: the node's item and the places in it of
+   *  the cell's lines, found by where each line starts. */
+  function drawnCell(
+    p: Picture,
+    id: Id,
+    cell: Cell
+  ): { index: number; at: number[] } | null {
+    const found = cellBox(p, id, cell);
+    const index = p.scene.items.findIndex(
+      it => it.id === id && it.part === 'node'
+    );
+    const item = p.scene.items[index];
+    if (!found || !item) return null;
+    const { row, box } = found;
+    const at: number[] = [];
+    // A cell with no room holds no words, though others start where it is.
+    if (box.w <= 0) return { index, at };
+    item.elements.forEach((el, i) => {
+      if (el.type !== 'text') return;
+      if (el.y < row.box.y || el.y > row.box.y + row.box.h) return;
+      const x = Math.abs(el.x - box.x) < 0.5;
+      if (x || Math.abs(el.x - box.x - box.w) < 0.5) at.push(i);
+    });
+    return { index, at };
+  }
+
+  /** Where the text of `cell` is laid out while `value` is typed: over
+   *  the cell's drawn box, in its font and on its side, and wider only
+   *  when the text is. */
+  function cellPlaced(id: Id, cell: Cell, value: string): Placed | null {
+    const p = ctx.picture();
+    const found = p && cellBox(p, id, cell);
+    const b = cellBlock(id, cell, value);
+    if (!p || !found || !b) return null;
+    const { box, row } = found;
+    const d = drawnCell(p, id, cell);
+    const item = p.scene.items[d?.index ?? -1];
+    const t = item?.elements[d?.at[0] ?? -1];
+    const text = t?.type === 'text' ? t : undefined;
+    const side = text
+      ? sideOf(text.textAnchor, text.direction === 'rtl')
+      : b.rtl
+        ? 'right'
+        : 'left';
+    const align = side === 'center' ? 'left' : side;
+    // A column no row fills has no room: its field is still one to type in.
+    const w = Math.max(box.w, b.w + 1, box.w > 0 ? 0 : b.font.size * 2);
+    return {
+      x: align === 'right' ? box.x + box.w : box.x,
+      top: row.box.y,
+      align,
+      block: {
+        ...b,
+        w: w - 1,
+        font: { ...b.font, weight: text?.fontWeight ?? b.font.weight },
+      },
+      color: text?.fill ?? INK,
+      family: text?.fontFamily ?? null,
+    };
+  }
+
+  /** The name of the field over `cell`. */
+  function cellName(p: Picture, id: Id, cell: Cell): string {
+    const d = doc();
+    const node = lookup(d, id)?.el as DiagramNode | undefined;
+    let place = cell.row + 1;
+    for (let c = 0; c < cell.compartment; c++)
+      place += node?.compartments?.[c]?.length ?? 0;
+    const cells = cellBox(p, id, cell)?.row.cells.length ?? 1;
+    return ctx.labels().editCell(place, cell.column + 1, cells, nameOf(d, id));
+  }
+
+  /** Opens the field over `cell` of node `id`, with `typed` in place of
+   *  its words when a key started it; true when it did. A locked node, or
+   *  an editor that is read only, opens nothing and says so. The row
+   *  stays selected while it is typed in. */
+  function startCell(id: Id, cell: Cell, typed: string | null): boolean {
+    const p = ctx.picture();
+    if (!p || open) return false;
+    const st = ctx.store.getState();
+    if (!ctx.allows('editText') || lockedBy(st.doc, id) !== undefined) {
+      ctx.announce(ctx.labels().cellClosed);
+      return false;
+    }
+    if (!ctx.text.editable(id)) return false;
+    const read = cellsOf(id, cell);
+    const value = typed ?? read?.cells[read.at] ?? '';
+    const at = read && cellPlaced(id, cell, value);
+    if (!read || !at) return false;
+    pending = null;
+    const row = st.row;
+    if (
+      st.selection.join() !== id ||
+      row?.id !== id ||
+      row.compartment !== cell.compartment ||
+      row.row !== cell.row ||
+      row.column !== cell.column
+    )
+      ctx.store.select([id], {
+        entered: st.entered,
+        row: { id, ...cell },
+      });
+    const original = read.cells[read.at] ?? '';
+    open = {
+      id,
+      kind: 'node',
+      part: 'cell',
+      original,
+      initial: value,
+      value,
+      runs: undefined,
+      originalRuns: undefined,
+      selection: [typed === null ? 0 : value.length, value.length],
+      revision: 0,
+      undo: [],
+      redo: [],
+      typedAt: 0,
+      serial: ++serial,
+      name: cellName(p, id, cell),
+      edit: null,
+      fixedH: null,
+      at,
+      backing: nodeFill(p, id),
+      added: false,
+      toolBack: false,
+      cell,
+    };
+    record = null;
+    ctx.announce(ctx.labels().cellOpened(open.name));
+    ctx.changed();
+    return true;
+  }
+
+  /** The fill of node `id` as drawn, behind a cell's field, so text wider
+   *  than its cell is read over the box and not over the cells beside. */
+  function nodeFill(p: Picture, id: Id): string | null {
+    const item = p.scene.items.find(it => it.id === id && it.part === 'node');
+    // The first filled path, the shape's own body, inside its group.
+    const fillOf = (els: SceneElement[]): string | null => {
+      for (const el of ownElements(els)) {
+        if (el.type === 'g') {
+          const inner = fillOf(el.children);
+          if (inner) return inner;
+        } else if (el.type === 'path' && el.fill && el.fill !== 'none')
+          return el.fill;
+      }
+      return null;
+    };
+    return fillOf(item?.elements ?? []);
+  }
+
+  /** From the cell just written, opens the next cell (`way` 1) or the one
+   *  before (-1): on along the row, then to the next or previous row.
+   *  Past the last cell of the last row a row is added after it, and its
+   *  first cell opens once it is drawn. True when a field opens or will. */
+  function nextCell(id: Id, from: Cell, way: 1 | -1): boolean {
+    const p = ctx.picture();
+    if (!p) return false;
+    const rows = p.rows(id);
+    const i = rows.findIndex(
+      r => r.compartment === from.compartment && r.row === from.row
+    );
+    const row = rows[i];
+    if (!row) return false;
+    const column = from.column + way;
+    if (column >= 0 && column < row.cells.length)
+      return startCell(id, { ...from, column }, null);
+    const next = rows[i + way];
+    if (next)
+      return startCell(
+        id,
+        {
+          compartment: next.compartment,
+          row: next.row,
+          column: way > 0 ? 0 : next.cells.length - 1,
+        },
+        null
+      );
+    if (way < 0) return false;
+    const before = doc();
+    ctx.store.run(addRow, {
+      id,
+      compartment: row.compartment,
+      row: row.row,
+      cells: [],
+    });
+    const added = ctx.store.getState().row;
+    if (doc() === before || added?.id !== id) return false;
+    waitingCell = {
+      id,
+      cell: { compartment: added.compartment, row: added.row, column: 0 },
+    };
+    return true;
+  }
+
+  /** What happens in the field over a cell, where it differs from a
+   *  label's: plain text only, no looks and no new lines, and Tab and
+   *  Shift+Tab write the cell and go on to the next or previous one.
+   *  Null leaves the event to what every field does. */
+  function cellField(
+    o: Open,
+    cell: Cell,
+    event: FieldEvent
+  ): FieldReply | null {
+    if (event.type === 'style' || event.type === 'unstyle') return 'handled';
+    // Pasted text goes in as it is, its looks left behind.
+    if (event.type === 'paste') return 'pass';
+    if (event.type === 'input') {
+      if (event.value !== o.value) {
+        o.value = event.value;
+        ctx.changed();
+      }
+      return 'pass';
+    }
+    if (event.type !== 'key' || event.composing) return null;
+    // The field's own undo is the browser's, and a chord for a look does
+    // nothing in a cell.
+    if (stepKey(event)) return 'pass';
+    if (runKey(event)) return 'handled';
+    if (event.key === 'Tab' && !event.alt && !event.mod) {
+      finish(true);
+      if (!nextCell(o.id, cell, event.shift ? -1 : 1))
+        ctx.element.focus({ preventScroll: true });
+      return 'handled';
+    }
+    if (event.key === 'Enter' && (event.shift || event.alt || event.mod))
+      return 'handled';
+    return null;
   }
 
   /** What of `id` a field could edit now: nothing while one is open, or
@@ -722,6 +1043,7 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
       backing: d?.backing ?? (frame?.type === 'path' ? frame.fill : null),
       added: given.edit !== undefined && node !== null,
       toolBack: given.toolBack === true,
+      cell: null,
     };
     open = o;
     record = null;
@@ -1003,6 +1325,35 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
     open = null;
     record = null;
     const l = ctx.labels();
+    if (o.cell) {
+      // One cell is one undo step, written as the panel writes it.
+      const read = keep && o.value !== o.original && cellsOf(o.id, o.cell);
+      const before = doc();
+      if (read) {
+        pending = {
+          id: o.id,
+          part: o.part,
+          picture: ctx.picture(),
+          cell: o.cell,
+        };
+        ctx.store.run(setRow, {
+          id: o.id,
+          compartment: o.cell.compartment,
+          row: o.cell.row,
+          cells: read.cells.map((c, i) => (i === read.at ? o.value : c)),
+        });
+        if (doc() === before) pending = null;
+      }
+      ctx.announce(
+        doc() !== before
+          ? l.fieldSaved
+          : keep
+            ? l.fieldUnchanged
+            : l.fieldCanceled
+      );
+      ctx.changed();
+      return;
+    }
     if (o.added && o.edit) {
       // What was just added is kept with what was typed, Escape or not;
       // a text element left with no words goes, leaving no step.
@@ -1037,8 +1388,21 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
   }
 
   /** The scene without the text the field shows. */
-  function hide(scene: Scene, id: Id, part: Part): Scene {
+  function hide(scene: Scene, id: Id, part: Part, cell?: Cell): Scene {
     const p = ctx.picture() as Picture;
+    if (cell) {
+      const d = drawnCell(p, id, cell);
+      const item = scene.items[d?.index ?? -1];
+      if (!d?.at.length || !item || item !== p.scene.items[d.index])
+        return scene;
+      const gone = new Set(d.at);
+      const items = scene.items.slice();
+      items[d.index] = {
+        ...item,
+        elements: item.elements.filter((_, i) => !gone.has(i)),
+      };
+      return { ...scene, items };
+    }
     const d = drawn(p, id, part, drawnBlock(p, id, part));
     const item = scene.items[d?.index ?? -1];
     if (!d?.run || !item || item !== p.scene.items[d.index]) return scene;
@@ -1102,6 +1466,7 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
 
   return {
     open: (id, typed) => start(id, typed ?? null),
+    inCell: () => open?.cell != null,
     add: (node, at, index) => add(node, at, false, index),
     types() {
       const st = ctx.store.getState();
@@ -1116,6 +1481,7 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
       // was typed, and then is what it would have been.
       finish(true);
       letGo();
+      waitingCell = null;
       if (input.tool !== TEXT_TOOL) return false;
       pressed = input;
       return true;
@@ -1130,6 +1496,13 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
       pressed = null;
     },
     shown() {
+      const wc = waitingCell;
+      const p = ctx.picture();
+      if (wc && p && cellBox(p, wc.id, wc.cell)) {
+        waitingCell = null;
+        if (!startCell(wc.id, wc.cell, null))
+          ctx.element.focus({ preventScroll: true });
+      }
       const w = waiting;
       if (!w) return;
       if (!w.edit.open) {
@@ -1155,6 +1528,24 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
       const strip = stripUnder(input.at, t);
       if (strip !== undefined) return start(strip, null);
       if (t.kind !== 'element') return false;
+      // On a row of a box whose row is selected: the cell under the
+      // pointer, or the row's first.
+      const row = ctx.store.getState().row;
+      if (row?.id === t.hit.id && t.hit.part === 'node') {
+        const at = ctx.rowAt(row.id, input.at);
+        if (at)
+          return startCell(
+            row.id,
+            {
+              compartment: at.compartment,
+              row: at.row,
+              column: at.column ?? 0,
+            },
+            null
+          );
+        if (!ctx.allows('editText') || lockedBy(doc(), row.id) !== undefined)
+          return startCell(row.id, row as Cell, null);
+      }
       // Only what a click selects as itself: a double click on a member of
       // a group that is not drawn enters the group instead.
       const sel = ctx.store.getState().selection;
@@ -1173,9 +1564,23 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
         ctx.setTool('select');
         return true;
       }
-      const sel = ctx.store.getState().selection;
+      const st = ctx.store.getState();
+      const sel = st.selection;
       if (!down || open || sel.length !== 1 || ctx.bound(e)) return false;
       const plain = !(e.ctrlKey || e.metaKey || e.altKey || e.shiftKey);
+      // With a row selected, F2 opens its cell (the one clicked, else the
+      // first) and a typed character starts its first cell.
+      const row = st.row;
+      if (row !== null) {
+        const cell = { compartment: row.compartment, row: row.row };
+        const ok =
+          plain && e.key === 'F2'
+            ? startCell(row.id, { ...cell, column: row.column ?? 0 }, null)
+            : typesCharacter(e) &&
+              startCell(row.id, { ...cell, column: 0 }, e.key);
+        if (ok) e.preventDefault();
+        return ok;
+      }
       const id = sel[0] as Id;
       const ok =
         plain && (e.key === 'Enter' || e.key === 'F2')
@@ -1187,6 +1592,8 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
     field(event): FieldReply | null {
       const o = open;
       if (!o) return null;
+      const cellReply = o.cell && cellField(o, o.cell, event);
+      if (cellReply) return cellReply;
       if (event.type === 'select') {
         if (event.from !== o.selection[0] || event.to !== o.selection[1]) {
           o.selection = [event.from, event.to];
@@ -1278,9 +1685,14 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
       if (pending && p !== pending.picture) pending = null;
       const what = open ?? pending;
       if (!what || !p) return scene;
-      const key = `${what.id}|${what.part}|${open?.serial}`;
+      const cell = what.cell;
+      const key = `${what.id}|${what.part}|${open?.serial}|${cell ? `${cell.compartment}.${cell.row}.${cell.column}` : ''}`;
       if (shown?.from !== scene || shown.key !== key)
-        shown = { from: scene, key, scene: hide(scene, what.id, what.part) };
+        shown = {
+          from: scene,
+          key,
+          scene: hide(scene, what.id, what.part, cell ?? undefined),
+        };
       return shown.scene;
     },
   };

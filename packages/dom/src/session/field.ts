@@ -13,8 +13,12 @@ export interface TextField {
   /** The element whose text is edited. */
   id: Id;
   kind: 'node' | 'edge' | 'group';
-  /** Which of its drawn parts the text belongs to. */
-  part: 'node' | 'edge-label' | 'frame-title';
+  /** Which of its drawn parts the text belongs to: `cell` is one cell of
+   *  a row of a table or a class box, typed as plain text with no looks. */
+  part: 'node' | 'edge-label' | 'frame-title' | 'cell';
+  /** With `part` `cell`: which row of the node and which of the cells
+   *  drawn in it, each from 0 (`rowBoxes`). */
+  cell?: { compartment: number; row: number; column: number };
   /** Counts the fields shown in a session: a new number is a new field,
    *  to be built afresh with `initial`; the same number is the same field
    *  moved or restyled, whose text the person is typing. */

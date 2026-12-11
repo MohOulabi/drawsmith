@@ -2,6 +2,7 @@ import type { EdgePath, Geometry, Sizes } from '../geometry/types';
 import type { Kind } from '../kinds/kind';
 import type { DiagramDoc, DiagramKind, Id, LayoutName } from '../model/types';
 import type { ShapeRegistry } from '../shapes/registry';
+import type { ShapeDefinition } from '../shapes/types';
 import {
   functionsProblem,
   listProblems,
@@ -26,6 +27,13 @@ export interface LayoutOptions {
    *  are and places the new ones round them, so nothing that was drawn
    *  jumps. An engine may ignore it and lay everything out afresh. */
   readonly previous?: Geometry;
+  /** How the page the diagram is shown on reads: `rtl` where an editor's
+   *  language reads right to left, as Arabic does. Absent: left to right,
+   *  as on a server, which knows no page. A layout may run what it places
+   *  in reading order (stages, steps, a time line) from the right where
+   *  it is `rtl`; the document's own `direction` is still the
+   *  document's. */
+  readonly reading?: 'ltr' | 'rtl';
   /** Fires when the caller no longer wants the result. An engine may stop
    *  early; its result is dropped either way. */
   readonly signal?: {
@@ -60,7 +68,11 @@ export interface LayoutEngineNote {
  *
  * `edges` are routes of the engine's own, for the lines it draws itself:
  * curves, shared stems, the paths another library worked out. Each is used
- * as it is given, ends included, and nothing is routed round it. A line it
+ * as it is given, and nothing is routed round it, but for its ends: an end
+ * on or inside its node's box is moved back along its last stretch to
+ * where that stretch meets the shape's outline (an end the stretch never
+ * brings to the outline, as on a stem below it, stays), unless the line fixes it with a side and a place or a
+ * named port. A line it
  * leaves out is routed by the edge router through its waypoints, so an
  * engine that gives none has every line routed, and one that gives some
  * keeps those and leaves the rest to the router. A label box a route
@@ -96,6 +108,11 @@ export interface LayoutEditing {
    *  can be set and are kept. False for a layout that draws every line
    *  itself. Absent: true. */
   readonly bends?: boolean;
+  /** Whether the sizes a person gives nodes are written and kept. False
+   *  for a layout that gives every node its size, as a column as tall as
+   *  what stands on it, so nothing offers to resize a node there. Absent:
+   *  true, and false wherever `byPosition` is. */
+  readonly bySize?: boolean;
 }
 
 /**
@@ -141,6 +158,14 @@ export interface HostLayouts {
   /** The layout of a document that names none; see `DefaultLayout`.
    *  Absent: the engine's choice by kind. */
   readonly defaultLayout?: DefaultLayout | undefined;
+}
+
+/** A host's own shapes, as an editor's store holds them beside its
+ *  layouts and kinds, so a command can read a shape's definition (as
+ *  `flip` reads `flips: false`). */
+export interface HostShapes {
+  /** The host's own shapes, `custom:<name>`, as given. Absent: none. */
+  readonly shapes?: readonly ShapeDefinition[] | undefined;
 }
 
 /** The layout engines a host gave, by name. */

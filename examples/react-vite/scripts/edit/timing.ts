@@ -97,13 +97,13 @@ export async function run(page: EditPage): Promise<void> {
       const t = await timeDrag('10 lifelines, 200 messages, dragging l4', 'l4');
       await evaluate(`${STORE()}.undo()`);
       await settle();
-      return { busy: t.busy };
+      return { busy: t.busy, intervals: t.intervals };
     });
     check(
       '60 frames a second dragging a lifeline of 10 lifelines and 200 messages (p95 at or under 16.7 ms)',
       tSeq.ok,
       tSeq.detail,
-      { timing: tSeq.rest }
+      { timing: tSeq.rest, starved: tSeq.starved }
     );
     // With the processor slowed four times, said and not held: the bar
     // above is stretched by the page's own pace.
@@ -156,13 +156,13 @@ export async function run(page: EditPage): Promise<void> {
       target200
     );
     snapped200 = t.snapped;
-    return { busy: t.busy, ok: t.snapped > 0 };
+    return { busy: t.busy, ok: t.snapped > 0, intervals: t.intervals };
   });
   check(
     '60 frames a second dragging one node at 200 nodes with routing and snapping (p95 at or under 16.7 ms)',
     t200.ok,
     `${t200.detail}, snapped in ${snapped200} updates`,
-    { timing: t200.rest }
+    { timing: t200.rest, starved: t200.starved }
   );
   const d200 = JSON.parse(await doc()) as DiagramDoc;
   const g200after = await geometry();
@@ -217,7 +217,7 @@ export async function run(page: EditPage): Promise<void> {
       '60 frames a second scaling 200 nodes together by a corner of their box (p95 at or under 16.7 ms)',
       tScale.ok,
       tScale.detail,
-      { timing: tScale.rest }
+      { timing: tScale.rest, starved: tScale.starved }
     );
     await evaluate(`${STORE()}.clearSelection()`);
     await settle();
@@ -253,13 +253,13 @@ export async function run(page: EditPage): Promise<void> {
       shotTaken = true;
       await evaluate(`${STORE()}.undo()`);
       await settle();
-      return { busy: t.busy };
+      return { busy: t.busy, intervals: t.intervals };
     });
     check(
       '60 frames a second dragging one node at 2,000 nodes without routing (p95 at or under 16.7 ms)',
       tl.ok,
       tl.detail,
-      { timing: tl.rest }
+      { timing: tl.rest, starved: tl.starved }
     );
 
     const many = nearest(gl, pick, 200);
@@ -272,13 +272,13 @@ export async function run(page: EditPage): Promise<void> {
       );
       await evaluate(`${STORE()}.undo()`);
       await settle();
-      return { busy: t.busy, ok: many.length === 200 };
+      return { busy: t.busy, ok: many.length === 200, intervals: t.intervals };
     });
     check(
       '60 frames a second dragging 200 nodes at 2,000 nodes (p95 at or under 16.7 ms)',
       t200l.ok,
       t200l.detail,
-      { timing: t200l.rest }
+      { timing: t200l.rest, starved: t200l.starved }
     );
     await evaluate(`${STORE()}.clearSelection()`);
     await settle();
@@ -299,7 +299,7 @@ export async function run(page: EditPage): Promise<void> {
         '60 frames a second drawing a selection rectangle at 2,000 nodes (p95 at or under 16.7 ms)',
         sweep.ok,
         `${sweep.detail}, ${(await state()).selection.length} selected`,
-        { timing: sweep.rest }
+        { timing: sweep.rest, starved: sweep.starved }
       );
     } else check('an empty point to start a selection rectangle from', false);
     await evaluate(`${STORE()}.clearSelection()`);
@@ -323,7 +323,7 @@ export async function run(page: EditPage): Promise<void> {
       '60 frames a second panning at 2,000 nodes (p95 at or under 16.7 ms)',
       pan.ok,
       pan.detail,
-      { timing: pan.rest }
+      { timing: pan.rest, starved: pan.starved }
     );
 
     // From far away (see far.ts in the React package) the canvas draws the
@@ -462,7 +462,7 @@ export async function run(page: EditPage): Promise<void> {
         '60 frames a second panning 2,000 nodes fitted (p95 at or under 16.7 ms)',
         fitPan.ok,
         fitPan.detail,
-        { timing: fitPan.rest }
+        { timing: fitPan.rest, starved: fitPan.starved }
       );
       await evaluate(`${ED()}.viewport.fit()`);
       await settle();
@@ -477,13 +477,13 @@ export async function run(page: EditPage): Promise<void> {
         await evaluate(`${STORE()}.undo()`);
         await evaluate(`${STORE()}.clearSelection()`);
         await settle();
-        return { busy: t.busy, ok: moved };
+        return { busy: t.busy, ok: moved, intervals: t.intervals };
       });
       check(
         '60 frames a second dragging one node at 2,000 nodes fitted (p95 at or under 16.7 ms)',
         fitOne.ok,
         fitOne.detail,
-        { timing: fitOne.rest }
+        { timing: fitOne.rest, starved: fitOne.starved }
       );
       const fitMany = await holdFrames(pace, async () => {
         await evaluate(`${STORE()}.select(${JSON.stringify(many)})`);
@@ -495,13 +495,17 @@ export async function run(page: EditPage): Promise<void> {
         await evaluate(`${STORE()}.undo()`);
         await evaluate(`${STORE()}.clearSelection()`);
         await settle();
-        return { busy: t.busy, ok: many.length === 200 };
+        return {
+          busy: t.busy,
+          ok: many.length === 200,
+          intervals: t.intervals,
+        };
       });
       check(
         '60 frames a second dragging 200 nodes at 2,000 nodes fitted (p95 at or under 16.7 ms)',
         fitMany.ok,
         fitMany.detail,
-        { timing: fitMany.rest }
+        { timing: fitMany.rest, starved: fitMany.starved }
       );
       const fitFrom = await emptyPoint();
       if (fitFrom) {
@@ -528,7 +532,7 @@ export async function run(page: EditPage): Promise<void> {
           '60 frames a second drawing a selection rectangle at 2,000 nodes fitted (p95 at or under 16.7 ms)',
           fitSweep.ok,
           `${fitSweep.detail}, ${(await state()).selection.length} selected`,
-          { timing: fitSweep.rest }
+          { timing: fitSweep.rest, starved: fitSweep.starved }
         );
       } else check('an empty point to start a fitted selection from', false);
       await evaluate(`${STORE()}.clearSelection()`);

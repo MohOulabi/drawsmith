@@ -82,6 +82,7 @@ import {
   waitInPage,
 } from '@drawsmith/checks/chrome';
 import { argument } from '@drawsmith/checks/command-line';
+import { cpuTimes } from '@drawsmith/checks/machine';
 import {
   contrastProblems,
   focus as focusIn,
@@ -93,7 +94,11 @@ import {
   ringOfFocused,
   TAB_WALK,
 } from '@drawsmith/checks/page-checks';
-import { frameInterval, percentile } from '@drawsmith/checks/timing';
+import {
+  frameInterval,
+  percentile,
+  whyStarved,
+} from '@drawsmith/checks/timing';
 import type { DiagramDoc } from '@drawsmith/core';
 import { fromMermaid } from '@drawsmith/core/mermaid';
 import { toMermaid } from '@drawsmith/core/mermaid/write';
@@ -526,7 +531,12 @@ try {
         backAfterPointer &&
         openedByKey === 'default' &&
         backAfterKey,
-      JSON.stringify({ byPointer, backAfterPointer, openedByKey, backAfterKey })
+      JSON.stringify({
+        byPointer,
+        backAfterPointer,
+        openedByKey,
+        backAfterKey,
+      })
     );
 
     // A pigment from the swatches, named by its pigment, one undo step.
@@ -850,7 +860,14 @@ try {
         `${tag}: the quarter turn buttons turn a quarter from the node's own angle, each one undo step, named in ${state.rtl ? 'Arabic' : 'English'}`,
         right === 120 &&
           left === 300 &&
-          names.join('|') === [L.turnLeft, L.turnRight, L.resetAngle].join('|'),
+          names.join('|') ===
+            [
+              L.turnLeft,
+              L.turnRight,
+              L.flipAcross,
+              L.flipDown,
+              L.resetAngle,
+            ].join('|'),
         `${right}, ${left}, ${names.join('|')}`
       );
       await click(
@@ -1302,6 +1319,67 @@ try {
         )) === 2,
       `${JSON.stringify(placed)} / ${across}`
     );
+
+    // How a line or an outline is drawn: solid, dashed or dotted, each
+    // press one undo step, the canvas drawing the pattern the theme gives.
+    await settle();
+    const cartLine = await docValue<string>(
+      "doc.edges.find(e => e.from === 'cart' && e.to === 'checkout').id"
+    );
+    const drawnDash = (kind: string, id: string): Promise<string> =>
+      evaluate<string>(
+        `[...document.querySelectorAll(${js(`.drawsmith-diagram [data-drawsmith-kind=${kind}][data-drawsmith-id="${id}"] path[stroke-dasharray]`)})].map(p => p.getAttribute('stroke-dasharray')).join('|')`
+      );
+    await select('cart');
+    await click(await centreOf(`${field('dash')} [data-value=dotted]`));
+    await need(
+      `${STORE}.getState().doc.nodes.find(n => n.id === 'cart').style?.dashStyle === 'dotted'`,
+      3000
+    );
+    await Bun.sleep(150);
+    const dottedNode = await drawnDash('node', 'cart');
+    await select(cartLine);
+    await click(await centreOf(`${field('dash')} [data-value=dotted]`));
+    await need(
+      `${STORE}.getState().doc.edges.find(e => e.id === ${js(cartLine)}).dashStyle === 'dotted'`,
+      3000
+    );
+    await Bun.sleep(150);
+    const dottedLine = await drawnDash('edge', cartLine);
+    await picture(`${tag}-dotted`);
+    await click(await centreOf(`${field('dash')} [data-value=dashed]`));
+    await Bun.sleep(150);
+    const dashedLine = await drawnDash('edge', cartLine);
+    const shownDashed = await evaluate<string>(
+      `document.querySelector(${js(`${field('dash')} [data-state=on]`)})?.dataset.value ?? ''`
+    );
+    await click(await centreOf(`${field('dash')} [data-value=solid]`));
+    await Bun.sleep(150);
+    const solidLine = await drawnDash('edge', cartLine);
+    const lineLeft = await docValue<unknown[]>(
+      `[doc.edges.find(e => e.id === ${js(cartLine)}).dash, doc.edges.find(e => e.id === ${js(cartLine)}).dashStyle]`
+    );
+    check(
+      `${tag}: the line pattern draws a node and a line dotted, dashed and solid, one undo step each`,
+      dottedNode === '1.5 3' &&
+        dottedLine === '1.5 3' &&
+        dashedLine === '4 4' &&
+        shownDashed === 'dashed' &&
+        solidLine === '' &&
+        JSON.stringify(lineLeft) === '[null,null]' &&
+        (await undoSteps(
+          `doc.edges.find(e => e.id === ${js(cartLine)}).dash === undefined && doc.nodes.find(n => n.id === 'cart').style?.dashStyle === undefined`
+        )) === 4,
+      JSON.stringify({
+        dottedNode,
+        dottedLine,
+        dashedLine,
+        shownDashed,
+        solidLine,
+        lineLeft,
+      })
+    );
+    await settle();
 
     // With nothing selected: the diagram's direction, one undo step.
     await settle();
@@ -4588,6 +4666,12 @@ try {
 
   // Scrolling the list: the gap between frames, against the display's.
   const interval = await frameInterval(evaluate);
+  // The processors' times when each timed span below started.
+  let since = cpuTimes();
+  /** Why the page was starved since `since`, asked only of a check that
+   *  missed on time alone, so a miss of anything else always fails. */
+  const starvedIf = (missedOnTime: boolean): Promise<string | undefined> =>
+    missedOnTime ? whyStarved(evaluate, { since }) : Promise.resolve(undefined);
   const gaps = await evaluate<number[]>(`new Promise(resolve => {
     const tree = document.querySelector('${TREE}');
     const gaps = [];
@@ -4611,10 +4695,14 @@ try {
     'scrolling the element list at 2,000 elements keeps pace with the display (p95 gap within two of its frames)',
     gapP95 <= interval * 2 + 1 && rowsAfter < 80,
     `p95 ${gapP95.toFixed(1)} ms, interval ${interval.toFixed(1)} ms`,
-    { timing: true }
+    {
+      timing: true,
+      starved: await starvedIf(gapP95 > interval * 2 + 1 && rowsAfter < 80),
+    }
   );
 
   // A selection made on the canvas, as the list and the inspector take it.
+  since = cpuTimes();
   const selectCost = await evaluate<number[]>(`(async () => {
     const ids = ${STORE}.getState().doc.nodes.slice(0, 12).map(n => n.id);
     const out = [];
@@ -4634,7 +4722,7 @@ try {
     'a selection at 2,000 elements is shown in the list and the inspector within 100 ms',
     selectMedian < 100,
     `median ${selectMedian.toFixed(1)} ms`,
-    { timing: true }
+    { timing: true, starved: await starvedIf(selectMedian >= 100) }
   );
 
   // Finding at 2,000 elements: each letter typed into the element list's
@@ -4642,6 +4730,7 @@ try {
   // taken away again.
   // Typed as a person types, so the list draws in the same task as the
   // key; timed in the page from the input event to the frame after it.
+  since = cpuTimes();
   await evaluate(`(() => {
     const field = document.querySelector('[data-slot=element-search]');
     window.__findCost = { ms: [], rows: [] };
@@ -4679,13 +4768,21 @@ try {
       findWorst < 200 &&
       findCost.rows.every(n => n > 0 && n < 80),
     `median ${findMedian.toFixed(1)} ms, slowest ${findWorst.toFixed(1)} ms`,
-    { timing: true }
+    {
+      timing: true,
+      starved: await starvedIf(
+        findCost.ms.length === 14 &&
+          findCost.rows.every(n => n > 0 && n < 80) &&
+          !(findMedian < 100 && findWorst < 200)
+      ),
+    }
   );
 
   // Going to a step at 2,000 nodes: twenty moves of one node each and one
   // of two hundred, then the history list's jump back to the start and
   // forward to the newest, each one change drawn as one picture without
   // laying the diagram out again.
+  since = cpuTimes();
   const jumps = await evaluate<
     {
       store: number;
@@ -4744,10 +4841,18 @@ try {
     jumps.length === 2 &&
       jumps.every(j => j.same && j.pictures === 1 && j.picture < 250),
     JSON.stringify(jumps),
-    { timing: true }
+    {
+      timing: true,
+      starved: await starvedIf(
+        jumps.length === 2 &&
+          jumps.every(j => j.same && j.pictures === 1) &&
+          !jumps.every(j => j.picture < 250)
+      ),
+    }
   );
 
   // The minimap at 2,000 nodes: each redraw, and panning with it shown.
+  since = cpuTimes();
   await evaluate(`(() => {
     const draws = [];
     window.__mapDraws = draws;
@@ -4788,7 +4893,10 @@ try {
     'a minimap redraw at 2,000 nodes takes under 8 ms',
     draws.length >= 3 && drawMedian < 8,
     `${draws.length} redraws, median ${drawMedian.toFixed(2)} ms`,
-    { timing: true }
+    {
+      timing: true,
+      starved: await starvedIf(draws.length >= 3 && drawMedian >= 8),
+    }
   );
   check(
     'panning at 2,000 nodes never redraws the minimap and renders nothing in React',
@@ -4835,7 +4943,12 @@ function drawioFixture(name: string): string {
 }
 
 function compressedDrawio(): string {
-  const file = drawioFixture('flowchart.drawio');
+  // A gradient is added to one shape, so the file holds something the reader
+  // still names in a warning.
+  const file = drawioFixture('flowchart.drawio').replace(
+    'html=1;dashed=1;"',
+    'html=1;dashed=1;gradientColor=#ffffff;"'
+  );
   return file.replace(
     /(<diagram\b[^>]*>)\s*(<mxGraphModel[\s\S]*?<\/mxGraphModel>)\s*<\/diagram>/,
     (_, open: string, model: string) =>

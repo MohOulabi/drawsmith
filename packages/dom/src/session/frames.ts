@@ -3,8 +3,8 @@
 // frames that hold them are fitted again here, by the same rule, without
 // laying anything out.
 
-import type { DiagramDoc, Id, Rect, Size } from '@drawsmith/core';
-import { frameInsets, frameMinWidth } from '@drawsmith/core/routing/edit';
+import type { DiagramDoc, Id, Padding, Rect, Size } from '@drawsmith/core';
+import { frameLeast, frameRoom } from '@drawsmith/core/layout';
 import {
   rotatedBounds,
   round2,
@@ -24,19 +24,28 @@ export interface FrameTree {
   bounded: ReadonlySet<Id>;
   /** The title size of each group that has one. */
   titles: ReadonlyMap<Id, Size>;
+  /** The padding of each group that gives its own (`style.padding`), or
+   *  the theme's for every group when it gives one. */
+  padding: ReadonlyMap<Id, number | Padding>;
 }
 
 /** Reads the nesting of `doc` and the title sizes from its measured
- *  sizes. */
+ *  sizes, with the theme's padding for frames (`Sizes.framePadding`)
+ *  where a group gives none of its own. */
 export function frameTree(
   doc: DiagramDoc,
-  titles: readonly (Size & { id: Id })[]
+  titles: readonly (Size & { id: Id })[],
+  framePadding?: number | Padding
 ): FrameTree {
   const parent = new Map<Id, Id>();
   const members = new Map<Id, Id[]>();
   const stacks = new Set<Id>();
-  for (const g of doc.groups ?? [])
+  const padding = new Map<Id, number | Padding>();
+  for (const g of doc.groups ?? []) {
     if (g.layout?.name === 'stack') stacks.add(g.id);
+    const pad = g.style?.padding ?? framePadding;
+    if (pad !== undefined) padding.set(g.id, pad);
+  }
   const add = (group: Id | undefined, id: Id) => {
     if (group === undefined) return;
     parent.set(id, group);
@@ -52,6 +61,7 @@ export function frameTree(
     members,
     bounded: boundedFrames(doc),
     titles: new Map(titles.map(t => [t.id, { w: t.w, h: t.h }])),
+    padding,
   };
 }
 
@@ -113,13 +123,14 @@ export function fitFrame(
   }
   if (!Number.isFinite(x0)) return undefined;
   const title = tree.titles.get(id);
-  const [t, r, b, l] = frameInsets(title);
+  const pad = tree.padding.get(id);
+  const [t, r, b, l] = frameRoom(title, pad);
   const x = x0 - l;
   const y = y0 - t;
   return {
     x: round2(x),
     y: round2(y),
-    w: round2(Math.max(x1 + r - x, frameMinWidth(title))),
+    w: round2(Math.max(x1 + r - x, frameLeast(title, pad))),
     h: round2(y1 + b - y),
   };
 }

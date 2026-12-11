@@ -117,6 +117,22 @@ describe("a mind map's look", () => {
     expect(shapeOf(named).fill).toMatch(/-soft\)$/);
   });
 
+  it('keeps the other branches’ colours when one is coloured by hand', async () => {
+    const fills = (scene: Awaited<ReturnType<typeof draw>>['scene']) =>
+      ['b', 'b1', 'c'].map(id => shapeOf(item(scene.items, 'node', id)).fill);
+    const plain = await draw(MAP);
+    const coloured = await draw({
+      ...MAP,
+      nodes: MAP.nodes.map(n =>
+        n.id === 'a' ? { ...n, style: { color: 'teal' } } : n
+      ),
+    });
+    expect(shapeOf(item(coloured.scene.items, 'node', 'a')).fill).toContain(
+      'teal'
+    );
+    expect(fills(coloured.scene)).toEqual(fills(plain.scene));
+  });
+
   it('draws the root bolder, and an inner topic as a rounded box', async () => {
     const { scene } = await draw(MAP);
     const root = item(scene.items, 'node', 'root');

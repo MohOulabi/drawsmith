@@ -4,11 +4,23 @@
    document) to Mermaid with toMermaid, which writes each host
    shape as the stand-in its definition among the run's `shapes` names,
    and Mermaid, PlantUML or a document to a draw.io file with toDrawio,
-   laid out as `render` lays it out. */
+   laid out as `render` lays it out. A draw.io file of several pages is
+   read whole into a file of pages with fromDrawioFile; a file of pages is
+   written to draw.io whole, and to Mermaid a text a page; `--page` picks
+   one page of either, which is then converted as one diagram is. */
 
 import type { DiagramDoc } from '@drawsmith/core';
+import type { DiagramFile } from '@drawsmith/core/file';
 import type { ConvertOptions } from '../args';
 import { commonFolder, type Input, OutputPlan, outputPath } from '../files';
+import {
+  noPage,
+  onePageToStdout,
+  onPage,
+  pageFileNames,
+  pickPage,
+  readPages,
+} from '../pages';
 import type { FileReport, Problem } from '../report';
 import {
   atPath,
@@ -23,17 +35,28 @@ import {
 import type { Context } from './context';
 import { writePlanned } from './write';
 
-/** The file name a converted input is written as. */
+/** The file name a converted input is written as: a file of pages,
+ *  written as JSON, is `flow.drawsmith`. */
 export function convertName(
   stem: string,
-  to: 'mermaid' | 'json' | 'drawio'
+  to: 'mermaid' | 'json' | 'drawio',
+  pages = false
 ): string {
   return to === 'json'
-    ? `${stem}.drawsmith.json`
+    ? pages
+      ? `${stem}.drawsmith`
+      : `${stem}.drawsmith.json`
     : to === 'drawio'
       ? `${stem}.drawio`
       : `${stem}.mmd`;
 }
+
+/** The message for a file of pages given to `--to json` with no page
+ *  picked. */
+const SAME_FILE =
+  'This is a file of pages already. convert --to json writes one page of ' +
+  'it as a document with --page, and --to mermaid or --to drawio writes ' +
+  'its pages.';
 
 /** The message for an input that is already what `--to` writes. */
 const SAME_KIND: Record<ConvertOptions['to'], string> = {
@@ -81,10 +104,22 @@ async function convertOne(
   const source = await readAnySource(input, ctx.io, options.from);
   if (!source.ok) return source.report;
   const problems: Problem[] = [];
-  if (source.kind === (options.to === 'json' ? 'json' : options.to))
+  const picking = options.page !== undefined && options.to === 'json';
+  if (source.kind === (options.to === 'json' ? 'json' : options.to) && !picking)
     return failed(input, [
       { severity: 'error', code: 'same-kind', message: SAME_KIND[options.to] },
     ]);
+  if (source.kind === 'file' && options.to === 'json' && !picking)
+    return failed(input, [
+      { severity: 'error', code: 'same-kind', message: SAME_FILE },
+    ]);
+  if (
+    options.page !== undefined &&
+    source.kind !== 'json' &&
+    source.kind !== 'file' &&
+    source.kind !== 'drawio'
+  )
+    return failed(input, [onePage(options.page)]);
 
   let text: string;
   if (source.kind === 'mermaid') {
@@ -120,8 +155,40 @@ async function convertOne(
           ? await drawioText(read.doc, ctx, problems)
           : await mermaidText(read.doc, options, ctx, problems);
   } else if (source.kind === 'drawio') {
-    const { fromDrawio } = await import('@drawsmith/core/drawio');
-    const imported = await fromDrawio(source.text);
+    const { fromDrawio, fromDrawioFile } = await import(
+      '@drawsmith/core/drawio'
+    );
+    let page: number | undefined;
+    if (options.page !== undefined) {
+      const whole = await fromDrawioFile(source.text);
+      if (whole.status === 'ok') {
+        page = pickPage(whole.file.pages, options.page);
+        if (page === undefined)
+          return failed(input, [noPage(options.page, whole.file.pages)]);
+      }
+    }
+    const imported = await fromDrawio(
+      source.text,
+      page !== undefined ? { page } : {}
+    );
+    // A file of several pages is read whole, unless --page picked one.
+    if (
+      imported.status === 'ok' &&
+      page === undefined &&
+      imported.pages.length > 1
+    ) {
+      const whole = await fromDrawioFile(source.text);
+      if (whole.status === 'ok')
+        return convertFile(
+          input,
+          whole.file,
+          whole.warnings.map(w => onPage(drawioProblem(w), w.pageId)),
+          options,
+          ctx,
+          plan,
+          base
+        );
+    }
     problems.push(...imported.warnings.map(drawioProblem));
     if (imported.status === 'unsupported') {
       problems.push({
@@ -150,6 +217,26 @@ async function convertOne(
   } else {
     const json = readJson(source.text);
     if (!json.ok) return failed(input, [json.problem]);
+    const pages = await readPages(
+      json.value,
+      source.kind === 'file',
+      json.locate
+    );
+    if (pages) {
+      if (pages.problems.some(p => p.severity === 'error'))
+        return failed(input, pages.problems);
+      return convertFile(
+        input,
+        pages.file,
+        pages.problems,
+        options,
+        ctx,
+        plan,
+        base
+      );
+    }
+    if (options.page !== undefined)
+      return failed(input, [onePage(options.page)]);
     const { coerceDoc } = await import('@drawsmith/core');
     const coerced = coerceDoc(json.value);
     for (const n of coerced.notes)
@@ -228,7 +315,7 @@ async function mermaidText(
 /** A document as a draw.io file, laid out with the run's drawing
  *  options, what the file cannot hold added to `problems`. */
 async function drawioText(
-  doc: DiagramDoc,
+  doc: DiagramDoc | DiagramFile,
   ctx: Context,
   problems: Problem[]
 ): Promise<string> {
@@ -236,12 +323,17 @@ async function drawioText(
   const { rules: _rules, marks: _marks, ...drawing } = ctx.options;
   const written = await toDrawio(doc, drawing);
   for (const w of written.warnings)
-    problems.push({
-      severity: w.code === 'internal-error' ? 'error' : 'warning',
-      code: w.code,
-      message: w.message,
-      ...(w.id !== undefined ? { id: w.id } : {}),
-    });
+    problems.push(
+      onPage(
+        {
+          severity: w.code === 'internal-error' ? 'error' : 'warning',
+          code: w.code,
+          message: w.message,
+          ...(w.id !== undefined ? { id: w.id } : {}),
+        },
+        w.page
+      )
+    );
   return written.text;
 }
 
@@ -303,4 +395,97 @@ async function plantumlDoc(
     return { ok: false, report: failed(input, problems) };
   }
   return { ok: true, doc: imported.doc };
+}
+
+/** The problem for `--page` on an input that holds one diagram. */
+function onePage(page: string): Problem {
+  return {
+    severity: 'error',
+    code: 'no-page',
+    message: `--page ${JSON.stringify(page)} picks a page of a file of pages or a draw.io file, and this input holds one diagram.`,
+  };
+}
+
+/**
+ * A file of pages converted: with `--page`, that page as one diagram is
+ * (`--to json` writing its document); else `--to json` the file
+ * (`flow.drawsmith`, from a draw.io file of several pages), `--to drawio`
+ * every page in one draw.io file, and `--to mermaid` a text a page
+ * (`flow.overview.mmd`), or one text for a file of one page.
+ */
+async function convertFile(
+  input: Input,
+  file: DiagramFile,
+  read: Problem[],
+  options: ConvertOptions,
+  ctx: Context,
+  plan: OutputPlan,
+  base: string | undefined
+): Promise<FileReport> {
+  const problems = [...read];
+  const where = (name: string): string | undefined =>
+    input.path && options.out !== undefined
+      ? outputPath(input, name, options.out, base, ctx.io.cwd)
+      : undefined;
+  const outputs: string[] = [];
+  const write = async (name: string, text: string): Promise<FileReport> => {
+    const ok = await writePlanned(
+      ctx,
+      plan,
+      input,
+      where(name),
+      text,
+      outputs,
+      problems
+    );
+    return {
+      file: input.shown,
+      status: ok ? 'ok' : 'failed',
+      outputs,
+      problems,
+    };
+  };
+  const stem = input.stem;
+  if (options.page !== undefined) {
+    const at = pickPage(file.pages, options.page);
+    if (at === undefined)
+      return failed(input, [...problems, noPage(options.page, file.pages)]);
+    const page = file.pages[at] as DiagramFile['pages'][number];
+    const mark = problems.length;
+    const text =
+      options.to === 'json'
+        ? stableJson(page.doc)
+        : options.to === 'drawio'
+          ? await drawioText(page.doc, ctx, problems)
+          : await mermaidText(page.doc, options, ctx, problems);
+    for (let i = mark; i < problems.length; i++)
+      problems[i] = onPage(problems[i] as Problem, page.id);
+    return write(convertName(stem, options.to), text);
+  }
+  if (options.to === 'json')
+    return write(convertName(stem, 'json', true), stableJson(file));
+  if (options.to === 'drawio')
+    return write(
+      convertName(stem, 'drawio'),
+      await drawioText(file, ctx, problems)
+    );
+  const several = file.pages.length > 1;
+  if (several && where('') === undefined)
+    return failed(input, [...problems, onePageToStdout()]);
+  const names = pageFileNames(file.pages);
+  let report: FileReport | undefined;
+  for (const [i, page] of file.pages.entries()) {
+    const mark = problems.length;
+    const text = await mermaidText(page.doc, options, ctx, problems);
+    for (let k = mark; k < problems.length; k++)
+      problems[k] = onPage(problems[k] as Problem, page.id);
+    report = await write(
+      convertName(several ? `${stem}.${names[i]}` : stem, 'mermaid'),
+      text
+    );
+  }
+  const done = report as FileReport;
+  return outputs.length === file.pages.length
+    ? done
+    : { ...done, status: 'failed' };
 }

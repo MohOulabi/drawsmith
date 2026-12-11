@@ -16,6 +16,8 @@ import type {
   Rect,
   Sizes,
 } from '../geometry/types';
+import { isSequenceRule } from '../kinds/find';
+import type { Kind } from '../kinds/kind';
 import { type Region, regionsOf, seatsMembers } from '../model/region';
 import type { DiagramDoc, DiagramEdge, DiagramNode, Id } from '../model/types';
 
@@ -63,16 +65,18 @@ function obstacleId(id: Id): Id {
 
 /**
  * What the region `id`, drawn at `box`, declares in the way of a line that
- * crosses its edge: for a sequence region its body, below the row of
- * lifeline headers (those not made by a message) and as wide as the
- * region; nothing for any other kind.
+ * crosses its edge: for a sequence region (`isSequenceRule`, read with
+ * the host's `kinds`) its body, below the row of lifeline headers (those
+ * not made by a message) and as wide as the region; nothing for any other
+ * kind.
  */
 function declared(
   region: Region,
   box: Rect,
-  boxes: ReadonlyMap<Id, NodeBox>
+  boxes: ReadonlyMap<Id, NodeBox>,
+  kinds: readonly Kind[] | undefined
 ): Rect | undefined {
-  if (region.rule !== 'sequence') return undefined;
+  if (!isSequenceRule(region.rule, kinds)) return undefined;
   let top = Number.NEGATIVE_INFINITY;
   for (const n of region.nodes) {
     if (n.shape !== 'lifeline' || n.createAt !== undefined) continue;
@@ -97,15 +101,22 @@ function overlaps(a: Rect, b: Rect): boolean {
  * port, side and place honoured as on any node). Every drawn node is in
  * the way, and so is what each region declares, except for a line that
  * ends inside what is declared, which is routed without it. A line the
- * router leaves out keeps the path it had. Nothing else changes. `apart`
- * names the regions laid out on its own, as `crossingLines` takes it.
+ * router leaves out keeps the path it had. Every other line is routed with
+ * them, so they share their sides as when the editor routes the whole
+ * drawing, and nothing else changes unless `routed` says the rule round
+ * the regions drew its own lines with the router too (a canvas drawn from
+ * its places): those are then kept from the same routing. `apart` names the regions laid out on
+ * its own, as `crossingLines` takes it, and `kinds` are the host's, which
+ * say which regions are sequence diagrams.
  */
 export async function routeCrossing(
   doc: DiagramDoc,
   geometry: Geometry,
   sizes: Sizes,
   route: RouteLines,
-  apart?: (r: Region) => boolean
+  apart: (r: Region) => boolean = r => seatsMembers(r.rule),
+  kinds?: readonly Kind[],
+  routed = false
 ): Promise<Geometry> {
   const lines = crossingLines(doc, apart);
   if (lines.length === 0) return geometry;
@@ -121,7 +132,7 @@ export async function routeCrossing(
     if (!drawn.has(r.id)) groups.push(box);
     ends.set(r.id, box);
     const region = plan.byId.get(r.id);
-    const body = region && declared(region, box, nodeBoxes);
+    const body = region && declared(region, box, nodeBoxes, kinds);
     if (body) bodies.push({ id: obstacleId(r.id), ...body });
   }
 
@@ -136,23 +147,37 @@ export async function routeCrossing(
     (inside ? open : fenced).push(e);
   }
 
+  /* With `routed`, the lines no region laid out on its own draws: the
+     router routed them round each region as one box. */
+  const own = (e: DiagramEdge): boolean => {
+    for (let r = plan.at.get(e.id); r; r = r.parent) if (apart(r)) return false;
+    return true;
+  };
+  const crossing = new Set(lines.map(e => e.id));
+  const canvas = routed
+    ? doc.edges.filter(e => !crossing.has(e.id) && own(e))
+    : [];
+
   const paths = new Map<Id, EdgePath>();
-  const pass = async (edges: DiagramEdge[], fences: NodeBox[]) => {
-    if (edges.length === 0) return;
+  /* Every line is routed, so the ones kept keep apart from the rest as
+     in the editor; only `keep` are kept. */
+  const pass = async (keep: DiagramEdge[], fences: NodeBox[]) => {
+    if (keep.length === 0) return;
     const nodes: DiagramNode[] = [
       ...doc.nodes,
       ...fences.map(f => ({ id: f.id, shape: 'rect' as const })),
     ];
-    const routed = await route(
-      { ...doc, nodes, edges },
+    const ids = new Set(keep.map(e => e.id));
+    const out = await route(
+      { ...doc, nodes },
       [...geometry.nodes, ...fences],
       groups,
       sizes
     );
-    for (const p of routed) paths.set(p.id, p);
+    for (const p of out) if (ids.has(p.id)) paths.set(p.id, p);
   };
   await pass(fenced, bodies);
-  await pass(open, []);
+  await pass([...open, ...canvas], []);
   if (paths.size === 0) return geometry;
   return {
     ...geometry,

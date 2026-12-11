@@ -131,6 +131,40 @@ describe('moveFragment', () => {
     });
   });
 
+  it('takes the notes whose row lies inside it, and leaves the others', () => {
+    const note = (id: string, from: number, to: number): DiagramNode => ({
+      id,
+      label: id,
+      shape: 'note',
+      lifeline: 'a',
+      messageRange: { from, to },
+    });
+    const withNotes: DiagramDoc = {
+      ...SEQ,
+      nodes: [
+        ...SEQ.nodes,
+        note('in', 1, 2),
+        note('last', 4, 5),
+        note('out', 5, 5),
+        note('before', 0, 1),
+      ],
+    };
+    const out = undoable(withNotes, moveFragment, { id: 'alt', from: 'm0' });
+    const range = (id: string) =>
+      out.doc.nodes.find(n => n.id === id)?.messageRange;
+    expect(alt(out.doc).messageRange).toEqual({ from: 0, to: 3 });
+    expect(range('in')).toEqual({ from: 0, to: 1 });
+    expect(range('last')).toEqual({ from: 3, to: 4 });
+    expect(range('out')).toEqual({ from: 5, to: 5 });
+    expect(range('before')).toEqual({ from: 0, to: 1 });
+    // Where it holds fewer messages, a note stays within what it holds.
+    const end = pure(withNotes, moveFragment, { id: 'alt', from: 'm4' }).doc;
+    expect(end.nodes.find(n => n.id === 'last')?.messageRange).toEqual({
+      from: 5,
+      to: 6,
+    });
+  });
+
   it('is governed by move', () => {
     expect(
       refusedWith(SEQ, moveFragment, { id: 'alt', from: 'm0' }, 'move')

@@ -102,7 +102,7 @@ function spacingOps(
   const reach = picked ? new Set(withDescendants(doc, picked)) : null;
   const inScope = (id: Id): boolean => {
     if (!reach || reach.has(id)) return true;
-    const region = sequenceOf(doc, id)?.region;
+    const region = sequenceOf(doc, id, ctx.kinds)?.region;
     return region !== null && region !== undefined && reach.has(region);
   };
   const ops: Op[] = [];
@@ -110,12 +110,16 @@ function spacingOps(
     if (n.shape !== 'lifeline') continue;
     const unset = NODE_SPACING.filter(k => n[k] !== undefined);
     if (unset.length === 0 || !inScope(n.id) || isLocked(ctx, n.id)) continue;
-    if (!sequenceOf(doc, n.id)) continue;
+    if (!sequenceOf(doc, n.id, ctx.kinds)) continue;
     ops.push({ op: 'update', id: n.id, unset: [...unset] });
   }
   for (const e of doc.edges) {
     if (e.variant !== 'message' || e.room === undefined) continue;
-    if (!inScope(e.id) || isLocked(ctx, e.id) || !sequenceOf(doc, e.id))
+    if (
+      !inScope(e.id) ||
+      isLocked(ctx, e.id) ||
+      !sequenceOf(doc, e.id, ctx.kinds)
+    )
       continue;
     ops.push({ op: 'update', id: e.id, unset: ['room'] });
   }

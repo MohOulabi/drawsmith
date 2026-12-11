@@ -674,7 +674,7 @@ export async function run(page: EditPage): Promise<void> {
           'bending an edge at 200 nodes takes under 16.7 ms a frame (p95)',
           bend.ok,
           bend.detail,
-          { timing: bend.rest }
+          { timing: bend.rest, starved: bend.starved }
         );
         await shot('17-bent-200');
       } else check('the long edge at 200 nodes has a middle handle', false);

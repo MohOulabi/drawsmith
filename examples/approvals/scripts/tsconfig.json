@@ -1,0 +1,21 @@
+{
+  /* The browser check runs under Bun and drives the browser through the
+     shared checks, and reads the page's own words and step types. */
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "allowImportingTsExtensions": true,
+    "types": ["bun"],
+    "paths": { "@/*": ["../../../registry/src/*"] }
+  },
+  "include": ["."]
+}

@@ -3,7 +3,8 @@
    documents whose nodes all have positions, and a host may call it
    directly. The router kept for editing is `@drawsmith/core/routing/edit`,
    so a read-only page never loads it. The scoring and keepOffFrames are
-   what layout reaches through this entry, not for hosts, so they are
+   what layout reaches through this entry, not for hosts, as is
+   outlineEnds, so they are
    tagged @internal and left out of the declaration files. */
 
 export type { RouterOptions } from '../router';
@@ -13,6 +14,7 @@ export {
   type RoutingOptions,
   type RoutingSizes,
 } from './input';
+export { outlineEnds } from './own-ends';
 export { routeDoc } from './route-doc';
 export {
   chooseRoutes,

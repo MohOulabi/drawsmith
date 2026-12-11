@@ -192,19 +192,32 @@ function itemKey(item: SceneItem, index: number): string {
 }
 
 /** The `<text>` records of `elements` after the first, in the order they
- *  are drawn: those that start a line after another. None when there is
- *  one line or none, so a label of one line is written as it always was. */
+ *  are drawn, that start a line where `name`, the words they are read by,
+ *  has a blank: a line that goes on a word broken where it wrapped (or a
+ *  line after a hyphen) is left out, so the lines joined read as the name
+ *  does. A line not found in the name is taken. None when there is one
+ *  line or none, so a label of one line is written as it always was. */
 function linesAfterFirst(
-  elements: readonly SceneElement[]
+  elements: readonly SceneElement[],
+  name: string
 ): ReadonlySet<SceneElement> | undefined {
-  const lines: SceneElement[] = [];
+  const lines: (SceneElement & { type: 'text' })[] = [];
   const walk = (list: readonly SceneElement[]): void => {
     for (const el of list)
       if (el.type === 'text') lines.push(el);
       else if (el.type === 'g') walk(el.children);
   };
   walk(elements);
-  return lines.length > 1 ? new Set(lines.slice(1)) : undefined;
+  if (lines.length < 2) return undefined;
+  const spaced = new Set<SceneElement>();
+  let at = 0;
+  lines.forEach((line, i) => {
+    const text = line.text.replace(/\s+/g, ' ').trim();
+    const found = text ? name.indexOf(text, at) : -1;
+    if (i > 0 && found !== at) spaced.add(line);
+    if (found >= 0) at = found + text.length;
+  });
+  return spaced.size ? spaced : undefined;
 }
 
 interface ItemProps {
@@ -228,7 +241,9 @@ const Item = memo(
     const { item, href, pointer, reach, hidden, group: Group, links } = props;
     // A node a keyboard reaches is named by its words: its lines are kept
     // apart in what it shows, so that name holds them as they read.
-    const spaced = reach ? linesAfterFirst(item.elements) : undefined;
+    const spaced = reach
+      ? linesAfterFirst(item.elements, reach.label)
+      : undefined;
     const [inside, outside] =
       href !== undefined ? linkParts(item) : [item.elements, []];
     const turn = itemRotation(item);

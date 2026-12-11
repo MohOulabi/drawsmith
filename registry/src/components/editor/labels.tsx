@@ -331,6 +331,10 @@ export interface EditorLabels {
   readonly resetAngle: string;
   readonly turnLeft: string;
   readonly turnRight: string;
+  /** The button that mirrors the selection left to right. */
+  readonly flipAcross: string;
+  /** The button that mirrors the selection top to bottom. */
+  readonly flipDown: string;
   /** The four place fields: their names, and the letters drawn inside
    *  them. */
   readonly placeX: string;
@@ -383,7 +387,10 @@ export interface EditorLabels {
   readonly lineWeight: string;
   readonly routing: string;
   readonly routings: Readonly<Record<RoutingName, string>>;
-  readonly dashed: string;
+  /** The choice of how a line or an outline is drawn: whole, in
+   *  dashes or in dots. */
+  readonly pattern: string;
+  readonly patterns: Readonly<Record<'solid' | 'dashed' | 'dotted', string>>;
   readonly startHead: string;
   readonly endHead: string;
   /** The rows of a line's ends: the section, each end's side and place,
@@ -740,6 +747,53 @@ export interface EditorLabels {
   /** Why Tidy up and Auto layout are off: no node is placed by hand,
    *  the layout or the stacks placing every one. */
   readonly nothingToArrange: string;
+
+  /** The strip of page tabs an editor given a file shows: its name, the
+   *  name of a page that has none (`n` counts from 1), what a tab says
+   *  to a screen reader beside its name, and the line of keys it
+   *  describes itself with. */
+  readonly pages: string;
+  pageName(n: number): string;
+  pageTab(at: number, count: number): string;
+  readonly pageKeys: string;
+  /** The buttons and menu rows of the strip. */
+  readonly addPage: string;
+  pageActions(name: string): string;
+  readonly renamePage: string;
+  readonly duplicatePage: string;
+  readonly movePageEarlier: string;
+  readonly movePageLater: string;
+  readonly deletePage: string;
+  /** The field a page is renamed in, named for the page. */
+  pageNameField(name: string): string;
+  /** Why a page cannot be deleted: it is the last. */
+  readonly lastPage: string;
+  /** What the strip says as pages change, for a screen reader. */
+  pageShown(name: string, at: number, count: number): string;
+  pageAdded(name: string): string;
+  pageRenamed(name: string): string;
+  pageMoved(name: string, at: number, count: number): string;
+  pageDeleted(name: string): string;
+  pageRestored(name: string): string;
+  /** The button on the line a deleted page leaves, which brings it back. */
+  readonly undoDelete: string;
+  /** The import dialog with pages on: what a file of pages holds, and
+   *  its buttons for it, and for one diagram. */
+  importPagesFound(pages: number): string;
+  readonly importOpenPages: string;
+  readonly importAddPages: string;
+  readonly importReplacePage: string;
+  readonly importNewPage: string;
+  /** The export dialog with pages on: the row that chooses between the
+   *  page shown and every page, for a format that takes a file. */
+  readonly exportPages: string;
+  readonly exportThisPage: string;
+  exportEveryPage(count: number): string;
+  /** The inspector's link field with pages on: the list of pages a link
+   *  may point at, and the button that follows a page link. */
+  readonly linkToPage: string;
+  readonly linkNoPage: string;
+  goToPage(name: string): string;
 }
 
 /** Some shapes of the host's own, named in the editor's words, and the
@@ -909,7 +963,7 @@ export const EDITOR_LABELS: EditorLabels = {
   addRow: 'Add row',
   addPart: 'Add part',
   cannotTurn: {
-    off: 'Turning nodes is switched off in this editor.',
+    off: 'Turning and flipping nodes is switched off in this editor.',
     sequence:
       'Nodes in a sequence diagram are placed by the diagram and cannot be turned.',
     mindmap: 'Nodes in a mind map are placed by the map and cannot be turned.',
@@ -928,6 +982,8 @@ export const EDITOR_LABELS: EditorLabels = {
   resetAngle: 'Reset angle',
   turnLeft: 'Turn left a quarter',
   turnRight: 'Turn right a quarter',
+  flipAcross: 'Flip across',
+  flipDown: 'Flip down',
   placeX: 'X position',
   placeY: 'Y position',
   width: 'Width',
@@ -971,7 +1027,8 @@ export const EDITOR_LABELS: EditorLabels = {
   lineWeight: 'Weight',
   routing: 'Routing',
   routings: { straight: 'Straight', orthogonal: 'Square', curved: 'Curved' },
-  dashed: 'Dashed',
+  pattern: 'Pattern',
+  patterns: { solid: 'Solid', dashed: 'Dashed', dotted: 'Dotted' },
   startHead: 'Start',
   endHead: 'End',
   lineEnds: 'Ends',
@@ -1306,6 +1363,42 @@ export const EDITOR_LABELS: EditorLabels = {
   elementCard: name => `About ${name}`,
   nothingToArrange:
     'The layout or the stacks place everything here, so there is nothing to arrange.',
+  pages: 'Pages',
+  pageName: n => `Page ${n.toLocaleString('en')}`,
+  pageTab: (at, count) =>
+    `${at.toLocaleString('en')} of ${count.toLocaleString('en')}`,
+  pageKeys:
+    'Enter shows the page. F2 renames it, Delete deletes it, and Alt with Shift and an arrow moves it.',
+  addPage: 'Add page',
+  pageActions: name => `Actions for ${name}`,
+  renamePage: 'Rename',
+  duplicatePage: 'Duplicate',
+  movePageEarlier: 'Move earlier',
+  movePageLater: 'Move later',
+  deletePage: 'Delete page',
+  pageNameField: name => `Name of ${name}`,
+  lastPage: 'A file keeps at least one page.',
+  pageShown: (name, at, count) =>
+    `${name}, page ${at.toLocaleString('en')} of ${count.toLocaleString('en')}`,
+  pageAdded: name => `Added ${name}.`,
+  pageRenamed: name => `Renamed to ${name}.`,
+  pageMoved: (name, at, count) =>
+    `Moved ${name} to place ${at.toLocaleString('en')} of ${count.toLocaleString('en')}.`,
+  pageDeleted: name => `Deleted ${name}.`,
+  pageRestored: name => `Brought back ${name}.`,
+  undoDelete: 'Undo',
+  importPagesFound: n =>
+    `A file of ${n.toLocaleString('en')} ${n === 1 ? 'page' : 'pages'}.`,
+  importOpenPages: 'Open its pages',
+  importAddPages: 'Add its pages',
+  importReplacePage: 'Replace this page',
+  importNewPage: 'Add as a new page',
+  exportPages: 'Pages',
+  exportThisPage: 'This page',
+  exportEveryPage: n => `Every page (${n.toLocaleString('en')})`,
+  linkToPage: 'Link to a page',
+  linkNoPage: 'No page',
+  goToPage: name => `Go to ${name}`,
 };
 
 const LabelsContext = React.createContext<EditorLabels>(EDITOR_LABELS);

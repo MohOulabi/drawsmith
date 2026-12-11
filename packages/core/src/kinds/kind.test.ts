@@ -1,12 +1,16 @@
 /* The kind object: what `defineKind` makes, how one kind starts from
    another, and what the checker says of a kind that cannot be used. */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 
-import type { DiagramDoc } from '../model/types';
+import type { CanConnectQuestion } from '../commands/policy';
+import type { DiagramDoc, DiagramNode } from '../model/types';
 import { registriesOf } from '../parts/resolve';
+import type { KindLookContext } from '../svg/measure/kind-look';
 import { combinePacks } from '../svg/packs';
-import { defineKind, type Kind } from './kind';
+import type { KindCommandContext, KindTypes } from './commands';
+import { defineKind, type Kind, type KindUnit } from './kind';
+import { mindMap } from './own/mind-map';
 import { kindListProblems, kindProblems } from './problems';
 import { TIMELINE } from './test-timeline';
 
@@ -21,6 +25,55 @@ describe('defineKind', () => {
   it('leaves out an editing that says nothing', () => {
     const kind = defineKind({ name: 'custom:board', editing: {} });
     expect(kind).toEqual({ name: 'custom:board' });
+  });
+});
+
+describe('a kind typed by KindTypes', () => {
+  it('types its look, canConnect and commands with no cast', () => {
+    const typed = defineKind<KindTypes>({
+      name: 'custom:typed',
+      look(node, ctx) {
+        expectTypeOf(node).toEqualTypeOf<DiagramNode>();
+        expectTypeOf(ctx).toEqualTypeOf<KindLookContext>();
+        return {
+          style: { color: ctx.theme.node.fontSize > 0 ? 'teal' : 'rose' },
+        };
+      },
+      canConnect(question) {
+        expectTypeOf(question).toEqualTypeOf<CanConnectQuestion>();
+        return question.from !== question.to;
+      },
+      commands: {
+        mark: {
+          run(ctx, args: { readonly value: boolean }) {
+            expectTypeOf(ctx).toEqualTypeOf<KindCommandContext>();
+            expectTypeOf(ctx.unit).toEqualTypeOf<KindUnit>();
+            return { ops: args.value ? [] : [] };
+          },
+        },
+      },
+    });
+    // Every list of kinds takes it.
+    const list: readonly Kind[] = [typed, mindMap];
+    expect(list).toHaveLength(2);
+    expect(kindProblems(typed)).toEqual([]);
+  });
+
+  it('types a kind started from the mind map, whose look can be asked', () => {
+    const mine = defineKind<KindTypes>({
+      extends: mindMap,
+      name: 'custom:review',
+      look(node, ctx) {
+        expectTypeOf(ctx).toEqualTypeOf<KindLookContext>();
+        const own = mindMap.look?.(node, ctx);
+        return node.meta?.decided ? { ...own, style: { color: 'teal' } } : own;
+      },
+      commands: {
+        open: { run: ctx => ({ ops: [], select: ctx.unit.selection }) },
+      },
+    });
+    expectTypeOf(mine).toEqualTypeOf<Kind<KindTypes>>();
+    expect(kindProblems(mine)).toEqual([]);
   });
 });
 

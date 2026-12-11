@@ -48,7 +48,6 @@ Make the four files. `lib/hold-still.ts` is a small helper. The d3-hierarchy and
 
 ## What this does not do
 
-- dagre ends each line on the box of a node. On a circle or a diamond the line stops short of the outline. Leave such a line out of `edges` and the router draws it to the outline.
 - [Frames](/docs/learn/glossary#group) are not given to dagre. Each is fitted round its members where they fell.
 - A node a person placed is laid out again. The adapter ignores `x` and `y`, so in a viewer a diagram with places on only some nodes is laid out whole.
 - A saved diagram keeps the places, not dagre's routes. Opened again, its lines are drawn by the router until Auto layout runs.

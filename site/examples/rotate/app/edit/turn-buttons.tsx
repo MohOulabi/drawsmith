@@ -14,6 +14,9 @@ export function TurnButtons() {
   const left = useCommand('rotate', { angle: (angle + 270) % 360 });
   const right = useCommand('rotate', { angle: (angle + 90) % 360 });
   const upright = useCommand('rotate', { angle: 0 });
+  // [!mark flips:2] [!note Each mirrors the selection one way, as one undo step.]
+  const across = useCommand('flip', { axis: 'h' });
+  const down = useCommand('flip', { axis: 'v' });
 
   if (!node) return <p className='mb-2'>Select one stage to turn it.</p>;
 
@@ -36,6 +39,17 @@ export function TurnButtons() {
         disabled={!upright.enabled}
       >
         Upright
+      </button>
+      {/* [!mark flip-buttons:14] */}
+      <button
+        type='button'
+        onClick={() => across.run()}
+        disabled={!across.enabled}
+      >
+        Flip across
+      </button>
+      <button type='button' onClick={() => down.run()} disabled={!down.enabled}>
+        Flip down
       </button>
       <span>
         {node.label} is turned {angle} degrees

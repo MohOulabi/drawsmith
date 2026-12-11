@@ -33,7 +33,7 @@ Each file is delivered as `registry:file`, which the shadcn command writes as it
 | `lw-utils`, `lineweight-theme` | `cn`, and `LINEWEIGHT_THEME`, the engine theme with the system's sizes, line weights and corners. |
 | `icons` | The icon set, one module per icon. |
 | `lw-alert`, `lw-breadcrumb`, `lw-button`, `lw-collapsible`, `lw-command`, `lw-context-menu`, `lw-dialog`, `lw-direction`, `lw-dropdown-menu`, `lw-input`, `lw-kbd`, `lw-label`, `lw-menu-styles`, `lw-popover`, `lw-portal-container`, `lw-radio-group`, `lw-scroll-area`, `lw-select`, `lw-separator`, `lw-slider`, `lw-table`, `lw-tabs`, `lw-toggle-group`, `lw-toggle`, `lw-toolbar`, `lw-tooltip` | The primitives, started from shadcn's own and redrawn, in `components/lineweight/ui/`. |
-| `swatch-picker` | The pigment swatches, as a radio group, and the pigments' order, names and swatch classes. |
+| `swatch-picker` | The pigment swatches, as a radio group, the pigments' order and names, and each swatch painted from the theme in force (`SwatchThemeContext`, which the editor shell fills with its own theme), in the mode shown. |
 | `colour`, `colour-picker` | Hex read as a document keeps it and the hue, saturation and value sums; `ColourPicker`, any colour by area, hue track, hex field and the browser's eye dropper. |
 | `editor-labels`, `editor-engine-labels-ar` | The editor interface's words in English and Arabic, and the engine's words in Arabic. |
 | `editor-parts` | What the editor's parts share: `BarButton`, `ShapePreview`, `HeadGlyph`, the inspector's fields, the arrange calls, `FindHostContext`, through which a list offers the shell its find field, and `FloatingHostContext`, through which what floats over the canvas is reached by one key. |
@@ -52,8 +52,12 @@ Each file is delivered as `registry:file`, which the shadcn command writes as it
 | `minimap` | `Minimap`. |
 | `export-dialog`, `import-dialog` | `ExportDialog`, with its picture choices (whole diagram or selection, background, colours, size, live states), a preview of the file itself and its size; `ImportDialog`. |
 | `template-dialog`, `default-templates` | `TemplateDialog`, a grid of starting points, each with its name, a line of what it is for and a still picture drawn from its own document, used on an empty canvas or put in place of the diagram or beside it, and `EmptyCanvas`, the card an empty canvas shows; `DEFAULT_TEMPLATES` and `DEFAULT_TEMPLATES_AR`, thirteen small templates in English and Arabic. |
-| `editor` | `EditorShell`: the editor's frame, with a slot for each region. |
+| `editor` | `EditorShell`: the editor's frame, with a slot for each region, and, given a file of pages, `PageStrip`, its tabs under the canvas, loaded only then. |
 | `whole-editor` | `Editor`: the shell with every part in place, drawing with the built-in icons of `@drawsmith/icons` unless given `icons` of the host's own, or `null` for none, and offering the default templates unless given `templates` of the host's own, or `null` for none. |
+
+## Pages
+
+`EditorShell` and `Editor` take a file of pages as they take a document: `file` with `onFileChange`, or `defaultFile` alone, in place of `doc` and `defaultDoc`. A file is what `coerceFile` from `@drawsmith/core/file` reads, so a plain document given there opens as a file of one page. Each page keeps a store of its own, made when the page is first shown, so undo, the selection and the camera stay with their page. `onFileChange` is called once at the end of each step, never during a drag, with the file `setPageDoc` makes. The strip under the canvas shows, adds, renames in place (F2 or a double click), duplicates, moves (Alt with Shift and an arrow, or a drag) and deletes pages, a deleted page leaving a line with Undo, and never fewer than one page. A node whose `link` is `#page=<id>` shows that page when pressed in a read-only editor, from its hover card, and from the inspector, whose link field offers the file's pages by name; `#page=<id>&element=<id>` also selects that element and centres it. The import dialog opens every page of a draw.io file or of our own file, or adds them, and adds any other diagram as a page of its own; the export dialog writes this page or every page in any format whose exporter says `pages: 'every'` (JSON and draw.io). A shell given no file loads none of this: the strip and the file helpers are one chunk loaded on demand. `usePages()` gives a part inside the editor the file and the actions, or null without a file.
 
 ## Parts that float over the canvas
 
@@ -88,8 +92,16 @@ The parts as the complete editor draws them. Slots marked as the primitive's are
 | --- | --- | --- | --- |
 | `EditorShell` | `editor` | | `dir`, `data-theme` |
 | `EditorShell` | `editor-frame` | `data-narrow` | |
-| `EditorShell` | `editor-region` | `data-state=open\|closed` (lists, panels), `data-over` | `data-editor-region`: `toolbar`, `rail`, `lists`, `canvas`, `panels` |
+| `EditorShell` | `editor-region` | `data-state=open\|closed` (lists, panels), `data-over` | `data-editor-region`: `toolbar`, `rail`, `lists`, `canvas`, `panels`, `pages` (given a file) |
 | `EditorShell` | `editor-corner` | | `data-corner`: `zoom`, `minimap` |
+| `PageStrip` (an editor given a file) | `page-strip` | | |
+| `PageStrip` | `page-tabs` | | |
+| `PageStrip` | `page-tab` | `data-state=active\|inactive` | `data-page` |
+| `PageStrip` | `page-name-field` | | |
+| `PageStrip` | `page-landing` | | |
+| `PageStrip` | `page-actions` | | |
+| `PageStrip` | `page-deleted` | | |
+| `PageStrip` | `page-said` | | |
 | `EditorShell` | `editor-text-view` | | |
 | `EditorShell` | `editor-portal` | | |
 | `BarButton` (every button in the bars, the rail and the zoom control), `RailItem` | `bar-button` | `data-state=on\|off` (a tool or toggle), `data-state=open\|closed` (a column's toggle, or a button that opens a popover or menu: Radix), `data-disabled`, `data-armed` (a shape in the rail) | `data-action`, `data-command`, `data-tool`, `data-shape`, `data-toggle`, `data-kind-node` (a node a kind of the app's own offers) |

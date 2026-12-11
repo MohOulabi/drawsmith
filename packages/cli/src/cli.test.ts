@@ -2,7 +2,7 @@
    over files in a temporary folder and over the repository's corpus. These
    need `bun run build` first, and Bun on the PATH. */
 
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import {
   cpSync,
   existsSync,
@@ -14,7 +14,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderDiagram } from '@drawsmith/core/render';
@@ -55,6 +55,66 @@ function drawsmith(
   });
   if (ran.error) throw ran.error;
   return { code: ran.status, stdout: ran.stdout, stderr: ran.stderr };
+}
+
+/** How long one run of the command may take before it counts as hung:
+ *  far beyond a draw of one small diagram on a busy machine. */
+const RUN_LIMIT_MS = 30_000;
+
+/** `drawsmith` without waiting: the run as a promise, so several runs go
+ *  side by side. A run still going after `RUN_LIMIT_MS` is killed and
+ *  fails, naming its arguments, so a hang is reported as one. */
+function drawsmithLater(
+  runtime: Runtime,
+  args: string[],
+  options: { cwd: string }
+): Promise<Ran> {
+  return new Promise((done, fail) => {
+    const child = spawn(runtime, [BIN, ...args], {
+      cwd: options.cwd,
+      env: env(),
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.setEncoding('utf8').on('data', (t: string) => {
+      stdout += t;
+    });
+    child.stderr.setEncoding('utf8').on('data', (t: string) => {
+      stderr += t;
+    });
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      fail(
+        new Error(`${runtime} ${args.join(' ')} hung for ${RUN_LIMIT_MS} ms`)
+      );
+    }, RUN_LIMIT_MS);
+    child.on('error', error => {
+      clearTimeout(timer);
+      fail(error);
+    });
+    child.on('close', code => {
+      clearTimeout(timer);
+      done({ code, stdout, stderr });
+    });
+  });
+}
+
+/** `jobs` run at most `width` at a time, their results in order. */
+async function inTurn<T>(
+  jobs: readonly (() => Promise<T>)[],
+  width: number
+): Promise<T[]> {
+  const out: T[] = new Array(jobs.length);
+  let next = 0;
+  const lane = async (): Promise<void> => {
+    while (next < jobs.length) {
+      const i = next++;
+      out[i] = await (jobs[i] as () => Promise<T>)();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(width, jobs.length) }, lane));
+  return out;
 }
 
 /** Every file under a folder, relative with forward slashes, mapped to its
@@ -327,7 +387,11 @@ describe('the command line', () => {
     expect(version.stdout).toMatch(/^\d+\.\d+\.\d+\n$/);
   });
 
-  it('loads a pack from every form of module, the same in Node and Bun', () => {
+  // Starts the command about twenty times, side by side; each run alone
+  // is held to RUN_LIMIT_MS, so a hang still fails, by name.
+  it('loads a pack from every form of module, the same in Node and Bun', {
+    timeout: 60_000,
+  }, async () => {
     const dir = folder('packs');
     const body = (typed: boolean): string =>
       `const hex${typed ? ': { name: string; [key: string]: unknown }' : ''} = {
@@ -366,60 +430,99 @@ describe('the command line', () => {
       spawnSync('node', ['-p', 'process.features.typescript'], {
         encoding: 'utf8',
       }).stdout.trim() === 'strip';
-    const drawn = new Set<string>();
-    let runs = 0;
+    const runs: { runtime: Runtime; name: string; out: string }[] = [];
     for (const runtime of RUNTIMES)
       for (const name of Object.keys(forms)) {
         if (runtime === 'node' && /\.m?ts$/.test(name) && !nodeReadsTypes)
           continue;
-        const out = join(dir, `out-${runtime}-${name.replace(/\W/g, '-')}`);
-        const ran = drawsmith(
+        runs.push({
           runtime,
-          ['render', 'hex.json', '--out', out, '--pack', name, '--json'],
-          { cwd: dir }
-        );
-        expect([runtime, name, ran.stderr]).toEqual([runtime, name, '']);
-        expect(ran.code).toBe(0);
-        expect((JSON.parse(ran.stdout) as Report).files[0]?.problems).toEqual(
-          []
-        );
-        const svg = readFileSync(join(out, 'hex.svg'), 'utf8');
-        expect(svg).toContain('data-drawsmith-shape="custom:hex"');
-        expect(svg).toContain('opacity="0.25"');
-        drawn.add(svg);
-        runs++;
+          name,
+          out: join(dir, `out-${runtime}-${name.replace(/\W/g, '-')}`),
+        });
       }
-    expect(runs).toBeGreaterThanOrEqual(14);
+    // Each runtime's refusals and plain runs go with the packs.
+    const others = RUNTIMES.flatMap(runtime => [
+      () =>
+        drawsmithLater(
+          runtime,
+          ['check', 'hex.json', '--pack', 'nowhere.mjs'],
+          {
+            cwd: dir,
+          }
+        ),
+      () =>
+        drawsmithLater(
+          runtime,
+          [
+            'render',
+            'hex.json',
+            '--out',
+            join(dir, `plain-${runtime}`),
+            '--json',
+          ],
+          { cwd: dir }
+        ),
+      () =>
+        drawsmithLater(
+          runtime,
+          ['convert', 'hex.json', '--to', 'mermaid', '--pack', 'pack.cjs'],
+          { cwd: dir }
+        ),
+    ]);
+    const all = await inTurn(
+      [
+        ...runs.map(
+          r => () =>
+            drawsmithLater(
+              r.runtime,
+              [
+                'render',
+                'hex.json',
+                '--out',
+                r.out,
+                '--pack',
+                r.name,
+                '--json',
+              ],
+              { cwd: dir }
+            )
+        ),
+        ...others,
+      ],
+      Math.max(2, Math.min(6, availableParallelism() - 1))
+    );
+    const drawn = new Set<string>();
+    runs.forEach(({ runtime, name, out }, i) => {
+      const ran = all[i] as Ran;
+      expect([runtime, name, ran.stderr]).toEqual([runtime, name, '']);
+      expect(ran.code).toBe(0);
+      expect((JSON.parse(ran.stdout) as Report).files[0]?.problems).toEqual([]);
+      const svg = readFileSync(join(out, 'hex.svg'), 'utf8');
+      expect(svg).toContain('data-drawsmith-shape="custom:hex"');
+      expect(svg).toContain('opacity="0.25"');
+      drawn.add(svg);
+    });
+    expect(runs.length).toBeGreaterThanOrEqual(14);
     expect(drawn.size).toBe(1);
 
-    for (const runtime of RUNTIMES) {
-      const missing = drawsmith(
-        runtime,
-        ['check', 'hex.json', '--pack', 'nowhere.mjs'],
-        { cwd: dir }
-      );
+    RUNTIMES.forEach((_, k) => {
+      const [missing, without, mermaid] = all.slice(
+        runs.length + 3 * k,
+        runs.length + 3 * k + 3
+      ) as [Ran, Ran, Ran];
       expect(missing.code).toBe(2);
       expect(missing.stderr).toMatch(
         /^drawsmith: Cannot load the pack nowhere\.mjs: /
-      );
-      const without = drawsmith(
-        runtime,
-        ['render', 'hex.json', '--out', join(dir, 'plain'), '--json'],
-        { cwd: dir }
       );
       expect(
         (JSON.parse(without.stdout) as Report).files[0]?.problems.map(
           p => p.code
         )
       ).toEqual(['shape-not-drawn']);
-      const mermaid = drawsmith(
-        runtime,
-        ['convert', 'hex.json', '--to', 'mermaid', '--pack', 'pack.cjs'],
-        { cwd: dir }
-      );
       expect(mermaid.code).toBe(0);
       expect(mermaid.stdout).toContain('  a{{A}}\n');
-    }
+    });
   });
 
   it('reads standard input and writes standard output', () => {
@@ -624,5 +727,244 @@ describe('layout', () => {
     });
     expect(outs[1]).toBe(outs[0]);
     expect(outs[0]).toMatch(/"x": \d+,\n\s+"y": \d+/);
+  });
+});
+
+/** A file of three pages: links between two of them and to one that is
+ *  not there, and a third with no name. */
+const PAGES = {
+  version: 1,
+  pages: [
+    {
+      id: 'overview',
+      name: 'Overview',
+      doc: {
+        version: 1,
+        nodes: [
+          { id: 'a', label: 'Start', link: '#page=details' },
+          { id: 'b', label: 'Gone', link: '#page=nope' },
+        ],
+        edges: [{ id: 'e', from: 'a', to: 'b' }],
+      },
+    },
+    {
+      id: 'details',
+      name: 'Details',
+      doc: {
+        version: 1,
+        nodes: [{ id: 'x', label: 'Back', link: '#page=overview' }],
+        edges: [],
+      },
+    },
+    {
+      id: 'page:3',
+      doc: { version: 1, nodes: [{ id: 'q', label: 'Third' }], edges: [] },
+    },
+  ],
+};
+const PAGES_TEXT = `${JSON.stringify(PAGES, null, 2)}\n`;
+
+describe('files of pages', () => {
+  it('renders a file per page, the same in Node and Bun', () => {
+    const trees: Record<string, string>[] = [];
+    for (const runtime of RUNTIMES) {
+      const dir = folder(`pages-render-${runtime}`);
+      writeFileSync(join(dir, 'flow.drawsmith'), PAGES_TEXT);
+      writeFileSync(join(dir, 'other.json'), PAGES_TEXT);
+      const ran = drawsmith(
+        runtime,
+        ['render', 'flow.drawsmith', 'other.json', '--colors', 'light,dark'],
+        { cwd: dir }
+      );
+      expect(ran.code).toBe(0);
+      trees.push(tree(dir));
+    }
+    expect(Object.keys(trees[0] as object)).toEqual([
+      'flow.Details.dark.svg',
+      'flow.Details.light.svg',
+      'flow.Overview.dark.svg',
+      'flow.Overview.light.svg',
+      'flow.drawsmith',
+      'flow.page-3.dark.svg',
+      'flow.page-3.light.svg',
+      'other.Details.dark.svg',
+      'other.Details.light.svg',
+      'other.Overview.dark.svg',
+      'other.Overview.light.svg',
+      'other.json',
+      'other.page-3.dark.svg',
+      'other.page-3.light.svg',
+    ]);
+    expect(trees[1]).toEqual(trees[0]);
+  });
+
+  it('picks one page by its id, name or place, and fails on one not there', () => {
+    const dir = folder('pages-pick');
+    writeFileSync(join(dir, 'flow.drawsmith'), PAGES_TEXT);
+    const svgs = ['details', 'Details', '2'].map(page => {
+      const ran = drawsmith(
+        'node',
+        ['render', '-', '--page', page, '--colors', 'light'],
+        { cwd: dir, input: PAGES_TEXT }
+      );
+      expect(ran.code).toBe(0);
+      return ran.stdout;
+    });
+    expect(svgs[1]).toBe(svgs[0]);
+    expect(svgs[2]).toBe(svgs[0]);
+    expect(svgs[0]).toContain('Back');
+    const missing = drawsmith(
+      'node',
+      ['render', 'flow.drawsmith', '--page', 'gone', '--json'],
+      { cwd: dir }
+    );
+    expect(missing.code).toBe(1);
+    const report = JSON.parse(missing.stdout) as Report;
+    expect(report.files[0]?.problems.map(p => p.code)).toEqual(['no-page']);
+    // standard output holds one picture
+    const all = drawsmith('node', ['render', '-', '--colors', 'light'], {
+      cwd: dir,
+      input: PAGES_TEXT,
+    });
+    expect(all.code).toBe(1);
+    expect(all.stderr).toContain('[page-needed]');
+  });
+
+  it('writes one PDF of every page, the same bytes in Node and Bun', () => {
+    const pdfs = RUNTIMES.map(runtime => {
+      const dir = folder(`pages-pdf-${runtime}`);
+      writeFileSync(join(dir, 'flow.drawsmith'), PAGES_TEXT);
+      const ran = drawsmith(
+        runtime,
+        [
+          'render',
+          'flow.drawsmith',
+          '--to',
+          'pdf',
+          '--colors',
+          'light',
+          '--json',
+        ],
+        { cwd: dir }
+      );
+      expect(ran.code).toBe(0);
+      const report = JSON.parse(ran.stdout) as Report;
+      expect(report.files[0]?.outputs).toEqual(['flow.pdf']);
+      expect(report.files[0]?.problems).toEqual([
+        expect.objectContaining({
+          code: 'page-link-missing',
+          page: 'overview',
+        }),
+      ]);
+      return readFileSync(join(dir, 'flow.pdf'));
+    });
+    expect(pdfs[1]?.equals(pdfs[0] as Buffer)).toBe(true);
+    const text = (pdfs[0] as Buffer).toString('latin1');
+    expect(text).toContain('/Count 3');
+    expect(text).toContain('/Title (Overview)');
+  });
+
+  it('checks every page and names the page in each problem', () => {
+    const dir = folder('pages-check');
+    const bad = structuredClone(PAGES);
+    (bad.pages[1]?.doc.nodes[0] as Record<string, unknown>).shape = 'blob';
+    writeFileSync(join(dir, 'flow.drawsmith'), JSON.stringify(bad, null, 2));
+    writeFileSync(join(dir, 'good.drawsmith'), PAGES_TEXT);
+    for (const runtime of RUNTIMES) {
+      const ran = drawsmith(runtime, ['check', '*.drawsmith', '--json'], {
+        cwd: dir,
+      });
+      expect(ran.code).toBe(1);
+      const report = JSON.parse(ran.stdout) as Report;
+      expect(report.files.map(f => f.status)).toEqual(['failed', 'ok']);
+      expect(report.files[0]?.problems).toEqual([
+        expect.objectContaining({
+          code: 'invalid-shape',
+          path: 'pages[1].doc.nodes[0].shape',
+          page: 'details',
+          line: expect.any(Number),
+        }),
+      ]);
+    }
+    const human = drawsmith('node', ['check', 'flow.drawsmith'], { cwd: dir });
+    expect(human.stderr).toMatch(
+      /flow\.drawsmith:\d+:\d+: error: page "details": pages\[1\]\.doc\.nodes\[0\]\.shape: /
+    );
+  });
+
+  it('converts a file to draw.io and back, and to Mermaid a text a page', () => {
+    const dir = folder('pages-convert');
+    writeFileSync(join(dir, 'flow.drawsmith'), PAGES_TEXT);
+    const drawio = drawsmith(
+      'node',
+      ['convert', 'flow.drawsmith', '--to', 'drawio', '--out', 'out'],
+      { cwd: dir }
+    );
+    expect(drawio.code).toBe(0);
+    const xml = readFileSync(join(dir, 'out', 'flow.drawio'), 'utf8');
+    expect(xml.match(/<diagram /g)).toHaveLength(3);
+    const back = drawsmith(
+      'bun',
+      ['convert', 'out/flow.drawio', '--to', 'json', '--out', 'back'],
+      { cwd: dir }
+    );
+    expect(back.code).toBe(0);
+    const file = JSON.parse(
+      readFileSync(join(dir, 'back', 'flow.drawsmith'), 'utf8')
+    ) as { pages: { id: string; doc: { nodes: { link?: string }[] } }[] };
+    expect(file.pages.map(p => p.id)).toEqual([
+      'overview',
+      'details',
+      'page:3',
+    ]);
+    expect(file.pages[0]?.doc.nodes[0]?.link).toBe('#page=details');
+    const one = drawsmith(
+      'node',
+      ['convert', 'out/flow.drawio', '--to', 'json', '--page', 'Details'],
+      { cwd: dir }
+    );
+    expect(one.code).toBe(0);
+    expect(JSON.parse(one.stdout).nodes[0].label).toBe('Back');
+    const mermaid = drawsmith(
+      'node',
+      ['convert', 'flow.drawsmith', '--to', 'mermaid', '--out', 'mmd'],
+      { cwd: dir }
+    );
+    expect(mermaid.code).toBe(0);
+    expect(readdirSync(join(dir, 'mmd')).sort()).toEqual([
+      'flow.Details.mmd',
+      'flow.Overview.mmd',
+      'flow.page-3.mmd',
+    ]);
+    const same = drawsmith(
+      'node',
+      ['convert', 'flow.drawsmith', '--to', 'json'],
+      {
+        cwd: dir,
+      }
+    );
+    expect(same.code).toBe(1);
+    expect(same.stderr).toContain('[same-kind]');
+  });
+
+  it('writes places into each page and changes nothing else', () => {
+    const dir = folder('pages-layout');
+    writeFileSync(join(dir, 'flow.drawsmith'), PAGES_TEXT);
+    const first = drawsmith('node', ['layout', 'flow.drawsmith', '--write'], {
+      cwd: dir,
+    });
+    expect(first.code).toBe(0);
+    const text = readFileSync(join(dir, 'flow.drawsmith'), 'utf8');
+    const laid = JSON.parse(text) as typeof PAGES;
+    for (const page of laid.pages)
+      for (const node of page.doc.nodes as { x?: number }[])
+        expect(typeof node.x).toBe('number');
+    // only places were added: taking them out gives the text back
+    expect(text.replace(/,\n\s*"x": \d+,\n\s*"y": \d+/g, '')).toBe(PAGES_TEXT);
+    const again = drawsmith('bun', ['layout', 'flow.drawsmith', '--write'], {
+      cwd: dir,
+    });
+    expect(again.code).toBe(0);
+    expect(readFileSync(join(dir, 'flow.drawsmith'), 'utf8')).toBe(text);
   });
 });

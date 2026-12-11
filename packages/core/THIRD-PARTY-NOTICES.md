@@ -1,6 +1,6 @@
 # Third-party notices
 
-`@drawsmith/core` includes code ported from the project below. The fonts it ships carry their own licences, which are published beside them in `dist/fonts`.
+`@drawsmith/core` includes code ported from the project below. The fonts it ships carry their own licences, which are published beside them in `dist/fonts`. Among them, the files of the optional monospace set (`@drawsmith/core/font-set/mono`) are Cascadia Mono 2407.024, Copyright 2021 Microsoft Corporation, under the SIL Open Font License 1.1 (`CascadiaMono-OFL.txt`), joined from the Latin, Latin Extended and Arabic files of `@fontsource/cascadia-mono` 5.3.0 and cut to the characters the bundled faces measure.
 
 ## WebCola
 

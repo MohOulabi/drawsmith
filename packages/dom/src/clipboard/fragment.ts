@@ -7,6 +7,7 @@ import {
   type DiagramDoc,
   type HostLayouts,
   type Id,
+  type Kind,
   type Point,
   type Rect,
   type Size,
@@ -41,14 +42,17 @@ export interface Fragment extends Elements {
   readonly version: 1;
 }
 
-/** The fragment a copy of `ids` writes, or null when nothing is selected.
+/** The fragment a copy of `ids` writes, or null when nothing is selected;
+ *  with `kinds`, what their `editing.idFields` pin to what is copied
+ *  comes too.
  *  @internal */
 export function copyFragment(
   doc: DiagramDoc,
-  ids: readonly Id[]
+  ids: readonly Id[],
+  kinds?: readonly Kind[]
 ): Fragment | null {
   return ids.length > 0
-    ? { drawsmith: 'fragment', version: 1, ...collectElements(doc, ids) }
+    ? { drawsmith: 'fragment', version: 1, ...collectElements(doc, ids, kinds) }
     : null;
 }
 
@@ -71,9 +75,10 @@ export function elementsOf(doc: DiagramDoc, was: Elements): Elements {
 export function leavingFragment(
   doc: DiagramDoc,
   ids: readonly Id[],
-  policy: EditPolicy
+  policy: EditPolicy,
+  kinds?: readonly Kind[]
 ): Fragment | null | false {
-  const copied = copyFragment(doc, ids);
+  const copied = copyFragment(doc, ids, kinds);
   if (!copied) return null;
   const { drawsmith: _form, ...rest } = copied;
   // The lists are read, never changed.

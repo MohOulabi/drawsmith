@@ -1,3 +1,4 @@
+import { FallbackFontShown } from './fallback-font-shown';
 import type { ExampleEntry } from './index';
 import { PngOnYourServerShown } from './png-on-your-server-shown';
 
@@ -40,9 +41,22 @@ export const FILES_GUIDE_EXAMPLES: Record<string, ExampleEntry> = {
       { path: 'app/api/diagram/pdf/route.ts', tag: 'new' },
       { path: 'app/pdf/page.tsx', tag: 'new' },
       { path: 'app/pdf/order-flow.ts', tag: 'new' },
+      { path: 'app/api/diagram/pages/route.ts', tag: 'new' },
+      { path: 'app/pdf/shop-pages.ts', tag: 'new' },
     ],
     runs: 'on your server, with the button in the browser',
     try: 'Pick a paper and press Download PDF. On this page the PDFs are ones the route made, answered by the page itself. In your app the button reaches your route.',
+  },
+  'fallback-font': {
+    title: 'A PNG with Japanese labels, before and after a fallback font',
+    component: FallbackFontShown,
+    folder: true,
+    files: [
+      { path: 'lib/shipping-png.ts', tag: 'new' },
+      { path: 'lib/shipping-flow.ts', tag: 'new' },
+    ],
+    runs: 'on your server',
+    try: 'Compare the two pictures. Both were drawn by these functions when this page was built. The first has an empty box for each Japanese letter and a glyph-missing warning. The second draws them from the font added.',
   },
   'png-on-your-server': {
     title: 'A PNG route with Japanese labels, and the same PNG in a worker',

@@ -43,7 +43,7 @@ export const EDITOR_GUIDE_EXAMPLES: Record<string, ExampleEntry> = {
       { path: 'lib/session.ts', standIn: 'your sign-in' },
     ],
     runs: 'in the browser, with the role read on your server',
-    try: 'Drag a new line from Order placed or into Cart: it is refused, with the reason under it. Select a stage and press Delete: nothing goes. Card payment is locked, so it does not move. Then press A viewer, which stands in on this page for the role your server reads, and try to move a stage.',
+    try: 'Drag a new line from Order placed or into Cart: it is refused, with the reason under it. Select a stage and press Delete: nothing goes. Card payment is locked, so it does not move. Select a stage and drag its right handle: it keeps between 120 and 240 wide, in steps of 20. Then press A viewer, which stands in on this page for the role your server reads, and try to move a stage.',
   },
   shortcuts: {
     title: 'Keys of your own',
@@ -197,6 +197,25 @@ export const EDITOR_GUIDE_EXAMPLES: Record<string, ExampleEntry> = {
     ],
     runs: 'in the browser',
     try: 'Choose Export in the bar. Pick Stage list and change the separator: the preview is the file itself.',
+  },
+  'editor-pages-guide': {
+    title: 'The ready-made editor with pages',
+    live: true,
+    folder: true,
+    files: [
+      { path: 'app/editor/diagram-editor.tsx', tag: 'changed' },
+      { path: 'app/editor/page.tsx', tag: 'changed' },
+      { path: 'app/api/diagram/route.ts', tag: 'changed' },
+      { path: 'lib/order-pages.json', tag: 'new' },
+      {
+        path: 'lib/diagram-store.ts',
+        tag: 'changed',
+        standIn: 'your database',
+      },
+      { path: 'app/own/paged-editor.tsx', tag: 'new' },
+    ],
+    runs: 'in the browser, saving to your server',
+    try: 'Two pages sit under the canvas. Choose Payment, move a shape, then go back to Order and press Undo: only Order changes. Select Payment on the Order page and open the inspector: its link names the Payment page, and Go to Payment shows it. The plus at the end of the strip adds a page, and a double click on a tab renames it.',
   },
   'editor-style-guide': {
     title: 'The ready-made editor in a brand colour',

@@ -83,11 +83,13 @@ export function createKeyDispatch(deps: KeyDispatchDeps): KeyDispatch {
   }
 
   /** In a diagram with its own model of editing (a kind's), a key as the
-   *  keymap reads it there, so that model's own bindings apply; elsewhere
-   *  the event itself. */
+   *  keymap reads it there, so that model's own bindings apply, and while
+   *  a row of a table or a class box is selected, with `row` set so the
+   *  bindings for rows apply first; elsewhere the event itself. */
   function keyIn(e: KeyboardEvent): KeyboardEvent | KeyInput {
     const model = selectionModel();
-    if (model === null) return e;
+    const row = store.getState().row !== null;
+    if (model === null && !row) return e;
     // A plain record: a keyboard event's fields cannot be set over.
     return {
       key: e.key,
@@ -98,7 +100,8 @@ export function createKeyDispatch(deps: KeyDispatchDeps): KeyDispatch {
       metaKey: e.metaKey,
       repeat: e.repeat,
       target: e.target,
-      kind: model,
+      ...(model === null ? {} : { kind: model }),
+      ...(row ? { row } : {}),
     } as KeyInput;
   }
 
@@ -250,6 +253,8 @@ export function createKeyDispatch(deps: KeyDispatchDeps): KeyDispatch {
 
   function field(event: FieldEvent): FieldReply {
     if (deps.destroyed()) return 'pass';
+    // Tab in a cell of a row goes to the next cell, never the kind's way.
+    const inCell = deps.text.inCell();
     for (const g of deps.gestures) {
       const reply = g.field?.(event);
       if (!reply) continue;
@@ -259,6 +264,7 @@ export function createKeyDispatch(deps: KeyDispatchDeps): KeyDispatch {
       const model = selectionModel();
       if (
         reply === 'handled' &&
+        !inCell &&
         event.type === 'key' &&
         event.key === 'Tab' &&
         !event.shift &&

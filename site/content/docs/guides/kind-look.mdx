@@ -1,0 +1,70 @@
+---
+title: Give a kind its own look
+description: Draw a kind's things in a shape it brings, colour each by what it holds, and draw its lines yourself. The second of eight pages that build a roadmap kind.
+---
+
+By the end of this page the roadmap's stages are arrows coloured by where they are in their work, a milestone sits under the end of its stage, and a line over the row shows which stage waits for which.
+
+This builds on [Write a diagram kind of your own](/docs/guides/kinds).
+
+## Is this the one you want?
+
+- **Use this** when how a thing looks follows from what it holds, so people never set it by hand. A stage that is done is solid teal because its status says done.
+- **Only one fixed look for every node of a shape?** The shape alone does that, in [Draw nodes in shapes of your own](/docs/guides/custom-shapes).
+- **Colours for the whole page?** [Theme the diagram](/docs/guides/theme).
+
+## What you need
+
+- The roadmap from [the first page](/docs/guides/kinds).
+
+## The example
+
+<Example name='kind-look' />
+
+Make `lib/roadmap-drawing.ts`, which holds the shape, the look and the layout. Change `lib/roadmap.ts` to use them, and give the plan a milestone and a line, as `lib/launch-plan.json` shows.
+
+## Steps
+
+**1. Keep the kind's own data in `meta`.** A stage's weeks and status, and a milestone's stage, are fields of `meta`, read by small helpers, in <Lines example='kind-look' file='lib/roadmap-drawing.ts' mark='helpers' />. A milestone is any node with `meta.stage`, and every other node is a stage.
+
+**2. Bring a shape.** `stageShape` is an arrow with a notch at the back, in <Lines example='kind-look' file='lib/roadmap-drawing.ts' mark='shape' />. Its `label` box keeps the words clear of the notch and the point. List it in the kind's `shapes`, in <Lines example='kind-look' file='lib/roadmap.ts' mark='shapes' />, and the editor, the viewer and every export draw it with nothing else to pass.
+
+**3. Say how each node looks.** `look` is asked once for every node of the kind and gives a shape, a style under the node's own and `fill: 'solid'` for a filled one, in <Lines example='kind-look' file='lib/roadmap-drawing.ts' mark='look' />. A milestone is a rose pill, a stage that is done is solid teal, one under way is amber, and a planned one is dashed. Name it in the kind, in <Lines example='kind-look' file='lib/roadmap.ts' mark='look' />.
+
+**4. Lay out the row and the milestones.** The stages stand in a row, never narrower than their words need, in <Lines example='kind-look' file='lib/roadmap-drawing.ts' mark='row' />. Each milestone goes under the end of its stage, and a second row opens when two would touch, in <Lines example='kind-look' file='lib/roadmap-drawing.ts' mark='milestones' />.
+
+**5. Draw the lines yourself.** A line between two stages is drawn up from the first, over the row and down onto the second, in <Lines example='kind-look' file='lib/roadmap-drawing.ts' mark='lines' />. Any line the layout leaves out is routed by Drawsmith round the nodes.
+
+**6. Answer at once too.** `layout` now has `run` and `runNow`, the same places given at once, in <Lines example='kind-look' file='lib/roadmap.ts' mark='layout' />. A drag asks `runNow` where things would stand, and the tests read the places from it. `bends: false` and `ends: false` say the layout draws every line, so the editor offers no handles to bend one or move its ends, in <Lines example='kind-look' file='lib/roadmap.ts' mark='editing' />.
+
+## Check it works
+
+1. Open `/roadmap`.
+2. Research and Design are solid teal arrows, Build is amber, and Beta and Launch are dashed.
+3. First demo is a rose pill under the end of Build.
+4. A grey line leaves the top of Build, runs over the row and comes down on Beta.
+5. Switch your system to dark mode. The colours change with it, and the words stay readable.
+
+## If it does not work
+
+- **The stages are plain boxes, with the warning `shape-not-drawn`.** The kind's `shapes` does not list `stageShape`, or the name in the look and in the definition differ.
+
+## Options
+
+- **Words under a node.** A look may give `underline: true`, as the mind map's leaves have.
+- **A count.** A look may give `count`, the number shown on a folded node.
+- **The theme.** The second argument of `look` holds the theme and the direction, for a look that depends on them.
+
+## What this does not do
+
+- A look cannot change the node's size. Sizes come from the words and the shape before the look is asked.
+- Mermaid and draw.io do not know the shape. A roadmap written as either draws each stage as the built-in `step` shape its `standIn` names.
+
+## Reference used
+
+- [`KindLook`](/docs/reference/core/kinds#KindLook) and [`KindLayout`](/docs/reference/core/kinds#KindLayout), from `@drawsmith/core`
+- [`ShapeDefinition`](/docs/reference/core/shapes#ShapeDefinition), from `@drawsmith/core`
+
+## Next
+
+- [Let people move things in a kind](/docs/guides/kind-moves), so a drag changes the order or the weeks.

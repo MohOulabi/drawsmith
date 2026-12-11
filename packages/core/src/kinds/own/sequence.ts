@@ -75,6 +75,7 @@ import {
   stopWords,
   wordsOf,
 } from './sequence-read';
+import type { OwnKindTypes } from './types';
 
 /** The place among the lifelines at `start`, without `moved`, that a drop
  *  at `x` takes, and the x of the rule that marks it. */
@@ -347,7 +348,21 @@ const message: Move = {
       const drawn = ctx.start.lines.get(id);
       const a = drawn?.[0];
       const b = drawn?.at(-1);
-      const line = across(ctx.start, place.rule);
+      // Taken above the first row, it is held there under the headers, as
+      // the live move holds it: the bar where it stops, with the words for
+      // why, said at the drop when it was the first already.
+      const first = messagesOf(ctx.start.doc)[0];
+      const top = first && ctx.start.lines.get(first.id)?.[0]?.y;
+      const held =
+        !several &&
+        !pointer.copy &&
+        'index' in place &&
+        place.index === 0 &&
+        top !== undefined &&
+        pointer.at.y < top;
+      const y = held ? top : pointer.at.y;
+      const line = held ? undefined : across(ctx.start, place.rule);
+      const word = held ? say(ctx, 'firstRow') : undefined;
       return {
         run: {
           command: 'moveMessage',
@@ -360,11 +375,17 @@ const message: Move = {
         ...(a && b
           ? {
               preview: [
-                { x: a.x, y: pointer.at.y },
-                { x: b.x, y: pointer.at.y },
+                { x: a.x, y },
+                { x: b.x, y },
               ],
             }
           : {}),
+        ...(word !== undefined && a && b
+          ? {
+              stop: { at: { x: (a.x + b.x) / 2, y }, word, axis: 'y' as const },
+            }
+          : {}),
+        ...(word !== undefined && first?.id === id ? { word } : {}),
       };
     }
     const { pull, reach } = pointer;
@@ -404,6 +425,16 @@ const message: Move = {
       ...placed.joined.map(f => fragment('joined', f)),
       ...placed.left.map(f => fragment('left', f)),
     ];
+    // Held below the headers as the first message: the bar where it
+    // stops, with the words for why, said at the drop when it did not
+    // move at all.
+    const drawn = ctx.start.lines.get(id);
+    const end = drawn?.at(-1);
+    const word = placed.held?.below === null ? say(ctx, 'firstRow') : undefined;
+    const still =
+      drawn?.[0] !== undefined &&
+      placed.y === drawn[0].y &&
+      messagesOf(ctx.start.doc)[0]?.id === id;
     return {
       run: [...before, { command: 'moveMessage', args: placed.args }],
       ...(rule
@@ -413,7 +444,20 @@ const message: Move = {
             ],
           }
         : {}),
-      ...(said.length > 0 ? { also: said.join(' ') } : {}),
+      ...(word !== undefined && drawn?.[0] && end
+        ? {
+            stop: {
+              at: { x: (drawn[0].x + end.x) / 2, y: placed.y },
+              word,
+              axis: 'y' as const,
+            },
+          }
+        : {}),
+      ...(word !== undefined && still
+        ? { word }
+        : said.length > 0
+          ? { also: said.join(' ') }
+          : {}),
     };
   },
   step(ctx, ids, way, far) {
@@ -426,18 +470,21 @@ const message: Move = {
       if (way !== 'up' && way !== 'down') return null;
       const order = messagesOf(ctx.doc).map(m => m.id);
       const moved = new Set(ids.filter(k => order.includes(k)));
-      const others = turnsFor(
-        order,
-        steppedOrder(order, moved, way === 'down' ? 1 : -1),
-        moved,
-        id
-      );
+      const stepped = steppedOrder(order, moved, way === 'down' ? 1 : -1);
+      if (stepped.every((k, i) => k === order[i]))
+        return { word: say(ctx, way === 'down' ? 'lastRow' : 'firstRow') };
+      const others = turnsFor(order, stepped, moved, id);
       return { run: { command: 'moveMessage', args: { id, others } } };
     }
     if (way === 'up' || way === 'down') {
-      const at = messagesOf(ctx.doc).findIndex(m => m.id === id);
+      const all = messagesOf(ctx.doc);
+      const at = all.findIndex(m => m.id === id);
       if (at < 0) return null;
-      const index = Math.max(0, at + (way === 'down' ? 1 : -1));
+      // At the first row or the last a message goes no further.
+      if (way === 'up' && at === 0) return { word: say(ctx, 'firstRow') };
+      if (way === 'down' && at === all.length - 1)
+        return { word: say(ctx, 'lastRow') };
+      const index = at + (way === 'down' ? 1 : -1);
       return { run: { command: 'moveMessage', args: { id, index } } };
     }
     const end = far ? 'from' : 'to';
@@ -523,7 +570,8 @@ function turnsTogether(
  * and its turn among the lifelines follows where it passes their tails,
  * while every other lifeline stays where it is drawn; down, its header
  * drops below the top row, stopping above the first thing on its
- * lifeline. Near its automatic place it takes it and gives its room back,
+ * lifeline, and up it rises above the row as far as it is taken, the
+ * diagram growing to hold it. Near its automatic place it takes it and gives its room back,
  * and near the top row it goes back onto it. Elsewhere, and for a copy, a
  * rule marks its turn among the lifelines and the drop gives it that
  * turn. The other selected lifelines go with it, across and down by as
@@ -532,6 +580,140 @@ function turnsTogether(
  * drawn. Left and Right move the selected lifelines a place along the
  * lifelines as they are drawn.
  */
+/** The frame round lifelines (a Mermaid `box`) the lifeline `id` is in,
+ *  as the document `doc` of the unit holds it, or null. */
+function frameOfLifeline(ctx: KindContext, doc: DiagramDoc, id: Id): Id | null {
+  const group = doc.nodes.find(n => n.id === id)?.group;
+  if (group === undefined || group === ctx.region) return null;
+  const g = doc.groups?.find(x => x.id === group);
+  return g && !g.layout && (g.group === undefined || g.group === ctx.region)
+    ? g.id
+    : null;
+}
+
+/**
+ * The frame lifeline `id` is in once it is put at `index` among the other
+ * lifelines (in `nodes` order, as `moveLifeline` counts), its middle at
+ * `centre` across when a pointer put it there: between two lifelines of
+ * one frame it is in that frame, so frames stay whole; in the gap at a
+ * frame's edge it is in the frame when its middle is over the frame's
+ * lifelines, and else out; anywhere else out. A lifeline alone in its
+ * frame keeps it unless it lands inside another. Read from the unit as
+ * it was at the press. `{}` when its frame stays the same.
+ */
+function frameAt(
+  ctx: KindContext,
+  id: Id,
+  index: number,
+  centre?: number
+): { into?: Id | null } {
+  const doc = ctx.start.doc;
+  const others = lifelinesOf(doc)
+    .map(l => l.id)
+    .filter(k => k !== id);
+  const frameOf = (k: Id | undefined) =>
+    k === undefined ? null : frameOfLifeline(ctx, doc, k);
+  const was = frameOf(id);
+  const before = frameOf(others[index - 1]);
+  const after = frameOf(others[index]);
+  /** Whether `centre` is over the lifelines of frame `f`, left as drawn. */
+  const over = (f: Id) => {
+    if (centre === undefined) return false;
+    const boxes = others
+      .filter(k => frameOf(k) === f)
+      .map(k => ctx.start.boxes.get(k))
+      .filter((b): b is NonNullable<typeof b> => b !== undefined);
+    if (boxes.length === 0) return false;
+    const left = Math.min(...boxes.map(b => b.x));
+    const right = Math.max(...boxes.map(b => b.x + b.w));
+    return centre >= left && centre <= right;
+  };
+  let now: Id | null;
+  if (before !== null && before === after) now = before;
+  else if (was !== null && !others.some(k => frameOf(k) === was)) now = was;
+  else if (before !== null && over(before)) now = before;
+  else if (after !== null && over(after)) now = after;
+  else now = null;
+  return now === was ? {} : { into: now };
+}
+
+/** The frame a lifeline lands in, outlined while it is dragged. */
+function frameShown(
+  ctx: KindContext,
+  id: Id,
+  framed: { into?: Id | null }
+): { into?: Id } {
+  const f =
+    framed.into === undefined
+      ? frameOfLifeline(ctx, ctx.start.doc, id)
+      : framed.into;
+  return f === null ? {} : { into: f };
+}
+
+/**
+ * Where an arrow key takes lifeline `id` a place along (`turn` +1 or -1
+ * in `nodes` order), frames kept whole: at the edge of its frame the
+ * first press takes it out where it stands, beside a frame the first
+ * press takes it in where it stands, and else it goes a place along.
+ */
+function stepThroughFrames(
+  ctx: KindContext,
+  id: Id,
+  turn: number
+): { index: number; into?: Id | null } | null {
+  const order = lifelinesOf(ctx.doc).map(n => n.id);
+  const at = order.indexOf(id);
+  if (at < 0) return null;
+  const was = frameOfLifeline(ctx, ctx.doc, id);
+  const next = order[at + turn];
+  const there = next === undefined ? null : frameOfLifeline(ctx, ctx.doc, next);
+  const alone =
+    was === null ||
+    !order.some(k => k !== id && frameOfLifeline(ctx, ctx.doc, k) === was);
+  if (!alone && there !== was) return { index: at, into: null };
+  if (there !== null && there !== was) return { index: at, into: there };
+  return { index: Math.max(0, at + turn) };
+}
+
+/**
+ * Up or Down on one selected lifeline: its header goes `by` above or
+ * below where it stands, above the top row as freely as a drag takes it
+ * and never below the first thing on its lifeline, everything else
+ * staying where it is drawn. Null where nothing changes, or the diagram
+ * is not laid out at once.
+ */
+function dropStep(
+  ctx: KindContext,
+  ids: readonly Id[],
+  way: 'up' | 'down',
+  by: number
+): Landing | null {
+  const id = ids[0] as Id;
+  const node = ctx.node(id);
+  const head = ctx.start.boxes.get(id);
+  const spaced = spacedOf(ctx);
+  if (ids.length !== 1 || !node || !head || !spaced || !laidOutNow(ctx))
+    return null;
+  const was = node.drop ?? 0;
+  const { drop } = sequenceSnap(
+    ctx.start.doc,
+    { kind: 'header', id, drop: was + (way === 'down' ? by : -by) },
+    drawnOn(ctx.start, id)
+  );
+  if (drop === was) return null;
+  const before = spacing(ctx, spaced);
+  const placed = placeLifeline(
+    ctx,
+    spaced,
+    { id, x: middle(head), drop: drop === 0 ? null : drop },
+    undefined,
+    before
+  );
+  return placed
+    ? { run: [...before, { command: 'moveLifeline', args: placed.args }] }
+    : null;
+}
+
 const lifeline: Move = {
   of: (el, ctx) => isLifeline(ctx, el.id),
   needs: ['move'],
@@ -564,12 +746,22 @@ const lifeline: Move = {
         together && together.others.length > 0
           ? { others: together.others }
           : {};
+      const framed =
+        together || pointer.copy || (ctx.memo as Kept).block
+          ? {}
+          : frameAt(
+              ctx,
+              id,
+              place.index,
+              head ? middle(head) + pointer.by.x : pointer.at.x
+            );
       return {
         run: {
           command: 'moveLifeline',
-          args: { id, index: place.index, ...others },
+          args: { id, index: place.index, ...others, ...framed },
         },
         ...(line ? { line } : {}),
+        ...(together || pointer.copy ? {} : frameShown(ctx, id, framed)),
       };
     }
     const { pull, reach } = pointer;
@@ -577,8 +769,10 @@ const lifeline: Move = {
     /** How far the header of `k` drops, and where it stops. */
     const dropOf = (k: Id) => {
       const was = ctx.start.doc.nodes.find(n => n.id === k)?.drop ?? 0;
-      let drop = Math.max(0, was + pointer.by.y);
-      if (pull && drop > 0 && drop <= reach) drop = 0;
+      // Above the top row as freely as below it: the diagram grows to hold
+      // a header taken up past the others.
+      let drop = was + pointer.by.y;
+      if (pull && drop !== 0 && Math.abs(drop) <= reach) drop = 0;
       // Read against the drawing and the document as they stood at the
       // press.
       const snapped = sequenceSnap(
@@ -586,7 +780,7 @@ const lifeline: Move = {
         { kind: 'header', id: k, drop },
         drawnOn(ctx.start, k)
       );
-      if (snapped.stop) drop = Math.max(0, snapped.drop);
+      if (snapped.stop) drop = snapped.drop;
       return { drop, stop: snapped.stop };
     };
     const { drop, stop } = dropOf(id);
@@ -634,8 +828,16 @@ const lifeline: Move = {
         to: Math.max(...stems, placed.x) + head.w / 2,
       });
     const word = stop ? stopWords(ctx, stop.at) : undefined;
+    const alone = others.length === 0 && !(ctx.memo as Kept).block;
+    const framed = alone
+      ? frameAt(ctx, id, placed.args.index ?? 0, placed.x)
+      : {};
     return {
-      run: [...before, { command: 'moveLifeline', args: placed.args }],
+      run: [
+        ...before,
+        { command: 'moveLifeline', args: { ...placed.args, ...framed } },
+      ],
+      ...(alone ? frameShown(ctx, id, framed) : {}),
       guides,
       ...(stop && word !== undefined
         ? {
@@ -649,28 +851,33 @@ const lifeline: Move = {
         : {}),
     };
   },
-  step(ctx, ids, way) {
+  step(ctx, ids, way, _far, by) {
     const id = ids[0] as Id;
-    if (way === 'up' || way === 'down') return null;
+    if (way === 'up' || way === 'down') return dropStep(ctx, ids, way, by);
     const order = lifelinesOf(ctx.doc).map(n => n.id);
     const at = order.indexOf(id);
     if (at < 0) return null;
     const turn = (way === 'right' ? 1 : -1) * (ctx.direction === 'RL' ? -1 : 1);
-    if (ids.length === 1)
-      return {
-        run: {
-          command: 'moveLifeline',
-          args: { id, index: Math.max(0, at + turn) },
-        },
-      };
+    /** The words for a step past the first lifeline or the last. */
+    const end = () => ({
+      word: say(ctx, turn > 0 ? 'lastPlace' : 'firstPlace'),
+    });
+    if (ids.length === 1) {
+      // A frame's lifeline moved as the frame stays in it.
+      const to = (ctx.memo as Kept).block
+        ? { index: Math.max(0, at + turn) }
+        : stepThroughFrames(ctx, id, turn);
+      const past = at + turn < 0 || at + turn >= order.length;
+      if (to && to.into === undefined && past) return end();
+      return to
+        ? { run: { command: 'moveLifeline', args: { id, ...to } } }
+        : null;
+    }
     // Several: each a place along, past the next lifeline that stays.
     const moved = new Set(ids.filter(k => order.includes(k)));
-    const turns = turnsFor(
-      order,
-      steppedOrder(order, moved, turn > 0 ? 1 : -1),
-      moved,
-      id
-    );
+    const stepped = steppedOrder(order, moved, turn > 0 ? 1 : -1);
+    if (stepped.every((k, i) => k === order[i])) return end();
+    const turns = turnsFor(order, stepped, moved, id);
     const first = turns[0];
     if (!first) return null;
     return {
@@ -719,9 +926,12 @@ function asFrame(landing: Landing | null, frame: Id): Landing | null {
 
 /**
  * A frame round lifelines dragged by its title: its lifelines go along
- * the row together, as selected lifelines dragged by one of them do, and
- * stay on their own rows. A locked lifeline in it stays. Left and Right
- * move them a place along the lifelines.
+ * the row together as one block and stay on their own rows. The block
+ * takes its turn before or after a lifeline outside it once its tail
+ * nearest that lifeline passes that lifeline's tail, and its headers are
+ * never left over a neighbour's, the lifelines after it moving along. A
+ * locked lifeline in it stays. Left and Right move them a place along the
+ * lifelines.
  */
 const frame: Move = {
   of: (el, ctx) => framed(ctx, el.id).length > 0,
@@ -748,6 +958,9 @@ const frame: Move = {
     const id = ids[0] as Id;
     const held = framed(ctx, id).filter(k => !ctx.locked(k));
     if (ids.length !== 1 || held.length === 0) return null;
+    if (way === 'up' || way === 'down') return null;
+    // Its lifelines go as one block and stay in it.
+    (ctx.memo as Kept).block = true;
     return asFrame(lifeline.step?.(ctx, held, way, far, by) ?? null, id);
   },
 };
@@ -795,6 +1008,15 @@ function together(ctx: KindContext, id: Id): Id[] | null {
   return out;
 }
 
+/** The words for the tail of lifeline `id` at `length`, with its name. */
+function tailWords(ctx: KindContext, id: Id, length: number): string {
+  const name = wordsOf(ctx.start.doc, id);
+  const fill = { length: ctx.number(length) };
+  return name
+    ? say(ctx, 'tailLength', { ...fill, name })
+    : say(ctx, 'tailLengthOne', fill);
+}
+
 /**
  * A lifeline's tail dragged longer or shorter by the handle at its end,
  * live. It stops at the last thing on its lifeline, where a bar across it
@@ -833,11 +1055,11 @@ const tail: Move = {
     if (ctx.locked(id))
       return {
         run: { command: 'resize', args: { id, stem: snapped.length } },
-        word: say(ctx, 'tailLength', { length: ctx.number(was) }),
+        word: tailWords(ctx, id, was),
       };
     const word = snapped.stop
       ? stopWords(ctx, snapped.stop.at)
-      : say(ctx, 'tailLength', { length: ctx.number(snapped.length) });
+      : tailWords(ctx, id, snapped.length);
     return {
       ...(kept.moved
         ? { run: { command: 'resize', args: { id, stem: snapped.length } } }
@@ -1010,18 +1232,32 @@ function handles(ctx: KindContext, thing: KindThing): KindHandle[] {
  * written from one, stay the library's under that name and are not read
  * from this object, so a saved sequence diagram draws the same with no
  * kind given.
+ *
+ * A kind of a name of the host's own made from it (`defineKind({ extends:
+ * sequence, name: 'custom:call-flow', ... })`) keeps its `layout`,
+ * `sequence`: a document of that kind, and a group whose rule names it,
+ * is laid out and drawn as a sequence diagram and edited by that kind,
+ * with its changes, beside the library's own.
  */
-export const sequence: Kind = defineKind({
+export const sequence: Kind<OwnKindTypes> = defineKind<OwnKindTypes>({
   name: 'sequence',
   label: 'Sequence diagram',
+  // A kind made from this one is laid out, drawn and edited as a sequence
+  // diagram under its own name.
+  layout: 'sequence',
   words: {
     locked: 'Locked, so the sequence diagram did not change.',
     tail: 'Tail',
     from: 'Start of the message',
     to: 'End of the message',
-    tailLength: 'Tail {length}',
+    tailLength: 'The tail of {name} is {length} long.',
+    tailLengthOne: 'The tail is {length} long.',
     stopsAt: 'Stops at {name}',
     stopsHere: 'Stops here',
+    firstRow: 'A message cannot go above the first row.',
+    lastRow: 'A message cannot go below the last row.',
+    firstPlace: 'It is already the first lifeline.',
+    lastPlace: 'It is already the last lifeline.',
     joined: 'It joined {name}.',
     joinedOne: 'It joined a fragment.',
     left: 'It left {name}.',

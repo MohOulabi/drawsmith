@@ -5,6 +5,7 @@
    `noteSide`) and which messages it covers (`messageRange`), named by
    message id and written as the document counts messages. */
 
+import type { Kind } from '../kinds/kind';
 import type {
   DiagramDoc,
   DiagramNode,
@@ -30,11 +31,12 @@ const NOTHING: CommandResult = { ops: [] };
 /** A lifeline of a sequence diagram, with its diagram. */
 function lifelineOf(
   doc: DiagramDoc,
-  id: Id
+  id: Id,
+  kinds: readonly Kind[] | undefined
 ): { node: DiagramNode; seq: SequenceParts } | undefined {
   const found = lookup(doc, id);
   if (found?.kind !== 'node' || found.el.shape !== 'lifeline') return;
-  const seq = sequenceOf(doc, id);
+  const seq = sequenceOf(doc, id, kinds);
   return seq ? { node: found.el, seq } : undefined;
 }
 
@@ -50,14 +52,15 @@ function turnOf(doc: DiagramDoc, seq: SequenceParts, id: Id): number {
 function pinnedOf(
   doc: DiagramDoc,
   id: Id,
-  shape: 'rect' | 'note'
+  shape: 'rect' | 'note',
+  kinds: readonly Kind[] | undefined
 ): { node: DiagramNode; seq: SequenceParts } | undefined {
   const found = lookup(doc, id);
   if (found?.kind !== 'node') return;
   const n = found.el;
   if (n.lifeline === undefined || !n.messageRange) return;
   if (shape === 'note' ? n.shape !== 'note' : isNoteOrFragment(n)) return;
-  const seq = sequenceOf(doc, n.lifeline);
+  const seq = sequenceOf(doc, n.lifeline, kinds);
   return seq ? { node: n, seq } : undefined;
 }
 
@@ -91,7 +94,7 @@ export interface AddActivationArgs {
  * locked.
  */
 export const addActivation: Command<AddActivationArgs> = (ctx, args) => {
-  const line = lifelineOf(ctx.doc, args.lifeline);
+  const line = lifelineOf(ctx.doc, args.lifeline, ctx.kinds);
   if (!line || isLocked(ctx, args.lifeline)) return NOTHING;
   const a = indexIn(ctx.doc, line.seq, args.from);
   const b = indexIn(ctx.doc, line.seq, args.to ?? args.from);
@@ -134,11 +137,11 @@ export interface MoveActivationArgs {
  * lifeline or message of another diagram.
  */
 export const moveActivation: Command<MoveActivationArgs> = (ctx, args) => {
-  const bar = pinnedOf(ctx.doc, args.id, 'rect');
+  const bar = pinnedOf(ctx.doc, args.id, 'rect', ctx.kinds);
   if (!bar || isLocked(ctx, args.id)) return NOTHING;
   const set: Record<string, unknown> = {};
   if (args.lifeline !== undefined && args.lifeline !== bar.node.lifeline) {
-    const to = lifelineOf(ctx.doc, args.lifeline);
+    const to = lifelineOf(ctx.doc, args.lifeline, ctx.kinds);
     if (!to || to.seq.region !== bar.seq.region) return NOTHING;
     if (isLocked(ctx, args.lifeline)) return NOTHING;
     set.lifeline = args.lifeline;
@@ -185,7 +188,7 @@ export interface ResizeActivationArgs {
  * diagram.
  */
 export const resizeActivation: Command<ResizeActivationArgs> = (ctx, args) => {
-  const bar = pinnedOf(ctx.doc, args.id, 'rect');
+  const bar = pinnedOf(ctx.doc, args.id, 'rect', ctx.kinds);
   const r = bar?.node.messageRange;
   if (!bar || !r || isLocked(ctx, args.id)) return NOTHING;
   const range = ends(ctx.doc, bar.seq, r, args.from, args.to);
@@ -267,7 +270,6 @@ function noteRange(
  *  null when the second lifeline is not of the first one's diagram or is
  *  the same lifeline. */
 function notePins(
-  doc: DiagramDoc,
   seq: SequenceParts,
   lifeline: Id,
   lifelineTo: Id | null | undefined,
@@ -277,8 +279,7 @@ function notePins(
   const unset: string[] = [];
   if (lifelineTo !== undefined && lifelineTo !== null) {
     if (lifelineTo === lifeline) return null;
-    const other = lifelineOf(doc, lifelineTo);
-    if (!other || other.seq.region !== seq.region) return null;
+    if (!seq.lifelines.some(l => l.id === lifelineTo)) return null;
     set.lifelineTo = lifelineTo;
     unset.push('noteSide');
     return { set, unset };
@@ -296,10 +297,9 @@ function notePins(
  * lifeline is locked.
  */
 export const addNote: Command<AddNoteArgs> = (ctx, args) => {
-  const line = lifelineOf(ctx.doc, args.lifeline);
+  const line = lifelineOf(ctx.doc, args.lifeline, ctx.kinds);
   if (!line || isLocked(ctx, args.lifeline)) return NOTHING;
   const pins = notePins(
-    ctx.doc,
     line.seq,
     args.lifeline,
     args.lifelineTo,
@@ -344,11 +344,11 @@ export interface MoveNoteArgs {
  * to, or a lifeline of another diagram.
  */
 export const moveNote: Command<MoveNoteArgs> = (ctx, args) => {
-  const note = pinnedOf(ctx.doc, args.id, 'note');
+  const note = pinnedOf(ctx.doc, args.id, 'note', ctx.kinds);
   if (!note || isLocked(ctx, args.id)) return NOTHING;
   const lifeline = args.lifeline ?? (note.node.lifeline as Id);
   if (lifeline !== note.node.lifeline) {
-    const to = lifelineOf(ctx.doc, lifeline);
+    const to = lifelineOf(ctx.doc, lifeline, ctx.kinds);
     if (!to || to.seq.region !== note.seq.region) return NOTHING;
     if (isLocked(ctx, lifeline)) return NOTHING;
   }
@@ -356,7 +356,7 @@ export const moveNote: Command<MoveNoteArgs> = (ctx, args) => {
   let to = args.lifelineTo;
   if (to === undefined && note.node.lifelineTo !== undefined)
     to = note.node.lifelineTo === lifeline ? null : note.node.lifelineTo;
-  const pins = notePins(ctx.doc, note.seq, lifeline, to, args.side);
+  const pins = notePins(note.seq, lifeline, to, args.side);
   if (!pins) return NOTHING;
   if (args.index !== undefined)
     pins.set.messageRange = noteRange(

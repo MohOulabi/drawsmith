@@ -1,0 +1,77 @@
+---
+title: Give a kind keys, a menu and an inspector
+description: Bind keys to a kind's commands, add rows to the context menu and the inspector, put buttons on the canvas, and give it all in a second language. The fifth of eight pages that build a roadmap kind.
+---
+
+By the end of this page Enter adds a stage, the context menu marks a stage done, the inspector sets a stage's status and length, a plus after the last stage adds another, and a button shows the whole editor, the roadmap's words included, in Arabic.
+
+This builds on [Let people add and connect things in a kind](/docs/guides/kind-adding).
+
+## Is this the one you want?
+
+- **Use this** for keys, menu rows and inspector rows that only mean something in your kind. They show only while the selection lies in a roadmap.
+- **Keys for the whole editor?** [Change the keyboard shortcuts](/docs/guides/shortcuts).
+- **The editor's own words in another language?** [Translate the editor](/docs/guides/translate).
+
+## What you need
+
+- The roadmap from [the page before](/docs/guides/kind-adding).
+
+## The example
+
+<Example name='kind-commands' />
+
+Change `lib/roadmap.ts`, `lib/roadmap-commands.ts` and `app/roadmap/roadmap-editor.tsx`, and make `lib/roadmap-arabic.ts`.
+
+## Steps
+
+**1. Add a command to bind.** `setStatus` sets the status of the selected stages, in <Lines example='kind-commands' file='lib/roadmap-commands.ts' mark='setStatus' />.
+
+**2. Bind keys.** `keys` maps a chord to a command's short name, in <Lines example='kind-commands' file='lib/roadmap.ts' mark='keys' />. Enter adds a stage after the selected one, and Shift with Enter a milestone. Inside a roadmap these win over the editor's own keys for the same chord. `kindKeysTaken` from `@drawsmith/react/edit` lists the editor's own keys a kind's keys take over, so a key such as D, which elsewhere arms a diamond, is not taken by accident.
+
+**3. Add menu rows.** Each row of `menu` names a command, its arguments and, when the command's own word will not do, the word to show, in <Lines example='kind-commands' file='lib/roadmap.ts' mark='menu' />. The rows come first in the context menu while the selection lies in a roadmap.
+
+**4. Add inspector rows.** Each row of `panel` is a field with a type from a short list, how to read it from a selected element and the command that writes it, in <Lines example='kind-commands' file='lib/roadmap.ts' mark='panel' />. `read` gives undefined for a milestone, so the rows show only for stages. With several stages selected, a row whose values differ shows as mixed, and a change writes all of them as one undo step.
+
+**5. Put buttons on the canvas.** `handles` gives the length square from before, and now a plus after the last stage that runs `addStage`, in <Lines example='kind-commands' file='lib/roadmap.ts' mark='handles' />. A handle with `run` is a button, and one with `grip` starts a move.
+
+**6. Tell a screen reader.** `describe` adds sentences to what the editor says about the whole diagram, in <Lines example='kind-commands' file='lib/roadmap.ts' mark='describe' />. The word `keysHelp` is said once when the canvas takes the keyboard, so people know the roadmap's keys.
+
+**7. Name everything in `words`.** A command's word is its short name, a menu row's is its `label`, a handle's is its `name`, and the inspector's field names and choices are words too, in <Lines example='kind-commands' file='lib/roadmap.ts' mark='words' />.
+
+**8. Give the words in Arabic.** The editor's labels hold a host's words for each kind under `kinds`, by the kind's name, in <Lines example='kind-commands' file='lib/roadmap-arabic.ts' mark='words' />. Lay them over the editor's own Arabic words, in <Lines example='kind-commands' file='lib/roadmap-arabic.ts' mark='labels' />, and pass them with `dir`, in <Lines example='kind-commands' file='app/roadmap/roadmap-editor.tsx' mark='language' />.
+
+## Check it works
+
+1. Select Beta and press Enter. A dashed New stage appears after Beta and is selected.
+2. Right-click Beta and choose Mark done. Beta turns solid teal. Right-click it again: Mark done is greyed out, since Beta is done.
+3. Select Build and open the inspector. Status shows Doing and Length shows 5. Set Length to 7. Build grows.
+4. Select the last stage. A plus shows after it. Press it, and a stage is added at the end.
+5. Press Show in Arabic. The editor turns to Arabic and reads from the right. Right-click a stage: the rows read in Arabic. Drag the length square of a selected stage: the editor says the weeks in Arabic.
+
+## If it does not work
+
+- **A row shows its key, such as `markDone`, in place of words.** The kind's `words` has no entry of that name.
+- **Enter edits the stage's name.** The selection is not inside the roadmap, or `keys` names a command the kind does not have.
+- **The Arabic words do not show.** The key under `kinds` must be the kind's full name, `custom:roadmap`.
+
+## Options
+
+- **Arrow keys that walk.** A key may be `{ walk: 'left' }`, and `editing.walk` says where each arrow goes.
+- **Editor actions in the menu.** A row may give `action` in place of a command, one of the editor's own selection actions.
+- **Sections.** An inspector row may name a `section`, the heading it stands under.
+- **A row that can be reset.** `isSet` makes a row show Set or Automatic, with a Reset that writes null.
+
+## What this does not do
+
+- A kind's handles are data, never components. Their look is the editor's.
+- The words of a kind's rules and text are not translated by `kinds`. They are written in your code.
+- `dir` turns the editor, not the roadmap. The stages still run left to right, because the kind's layout places them so. The layout is told how the page reads, as `reading` in its options, so a layout could run them from the right where it is `rtl`.
+
+## Reference used
+
+- [`KindMenuRow`](/docs/reference/core/kinds#KindMenuRow), [`KindPanelRow`](/docs/reference/core/kinds#KindPanelRow), [`KindHandle`](/docs/reference/core/kinds#KindHandle) and [`KindKey`](/docs/reference/core/kinds#KindKey), from `@drawsmith/core`
+
+## Next
+
+- [Read and write a kind as text](/docs/guides/kind-text).

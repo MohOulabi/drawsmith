@@ -105,6 +105,9 @@ export interface KindNodeOption {
   readonly label: string;
   /** The node to add: what a rail item places. */
   readonly spec: NodeSpec;
+  /** The icon the kind gives it, by its name in the editor's icon sets,
+   *  which a rail item shows. Absent: none. */
+  readonly icon?: string;
 }
 
 const NONE: readonly never[] = Object.freeze([]);
@@ -444,7 +447,9 @@ export function useKindNodes(): readonly KindNodeOption[] {
                 ...(node.w === undefined ? {} : { w: node.w }),
                 ...(node.h === undefined ? {} : { h: node.h }),
                 ...(node.style === undefined ? {} : { style: node.style }),
+                ...(node.icon === undefined ? {} : { icon: node.icon }),
               },
+              ...(node.icon === undefined ? {} : { icon: node.icon }),
             },
           ]
         : []

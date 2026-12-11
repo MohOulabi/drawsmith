@@ -32,6 +32,48 @@ A group with `layout` places its members by a rule of its own, and is then a reg
 | `stack: { "axis": "down" }` | The older form, read as `layout: { "name": "stack", "axis": "down" }` with a `converted` note. |
 | A rule a reader does not know | The whole `layout` is kept under `meta`, and the group is read as a plain group. |
 
+## Dashed and dotted outlines and a frame's room
+
+A node's and a group's `style` take `dash`, the same word a line takes. True draws the outline dashed in the theme's dash for lines, and a frame in the theme's dash for frames when the theme has one. Only the outline is dashed, so the lines inside a shape stay solid, and so does a shadow.
+
+| Field | Absent | `true` | `false` |
+| --- | --- | --- | --- |
+| A node's `style.dash` | Solid | Dashed | Solid |
+| A group's `style.dash` | As the theme draws frames | Dashed | Solid, whatever the theme says |
+
+Beside `dash`, a node's `style`, a group's `style` and a line take `dashStyle`, which says how a dashed outline or line is broken: `dashed` in the theme's dash, or `dotted` in the theme's dot. Left out, it is `dashed`, so a document that never names it draws as it always has. It changes nothing while the outline or line is solid.
+
+| `dashStyle` | Drawn with | The default theme |
+| --- | --- | --- |
+| Absent or `dashed` | The theme's `edge.dash`, or for a frame its `frame.dash` when that is set | `4 4` |
+| `dotted` | The theme's `edge.dot`, or for a frame its `frame.dot` when that is set | `1.5 3` |
+
+<Example name='dash-styles' />
+
+Each column of the example is one look. Solid writes nothing. Dashed is `"dash": true` on the frame's `style`, on each node's `style` and on the line. Dotted adds `"dashStyle": "dotted"` beside each of them, in `app/outlines.json`.
+
+A dotted line written as `{ "id": "e1", "from": "a", "to": "b", "dash": true, "dashStyle": "dotted" }` is drawn in dots, and so is its outline in an SVG, a PNG and a PDF. Lines that run into one point together share it only when they are dashed the same way, so a dotted line never merges with a dashed one.
+
+A group's `style.padding` is the room between its frame and what it holds, one number for every side or `{ "t", "r", "b", "l" }` as a node's `padding` is. With a title, the top is the room below the title. Without it a frame keeps 16 on every side and 10 below its title. Layout, stacks, tidying and the editor's fitting all read it, and a group that holds nothing is drawn at its own bounds.
+
+A frame written with `"style": { "dash": true, "padding": 24 }` is dashed and keeps 24 on every side.
+
+Mermaid reads and writes `stroke-dasharray` on a node or a subgraph as `dash`, and draw.io reads and writes `dashed=1`. A `stroke-dasharray` of short dashes, such as `1 4`, is read as `dotted` and dots are written as `1.5 3`, on a flowchart line in its `linkStyle`. Mermaid's dotted link `-.->` is still read as a dashed line, because Mermaid draws it in dashes. Mermaid's other types have no word for a dotted line, so it is written dashed with a `dropped` warning. draw.io's own dotted patterns, a `dashPattern` of `1 1`, `1 2` or `1 4` on a dashed cell, are read as `dotted`, and dots are written as `1 2`. Mermaid has no word for a frame's padding, so writing one there gives a `dropped` warning. A draw.io file holds the frame where it is drawn, padding and all.
+
+## Mirrored nodes
+
+A node's `flipX` mirrors it left to right and `flipY` mirrors it top to bottom, both about the middle of its box. The box stays where it is. What is mirrored is the outline, the lines and paths a shape of your own draws, its named ports, and the sides and places a line names, so a line that names `left` on a node mirrored left to right leaves by the right of its box. The words and the icon are never mirrored and read as ever. The label is laid out in its own room mirrored, so a shape whose label sits in its right half has it in its left half. A word a shape of your own draws keeps reading upright, hung from its point mirrored, and on a node mirrored top to bottom it moves by about the height of its letters.
+
+| Fields | How it is drawn |
+| --- | --- |
+| `flipX: true` | Mirrored left to right |
+| `flipY: true` | Mirrored top to bottom |
+| Both | Turned half way round, as `angle: 180` would draw it, but with its words upright |
+| With an `angle` | Mirrored first, then turned |
+| Absent or `false` | As drawn without them |
+
+A flip is kept and not drawn where an angle is not drawn, on words alone (`shape: "text"`), on an icon (`shape: "icon"`), on a box with compartments, and on a shape of your own whose definition says `flips: false`. The drawing's warnings say `flip-not-drawn` for these, except for the members of a stack.
+
 ## The rows of a class or entity box
 
 A node with `compartments` is drawn as a box with a title and parts under it. Each part is a list of rows, and each row is one string.
@@ -44,6 +86,8 @@ A node with `compartments` is drawn as a box with a title and parts under it. Ea
 | `"PK\t\tint"` | An empty middle cell, written as two tabs. |
 | `"PK  id    uuid"` | The older padded form. Rows with no tab whose words are parted by two or more spaces are a table too. When they line up, they are cut where the columns start. When they do not, each row is cut at its own runs of spaces. |
 | `"+name: String"` | Any other row is one line, wrapped when it is long. |
+
+In the editor, a click on a row of a selected box selects the row, and Alt+Enter goes into its first row. The arrows then go from row to row, Alt with an arrow moves the row, Enter adds one after it, Delete removes it and Escape goes back to the box. With a row selected, F2 or a double click on a cell opens a field over that cell, and typing a letter starts its first cell. Enter keeps what was typed as one undo step, Escape cancels, and Tab and Shift+Tab go to the next or previous cell, row after row ([Keys](/docs/reference/keys)).
 
 Write new tables with tabs. An empty cell keeps its place, so the columns after it never move, and a name may hold two spaces in a row.
 

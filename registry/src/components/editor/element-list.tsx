@@ -293,19 +293,28 @@ function NodeGlyph(): React.JSX.Element {
   );
 }
 
-/** A node that is its icon: the icon it names, as the canvas draws it,
- *  or the plain node mark while it names none the editor has. */
-function NodeIcon({ id }: { id: Id }): React.JSX.Element {
+/** A node by the icon it names, as the canvas draws it, when the editor
+ *  has that icon: a step of a workflow reads by its icon, not by the box
+ *  round it. Otherwise `fallback`. */
+function NodeIcon({
+  id,
+  fallback,
+}: {
+  id: Id;
+  fallback: React.ReactNode;
+}): React.JSX.Element {
   const icons = useIcons();
   const name = useNode(id)?.icon;
   const glyph = name ? icons.glyph(name) : undefined;
-  return glyph ? <IconPicture glyph={glyph} size={16} /> : <NodeGlyph />;
+  return glyph ? (
+    <span data-icon={name} className='contents'>
+      <IconPicture glyph={glyph} size={16} />
+    </span>
+  ) : (
+    <>{fallback}</>
+  );
 }
 
-/** The element's own small picture: a node's shape, drawn from the node
- *  it is (a lifeline as its head over its dashed line, a text element as
- *  a letter, a node that is its icon as that icon, and any shape with no
- *  picture as a plain node mark); a line for an edge; a frame's glyph. */
 function Picture({
   item,
   shapes,
@@ -316,10 +325,19 @@ function Picture({
   if (item.kind === 'node') {
     if (item.shape === 'lifeline') return <LifelineGlyph />;
     if (item.shape === 'text') return <TextIcon size={16} data-glyph='text' />;
-    if (item.shape === 'icon') return <NodeIcon id={item.id} />;
     const shape = shapes.get(item.shape ?? 'rect');
-    if (shape) return <ShapePreview shape={shape} size={16} />;
-    return <NodeGlyph />;
+    return (
+      <NodeIcon
+        id={item.id}
+        fallback={
+          shape && item.shape !== 'icon' ? (
+            <ShapePreview shape={shape} size={16} />
+          ) : (
+            <NodeGlyph />
+          )
+        }
+      />
+    );
   }
   if (item.kind === 'group' && item.frame) return <FrameIcon size={16} />;
   // A group that is not drawn: a dashed outline round nothing.

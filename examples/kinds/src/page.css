@@ -67,3 +67,10 @@ footer {
 #said {
   margin-left: auto;
 }
+/* A kind with no text of its own has no text beside the picture. */
+aside[hidden] {
+  display: none;
+}
+main:has(aside[hidden]) {
+  grid-template-columns: 1fr;
+}

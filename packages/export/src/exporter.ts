@@ -10,6 +10,7 @@ import type {
   Id,
   ShapeDefinition,
 } from '@drawsmith/core';
+import type { DiagramFile } from '@drawsmith/core/file';
 import type { FontSet } from '@drawsmith/core/font-set';
 import type { Scene, Theme } from '@drawsmith/core/svg';
 
@@ -47,7 +48,17 @@ export interface ExportContext {
    *  exporter declares none and reads none; the PDF exporter reads its
    *  page. */
   readonly inputs: Readonly<Record<string, string | number | boolean>>;
+  /** The file of pages the document is a page of, given only to an
+   *  exporter whose `pages` is `every`, and only when the whole diagram
+   *  is exported; absent when the editor shows one document. Such an
+   *  exporter writes every page of it, each drawn from its document. */
+  readonly file?: DiagramFile | undefined;
 }
+
+/** What of a file of pages an exporter writes: `every` page, from the
+ *  context's `file`. An exporter that leaves it out writes the page
+ *  shown. */
+export type ExportPages = 'every';
 
 /** The choices of an export dialog a picture exporter takes:
  *  `background`, `colors`, `scale` and `marks` (the canvas's live states),

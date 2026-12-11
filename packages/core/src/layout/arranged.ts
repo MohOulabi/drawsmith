@@ -24,13 +24,7 @@ import type {
 import type { DiagramDoc, Id } from '../model/types';
 import type { ShapeRegistry } from '../shapes/registry';
 import { finish } from './finish';
-import {
-  frameInsets,
-  frameMinWidth,
-  type Prepared,
-  prepare,
-  turned,
-} from './graph';
+import { frameLeast, frameRoom, type Prepared, prepare, turned } from './graph';
 import type { LayoutDocOptions, LayoutDocResult } from './layout-doc';
 import { type LayoutNote, layoutNote } from './notes';
 import type { PlacedBoxes } from './positioned';
@@ -117,10 +111,11 @@ export function placeKept(
     });
   const frames: ArrangeFrame[] = p.groups.map(g => {
     const title = p.titles.get(g.id);
+    const pad = p.padding.get(g.id);
     const f: ArrangeFrame = {
       id: g.id,
-      pad: frameInsets(title),
-      minW: frameMinWidth(title),
+      pad: frameRoom(title, pad),
+      minW: frameLeast(title, pad),
     };
     const parent = p.groupParent.get(g.id);
     if (parent !== undefined) f.frame = parent;
@@ -155,16 +150,15 @@ export function placeKept(
     if (angle === undefined) return turned(p, { id, x, y, w, h });
     const at = start.get(id);
     if (at && at.room.x === x && at.room.y === y)
-      return { id, ...at.own, angle };
+      return turned(p, { id, ...at.own });
     const s = p.nodeSize.get(id) as { w: number; h: number };
-    return {
+    return turned(p, {
       id,
       x: x + (w - s.w) / 2,
       y: y + (h - s.h) / 2,
       w: s.w,
       h: s.h,
-      angle,
-    };
+    });
   });
   const frameBox = new Map(out.frames.map(f => [f.id, f]));
   const groups: GroupBox[] = [];

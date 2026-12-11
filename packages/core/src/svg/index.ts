@@ -31,8 +31,22 @@ export {
   turnedWay,
 } from '../geometry/angle';
 export {
+  contentToPage,
+  type Flips,
+  flipFields,
+  isFlipped,
+  mirrorAt,
+  mirrorSide,
+  mirrorWay,
+  pageToContent,
+  sameFlips,
+} from '../geometry/flip';
+export {
   angleOf,
   anglesOf,
+  type FlipShapes,
+  flipOf,
+  flipsOf,
   mayTurn,
   type TurnRefusal,
   turnRefusal,
@@ -58,6 +72,7 @@ export {
   writeRows,
 } from '../model/rows';
 export { isSeated, stackOf } from '../model/stack';
+export { mirroredPath } from '../shapes/mirror';
 export {
   type ColorMode,
   type Colors,
@@ -75,6 +90,8 @@ export {
   type NodeTheme,
   type SequenceTheme,
   type Shadow,
+  type Swatch,
+  type SwatchColors,
   scopedThemeCss,
   shadowLooks,
   shadowVariables,
@@ -83,6 +100,7 @@ export {
   type ThemeColors,
   type ThemeOverrides,
   themeCss,
+  themeSwatches,
   themeVariables,
 } from '../theme';
 export type {
@@ -104,7 +122,11 @@ export {
   type ReadGlyph,
 } from './icons';
 export { innerBox } from './measure/fit';
-export { type KindLookContext, kindLookOf } from './measure/kind-look';
+export {
+  type KindLookContext,
+  kindLookOf,
+  shapeByKind,
+} from './measure/kind-look';
 export {
   type CompartmentText,
   type EdgeText,

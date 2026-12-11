@@ -234,6 +234,25 @@ export class Buckets {
   }
 }
 
+/** How many times two routes cross: a level stretch of one through an
+ *  upright stretch of the other, away from both stretches' ends. */
+export function crossCount(a: Point[], b: Point[]): number {
+  let n = 0;
+  for (let i = 1; i < a.length; i++)
+    for (let j = 1; j < b.length; j++) {
+      let [p, q, r, s] = [a[i - 1], a[i], b[j - 1], b[j]] as Point[];
+      if (p.x === q.x) [p, q, r, s] = [r, s, p, q];
+      if (
+        p.y === q.y &&
+        r.x === s.x &&
+        (r.x - p.x) * (r.x - q.x) < 0 &&
+        (p.y - r.y) * (p.y - s.y) < 0
+      )
+        n++;
+    }
+  return n;
+}
+
 /** Along a side: y for left and right, x for top and bottom. */
 export function lat(p: Point, s: number): number {
   return s & 1 ? p.x : p.y;

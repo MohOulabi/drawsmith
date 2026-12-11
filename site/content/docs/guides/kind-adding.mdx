@@ -1,0 +1,74 @@
+---
+title: Let people add and connect things in a kind
+description: Say where a new thing lands, which lines a kind allows, what a thing cannot be without, and what delete and paste do in a kind of your own. The fourth of eight pages that build a roadmap kind.
+---
+
+By the end of this page the editor's rail offers a stage and a milestone, a milestone placed on a stage belongs to it, a line can only join a stage to a later one, and deleting a stage moves its milestones to the stage before.
+
+This builds on [Let people move things in a kind](/docs/guides/kind-moves).
+
+## Is this the one you want?
+
+- **Use this** when a new thing's place, or a line's ends, follow rules of your kind.
+- **Only refusing some lines in an ordinary diagram?** `canConnect` does that, in [Decide who can do what](/docs/guides/permissions).
+
+## What you need
+
+- The roadmap from [the page before](/docs/guides/kind-moves).
+
+## The example
+
+<Example name='kind-adding' />
+
+Change `lib/roadmap.ts` and `lib/roadmap-commands.ts`.
+
+## Steps
+
+**1. Offer the kind's things.** `nodes` names what the rail offers while a roadmap is open, each a shape and a label, in <Lines example='kind-adding' file='lib/roadmap.ts' mark='nodes' />.
+
+**2. Say where a new thing lands.** `editing.add` is asked when a node is placed or dragged into the roadmap. A pill becomes a milestone of the stage under the pointer, and anything else a stage after it, in <Lines example='kind-adding' file='lib/roadmap.ts' mark='add' />. The answer is a landing, as a move's is, so the stage it lands on is outlined while the node is held there.
+
+**3. Write the commands that add.** `addStage` puts a stage at a turn, with its weeks and status, and selects it, in <Lines example='kind-adding' file='lib/roadmap-commands.ts' mark='addStage' />. `unit.newId` gives an id the document does not use yet. `addMilestone` does the same for a milestone, in <Lines example='kind-adding' file='lib/roadmap-commands.ts' mark='addMilestone' />.
+
+**4. Say which lines are allowed.** `connectsFrom` lets a line start only at a stage, and `connect` says what a line ending under the pointer would do, in <Lines example='kind-adding' file='lib/roadmap.ts' mark='connect' />. A line to a milestone, or back to an earlier stage, gets a word that says why and no `run`, so nothing is drawn. Otherwise it runs `link`, in <Lines example='kind-adding' file='lib/roadmap-commands.ts' mark='link' />.
+
+**5. Say what a thing cannot be without.** `needs` gives the ids an element cannot be without, here a milestone's stage, in <Lines example='kind-adding' file='lib/roadmap.ts' mark='needs' />. Delete a stage and its milestones go with it in the same step, and a paste leaves out a milestone whose stage is not there. `idFields` says `meta.stage` holds an id, so a copy of a stage takes its milestones along and they name the copy, with nothing more to write.
+
+**6. Write the kind's own delete.** A milestone of a deleted stage should move to the stage before, not go. A command named `deleteElements` takes the place of the editor's delete inside a roadmap, in <Lines example='kind-adding' file='lib/roadmap-commands.ts' mark='deleteElements' />. It works out where each milestone moves, and `ctx.builtin` runs the editor's own delete after those moves, as one undo step, so `needs` finds nothing lacking.
+
+**7. Write the kind's own paste.** A milestone pasted without its stage should land under the stage that is selected. `paste` here points such a milestone at that stage and hands the rest to `ctx.builtin`, in <Lines example='kind-adding' file='lib/roadmap-commands.ts' mark='paste' />. Duplicate needs nothing of its own: `idFields` keeps the copies together.
+
+## Check it works
+
+1. Choose Milestone near the end of the rail and click on Design. A pill named Milestone appears under the end of Design.
+2. Choose Stage in the rail and click on Beta. A dashed New stage appears after Beta.
+3. Press L for the line tool and drag from Design to Launch. A line appears over the row. Drag from Launch back to Design. The editor says a stage can only wait for one before it, and nothing is drawn.
+4. Select Build and press Delete. First demo moves under Design, and the line from Build goes.
+5. Select Design, hold Shift and click its milestone, then press Ctrl+D, or Cmd+D on a Mac. A copy of Design comes at the end of the row, with a copy of the milestone under it.
+
+## If it does not work
+
+- **A milestone placed on a stage becomes a stage.** `add` reads the node's shape. Check the shape in `nodes` is the one `add` looks for.
+- **Deleting a stage takes its milestones too.** The kind's `deleteElements` is not in `commands`, or it gave `ctx.builtin` no moves in `before`.
+- **A copied stage's milestones stay with the old stage.** `idFields` is missing `meta.stage`.
+
+## Options
+
+- **Replaceable commands.** `deleteElements`, `duplicate` and `paste` are the editor's commands a kind may replace. Each runs only when everything it acts on lies in one roadmap. `ctx.builtin(args, { before, after })` runs the editor's own, with ops of yours before or after it.
+- **A link to something not copied.** A field in `idFields` that names something left out of the copy keeps the id as written. Where that id names nothing, `needs` leaves the copy out.
+- **A preview.** A `connect` landing may give `preview`, the points of the line it would draw.
+
+## What this does not do
+
+- `needs` does not stop a person deleting a stage. It says what goes with it.
+- A command gets the document, not the picture. One that needs boxes takes them in its arguments.
+
+## Reference used
+
+- [`KindEditing`](/docs/reference/core/kinds#KindEditing) and [`KindNode`](/docs/reference/core/kinds#KindNode), from `@drawsmith/core`
+- [`deleteElements`](/docs/reference/command-list#command-deleteelements) and [`paste`](/docs/reference/command-list#command-paste), the editor's own commands
+- [`KindForm`](/docs/reference/core/command-reads#KindForm), the kind's own form of one, from `@drawsmith/core/edit`
+
+## Next
+
+- [Give a kind keys, a menu and an inspector](/docs/guides/kind-commands).

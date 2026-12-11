@@ -1,14 +1,20 @@
 /*
- * A flat SVG to the bytes of a one-page PDF: the page laid out, the text
- * laid out (fonts loaded and lines shaped, which is the only part that
- * waits), then everything drawn and written. The entry gives the fonts;
- * this file reads no file and loads no module.
+ * Flat SVGs to the bytes of a PDF, a page each: the pages laid out, the
+ * text laid out (fonts loaded and lines shaped, which is the only part
+ * that waits), then everything drawn and written. The entry gives the
+ * fonts; this file reads no file and loads no module.
  */
 import type { Theme } from '@drawsmith/core/svg';
 import type { FlattenFonts } from '../flatten/fonts';
 import { attr, parseXml, type XmlElement } from '../flatten/xml';
 import { flatFor, rootOf, sizeOf } from '../png/prepare';
-import { type FontWriter, svgTitle, writeDocument } from './document';
+import {
+  type FontWriter,
+  type LinkTarget,
+  svgTitle,
+  type WrittenPage,
+  writeDocument,
+} from './document';
 import { drawSvg, type TextLayouts } from './draw';
 import { layoutPage, type PdfPaper } from './page';
 
@@ -32,6 +38,20 @@ export type LayoutText = (root: XmlElement) => Promise<{
   fonts: FontWriter;
   lang: string;
 }>;
+
+/** Lays out the text of several roots, a page each, with one set of
+ *  fonts for them all. */
+export type LayoutPages = (roots: readonly XmlElement[]) => Promise<{
+  pages: { layouts: TextLayouts; lang: string }[];
+  fonts: FontWriter;
+}>;
+
+/** What `writePdfPages` is told beyond `writePdf`: a bookmark a page,
+ *  and where links go. */
+export interface WritePagesSettings extends WritePdfSettings {
+  outline?: readonly string[] | undefined;
+  target?: LinkTarget | undefined;
+}
 
 /** The flat SVG and its root, with the colour a flat SVG asked to have
  *  painted beneath it drawn in as its first element. */
@@ -95,30 +115,72 @@ export async function writePdf(
   width: number;
   height: number;
 }> {
-  const { w, h } = sizeOf(root);
-  const layout = layoutPage(settings.paper, viewBoxOf(root, w, h), w, h);
-  const laid = text
-    ? await text(root)
-    : { layouts: new Map(), fonts: undefined, lang: '' };
-  const drawn = drawSvg(
-    root,
-    layout.base,
-    [layout.width, layout.height],
-    laid.layouts
+  const { pdf, pages } = await writePdfPages(
+    [root],
+    settings,
+    text
+      ? async ([r]) => {
+          const laid = await text(r as XmlElement);
+          return {
+            pages: [{ layouts: laid.layouts, lang: laid.lang }],
+            fonts: laid.fonts,
+          };
+        }
+      : undefined
   );
+  const size = pages[0] as { width: number; height: number };
+  return { pdf, width: size.width, height: size.height };
+}
+
+/** The PDF of flat SVG roots, a page each, and each page's size in
+ *  points. The title and the language are the settings', else the first
+ *  page's own. */
+export async function writePdfPages(
+  roots: readonly XmlElement[],
+  settings: WritePagesSettings,
+  text: LayoutPages | undefined
+): Promise<{
+  pdf: Uint8Array<ArrayBuffer>;
+  pages: { width: number; height: number }[];
+}> {
+  const layouts = roots.map(root => {
+    const { w, h } = sizeOf(root);
+    return layoutPage(settings.paper, viewBoxOf(root, w, h), w, h);
+  });
+  const laid = text
+    ? await text(roots)
+    : {
+        pages: roots.map(() => ({ layouts: new Map(), lang: '' })),
+        fonts: undefined,
+      };
+  const written: WrittenPage[] = roots.map((root, i) => {
+    const layout = layouts[i] as (typeof layouts)[number];
+    return {
+      layout,
+      drawn: drawSvg(
+        root,
+        layout.base,
+        [layout.width, layout.height],
+        (laid.pages[i] as (typeof laid.pages)[number]).layouts
+      ),
+    };
+  });
   const pdf = await writeDocument(
-    drawn,
-    layout,
+    written,
     {
-      title: settings.title ?? svgTitle(root),
-      lang: settings.lang ?? laid.lang,
+      title: settings.title ?? svgTitle(roots[0] as XmlElement),
+      lang: settings.lang ?? laid.pages[0]?.lang ?? '',
       date: settings.date,
+      outline: settings.outline,
     },
-    laid.fonts
+    laid.fonts,
+    settings.target
   );
   return {
     pdf,
-    width: layout.width * layout.userUnit,
-    height: layout.height * layout.userUnit,
+    pages: layouts.map(l => ({
+      width: l.width * l.userUnit,
+      height: l.height * l.userUnit,
+    })),
   };
 }

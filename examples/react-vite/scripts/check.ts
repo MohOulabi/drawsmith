@@ -415,7 +415,8 @@ try {
   >('window.__firstPaint');
   const viewCount = Math.max(0, ...painted.map(f => f.views.length));
   const firstPaint: string[] = [];
-  let paintedOk = viewCount === 5;
+  // The playground and the eight in the article.
+  let paintedOk = viewCount === 9;
   for (let v = 0; v < viewCount; v++) {
     const seen = painted
       .map(f => ({ t: f.t, view: f.views[v] }))
@@ -1364,16 +1365,17 @@ try {
       // At most one frame in twenty dropped, at the display's rate.
       return {
         busy: run.busy,
-        ok:
+        timely:
           percentile(gaps, 50) <= interval * 1.05 &&
           percentile(gaps, 95) <= interval * 2.05,
+        intervals: gaps,
       };
     });
     check(
       'panning 2,000 nodes at 100% holds 60 frames a second',
       pan.ok,
       `work ${pan.detail}; gaps between frames median ${percentile(gaps, 50).toFixed(1)} ms, p95 ${percentile(gaps, 95).toFixed(1)} ms at a display interval of ${interval.toFixed(1)} ms`,
-      { timing: true }
+      { timing: true, starved: pan.starved }
     );
     await shot('13-large-at-100');
 
@@ -1456,7 +1458,7 @@ try {
       'and holds 60 frames a second at 2,000 nodes',
       markFrames.ok,
       markFrames.detail,
-      { timing: markFrames.rest }
+      { timing: markFrames.rest, starved: markFrames.starved }
     );
     // From far away: zoom out with the wheel until the nodes are merged.
     const lone = await evaluate<string>(
@@ -1613,7 +1615,7 @@ try {
       'zooming from 50% to 1% and back crosses every level with no long frame (longest at or under 16.7 ms)',
       sweep.ok,
       sweep.detail.replace('p100', 'longest'),
-      { timing: true }
+      { timing: true, starved: sweep.starved }
     );
 
     const stops: [number, string][] = [
@@ -1749,7 +1751,7 @@ try {
         `${kind === 'pan' ? 'panning' : 'zooming'} all 2,000 services, fitted, holds 60 frames a second`,
         held.ok,
         held.detail,
-        { timing: true }
+        { timing: true, starved: held.starved }
       );
     }
   }
@@ -1763,7 +1765,7 @@ try {
   await need(
     `[...document.querySelectorAll('${ART}')].every(d => d.dataset.drawsmithStatus === 'ok')`
   );
-  check('four diagrams sit in the article', count === 4, String(count));
+  check('eight diagrams sit in the article', count === 8, String(count));
   await evaluate(
     `document.querySelectorAll('${ART}')[1].scrollIntoView({ block: 'center' })`
   );
@@ -1867,6 +1869,20 @@ try {
     Object.entries(shrunk)
       .map(([name, [w, h]]) => `${name} ${w} by ${h}`)
       .join(', ')
+  );
+  // The same, for diagrams drawn in such boxes from the start.
+  const fresh = await evaluate<[string, number, number, number][]>(
+    `[...document.querySelectorAll('.shrinks .drawsmith-view')].map(d => {
+      const r = d.getBoundingClientRect();
+      const g = d.querySelector('.drawsmith-diagram > g').getBoundingClientRect();
+      return [d.closest('.shrinks').dataset.box, Math.round(r.width), Math.round(r.height), Math.round(g.width)];
+    })`
+  );
+  check(
+    'a diagram drawn in a box that shrinks to its content from the start is drawn at its width',
+    fresh.length === 4 &&
+      fresh.every(([, w, h, g]) => w > 400 && h > 20 && g > w * 0.9),
+    fresh.map(([name, w, h]) => `${name} ${w} by ${h}`).join(', ')
   );
   await evaluate(
     `document.querySelectorAll('${ART}')[2].scrollIntoView({ block: 'center' })`

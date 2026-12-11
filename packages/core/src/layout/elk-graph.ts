@@ -12,7 +12,8 @@
    document ids can be any string, and the suffixes for ports and labels
    must never collide with one. */
 
-import { rotatedBounds } from '../geometry/angle';
+import { type Rotated, rotatedBounds } from '../geometry/angle';
+import type { Flips } from '../geometry/flip';
 import type {
   EdgePath,
   Geometry,
@@ -43,8 +44,8 @@ import { endOnFrame } from './frame-ends';
 import { type FreshFrames, pushed } from './fresh-frames';
 import {
   ancestry,
-  frameInsets,
-  frameMinWidth,
+  frameLeast,
+  frameRoom,
   type Prepared,
   turned,
 } from './graph';
@@ -141,8 +142,9 @@ export function buildElkGraph(
     const own = elkId.get(id) as string;
     const node = nodeById.get(id);
     if (!node) return own;
-    // A turned node's port faces the page side its own side turns to.
-    const side = portSide(shapes, node, port, p.angles.get(id));
+    // A mirrored or turned node's port faces the page side its own side
+    // is drawn on.
+    const side = portSide(shapes, node, port, turned(p, { id }));
     if (!side) return own;
     // A port of its own for each end, so the ends on a side share it
     // about its middle (see `PORT_OPTIONS`) rather than meeting at one
@@ -263,8 +265,9 @@ export function buildElkGraph(
       };
     }
     const title = p.titles.get(id);
-    const [t, r, b, l] = frameInsets(title);
-    const minW = frameMinWidth(title);
+    const pad = p.padding.get(id);
+    const [t, r, b, l] = frameRoom(title, pad);
+    const minW = frameLeast(title, pad);
     return {
       id: own,
       children: (children.get(id) ?? []).map(make),
@@ -297,19 +300,21 @@ function slotSize(p: Prepared, id: Id): Size | undefined {
   return { w: b.w, h: b.h };
 }
 
-/** A node's own box with its angle, in the middle of the slot `slot` the
- *  layout gave it; the slot itself for a node that is not turned. */
-function inSlot(p: Prepared, id: Id, slot: Rect): Rect & { angle?: number } {
+/** A node's own box with its angle and flips, in the middle of the slot
+ *  `slot` the layout gave it; the slot itself for a node that is not
+ *  turned. */
+function inSlot(p: Prepared, id: Id, slot: Rect): Rect & Rotated & Flips {
   const angle = p.angles.get(id);
   const size = p.nodeSize.get(id);
-  if (angle === undefined || !size) return slot;
-  return {
+  const { x, y, w, h } = slot;
+  if (angle === undefined || !size) return turned(p, { id, x, y, w, h });
+  return turned(p, {
+    id,
     x: slot.x + (slot.w - size.w) / 2,
     y: slot.y + (slot.h - size.h) / 2,
     w: size.w,
     h: size.h,
-    angle,
-  };
+  });
 }
 
 /** The clearance the router keeps between what neighbouring ends draw:
@@ -506,7 +511,7 @@ export function readElkGraph(
   /* ELK placed each node's slot, which for a turned node is its bounds:
      its own box stands in the middle, turned, and its lines end on its
      turned outline. */
-  const own = new Map<Id, Rect & { angle?: number }>();
+  const own = new Map<Id, Rect & Rotated & Flips>();
   for (const [id, slot] of nodeBoxes) own.set(id, inSlot(p, id, slot));
   const move = (q: ElkPoint): ElkPoint => {
     let { x, y } = q;

@@ -2,8 +2,10 @@
    types its functions are written against. */
 
 export {
+  type AnyKindTypes,
   defineKind,
   type Kind,
+  type KindBuiltinLayout,
   type KindEditing,
   type KindEntries,
   type KindFieldType,

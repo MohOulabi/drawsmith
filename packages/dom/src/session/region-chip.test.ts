@@ -3,7 +3,7 @@ import type { DiagramDoc, Point, Rect } from '@drawsmith/core';
 import { setHidden } from '@drawsmith/core/edit';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_LABELS } from '../labels';
-import type { RegionMark } from './overlay';
+import { REGION_MARGIN, type RegionMark } from './overlay';
 import type { EditorSession } from './session';
 import { setUpSessions } from './test-session';
 
@@ -57,9 +57,19 @@ describe('a region in the overlay', () => {
     const [m] = marks(editor);
     expect(m?.id).toBe(region.id);
     expect(m?.words).toBe(DEFAULT_LABELS.mindMapRegion);
-    // Above the box, at its top left.
-    expect((m?.chip.y ?? 0) + (m?.chip.h ?? 0)).toBeLessThan(region.y);
-    expect(m?.chip.x).toBe(region.x);
+    // Above the box, at its top left, both a margin clear of the box so a
+    // member's handles never stand on them: the region has none of its
+    // own.
+    const zoom = editor.viewport.get().zoom;
+    const margin = REGION_MARGIN / zoom;
+    expect((m?.chip.y ?? 0) + (m?.chip.h ?? 0)).toBeLessThan(region.y - margin);
+    expect(m?.chip.x).toBeCloseTo(region.x - margin);
+    expect(m?.box).toEqual({
+      x: region.x - margin,
+      y: region.y - margin,
+      w: region.w + 2 * margin,
+      h: region.h + 2 * margin,
+    });
     // Far out, a grip with no words.
     editor.viewport.set({ x: 0, y: 0, zoom: 0.3 });
     s.pointer(editor, s.svg(), 'pointermove', middle(boxOf(editor, 'a')));
@@ -92,7 +102,7 @@ describe('a region in the overlay', () => {
       const [m] = marks(editor);
       expect(m?.rtl).toBe(true);
       expect((m?.chip.x ?? 0) + (m?.chip.w ?? 0)).toBeCloseTo(
-        region.x + region.w
+        region.x + region.w + REGION_MARGIN / editor.viewport.get().zoom
       );
     } finally {
       document.body.style.direction = '';
@@ -188,5 +198,37 @@ describe('a region in the overlay', () => {
     s.pointer(editor, window, 'pointerup', at);
     s.runFrames();
     expect(store.getState().selection).toEqual([]);
+  });
+
+  it('has no handles of its own, and none of what it holds stands on its outline', async () => {
+    const SEQ: DiagramDoc = {
+      version: 1,
+      groups: [{ id: 'seq', frame: false, layout: { name: 'sequence' } }],
+      nodes: [
+        { id: 'box', label: 'Box', x: -360, y: 0, w: 120, h: 60 },
+        { id: 'p', label: 'Client', shape: 'lifeline', group: 'seq' },
+        { id: 'q', label: 'Server', shape: 'lifeline', group: 'seq' },
+      ],
+      edges: [{ id: 'm', from: 'p', to: 'q', variant: 'message' }],
+    };
+    const { store, editor } = await s.open(SEQ);
+    store.select(['seq']);
+    s.runFrames();
+    expect(editor.getOverlay().handles).toEqual([]);
+    store.select(['p']);
+    s.runFrames();
+    const [m] = marks(editor);
+    const handles = editor.getOverlay().handles;
+    // The header's sides and bottom and the tail's end.
+    expect(handles.length).toBeGreaterThan(0);
+    const zoom = editor.viewport.get().zoom;
+    const half = 4 / zoom;
+    if (!m) throw new Error('no region shown');
+    for (const h of handles) {
+      expect(h.x - half).toBeGreaterThan(m.box.x);
+      expect(h.y - half).toBeGreaterThan(m.box.y);
+      expect(h.x + half).toBeLessThan(m.box.x + m.box.w);
+      expect(h.y + half).toBeLessThan(m.box.y + m.box.h);
+    }
   });
 });

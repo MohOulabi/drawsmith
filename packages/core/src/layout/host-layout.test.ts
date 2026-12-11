@@ -10,6 +10,8 @@ import { editingOf } from '../model/editing';
 import { layoutOf } from '../model/layout-of';
 import type { DiagramDoc, Id } from '../model/types';
 import type { LayoutEngine, LayoutOptions } from '../parts/layouts';
+import { shapeRegistry } from '../shapes/registry';
+import type { ShapeDefinition } from '../shapes/types';
 import { layoutDoc } from './layout-doc';
 import { radialLayout } from './radial';
 import { mindMap } from './radial/test-maps';
@@ -191,19 +193,20 @@ describe('routes of a layout’s own', () => {
   });
 
   it('loads no router when the layout draws every line', async () => {
+    // Clear of every box, so no end is moved onto an outline.
     const every = (dd: DiagramDoc): EdgePath[] =>
       dd.edges.map(e => ({
         id: e.id,
         points: [
-          { x: 0, y: 0 },
-          { x: 10, y: 10 },
+          { x: 0, y: 100 },
+          { x: 10, y: 110 },
         ],
       }));
     const out = await laid(d, [row(dd => ({ edges: every(dd) }))]);
     for (const e of out.geometry.edges)
       expect(e.points).toEqual([
-        { x: 0, y: 0 },
-        { x: 10, y: 10 },
+        { x: 0, y: 100 },
+        { x: 10, y: 110 },
       ]);
   });
 
@@ -227,6 +230,156 @@ describe('routes of a layout’s own', () => {
     expect(out.geometry.edges.map(e => e.id)).toEqual(['ab', 'bc', 'ac']);
     expect(out.notes.map(n => n.code)).toEqual(['custom-route-unusable']);
     expect(out.notes[0]?.message).toContain('2 routes');
+  });
+});
+
+describe('the ends of a layout’s own routes', () => {
+  /* A circle and a diamond off axis, each line given from the middle of
+     one box to the middle of the other, or as `routes` says. */
+  const shapes = doc({
+    layout: 'custom:apart',
+    nodes: [
+      { id: 'a', shape: 'circle', w: 80, h: 80 },
+      { id: 'b', shape: 'diamond', w: 100, h: 60 },
+    ],
+    edges: [
+      { id: 'ab', from: 'a', to: 'b' },
+      { id: 'fixed', from: 'a', to: 'b', toPort: 'left', toAt: 0.5 },
+      { id: 'short', from: 'a', to: 'b' },
+    ],
+  });
+  const apart: LayoutEngine = {
+    name: 'custom:apart',
+    async run(d) {
+      const at = new Map([
+        ['a', { x: 0, y: 0 }],
+        ['b', { x: 200, y: 100 }],
+      ]);
+      return {
+        doc: { ...d, nodes: d.nodes.map(n => ({ ...n, ...at.get(n.id) })) },
+        edges: [
+          {
+            id: 'ab',
+            points: [
+              { x: 40, y: 40 },
+              { x: 250, y: 130 },
+            ],
+          },
+          {
+            id: 'fixed',
+            points: [
+              { x: 40, y: 40 },
+              { x: 200, y: 130 },
+            ],
+          },
+          // Ends short of the diamond's box: left where it is.
+          {
+            id: 'short',
+            points: [
+              { x: 40, y: 40 },
+              { x: 190, y: 130 },
+            ],
+          },
+        ],
+      };
+    },
+  };
+
+  it('end on the outline of a circle and a diamond, the line kept straight', async () => {
+    const out = await laid(shapes, [apart]);
+    const [p, q, ...more] = edge(out.geometry, 'ab').points as [
+      { x: number; y: number },
+      { x: number; y: number },
+    ];
+    expect(more).toEqual([]);
+    expect(Math.hypot(p.x - 40, p.y - 40)).toBeCloseTo(40, 0);
+    expect(Math.abs(q.x - 250) / 50 + Math.abs(q.y - 130) / 30).toBeCloseTo(
+      1,
+      1
+    );
+    // Still on the line between the two middles.
+    const cross = (p.x - 40) * (130 - 40) - (p.y - 40) * (250 - 40);
+    expect(Math.abs(cross)).toBeLessThan(210);
+    const cross2 = (q.x - 40) * (130 - 40) - (q.y - 40) * (250 - 40);
+    expect(Math.abs(cross2)).toBeLessThan(210);
+  });
+
+  it('leave a fixed end and an end outside its box as given', async () => {
+    const out = await laid(shapes, [apart]);
+    expect(edge(out.geometry, 'fixed').points.at(-1)).toEqual({
+      x: 200,
+      y: 130,
+    });
+    expect(edge(out.geometry, 'short').points.at(-1)).toEqual({
+      x: 190,
+      y: 130,
+    });
+  });
+});
+
+describe('a layout’s own routes to a stem below a shape’s outline', () => {
+  /* A person as a conversation draws one: the outline is the name box at
+     the top of a tall box, and a line down the middle is drawn as a part. */
+  const person: ShapeDefinition = {
+    name: 'custom:person',
+    size: { w: 100, h: 40 },
+    outline: w => `M0 0H${w}V40H0Z`,
+  };
+  const registry = shapeRegistry([person]);
+  const talk = doc({
+    layout: 'custom:talk',
+    nodes: [
+      { id: 'a', shape: 'custom:person', w: 100, h: 300 },
+      { id: 'b', shape: 'custom:person', w: 100, h: 300 },
+    ],
+    edges: [
+      { id: 'ab', from: 'a', to: 'b' },
+      { id: 'self', from: 'b', to: 'b' },
+    ],
+  });
+  const routes: EdgePath[] = [
+    {
+      id: 'ab',
+      points: [
+        { x: 50, y: 120 },
+        { x: 250, y: 120 },
+      ],
+    },
+    {
+      id: 'self',
+      points: [
+        { x: 250, y: 180 },
+        { x: 290, y: 180 },
+        { x: 290, y: 200 },
+        { x: 250, y: 200 },
+      ],
+    },
+  ];
+  const talkLayout: LayoutEngine = {
+    name: 'custom:talk',
+    async run(d) {
+      const x = new Map([
+        ['a', 0],
+        ['b', 200],
+      ]);
+      return {
+        doc: {
+          ...d,
+          nodes: d.nodes.map(n => ({ ...n, x: x.get(n.id), y: 0 })),
+        },
+        edges: routes,
+      };
+    },
+  };
+
+  it('keeps every point as given', async () => {
+    const out = await layoutDoc(talk, testSizes(talk), {
+      layouts: [talkLayout],
+      shapes: registry,
+    });
+    if (!out.ok) throw new Error(out.reason);
+    for (const r of routes)
+      expect(edge(out.geometry, r.id).points).toEqual(r.points);
   });
 });
 
@@ -318,20 +471,26 @@ describe('a host’s default layout', () => {
     expect(layoutOf({ ...flow, layout: 'radial' }, host)).toBe('radial');
     expect(editingOf(flow, null, host)).toEqual({
       byPosition: false,
+      bySize: false,
       model: 'custom:row',
+      drawnAs: null,
       bends: false,
       ends: true,
     });
     // One that says nothing is edited as a plain diagram is.
     expect(editingOf(flow, null, { ...host, layouts: [row()] })).toEqual({
       byPosition: true,
+      bySize: true,
       model: 'custom:row',
+      drawnAs: null,
       bends: true,
       ends: true,
     });
     expect(editingOf(flow, null)).toEqual({
       byPosition: true,
+      bySize: true,
       model: null,
+      drawnAs: null,
       bends: true,
       ends: true,
     });
@@ -364,5 +523,33 @@ describe('a built-in on the same terms', () => {
     const out = await layoutDoc(folded, testSizes(folded));
     expect(out.ok && out.method).toBe('radial');
     expect(out.ok && out.geometry.nodes.length).toBeLessThan(20);
+  });
+});
+
+describe('how the page reads, handed to a host’s layout', () => {
+  it('is given as layoutDoc is told, and left out when it reads left to right', async () => {
+    const seen: (LayoutOptions['reading'] | 'absent')[] = [];
+    const engine: LayoutEngine = {
+      name: 'custom:reads',
+      run: async (doc, options) => {
+        seen.push('reading' in options ? options.reading : 'absent');
+        return {
+          doc: {
+            ...doc,
+            nodes: doc.nodes.map((n, i) => ({ ...n, x: i * 200, y: 0 })),
+          },
+        };
+      },
+    };
+    const doc: DiagramDoc = {
+      version: 1,
+      layout: 'custom:reads',
+      nodes: [{ id: 'a', label: 'A' }],
+      edges: [],
+    };
+    const sizes = testSizes(doc);
+    await layoutDoc(doc, sizes, { layouts: [engine], reading: 'rtl' });
+    await layoutDoc(doc, sizes, { layouts: [engine], reading: 'ltr' });
+    expect(seen).toEqual(['rtl', 'absent']);
   });
 });

@@ -30,7 +30,7 @@ npm install @drawsmith/export harfbuzzjs
 
 <Example name='pdf-export' />
 
-Four new files. `app/api/diagram/pdf/route.ts` makes the PDF, `app/pdf/pdf-button.tsx` is the button that asks for it, and both use the diagram in `app/pdf/order-flow.ts`.
+Six new files. `app/api/diagram/pdf/route.ts` makes the PDF, `app/pdf/pdf-button.tsx` is the button that asks for it, and both use the diagram in `app/pdf/order-flow.ts`. The last two files, `app/api/diagram/pages/route.ts` and `app/pdf/shop-pages.ts`, make a PDF of several pages, as in [A PDF of several pages](#a-pdf-of-several-pages).
 
 ## Steps
 
@@ -75,9 +75,22 @@ Four new files. `app/api/diagram/pdf/route.ts` makes the PDF, `app/pdf/pdf-butto
 - **In the browser.** `renderDiagramPdf` also runs in the page itself: the bundler copies the bundled fonts into the build, and nothing is sent anywhere. Vite needs no setting. Next.js needs the lines below.
 - **On the command line.** `drawsmith render flow.mmd --to pdf --paper a4` writes one, with `harfbuzzjs` installed beside the command ([The command line](/docs/guides/cli)).
 
+## A PDF of several pages
+
+A file of pages, the JSON a `.drawsmith` file holds ([Files with pages](/docs/reference/files-with-pages)), becomes one PDF with a page for each. The example's second route makes one from the file in <Lines example='pdf-export' file='app/pdf/shop-pages.ts' mark='file' />. `renderDiagramPdf` takes the file in place of the Mermaid text, as the object or as its JSON text, in <Lines example='pdf-export' file='app/api/diagram/pages/route.ts' mark='route' />. Open `/api/diagram/pages` and your browser shows two A4 pages, with Overview and Payment listed as bookmarks. Press Pay on the first page and the reader jumps to the second.
+
+- **Each page its own size.** With `paper: 'fit'` every page is as big as its diagram. A sheet puts every diagram on that sheet.
+- **Links between pages.** A node's link `#page=payment` jumps to that page inside the PDF. A link to a page the file does not have is left out, with a `page-link-missing` warning that names the page it is on.
+- **Bookmarks.** The pages' names are the PDF's outline, so a reader lists them beside the document. A page with no name is listed as `Page 2`, by its place.
+- **Fonts once.** Each font is embedded once for the whole file, however many pages use it.
+- **What is said about a page** carries `page`, its id. A page with nothing to draw, or one that cannot be read, gives the status it would give alone, with `page` naming it.
+- **SVGs you already have.** `renderPdf` takes a list of pages, each `{ svg, id, name }`, and gives `PdfPagesFile`, which has each page's size in `pages`. One SVG gives the same PDF as before.
+- **In the ready-made editor.** `pdfExporter` writes every page of the file the export dialog gives it.
+- **On the command line.** `drawsmith render shop.drawsmith --to pdf` writes one PDF of every page ([The command line](/docs/guides/cli#files-of-pages)).
+
 ## In a page or a Server Component
 
-`harfbuzzjs`, which sets the text, names Node's `module` for when it runs on a server. In a page there is none, and Next.js's bundlers stop at the name unless they are told to leave it out. On the server, Next.js copies the files the PDF writer reads, its fonts and the shaper's wasm file, to addresses that a Server Component cannot read, unless the package is loaded from `node_modules` as it is installed. Two keys in `next.config.ts` do both. On the server, have Next.js load the package from `node_modules` as it is:
+`harfbuzzjs`, which sets the text, names Node's `module` for when it runs on a server. In a page there is none, and Next.js's bundlers stop at the name unless they are told to leave it out. `harfbuzzjs` has one build for servers and pages, with the name inside it, so only your app's settings can leave it out. On the server, Next.js copies the files the PDF writer reads, its fonts and the shaper's wasm file, to addresses that a Server Component cannot read, unless the package is loaded from `node_modules` as it is installed. Two keys in `next.config.ts` do both. On the server, have Next.js load the package from `node_modules` as it is:
 
 ```ts
 serverExternalPackages: ['@drawsmith/export'],
@@ -96,7 +109,7 @@ With `next build --webpack`, do the same in the `webpack` function of `next.conf
 ## What this does not do
 
 - In a Next.js app it does not run in a page or a Server Component without the keys above. In a Vite app it runs in the page as it is.
-- One page. A large diagram is scaled to fit one sheet, never split over several.
+- One page for each diagram. A large diagram is scaled to fit one sheet, never split over several.
 - Colours in RGB only. No CMYK.
 - No tagged PDF for screen readers beyond the text itself, and no PDF/A.
 - OpenType fonts with PostScript outlines (`.otf` with a CFF table) are embedded whole, so the file is larger.

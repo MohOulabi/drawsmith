@@ -9,7 +9,7 @@ import type { DiagramDoc, DiagramNode, Id } from '@drawsmith/core';
 import {
   type Flow,
   readFlow,
-  type StepSettings,
+  type SettingsOf,
   type StepTypeMap,
   type StepTypes,
 } from '@drawsmith/workflow';
@@ -23,19 +23,28 @@ export interface StepCall<T extends StepTypeMap, K extends keyof T & string> {
   stepType: K;
   /** The type's own data. */
   data: T[K]['data'];
-  /** The step's settings: its type's defaults under its own. */
-  settings: StepSettings;
+  /** The step's settings: its type's defaults under its own, typed by
+   *  the defaults its type declares. */
+  settings: SettingsOf<T[K]>;
   /** The latest value at each in port since the step last left. */
   values: Readonly<Record<string, unknown>>;
   /** The in ports with a line in the flow and no value yet. */
   waiting: readonly string[];
   /** The in port this call's value arrived at. Absent at a start. */
   port?: string;
-  /** The line it arrived along. Absent at a start and for an entry of
-   *  `from`. */
+  /** The line it arrived along. Absent at a start, for an entry of
+   *  `from` and for a value given to `arrive`. */
   edge?: Id;
-  /** True when this call is an entry of the run's `from`. */
+  /** True when this call is an entry of the run's `from`. False for a
+   *  value given to the live run's `arrive`. */
   resumed: boolean;
+  /** True when this call brings an answer: an entry given with `answer`,
+   *  to `arrive` or in `from`. A step put back by `resumeFrom()` with
+   *  what it held is called with `resumed` true and this false. */
+  answered: boolean;
+  /** The answer, when `answered`. It is not one of `values`, which keep
+   *  what reached the step's ins. */
+  answer: unknown;
   /** The run's `initial`. */
   initial: unknown;
   /** Aborted when the run is cancelled or fails, for a handler with work
@@ -128,6 +137,10 @@ export type RunEvent = RunEventBase &
         held: readonly Id[];
         /** The call limit, for `limit`. */
         limit?: number;
+        /** Every step type the document uses that has no handler, in the
+         *  order their first steps come, for a run that failed before
+         *  any call because of them. */
+        missing?: readonly string[];
       }
   );
 
@@ -141,8 +154,12 @@ export interface RunFrom {
    *  called once as a start is, with no port. */
   port?: string;
   /** The value at the port. For a step with no ins, that call's
-   *  `initial`. */
+   *  `initial`. With `answer`, the answer. */
   value?: unknown;
+  /** True when the value answers the step: the call has `answered` true
+   *  and the value as `answer`, its ins keep what they held, and `port`
+   *  is not read. Absent: the value arrives at the port. */
+  answer?: boolean;
 }
 
 /** How a run is made. */
@@ -161,6 +178,11 @@ export interface RunOptions {
   now?: () => number;
   /** Told each event as it happens. A throw from it is dropped. */
   onEvent?: (event: RunEvent) => void;
+  /** Absent or true: a run whose document uses a step type with no
+   *  handler fails before any call, naming every such type. False: it
+   *  starts, and fails when it reaches a step of such a type, for a host
+   *  that runs only part of a flow. */
+  checkHandlers?: boolean;
 }
 
 /** A run under way. */
@@ -172,13 +194,36 @@ export interface WorkflowRun {
   /** The `ended` event, once every started call has settled. Never
    *  rejects. */
   readonly ended: Promise<RunEnded>;
+  /**
+   * Gives a step the run holds at a value while the run goes on, as an
+   * arrival at its in (`entry.port`, or its first). The step is called
+   * with it at once, as it would be by a line, so a page answers a step
+   * that waits for a person without waiting for the run to end. True when
+   * the run took it. False when the run is over, when the step is not
+   * held now (never reached, already answered, or being called), or when
+   * it has no such in: give the same entry to a later run's `from` then.
+   * With `answer: true` the handler is told it is an answer.
+   */
+  arrive(entry: RunFrom): boolean;
+  /**
+   * Where the run holds now, as a later run's `from`: for each held step,
+   * in document order, an arrival for each value it keeps at an in port,
+   * in the type's order, and for a held step with no ins, one entry with
+   * the `initial` it was called with. A later run given these goes on
+   * from where this one stopped, its joins still holding what reached
+   * them. Read it once the run has ended. To answer a step that waits
+   * for a person, add an entry for it with `answer: true` after these:
+   * the step is put back with what it held, then called with the answer.
+   */
+  resumeFrom(): RunFrom[];
 }
 
 /**
  * The step types `doc` uses that `handlers` has no handler for, in the
  * order their first steps come in the document. Empty when a run can
  * start. A run started without one fails before any call, with
- * `no-handler`; this says so before, and names every such type.
+ * `no-handler` and these types as its `ended` event's `missing`, unless
+ * it is made with `checkHandlers: false`; this says so before.
  */
 export function missingHandlers<T extends StepTypeMap>(
   stepTypes: StepTypes<T>,
@@ -195,6 +240,14 @@ export function missingHandlers<T extends StepTypeMap>(
   return missing;
 }
 
+/** Says which step types have no handler, in a plain sentence. */
+function noHandler(types: readonly string[]): string {
+  const last = types.at(-1);
+  const named =
+    types.length > 1 ? `${types.slice(0, -1).join(', ')} or ${last}` : last;
+  return `No handler runs a step of type ${named}.`;
+}
+
 /** The default most calls one run makes: a guard against a frozen page,
  *  not a policy. */
 export const MAX_STEP_RUNS = 10_000 as const;
@@ -208,6 +261,8 @@ interface Arrival {
   /** For a `from` entry at a step with no ins: its value, given as this
    *  call's `initial`. */
   initial?: { value: unknown };
+  /** For an entry given with `answer`: the answer. */
+  answer?: { value: unknown };
 }
 
 /** A step's state while a run lasts. */
@@ -219,6 +274,8 @@ interface StepState {
   /** The in ports with a line in the flow. */
   readonly wired: readonly string[];
   values: Record<string, unknown>;
+  /** For a step with no ins, the `initial` of its latest call. */
+  initial?: unknown;
   queue: Arrival[];
   busy: boolean;
   held: boolean;
@@ -254,6 +311,7 @@ export function runWorkflow<T extends StepTypeMap>(
   let started = 0;
   let running = 0;
   let outcome: RunOutcome | null = null;
+  let missing: string[] = [];
   let over = false;
   let finish!: (event: RunEnded) => void;
   const ended = new Promise<RunEnded>(resolve => {
@@ -313,6 +371,7 @@ export function runWorkflow<T extends StepTypeMap>(
       started,
       held: [...states.values()].filter(s => s.held).map(s => s.node.id),
       ...(how === 'limit' ? { limit } : {}),
+      ...(missing.length > 0 ? { missing } : {}),
     };
     emit(event);
     finish(event);
@@ -339,7 +398,7 @@ export function runWorkflow<T extends StepTypeMap>(
   }
 
   /** Puts a value on its way into a step. */
-  function arrive(state: StepState, arrival: Arrival): void {
+  function put(state: StepState, arrival: Arrival): void {
     if (outcome !== null) return;
     if (arrival.port !== undefined)
       emit({
@@ -381,6 +440,13 @@ export function runWorkflow<T extends StepTypeMap>(
   async function call(state: StepState, arrival: Arrival): Promise<void> {
     started++;
     if (arrival.port !== undefined) state.values[arrival.port] = arrival.value;
+    // An answer to a step with no ins keeps the initial it was called with.
+    const initial = arrival.initial
+      ? arrival.initial.value
+      : arrival.answer && state.ins.length === 0 && 'initial' in state
+        ? state.initial
+        : options.initial;
+    if (state.ins.length === 0) state.initial = initial;
     state.held = false;
     const id = state.node.id;
     emit({
@@ -395,20 +461,26 @@ export function runWorkflow<T extends StepTypeMap>(
     const handler = handlers[stepType] as
       | StepHandler<T, keyof T & string>
       | undefined;
+    if (typeof handler !== 'function')
+      return fail(state, arrival, 'no-handler', noHandler([state.stepType]));
     let result: unknown;
     try {
-      result = await handler?.({
+      result = await handler({
         runId,
         step: state.node,
         stepType,
         data: stepTypes.byName[stepType]?.data as T[keyof T & string]['data'],
-        settings: stepTypes.settingsOf(state.node),
+        settings: stepTypes.settingsOf(state.node) as SettingsOf<
+          T[keyof T & string]
+        >,
         values: { ...state.values },
         waiting: state.wired.filter(p => !(p in state.values)),
         ...(arrival.port === undefined ? {} : { port: arrival.port }),
         ...edgeOf(arrival.edge),
         resumed: arrival.resumed,
-        initial: arrival.initial ? arrival.initial.value : options.initial,
+        answered: arrival.answer !== undefined,
+        answer: arrival.answer?.value,
+        initial,
         signal: abort.signal,
       });
     } catch (error) {
@@ -461,7 +533,7 @@ export function runWorkflow<T extends StepTypeMap>(
     for (const e of leaving) {
       const to = states.get(e.to);
       if (to)
-        arrive(to, {
+        put(to, {
           port: e.toPort,
           edge: e.id,
           value: values[e.fromPort],
@@ -470,20 +542,33 @@ export function runWorkflow<T extends StepTypeMap>(
     }
   }
 
+  /** The arrival an entry makes at its step. A step with no ins is called
+   *  as a start is, with the entry's value as that call's initial. */
+  function fromEntry(entry: RunFrom, resumed: boolean): Arrival {
+    const state = states.get(entry.step) as StepState;
+    if (entry.answer)
+      return { value: undefined, resumed, answer: { value: entry.value } };
+    if (state.ins.length === 0)
+      return { value: undefined, resumed, initial: { value: entry.value } };
+    return {
+      port: entry.port ?? (state.ins[0] as string),
+      value: entry.value,
+      resumed,
+    };
+  }
+
   function begin(): void {
     if (outcome !== null) return;
-    // Found before any call: the first step whose type has no handler,
-    // then a `from` entry that names no step.
-    for (const state of states.values())
-      if (!handlers[state.stepType as keyof T & string]) {
-        fail(
-          state,
-          undefined,
-          'no-handler',
-          `No handler runs a step of type ${state.stepType}.`
-        );
+    // Found before any call: every step type with no handler, told at
+    // the first step of the first, then a `from` entry that names no step.
+    if (options.checkHandlers !== false) {
+      missing = missingHandlers(stepTypes, doc, handlers);
+      const first = [...states.values()].find(s => s.stepType === missing[0]);
+      if (first) {
+        fail(first, undefined, 'no-handler', noHandler(missing));
         return;
       }
+    }
     for (const entry of options.from ?? [])
       if (!states.has(entry.step)) {
         fail(
@@ -496,27 +581,12 @@ export function runWorkflow<T extends StepTypeMap>(
       }
     running++;
     if (options.from)
-      for (const entry of options.from) {
-        const state = states.get(entry.step) as StepState;
-        // A step with no ins is called as a start is, with the entry's
-        // value as that call's initial.
-        if (state.ins.length === 0)
-          arrive(state, {
-            value: undefined,
-            resumed: true,
-            initial: { value: entry.value },
-          });
-        else
-          arrive(state, {
-            port: entry.port ?? (state.ins[0] as string),
-            value: entry.value,
-            resumed: true,
-          });
-      }
+      for (const entry of options.from)
+        put(states.get(entry.step) as StepState, fromEntry(entry, true));
     else
       for (const state of states.values())
         if (state.ins.length === 0)
-          arrive(state, { value: undefined, resumed: false });
+          put(state, { value: undefined, resumed: false });
     running--;
     settle();
   }
@@ -527,6 +597,30 @@ export function runWorkflow<T extends StepTypeMap>(
     runId,
     cancel: () => stop('cancelled'),
     ended,
+    arrive(entry) {
+      const state = states.get(entry.step);
+      if (over || outcome !== null || !state?.held) return false;
+      if (
+        !entry.answer &&
+        entry.port !== undefined &&
+        !state.ins.includes(entry.port)
+      )
+        return false;
+      put(state, fromEntry(entry, false));
+      return true;
+    },
+    resumeFrom() {
+      const from: RunFrom[] = [];
+      for (const state of states.values()) {
+        if (!state.held) continue;
+        const step = state.node.id;
+        if (state.ins.length === 0) from.push({ step, value: state.initial });
+        for (const port of state.ins)
+          if (port in state.values)
+            from.push({ step, port, value: state.values[port] });
+      }
+      return from;
+    },
   };
 }
 

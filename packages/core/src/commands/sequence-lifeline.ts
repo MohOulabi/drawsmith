@@ -6,6 +6,7 @@
    with a cross at the message that destroys it. Places stay the
    layout's: these write `room`, `drop`, `createAt` and `destroyAt`. */
 
+import type { Kind } from '../kinds/kind';
 import type { DiagramDoc, DiagramNode, Id } from '../model/types';
 import type { Op } from '../ops/types';
 import { isLocked, lookup, targets } from './model';
@@ -19,14 +20,15 @@ const NOTHING: CommandResult = { ops: [] };
 /** The lifelines of one diagram among `ids`, with that diagram. */
 function lifelinesIn(
   doc: DiagramDoc,
-  ids: readonly Id[]
+  ids: readonly Id[],
+  kinds: readonly Kind[] | undefined
 ): { seq: SequenceParts; nodes: DiagramNode[] } | null {
   let seq: SequenceParts | undefined;
   const nodes: DiagramNode[] = [];
   for (const id of ids) {
     const found = lookup(doc, id);
     if (found?.kind !== 'node' || found.el.shape !== 'lifeline') continue;
-    const of = sequenceOf(doc, id);
+    const of = sequenceOf(doc, id, kinds);
     if (!of) continue;
     seq ??= of;
     if (of.region === seq.region && !nodes.includes(found.el))
@@ -82,7 +84,7 @@ export interface SpaceLifelinesArgs {
  * runs it, which is the way to call it. @internal
  */
 export const spaceLifelines: Command<SpaceLifelinesArgs> = (ctx, args) => {
-  const found = lifelinesIn(ctx.doc, targets(ctx, args.ids));
+  const found = lifelinesIn(ctx.doc, targets(ctx, args.ids), ctx.kinds);
   if (!found) return NOTHING;
   const { seq } = found;
   const chosen = seq.lifelines.filter(l => found.nodes.includes(l));
@@ -116,7 +118,7 @@ export const alignLifelineTops: Command<{ ids?: readonly Id[] }> = (
   ctx,
   args
 ) => {
-  const found = lifelinesIn(ctx.doc, targets(ctx, args.ids));
+  const found = lifelinesIn(ctx.doc, targets(ctx, args.ids), ctx.kinds);
   const heads = (found?.nodes ?? []).filter(
     n => n.createAt === undefined && !isLocked(ctx, n.id)
   );
@@ -150,11 +152,12 @@ export interface LifelineMessageArgs {
 function pair(
   doc: DiagramDoc,
   id: Id,
-  message: Id
+  message: Id,
+  kinds: readonly Kind[] | undefined
 ): { node: DiagramNode; seq: SequenceParts; at: number } | undefined {
   const found = lookup(doc, id);
   if (found?.kind !== 'node' || found.el.shape !== 'lifeline') return;
-  const seq = sequenceOf(doc, id);
+  const seq = sequenceOf(doc, id, kinds);
   const m = seq?.messages.find(e => e.id === message);
   if (!seq || !m) return;
   return { node: found.el, seq, at: indexOfMessage(doc, message) };
@@ -175,7 +178,7 @@ export const setCreatedBy: Command<LifelineMessageArgs> = (ctx, args) => {
     return found.el.createAt === undefined
       ? NOTHING
       : { ops: [{ op: 'update', id: args.id, unset: ['createAt'] }] };
-  const p = pair(ctx.doc, args.id, args.message);
+  const p = pair(ctx.doc, args.id, args.message, ctx.kinds);
   const m = p && lookup(ctx.doc, args.message);
   if (!p || m?.kind !== 'edge') return NOTHING;
   if (m.el.to !== args.id || m.el.from === args.id) return NOTHING;
@@ -197,7 +200,7 @@ export const setDestroyedBy: Command<LifelineMessageArgs> = (ctx, args) => {
     return found.el.destroyAt === undefined
       ? NOTHING
       : { ops: [{ op: 'update', id: args.id, unset: ['destroyAt'] }] };
-  const p = pair(ctx.doc, args.id, args.message);
+  const p = pair(ctx.doc, args.id, args.message, ctx.kinds);
   if (!p) return NOTHING;
   const on = messagesOn(ctx.doc, p.seq, args.id);
   if (!on.includes(p.at) || on.some(k => k > p.at)) return NOTHING;

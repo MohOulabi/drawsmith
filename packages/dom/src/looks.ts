@@ -25,6 +25,7 @@ export type {
   RegionItem,
   ResizeHandleItem,
   RotateHandleItem,
+  SelectedRowItem,
   SelectionItem,
 } from './overlay/items';
 export {

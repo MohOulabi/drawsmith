@@ -71,12 +71,26 @@ Each command writes a module, such as `lib/fonts/source-serif-4-500.ts`, and wit
 ## Options
 
 - **The ready-made editor.** `Editor` takes the same `fontSet`, and its export dialog draws its pictures with it.
-- **One key, not the whole diagram.** `keys: { mono: 'Brand Mono' }` makes a family the font for text set in `mono` only, and leaves the rest in Fustat.
+- **One key, not the whole diagram.** `keys: { mono: 'Brand Mono' }` makes a family the font for text set in `mono` only, and leaves the rest in Fustat. For a monospace font with no work at all, see [A ready-made monospace set](#a-ready-made-monospace-set).
 - **A font split into files by script.** Give `font add` every file of the face, Latin first, with `--unicode-range` once per file. Each file is then measured and drawn for its own characters.
 - **A variable font.** `--weight 600` measures one weight of it, and `--instance` writes that weight as a static file for the server.
 - **A set made on a server.** `fontSetForPage(set)` is the set without its files, which is what a server sends to a page.
 - **On the command line.** `drawsmith render --font-set <module>` and `drawsmith layout --font-set <module>` take a module that exports the set.
 - **Markdown.** The Markdown plugins take `fontSet` as an option.
+
+### A ready-made monospace set
+
+Code, ids and numbers often read best in a monospace font. `@drawsmith/core` comes with one set ready to use, Cascadia Mono at weights 400, 500, 600 and 700, for text set in `mono`. Its tables are measured already, so you skip `drawsmith font add`, and it measures Arabic as well as Latin in the same line.
+
+<Example name='mono-font-set' />
+
+One line turns it on: `fontSet={MONO_FONT_SET}`, in <Lines example='mono-font-set' file='app/services.tsx' mark='set' />, with `MONO_FONT_SET` imported from `@drawsmith/core/font-set/mono`. A label takes the set with `"style": { "font": "mono" }`, as the four services in `app/services.json` do, the Arabic notice among them. Every other label, such as Checkout page and the line's POST /pay, stays in Fustat. The page loads the faces with `fontFaceCss(MONO_FONT_SET)`, in <Lines example='mono-font-set' file='app/layout.tsx' mark='faces' />, as step 3 does for your own set.
+
+Give `MONO_FONT_SET` as `fontSet` wherever this page gives yours: `Diagram`, `EditorRoot`, `Editor`, `renderDiagram`, `renderPng`, `renderDiagramPng` and `renderDiagramPdf`. On the command line, write a module with one line, `export { MONO_FONT_SET as default } from '@drawsmith/core/font-set/mono';`, and pass it to `--font-set`.
+
+- **Weights.** The set has the four weights the theme draws with, so a label at the default weight, 500, a title at 600 and bold text at 700 each have a face of their own.
+- **Letters it lacks.** Arrows such as → are not in Cascadia Mono. They are drawn by the next font in the `mono` stack and their width is estimated, so the result's `deterministic` is `false`.
+- **Its files.** The fonts sit in the package beside the entry, WOFF2 for pages and TrueType for servers, and your bundler copies them. Nothing loads them unless you import `@drawsmith/core/font-set/mono`. They are under the SIL Open Font License, with its text beside them. The PNG entry for edge runtimes, `@drawsmith/export/wasm`, reads no files: give it a copy of the set whose faces' `file` are the files' bytes.
 
 ### Letters the bundled fonts lack
 

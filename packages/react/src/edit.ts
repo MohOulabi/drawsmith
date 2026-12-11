@@ -51,6 +51,7 @@ export {
   formatKeys,
   kindBindings,
   kindCommandWord,
+  kindKeysTaken,
   kindWord,
   MAX_PASTE_CHARS,
   mergeLabels,

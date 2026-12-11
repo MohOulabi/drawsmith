@@ -86,6 +86,7 @@ function look(name: keyof typeof OVERLAY_COMPONENTS): Look {
 const LOOKS: readonly [LookName, Look, number][] = [
   // Two selected, one under the pointer, the entered group, the focus.
   ['selection', look('Selection'), 5],
+  ['selectedRow', look('SelectedRow'), 1],
   ['marquee', look('Marquee'), 1],
   ['guides', look('Guides'), 1],
   ['resizeHandles', look('ResizeHandles'), 2],
@@ -345,6 +346,7 @@ const DOC: DiagramDoc = {
 /** The component of each overlay a session works out. */
 const PARTS: Record<OverlayName, Part> = {
   selection: OVERLAY_COMPONENTS.Selection,
+  selectedRow: OVERLAY_COMPONENTS.SelectedRow,
   marquee: OVERLAY_COMPONENTS.Marquee,
   guides: OVERLAY_COMPONENTS.Guides,
   resizeHandles: OVERLAY_COMPONENTS.ResizeHandles,

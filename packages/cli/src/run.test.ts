@@ -108,7 +108,7 @@ describe('run', () => {
     expect(io.err().split('\n').filter(Boolean)).toEqual([
       'none/**/*.mmd: error: No files match this pattern. [no-match]',
       'missing.mmd: error: The file does not exist. [unreadable]',
-      'notes.txt: error: Drawsmith reads Mermaid (.mmd, .mermaid), documents (.json, .drawsmith.json), draw.io files (.drawio, .drawio.xml, .xml) and PlantUML (.puml, .plantuml, .pu). This name is none of them. [unknown-kind]',
+      'notes.txt: error: Drawsmith reads Mermaid (.mmd, .mermaid), documents (.json, .drawsmith.json), files of pages (.drawsmith), draw.io files (.drawio, .drawio.xml, .xml) and PlantUML (.puml, .plantuml, .pu). This name is none of them. [unknown-kind]',
     ]);
   });
 
@@ -364,6 +364,49 @@ describe('run', () => {
     expect(missing.err()).toMatch(
       /^drawsmith: Cannot load the font set nowhere\.mjs: /
     );
+  });
+
+  it('draws mono labels in the monospace set given as a module', async () => {
+    writeFileSync(
+      join(dir, 'mono.mjs'),
+      "export { MONO_FONT_SET as default } from '@drawsmith/core/font-set/mono';\n"
+    );
+    writeFileSync(
+      join(dir, 'mono.drawsmith.json'),
+      JSON.stringify({
+        version: 1,
+        nodes: [
+          {
+            id: 'a',
+            label: 'total = 42',
+            style: { font: 'mono' },
+          },
+          { id: 'b', label: 'مجموع', style: { font: 'mono', fontWeight: 700 } },
+        ],
+        edges: [],
+      })
+    );
+    for (const to of ['png', 'pdf']) {
+      const io = world(dir);
+      expect(
+        await run(
+          [
+            'render',
+            'mono.drawsmith.json',
+            '--to',
+            to,
+            '--font-set',
+            'mono.mjs',
+          ],
+          io
+        ),
+        io.err()
+      ).toBe(0);
+      expect(io.err()).toBe('');
+    }
+    const pdf = readFileSync(join(dir, 'mono.pdf')).toString('latin1');
+    expect(pdf).toMatch(/\/BaseFont \/[A-Z]{6}\+CascadiaMono-Medium/);
+    expect(pdf).toMatch(/\/BaseFont \/[A-Z]{6}\+CascadiaMono-Bold/);
   });
 
   it('draws in a theme given as a file, and stops at one it cannot use', async () => {

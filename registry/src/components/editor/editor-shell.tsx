@@ -2,6 +2,7 @@
 
 import type { ShapeName } from '@drawsmith/core';
 import type { Op } from '@drawsmith/core/edit';
+import type { DiagramFile } from '@drawsmith/core/file';
 import { mindMap, sequence } from '@drawsmith/core/kinds';
 import {
   ariaKeys,
@@ -59,6 +60,7 @@ import {
   useEditorLabels,
 } from '@/components/editor/labels';
 import { NodePicker } from '@/components/editor/node-picker';
+import { PagesFrameContext } from '@/components/editor/pages';
 import { SelectionBar } from '@/components/editor/selection-bar';
 import {
   type EditorTemplate,
@@ -73,6 +75,7 @@ import {
   ZoomControl,
 } from '@/components/editor/zoom-control';
 import { PanelIcon } from '@/components/icons/panel';
+import { SwatchThemeContext } from '@/components/swatch-picker';
 import { DirectionProvider } from '@/components/ui/direction';
 import { PortalContainer } from '@/components/ui/portal-container';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -125,8 +128,8 @@ export interface EditorShellProps extends Omit<EditorRootProps, 'children'> {
   /** Which way the editor reads. Its menus, arrow keys and columns follow
    *  it. Default `ltr`. */
   dir?: 'ltr' | 'rtl';
-  /** The theme the canvas measures and draws with. Default
-   *  `LINEWEIGHT_THEME`. Pass a stable value. */
+  /** The theme the canvas measures and draws with, and the colour
+   *  swatches show. Default `LINEWEIGHT_THEME`. Pass a stable value. */
   theme?: EditorRootProps['theme'];
   /** The interface's own words: any part of the dictionary, over the
    *  English. The engine's words (commands, tools, shapes) are `labels`,
@@ -147,12 +150,20 @@ export interface EditorShellProps extends Omit<EditorRootProps, 'children'> {
    *  icons, and the lists and panels start shut and open over the canvas
    *  from their buttons. For an editor set in a column of a page, where
    *  the drawing should have the room. Absent or false, the editor takes
-   *  that layout only below `EDITOR_NARROW` pixels of its own width. */
+   *  that layout only below `EDITOR_NARROW` pixels of its own width, or
+   *  where docking its columns would leave the canvas less than
+   *  `DOCK_CANVAS`. */
   compact?: boolean;
   /** For an editor set in a page that scrolls: the wheel and a swipe over
    *  the canvas scroll the page until the canvas is pressed (see
    *  `Canvas`'s `pressToPan`). Read when the editor starts. */
   pressToPan?: boolean;
+  /** The least size, in pixels on screen, of a node's label in the first
+   *  view: a diagram that fitted whole would draw its labels smaller, as a
+   *  wide flow on a phone does, opens at that size from its top and its
+   *  reading start, and the person pans to the rest (see `Canvas`'s
+   *  `readableFit`). Read when the editor starts. Default none. */
+  readableFit?: number;
   /** An end of a line dragged onto the end of another line lands on the
    *  same point, so like lines merge (see `Canvas`'s `mergeOnDrop`). Read
    *  when the editor starts. Default true; false leaves a drop on a line's
@@ -276,6 +287,27 @@ export interface EditorShellProps extends Omit<EditorRootProps, 'children'> {
   templates?: readonly EditorTemplate[];
   /** The host's one main action, at the bar's end. */
   primaryAction?: React.ReactNode;
+  /**
+   * A file of pages, held by the host, in place of `doc`: the editor
+   * shows a strip of page tabs under the canvas, keeps one history,
+   * selection and camera per page, follows links between pages, and
+   * reports every change through `onFileChange` once a step ends, for the
+   * host to keep and pass back. A file equal to the one reported changes
+   * nothing, and any other is read, each page whose document differs
+   * loaded as a load is. Any JSON is read through `coerceFile` from
+   * `@drawsmith/core/file`, so a document is a file of one page. The code
+   * for pages is loaded only when a file is given.
+   */
+  file?: unknown;
+  /** The first file, when the editor holds it (no `file`), read as
+   *  `file` is. Read once. */
+  defaultFile?: unknown;
+  /** Called with the whole file whenever a page's document changes (once
+   *  a step ends, never once per frame of a drag) and whenever a page is
+   *  added, renamed, moved, duplicated or deleted. The places the canvas
+   *  writes into a document opened with none are kept and told with the
+   *  next change, so opening a file reports nothing. */
+  onFileChange?: (file: DiagramFile) => void;
   /** A host's own controls, inside the same `EditorRoot`. */
   children?: React.ReactNode;
   className?: string;
@@ -368,17 +400,20 @@ function watchScheme(onChange: () => void): () => void {
   return () => query.removeEventListener('change', onChange);
 }
 
-/** The `data-theme` for the editor's root. */
+/** The `data-theme` for the editor's root. `system` is unknown until the
+ *  page is live, so it is said as `system`, which Lineweight's stylesheet
+ *  answers with the reader's setting in the same colours. */
 function useThemeOf(
   colors: EditorShellProps['colors']
-): 'light' | 'dark' | undefined {
+): 'light' | 'dark' | 'system' | undefined {
   const dark = React.useSyncExternalStore(
     watchScheme,
     () => typeof matchMedia === 'function' && matchMedia(DARK).matches,
     () => undefined
   );
   if (colors === 'light' || colors === 'dark') return colors;
-  if (colors === 'system' && dark !== undefined) return dark ? 'dark' : 'light';
+  if (colors === 'system')
+    return dark === undefined ? 'system' : dark ? 'dark' : 'light';
   return undefined;
 }
 
@@ -497,9 +532,13 @@ function usePlaceOnDoubleClick(placing: DoubleClickPlacing): void {
 }
 
 /** The order F6 moves through the regions. */
-const REGION_ORDER = ['toolbar', 'rail', 'lists', 'canvas', 'panels'];
+const REGION_ORDER = ['toolbar', 'rail', 'lists', 'canvas', 'pages', 'panels'];
 
 function Frame(props: EditorShellProps): React.JSX.Element {
+  const pages = React.useContext(PagesFrameContext);
+  // With pages, what keeps state about the document shown is made afresh
+  // for each page, so nothing of one page shows on another.
+  const pageKey = pages?.key;
   const words = useEditorLabels();
   const labels = useLabels();
   const session = useEditorSession();
@@ -751,6 +790,7 @@ function Frame(props: EditorShellProps): React.JSX.Element {
     : undefined;
 
   const listsId = `${id}-lists`;
+  const canvasId = `${id}-canvas`;
   const panelsId = `${id}-panels`;
   const sideToggle = (side: 'lists' | 'panels', place: 'beside' | 'below') => (
     <BarButton
@@ -898,18 +938,25 @@ function Frame(props: EditorShellProps): React.JSX.Element {
                     '@max-[720px]/editor:start-0 group-data-[narrow]/editor:start-0'
                 )}
               >
-                {props.lists}
+                <React.Fragment key={pageKey}>{props.lists}</React.Fragment>
               </section>
             ) : null}
+            {/* With pages, a click or Enter on a node of a read-only editor
+                follows its page link, the canvas being the control. */}
             <div
+              id={canvasId}
               data-slot='editor-region'
               data-editor-region='canvas'
               className='relative min-h-0 min-w-0 overflow-hidden bg-ground [grid-area:canvas]'
               onPointerDown={() => {
                 if (over) setOver(null);
               }}
+              {...(pages
+                ? { onClick: pages.onCanvasClick, onKeyDown: pages.onCanvasKey }
+                : {})}
             >
               <Canvas
+                key={`canvas:${pageKey}`}
                 ref={props.ref}
                 // The canvas sits on the page's ground, as paper on a desk; the
                 // diagram's own surfaces stay raised. The drawing's ground is
@@ -920,6 +967,9 @@ function Frame(props: EditorShellProps): React.JSX.Element {
                 style={CANVAS_GROUND}
                 {...(props.icons ? { icons: props.icons } : {})}
                 {...(props.pressToPan ? { pressToPan: true } : {})}
+                {...(props.readableFit !== undefined
+                  ? { readableFit: props.readableFit }
+                  : {})}
                 mergeOnDrop={props.mergeOnDrop !== false}
                 {...(props.onViewportChange
                   ? { onViewportChange: props.onViewportChange }
@@ -945,7 +995,10 @@ function Frame(props: EditorShellProps): React.JSX.Element {
                 {props.canvasChildren}
               </Canvas>
               {templates && !textShown ? (
-                <EmptyCanvas onTemplates={() => setTemplatesOpen(true)} />
+                <EmptyCanvas
+                  key={`empty:${pageKey}`}
+                  onTemplates={() => setTemplatesOpen(true)}
+                />
               ) : null}
               {writing !== null ? (
                 <div
@@ -953,7 +1006,7 @@ function Frame(props: EditorShellProps): React.JSX.Element {
                   data-corner='writing'
                   className='pointer-events-none absolute inset-x-0 top-4 z-10 flex justify-center [&>*]:pointer-events-auto'
                 >
-                  {writing}
+                  <React.Fragment key={pageKey}>{writing}</React.Fragment>
                 </div>
               ) : null}
               {zoom !== null ? (
@@ -962,7 +1015,7 @@ function Frame(props: EditorShellProps): React.JSX.Element {
                   data-corner='zoom'
                   className='absolute start-4 bottom-4 z-10'
                 >
-                  {zoom}
+                  <React.Fragment key={pageKey}>{zoom}</React.Fragment>
                 </div>
               ) : null}
               {props.minimap ? (
@@ -971,7 +1024,7 @@ function Frame(props: EditorShellProps): React.JSX.Element {
                   data-corner='minimap'
                   className='absolute end-4 bottom-4 z-10'
                 >
-                  {props.minimap}
+                  <React.Fragment key={pageKey}>{props.minimap}</React.Fragment>
                 </div>
               ) : null}
               {textShown ? (
@@ -999,16 +1052,37 @@ function Frame(props: EditorShellProps): React.JSX.Element {
                   '@max-[720px]/editor:absolute group-data-[narrow]/editor:absolute @max-[720px]/editor:[grid-area:auto] group-data-[narrow]/editor:[grid-area:auto] @max-[720px]/editor:inset-y-0 group-data-[narrow]/editor:inset-y-0 @max-[720px]/editor:end-0 group-data-[narrow]/editor:end-0 @max-[720px]/editor:z-20 group-data-[narrow]/editor:z-20 @max-[720px]/editor:max-w-[calc(100%-68px)] group-data-[narrow]/editor:max-w-[calc(100%-68px)]'
                 )}
               >
-                {props.panels}
+                <React.Fragment key={pageKey}>{props.panels}</React.Fragment>
               </section>
             ) : null}
           </div>
-          {slotOf(props.contextMenu, () => (
-            <EditorContextMenu />
-          ))}
-          {slotOf(props.nodePicker, () => (
-            <NodePicker />
-          ))}
+          {pages ? (
+            <div
+              data-slot='editor-region'
+              data-editor-region='pages'
+              className='min-w-0 shrink-0'
+            >
+              {pages.strip(canvasId)}
+            </div>
+          ) : null}
+          <React.Fragment key={pageKey}>
+            {slotOf(props.contextMenu, () => (
+              <EditorContextMenu />
+            ))}
+            {slotOf(props.nodePicker, () => (
+              <NodePicker />
+            ))}
+            {optional(props.selectionBar, () => (
+              <SelectionBar />
+            ))}
+            {optional(props.textBar, () => (
+              <TextBar />
+            ))}
+            {optional(props.hoverCard, () => (
+              <HoverCard />
+            ))}
+            {pages?.inside}
+          </React.Fragment>
           {palette}
           {ownExport ? (
             <ExportDialog
@@ -1030,15 +1104,6 @@ function Frame(props: EditorShellProps): React.JSX.Element {
               templates={templates}
             />
           ) : null}
-          {optional(props.selectionBar, () => (
-            <SelectionBar />
-          ))}
-          {optional(props.textBar, () => (
-            <TextBar />
-          ))}
-          {optional(props.hoverCard, () => (
-            <HoverCard />
-          ))}
           {props.children}
         </div>
       </FindHostContext.Provider>
@@ -1065,6 +1130,8 @@ const ROOT_PROPS = Object.keys({
   canConnect: true,
   onImport: true,
   onExport: true,
+  onMove: true,
+  onResize: true,
   source: true,
   streaming: true,
   read: true,
@@ -1129,6 +1196,40 @@ function rootPropsOf(props: EditorShellProps): EditorRootProps {
  * the key is the browser's.
  */
 export function EditorShell(props: EditorShellProps): React.JSX.Element {
+  if (props.file !== undefined || props.defaultFile !== undefined)
+    return (
+      <React.Suspense fallback={<ShellLoading {...props} />}>
+        <FilePages props={props} Shell={ShellBody} />
+      </React.Suspense>
+    );
+  return <ShellBody {...props} />;
+}
+
+/** The part a shell given a file loads, with the strip, when one is
+ *  given: a shell given a document never loads it. */
+const FilePages = React.lazy(() => import('@/components/editor/file-pages'));
+
+/** The editor's box while the part for pages loads: empty, in the
+ *  editor's ground, so the page does not jump when it comes. */
+function ShellLoading({
+  className,
+  style,
+  dir = 'ltr',
+}: EditorShellProps): React.JSX.Element {
+  return (
+    <div
+      data-slot='editor'
+      data-loading=''
+      dir={dir}
+      className={cn('lineweight relative h-full min-h-0 bg-ground', className)}
+      style={style}
+    />
+  );
+}
+
+/** The shell around one store: `EditorShell` for a document, and for
+ *  each page of a file the store of the page shown. */
+function ShellBody(props: EditorShellProps): React.JSX.Element {
   const {
     bindings,
     editorLabels,
@@ -1182,15 +1283,17 @@ export function EditorShell(props: EditorShellProps): React.JSX.Element {
         bindings={keys}
       >
         <SnapSwitchContext.Provider value={snap}>
-          <EditorLabelsProvider labels={editorLabels}>
-            <DirectionProvider dir={dir}>
-              <PortalContainer container={portal}>
-                <TooltipProvider>
-                  <Frame {...props} />
-                </TooltipProvider>
-              </PortalContainer>
-            </DirectionProvider>
-          </EditorLabelsProvider>
+          <SwatchThemeContext.Provider value={theme}>
+            <EditorLabelsProvider labels={editorLabels}>
+              <DirectionProvider dir={dir}>
+                <PortalContainer container={portal}>
+                  <TooltipProvider>
+                    <Frame {...props} />
+                  </TooltipProvider>
+                </PortalContainer>
+              </DirectionProvider>
+            </EditorLabelsProvider>
+          </SwatchThemeContext.Provider>
         </SnapSwitchContext.Provider>
       </EditorRoot>
       {/* What floats out of the editor (menus, tooltips, the palette) is

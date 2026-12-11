@@ -1,10 +1,16 @@
 // @vitest-environment happy-dom
-import { PALETTE_KEYS } from '@drawsmith/core';
+import {
+  type DiagramDoc,
+  type DiagramNode,
+  defineKind,
+  PALETTE_KEYS,
+} from '@drawsmith/core';
+import { createDiagramStore } from '@drawsmith/core/edit';
 import { createTheme, DEFAULT_THEME } from '@drawsmith/core/svg';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { doc, withStore } from './test-root';
-import { MIXED, useStyle, useStyleDefaults } from './use-style';
+import { MIXED, selectStyle, useStyle, useStyleDefaults } from './use-style';
 
 afterEach(cleanup);
 
@@ -91,6 +97,24 @@ describe('useStyle', () => {
     expect(result.current.values.toHead).toBe('none');
     expect(result.current.values.dash).toBeNull();
     expect(result.current.values.shape).toBeNull();
+  });
+
+  it('reports how a dash is broken, mixed where the selection differs', () => {
+    const { store, result } = setup(['a', 'e']);
+    expect(result.current.values.dashStyle).toBeNull();
+    act(() => {
+      result.current.setStyle({ dash: true, dashStyle: 'dotted' });
+    });
+    expect(result.current.values.dashStyle).toBe('dotted');
+    const after = store.getState().doc;
+    expect(after.nodes.find(n => n.id === 'a')?.style?.dashStyle).toBe(
+      'dotted'
+    );
+    expect(after.edges[0]?.dashStyle).toBe('dotted');
+    act(() => {
+      store.select(['a', 'b']);
+    });
+    expect(result.current.values.dashStyle).toBe(MIXED);
   });
 
   it('shows no shape for a lifeline, which keeps its own', () => {
@@ -341,5 +365,39 @@ describe('the arrowheads of a mind map line', () => {
     act(() => store.load({ ...map, kind: 'flowchart' }));
     act(() => store.select(['rc']));
     expect('toHead' in result.current.values).toBe(true);
+  });
+});
+
+describe('useStyle in a kind whose look gives the shape', () => {
+  const looked = (reshape?: boolean) =>
+    defineKind({
+      name: 'custom:looked',
+      look: (node: DiagramNode) =>
+        node.id === 'a' ? { shape: 'diamond' } : undefined,
+      ...(reshape === undefined ? {} : { editing: { reshape } }),
+    });
+  const sample: DiagramDoc = {
+    version: 1,
+    kind: 'custom:looked',
+    nodes: [
+      { id: 'a', label: 'A' },
+      { id: 'b', label: 'B' },
+    ],
+    edges: [],
+  };
+  const values = (ids: string[], reshape?: boolean) => {
+    const store = createDiagramStore({ doc: sample, kinds: [looked(reshape)] });
+    store.select(ids);
+    return selectStyle(store.getState()).values;
+  };
+
+  it('shows no shape where the look gives one, and keeps it elsewhere', () => {
+    expect('shape' in values(['a'])).toBe(false);
+    expect('shape' in values(['b'])).toBe(true);
+    expect('shape' in values(['a', 'b'])).toBe(true);
+  });
+
+  it('shows it where the kind says the shape may be chosen', () => {
+    expect('shape' in values(['a'], true)).toBe(true);
   });
 });

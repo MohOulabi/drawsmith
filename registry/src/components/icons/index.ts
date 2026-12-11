@@ -31,6 +31,8 @@ export { ExternalIcon } from './external';
 export { EyeIcon } from './eye';
 export { EyeOffIcon } from './eye-off';
 export { FitIcon } from './fit';
+export { FlipAcrossIcon } from './flip-across';
+export { FlipDownIcon } from './flip-down';
 export { FontIcon } from './font';
 export { FrameIcon } from './frame';
 export { GridIcon } from './grid';

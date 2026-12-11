@@ -8,8 +8,9 @@
 // - every name a reference table or entry of the page shows is in it;
 // - no component, notation of the site's or address token is left in it;
 // - `/llms.txt` lists every page's Markdown once and nothing else, and
-//   `/llms-full.txt` with the whole files of the areas kept out of it
-//   holds every page once.
+//   the files of whole pages it names (`/llms/<name>.txt`) hold every
+//   page once between them, each after one page break, each file within
+//   `LLMS_PART_MAX_BYTES` in `llms-limit.ts`.
 //
 // Part of `bun run check` (`check.ts`), on the build in `out/`.
 
@@ -18,6 +19,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { readFile } from '../lib/code-notation.ts';
 import { leftOver, outsideCode } from '../lib/markdown/left-over.ts';
+import { LLMS_PART_MAX_BYTES } from '../lib/markdown/llms-limit.ts';
 import { SITE } from '../lib/site.ts';
 import { fileFor } from './serve.ts';
 
@@ -228,14 +230,23 @@ export function markdownPagesOf(pages: Map<string, string>): string[] {
     .map(([path]) => path);
 }
 
+/** The sizes of the files of whole pages, by address, largest first,
+ *  for the check's report. */
+export function llmsPartSizes(): { at: string; bytes: number }[] {
+  const dir = join(OUT, 'llms');
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter(f => f.endsWith('.txt'))
+    .map(f => ({ at: `/llms/${f}`, bytes: statSync(join(dir, f)).size }))
+    .sort((a, b) => b.bytes - a.bytes);
+}
+
 /** What is wrong with the llms files: a page listed twice or not at all,
- *  or a link to no page. */
+ *  a link to no page, or a file of whole pages over its limit. */
 export function llmsProblems(paths: string[]): string[] {
   const problems: string[] = [];
   const index = join(OUT, 'llms.txt');
-  const full = join(OUT, 'llms-full.txt');
   if (!existsSync(index)) return ['no llms.txt'];
-  if (!existsSync(full)) return ['no llms-full.txt'];
   // The index's own lines, one a page, not the links in its summary.
   const listed = [
     ...readFileSync(index, 'utf8').matchAll(/^- \[[^\]]*\]\(([^)]+)\)/gm),
@@ -243,29 +254,48 @@ export function llmsProblems(paths: string[]): string[] {
     .map(m => m[1] ?? '')
     .filter(url => url.endsWith('.md'))
     .map(url => url.slice(SITE.url.length, -'.md'.length));
-  // Every whole file the index names: the site's, and those of the areas
-  // kept out of it. Together they hold each page once.
+  // Every file of whole pages the index names. Together they hold each
+  // page once, and each is every file there is.
   const wholes = [
     ...new Set(
       [
         ...readFileSync(index, 'utf8').matchAll(
-          /https?:\/\/[^\s)]+\/llms-full\.txt/g
+          /https?:\/\/[^\s)]+\/llms\/[^\s)/]+\.txt/g
         ),
       ].map(m => m[0].slice(SITE.url.length))
     ),
   ];
+  if (!wholes.length) problems.push('llms.txt names no file of whole pages');
+  for (const { at } of llmsPartSizes())
+    if (!wholes.includes(at)) problems.push(`llms.txt does not name ${at}`);
   const missingWholes = wholes.filter(at => !existsSync(join(OUT, at)));
   for (const at of missingWholes) problems.push(`no ${at}`);
-  const fullText = wholes
+  const fulls = wholes
     .filter(at => existsSync(join(OUT, at)))
-    .map(at => readFileSync(join(OUT, at), 'utf8'))
-    .join('\n');
+    .map(at => ({ at, text: readFileSync(join(OUT, at), 'utf8') }));
+  for (const { at, text } of fulls) {
+    // Small enough to hand an assistant whole.
+    const bytes = Buffer.byteLength(text);
+    if (bytes > LLMS_PART_MAX_BYTES)
+      problems.push(
+        `${at} is ${bytes} bytes, over the ${LLMS_PART_MAX_BYTES} it may hold`
+      );
+    // A page break before every page and nowhere else, so no page's own
+    // text reads as the start of another.
+    const pages = text.split('\nAddress: ').length - 1;
+    const breaks = text.split('\n\n---\n\n').length - 1;
+    if (breaks !== pages)
+      problems.push(
+        `${at} holds ${pages} pages and ${breaks} page breaks, not one before each page`
+      );
+  }
+  const fullText = fulls.map(f => f.text).join('\n');
   for (const path of paths) {
     const times = listed.filter(p => p === path).length;
     if (times !== 1) problems.push(`llms.txt lists ${path} ${times} times`);
     const inFull = fullText.split(`\nAddress: ${SITE.url}${path} (`).length - 1;
     if (inFull !== 1)
-      problems.push(`the llms-full files hold ${path} ${inFull} times`);
+      problems.push(`the files of whole pages hold ${path} ${inFull} times`);
   }
   for (const path of listed)
     if (!paths.includes(path)) problems.push(`llms.txt lists ${path}, no page`);
@@ -296,7 +326,10 @@ export function markdownLinkProblems(): { count: number; problems: string[] } {
   let count = 0;
   const site = SITE.url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const link = new RegExp(`${site}(/[^\\s)\\]>"'\`]*)`, 'g');
-  for (const file of filesOf(OUT, ['.md', 'llms.txt', 'llms-full.txt'])) {
+  const parts = existsSync(join(OUT, 'llms'))
+    ? filesOf(join(OUT, 'llms'), ['.txt'])
+    : [];
+  for (const file of [...filesOf(OUT, ['.md', 'llms.txt']), ...parts]) {
     const text = readFileSync(file, 'utf8');
     for (const m of text.matchAll(link)) {
       // An address a reader fills in, such as the registry's `{name}`, is

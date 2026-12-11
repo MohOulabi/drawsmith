@@ -170,6 +170,12 @@ describe('the sequence kind’s inspector rows', () => {
       id: 'b',
       drop: null,
     });
+    // A header may stand above the top row.
+    expect(row('header-drop').min).toBeUndefined();
+    expect(row('header-drop').args?.(-30, b, unit)).toEqual({
+      id: 'b',
+      drop: -30,
+    });
     expect(row('space-before').args?.(40, b, unit)).toEqual({
       id: 'b',
       rooms: { b: 40 },

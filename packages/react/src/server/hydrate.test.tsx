@@ -1,10 +1,14 @@
 // @vitest-environment happy-dom
 
+import type { DiagramDoc } from '@drawsmith/core';
+import { createDiagramStore } from '@drawsmith/core/edit';
 import { createTheme } from '@drawsmith/core/svg';
 import { act } from '@testing-library/react';
-import { hydrateRoot } from 'react-dom/client';
+import type { ReactElement } from 'react';
+import { createRoot, hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Canvas } from '../canvas/canvas';
 import { Diagram } from '../diagram/diagram';
 import { prepareDiagram, ServerDiagram } from './server';
 
@@ -138,5 +142,117 @@ describe('hydrating a drawing made on a server', () => {
     });
     expect(errors).toHaveBeenCalled();
     errors.mockRestore();
+  });
+
+  describe("a root that follows the reader's system setting", () => {
+    /** A reader whose system prefers dark. */
+    function darkReader(): () => void {
+      const spy = vi.spyOn(window, 'matchMedia').mockImplementation(
+        query =>
+          ({
+            matches: query.includes('dark'),
+            media: query,
+            addEventListener: () => {},
+            removeEventListener: () => {},
+          }) as unknown as MediaQueryList
+      );
+      return () => spy.mockRestore();
+    }
+
+    /** The markup a server writes for `element`, hydrated with no warning;
+     *  the root's mode before and after. */
+    async function hydrated(
+      element: () => ReactElement
+    ): Promise<{ html: string; before: string | null; after: string | null }> {
+      const html = renderToString(element());
+      const container = document.createElement('div');
+      container.innerHTML = html;
+      document.body.append(container);
+      const root = container.firstElementChild as HTMLElement;
+      const before = root.getAttribute('data-drawsmith-mode');
+      const undo = darkReader();
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+      await act(async () => {
+        hydrateRoot(container, element(), {
+          onRecoverableError: e => console.error(e),
+        });
+      });
+      expect(errors).not.toHaveBeenCalled();
+      errors.mockRestore();
+      undo();
+      return { html, before, after: root.getAttribute('data-drawsmith-mode') };
+    }
+
+    it('is said as system by a plain Diagram until live, then as the mode', async () => {
+      const seen = await hydrated(() => (
+        <Diagram source={FLOW} colors='system' worker={false} />
+      ));
+      expect(seen.before).toBe('system');
+      expect(seen.after).toBe('dark');
+    });
+
+    it('is said as system by a prepared Diagram and by ServerDiagram', async () => {
+      const prepared = await prepareDiagram(
+        { source: FLOW },
+        { colors: 'system' }
+      );
+      const seen = await hydrated(() => (
+        <Diagram source={FLOW} prepared={prepared} colors='system' />
+      ));
+      expect(seen.before).toBe('system');
+      expect(seen.after).toBe('dark');
+      const server = renderToString(
+        await ServerDiagram({ source: FLOW, colors: 'system' })
+      );
+      expect(server).toContain('data-drawsmith-mode="system"');
+    });
+
+    it("is said as system by a Canvas on a server, whose own theme answers it in the reader's mode", async () => {
+      const doc: DiagramDoc = {
+        version: 1,
+        nodes: [{ id: 'a', label: 'A' }],
+        edges: [],
+      };
+      const theme = createTheme({ dark: { palette: { teal: '#eeeeee' } } });
+      const html = renderToString(
+        <Canvas
+          store={createDiagramStore({ doc })}
+          colors='system'
+          theme={theme}
+        />
+      );
+      expect(html).toContain('data-drawsmith-mode="system"');
+      expect(html).toContain(
+        '@media (prefers-color-scheme:dark){[data-drawsmith-theme='
+      );
+      const container = document.createElement('div');
+      document.body.append(container);
+      const undo = darkReader();
+      await act(async () => {
+        createRoot(container).render(
+          <Canvas
+            store={createDiagramStore({ doc })}
+            colors='system'
+            theme={theme}
+          />
+        );
+      });
+      undo();
+      expect(
+        container.firstElementChild?.getAttribute('data-drawsmith-mode')
+      ).toBe('dark');
+    });
+
+    it('gives the other modes the markup they had', async () => {
+      for (const colors of ['page', 'light', 'dark'] as const) {
+        const html = renderToString(
+          <Diagram source={FLOW} colors={colors} worker={false} />
+        );
+        expect(html).not.toContain('"system"');
+        if (colors === 'page')
+          expect(html).not.toContain('data-drawsmith-mode');
+        else expect(html).toContain(`data-drawsmith-mode="${colors}"`);
+      }
+    });
   });
 });

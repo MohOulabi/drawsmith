@@ -9,6 +9,7 @@ By the end of this page your app has a page at `/steps` where a list of steps is
 
 - **Use this** when none of the built-in layouts fits: a grid, a timeline of your own, or a library such as dagre or d3.
 - **Only choosing between the built-in layouts, or turning a diagram another way?** [Choose how a diagram is laid out](/docs/guides/layout).
+- **Want the editor to follow rules of your own too,** so a drag changes an order or a length? [Write a diagram kind of your own](/docs/guides/kinds) adds moves, keys and a text form to a layout.
 - **Using a library you already know?** Each of these is a whole example you can copy: [dagre](/docs/guides/layout-dagre), [d3-hierarchy](/docs/guides/layout-d3-hierarchy), [ELK with your own options](/docs/guides/layout-elk) and [d3-force](/docs/guides/layout-d3-force). Read this page first for what the parts mean.
 
 ## What you need
@@ -30,7 +31,7 @@ Make the three files. `lib/grid-layout.ts` is the layout, and the two files in `
 
 **3. Keep what was drawn before.** When the diagram changes on screen, `previous` holds where everything was drawn, in <Lines example='custom-layout' file='lib/grid-layout.ts' mark='run' />. The grid keeps each node in its cell, in <Lines example='custom-layout' file='lib/grid-layout.ts' mark='kept' />, and puts a new node in the first free cell, in <Lines example='custom-layout' file='lib/grid-layout.ts' mark='new' />. So nothing people were looking at jumps. A layout may ignore `previous` and start afresh each time.
 
-**4. Draw some lines yourself.** A line you return in `edges` is drawn through its points exactly as given. A line you leave out is routed round the nodes by Drawsmith's own router. The grid draws the lines between neighbours itself, across a row or down a column. It leaves every other line to the router, such as the one from Stock, at the end of the first row, to Packing, at the start of the second, in <Lines example='custom-layout' file='lib/grid-layout.ts' mark='lines' />.
+**4. Draw some lines yourself.** A line you return in `edges` is drawn through its points as given. An end you leave on or inside its node's box is moved back along its last stretch to where that stretch meets the shape's outline, so a line to a circle or a diamond touches it. An end the stretch never brings to the outline, such as one on a line you draw below a shape, stays where you put it. An end the line fixes with a side and a place, or a named port, stays where you put it. A line you leave out is routed round the nodes by Drawsmith's own router. The grid draws the lines between neighbours itself, across a row or down a column. It leaves every other line to the router, such as the one from Stock, at the end of the first row, to Packing, at the start of the second, in <Lines example='custom-layout' file='lib/grid-layout.ts' mark='lines' />.
 
 **5. Say what an editor may offer.** The grid sets every place each time it runs, so dragging a node somewhere would mean nothing. `editing` tells an editor so, in <Lines example='custom-layout' file='lib/grid-layout.ts' mark='editing' />. A layout that runs once and then leaves nodes where people drag them leaves `editing` out.
 

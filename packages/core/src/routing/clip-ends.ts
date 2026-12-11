@@ -136,3 +136,45 @@ export function clipEnds(
   if (to) clipEnd(out, false, to);
   return out;
 }
+
+/** Where the last stretch of `points` at one end, from the point before
+ *  to the end, first meets `polys` coming from that point: undefined when
+ *  the stretch never reaches the outline, as a line drawn to a part
+ *  below it, such as a stem, does not. */
+function crossing(
+  points: readonly Point[],
+  atStart: boolean,
+  polys: OutlinePolygon[]
+): Point | undefined {
+  const n = points.length;
+  const p = points[atStart ? 0 : n - 1] as Point;
+  const q = points[atStart ? 1 : n - 2] as Point;
+  const dir = { x: p.x - q.x, y: p.y - q.y };
+  if (dir.x === 0 && dir.y === 0) return undefined;
+  const t = lineCrossings(polys, q, dir).find(x => x > 1e-9 && x <= 1 + 1e-9);
+  return t === undefined
+    ? undefined
+    : { x: q.x + dir.x * t, y: q.y + dir.y * t };
+}
+
+/**
+ * `points` with each end whose last stretch reaches the outline of its
+ * node (`from`, `to`) moved back to where the stretch first meets it, and
+ * every other point as given: an end beyond the outline on its line comes
+ * back onto it, and an end the stretch never brings to the outline stays
+ * where it is. For routes drawn by another hand, where `clipEnds` would
+ * reshape a line to make it touch.
+ */
+export function clipEndsCrossing(
+  points: Point[],
+  from: OutlinePolygon[] | undefined,
+  to: OutlinePolygon[] | undefined
+): Point[] {
+  const out = points.map(p => ({ x: p.x, y: p.y }));
+  if (out.length < 2) return out;
+  const start = from && crossing(out, true, from);
+  const end = to && crossing(out, false, to);
+  if (start) out[0] = start;
+  if (end) out[out.length - 1] = end;
+  return out;
+}

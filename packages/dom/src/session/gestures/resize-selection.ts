@@ -24,6 +24,7 @@ import {
 import {
   lookup,
   type ResizeParts,
+  type ResizeSelectionArgs,
   resizeParts,
   resizeSelection,
 } from '@drawsmith/core/edit';
@@ -33,7 +34,7 @@ import { frameLimits, type Limits, nodeLimits } from '../limits';
 import type { ResizeHandle } from '../overlay';
 import type { Picture } from '../picture';
 import { boxesBox } from '../rects';
-import { alone, handleGesture, handlesOf, sides } from './handles';
+import { alone, askedFrame, handleGesture, handlesOf, sides } from './handles';
 import type { GestureContext, GestureFactory } from './types';
 
 /** What the box of handles is drawn round. */
@@ -334,13 +335,18 @@ export const createResizeSelection: GestureFactory = ctx => {
       };
     },
     apply(edit, t, start, box) {
-      edit.run(resizeSelection, {
+      // Every frame runs from the press, so the host is asked about the
+      // boxes as they were then.
+      const args = askedFrame<ResizeSelectionArgs>(ctx, 'resizeSelection', {
         ids: t.parts.units,
         from: t.box,
         to: box,
         boxes: start.boxes,
         waypoints: start.waypoints,
       });
+      if (!args) return false;
+      edit.run(resizeSelection, args);
+      return undefined;
     },
   });
 };

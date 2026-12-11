@@ -55,6 +55,7 @@ import {
 import { argument } from '@drawsmith/checks/command-line';
 import { readNotation } from '../lib/code-notation.ts';
 import { COMING_SOON } from '../lib/coming-soon.ts';
+import { LLMS_PART_MAX_BYTES } from '../lib/markdown/llms-limit.ts';
 import { MOVED } from '../lib/moved.ts';
 import { PACKAGE_LINES } from '../lib/packages.ts';
 import {
@@ -69,15 +70,18 @@ import {
   referenceGaps,
   structureProblems,
 } from './check-docs.ts';
+import { exportLimitsProblems } from './check-export-limits.ts';
 import { checkGalleryBuild, checkGalleryLive } from './check-gallery.ts';
 import { checkHomeBuild, checkHomeData, checkHomeLive } from './check-home.ts';
 import {
+  llmsPartSizes,
   llmsProblems,
   markdownLinkProblems,
   markdownPagesOf,
   markdownProblems,
 } from './check-markdown.ts';
 import { standardResults } from './check-standard.ts';
+import { placeApps } from './place-apps.ts';
 import { placeMarkdown } from './place-markdown.ts';
 import { fileFor, serveSite } from './serve.ts';
 
@@ -198,6 +202,12 @@ function checkCode(): void {
     rule.length === 0,
     rule.slice(0, 8).join('\n     ')
   );
+  const limits = exportLimitsProblems();
+  check(
+    "the export limits page agrees with what each output keeps, the writers' codes, the PNG and PDF warning codes and the size limits",
+    limits.length === 0,
+    limits.slice(0, 8).join('\n     ')
+  );
   const lines = linesProblems(CONTENT, examples, readNotation);
   check(
     `each of the ${lines.count} <Lines> on the pages names a mark its file has`,
@@ -216,6 +226,7 @@ function build(): void {
   });
   if (made.exitCode !== 0) throw new Error('next build failed');
   placeMarkdown(OUT);
+  placeApps(OUT);
 }
 
 /** Every built HTML page, by its address. */
@@ -338,8 +349,10 @@ function checkMarkdown(pages: Map<string, string>): void {
     links.problems.slice(0, 10).join('\n     ')
   );
   const llms = llmsProblems(paths);
+  const sizes = llmsPartSizes();
+  const largest = sizes[0];
   check(
-    `llms.txt lists each of the ${paths.length} pages' Markdown once, the llms-full files hold each once between them, and each package's llms.txt is there`,
+    `llms.txt lists each of the ${paths.length} pages' Markdown once, its ${sizes.length} files of whole pages hold each once between them, each within ${LLMS_PART_MAX_BYTES} bytes (the largest ${largest?.at} at ${largest?.bytes}), and each package's llms.txt is there`,
     llms.length === 0,
     llms.slice(0, 10).join('\n     ')
   );

@@ -60,16 +60,27 @@ const MIXED: DiagramDoc = {
   ],
 };
 
-const PLAIN = { byPosition: true, model: null, bends: true, ends: true };
+const PLAIN = {
+  byPosition: true,
+  bySize: true,
+  model: null,
+  drawnAs: null,
+  bends: true,
+  ends: true,
+};
 const MIND_MAP = {
   byPosition: false,
+  bySize: false,
   model: 'mindmap',
+  drawnAs: 'mindmap',
   bends: false,
   ends: false,
 };
 const SEQUENCE = {
   byPosition: false,
+  bySize: false,
   model: 'sequence',
+  drawnAs: 'sequence',
   bends: false,
   ends: true,
 };

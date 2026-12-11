@@ -578,23 +578,29 @@ try {
     await evaluate('window.getSelection()?.removeAllRanges()');
     await mouse('mouseMoved', at);
     await mouse('mousePressed', at);
-    for (let i = 1; i <= 8; i++) {
+    // On over the card's words and out across the page, read while the
+    // button is still held and again after.
+    let during = '';
+    for (let i = 1; i <= 16; i++) {
       await mouse(
         'mouseMoved',
-        { x: at.x + i * 10, y: at.y + i * 5 },
+        { x: at.x + i * 20, y: at.y + i * 12 },
         { pressed: true }
       );
       await settle();
+      during ||= await evaluate<string>(
+        `window.getSelection()?.toString() ?? ''`
+      );
     }
-    await mouse('mouseReleased', { x: at.x + 80, y: at.y + 40 });
+    await mouse('mouseReleased', { x: at.x + 320, y: at.y + 192 });
     await settle();
     const selected = await evaluate<string>(
       `window.getSelection()?.toString() ?? ''`
     );
     check(
-      `a drag from the button selects no text (${where})`,
-      selected === '',
-      JSON.stringify(selected)
+      `a drag from the button selects no text, while held or after (${where})`,
+      selected === '' && during === '',
+      JSON.stringify([during, selected])
     );
     if (view === '.custom-editor')
       check(
@@ -841,7 +847,7 @@ try {
       '60 frames a second dragging one card at 200 cards (p95 at or under 16.7 ms)',
       one.ok,
       one.detail,
-      { timing: true }
+      { timing: true, starved: one.starved }
     );
     check(
       'with the card on its node while it is dragged',
@@ -866,7 +872,7 @@ try {
       '60 frames a second dragging all 200 cards (p95 at or under 16.7 ms)',
       many.ok,
       many.detail,
-      { timing: true }
+      { timing: true, starved: many.starved }
     );
     const p0 = await renders();
     for (let i = 0; i < 30; i++) {

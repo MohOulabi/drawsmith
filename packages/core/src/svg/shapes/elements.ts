@@ -24,6 +24,8 @@ export interface SvgPath {
   fill: string;
   stroke: string;
   strokeWidth?: number;
+  /** The outline's dash pattern. Absent: solid. */
+  strokeDasharray?: string;
   strokeLinejoin?: 'round';
   /** Which pieces of the node this is, for a mark's style; see
    *  `MarkPiece`. */
@@ -83,12 +85,24 @@ export interface ShapeStyle {
   stroke: string;
   /** Outline and parts thickness. Absent: 1.6, the default theme's. */
   strokeWidth?: number;
+  /** The outline's dash pattern, as `stroke-dasharray`, on the outline
+   *  and on the parts painted as the body; the other parts stay solid.
+   *  Absent: solid. */
+  dash?: string;
   /** Size of a text part that gives none. Absent: 12, the default
    *  theme's. */
   textSize?: number;
 }
 
 const RECT = BUILTIN_DEFINITIONS[0] as ShapeDefinition;
+
+/** `paths` with the style's dash on each that is stroked. */
+function dashed(paths: SvgPath[], s: ShapeStyle): SvgPath[] {
+  if (s.dash)
+    for (const el of paths)
+      if (el.stroke !== 'none') el.strokeDasharray = s.dash;
+  return paths;
+}
 
 function paintPath(d: string, paint: ShapePaint, s: ShapeStyle): SvgPath[] {
   const sw = s.strokeWidth ?? 1.6;
@@ -145,10 +159,14 @@ function paintPath(d: string, paint: ShapePaint, s: ShapeStyle): SvgPath[] {
 /** A part's records as painted, before its own opacity. */
 function paintPart(part: ShapePart, s: ShapeStyle): SvgElement[] {
   switch (part?.type) {
-    case 'path':
-      return typeof part.d === 'string'
-        ? paintPath(part.d, part.paint ?? 'line', s)
-        : [];
+    case 'path': {
+      if (typeof part.d !== 'string') return [];
+      const paint = part.paint ?? 'line';
+      // A part painted as the body is outline, as a shape drawn in layers
+      // or an open cup is.
+      const paths = paintPath(part.d, paint, s);
+      return paint === 'body' ? dashed(paths, s) : paths;
+    }
     case 'line':
       return [
         {
@@ -200,7 +218,10 @@ function draw(
 ): SvgElement[] {
   const outline = def.outline(w, h, node);
   if (!isClosedPath(outline)) throw new Error('bad outline');
-  const out: SvgElement[] = paintPath(outline, def.outlinePaint ?? 'body', s);
+  const out: SvgElement[] = dashed(
+    paintPath(outline, def.outlinePaint ?? 'body', s),
+    s
+  );
   for (const part of def.parts?.(w, h, node) ?? [])
     out.push(...partElements(part, s));
   return out;

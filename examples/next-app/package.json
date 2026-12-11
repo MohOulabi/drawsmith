@@ -14,7 +14,13 @@
   },
   "dependencies": {
     "@drawsmith/core": "workspace:*",
+    "@drawsmith/export": "workspace:*",
+    "@drawsmith/markdown": "workspace:*",
     "@drawsmith/react": "workspace:*",
+    "@mdx-js/loader": "^3.1.1",
+    "@next/mdx": "16.4.6",
+    "@resvg/resvg-js": "2.6.2",
+    "harfbuzzjs": "1.6.4",
     "next": "^16.4.6",
     "react": "^19.2.7",
     "react-dom": "^19.2.7"
@@ -22,10 +28,12 @@
   "devDependencies": {
     "@drawsmith/checks": "workspace:*",
     "@types/bun": "^1.4.4",
+    "@types/mdx": "2.0.14",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "axe-core": "^4.14.0",
+    "playwright-core": "1.48.2",
     "typescript": "^5.9.3"
   }
 }

@@ -76,7 +76,7 @@ Each is one undo step. The keys that add subtopics belong to mind maps, so the m
 Each cause below comes with a warning, or a sign you can see. To read the warnings, call `fromMermaid(text)` on your server and look at its `warnings`, or pass `onStateChange` to `Diagram` from a client file.
 
 - **An event you wrote is missing.** A line that starts with a colon comes before any period, so it has no period to join. Move it under one. The warning is `invalid-line`.
-- **A period shows its events inside its own box.** The colon has no space after it, as in `2024:Launch`. A line is split only at a colon followed by a space or the end of the line, so a time such as `10:30` stays whole. Write `2024 : Launch`.
+- **A period shows its events inside its own box.** The colon has no space after it, as in `2024:Launch`. A line is split only at a colon followed by a space or the end of the line, so a time such as `10:30` stays whole. Write `2024 : Launch`. The warning is `unspaced-colon`.
 
 ## What is not read
 
@@ -101,6 +101,7 @@ A node under a period, however deep, is written as one of its events. A document
 ## Next
 
 - **Steps with feelings:** [User journeys](/docs/guides/journeys).
+- **A timeline with rules of its own,** where a drag changes an order or a length: [Write a diagram kind of your own](/docs/guides/kinds) builds a roadmap.
 - **Other layouts:** [Choose how a diagram is laid out](/docs/guides/layout) shows the tree layout beside the others.
 
 <details>

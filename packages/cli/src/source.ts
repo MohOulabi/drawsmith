@@ -65,7 +65,8 @@ export async function readAnySource(
           code: 'unknown-kind',
           message:
             'Drawsmith reads Mermaid (.mmd, .mermaid), documents (.json, ' +
-            '.drawsmith.json), draw.io files (.drawio, .drawio.xml, .xml) and ' +
+            '.drawsmith.json), files of pages (.drawsmith), draw.io files ' +
+            '(.drawio, .drawio.xml, .xml) and ' +
             'PlantUML (.puml, .plantuml, .pu). This name is none of them.',
         },
       ]),

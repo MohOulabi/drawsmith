@@ -7,6 +7,7 @@
    counts messages. A section always starts after the fragment's first
    message, and only the last may be empty. */
 
+import type { Kind } from '../kinds/kind';
 import type {
   DiagramDoc,
   DiagramNode,
@@ -34,7 +35,8 @@ const NOTHING: CommandResult = { ops: [] };
  *  document index of each message of that diagram. */
 function fragmentOf(
   doc: DiagramDoc,
-  id: Id
+  id: Id,
+  kinds: readonly Kind[] | undefined
 ):
   | {
       node: DiagramNode;
@@ -48,7 +50,7 @@ function fragmentOf(
   const range = found.el.messageRange;
   if (!range) return;
   const first = doc.edges.filter(e => e.variant === 'message')[range.from];
-  const seq = first && sequenceOf(doc, first.id);
+  const seq = first && sequenceOf(doc, first.id, kinds);
   if (!seq) return;
   return { node: found.el, range, seq, turns: turnsOf(doc, seq) };
 }
@@ -99,7 +101,7 @@ export const addFragment: Command<AddFragmentArgs> = (ctx, args) => {
   for (const id of targets(ctx, args.ids)) {
     const found = lookup(ctx.doc, id);
     if (found?.kind !== 'edge' || found.el.variant !== 'message') continue;
-    const of = sequenceOf(ctx.doc, id);
+    const of = sequenceOf(ctx.doc, id, ctx.kinds);
     if (!of?.messages.includes(found.el)) continue;
     seq ??= of;
     if (of.region !== seq.region) continue;
@@ -137,7 +139,7 @@ export interface SetFragmentRangeArgs {
  * Nothing happens for a locked fragment or a message of another diagram.
  */
 export const setFragmentRange: Command<SetFragmentRangeArgs> = (ctx, args) => {
-  const f = fragmentOf(ctx.doc, args.id);
+  const f = fragmentOf(ctx.doc, args.id, ctx.kinds);
   if (!f || isLocked(ctx, args.id)) return NOTHING;
   const range = ends(ctx.doc, f.seq, f.range, args.from, args.to);
   if (!range) return NOTHING;
@@ -177,11 +179,12 @@ export interface MoveFragmentArgs {
 /**
  * Slides a fragment over the messages of its diagram so it starts at
  * another message, holding as many as it held; the messages do not move.
- * Its sections keep their places within it. Governed by `move`. Nothing
+ * Its sections keep their places within it, and a note pinned to a
+ * lifeline whose row lies inside it goes with it (a locked note stays). Governed by `move`. Nothing
  * happens for a locked fragment or a message of another diagram.
  */
 export const moveFragment: Command<MoveFragmentArgs> = (ctx, args) => {
-  const f = fragmentOf(ctx.doc, args.id);
+  const f = fragmentOf(ctx.doc, args.id, ctx.kinds);
   if (!f || isLocked(ctx, args.id)) return NOTHING;
   if (!f.seq.messages.some(m => m.id === args.from)) return NOTHING;
   const start = turnAt(f.turns, indexOfMessage(ctx.doc, args.from));
@@ -193,12 +196,30 @@ export const moveFragment: Command<MoveFragmentArgs> = (ctx, args) => {
     ...b,
     at: indexAt(f.turns, turnAt(f.turns, b.at) + by),
   }));
-  return rangeResult(
-    f.node,
-    f.turns,
-    { from: indexAt(f.turns, start), to: indexAt(f.turns, end) },
-    branches
-  );
+  const ops = [
+    ...rangeResult(
+      f.node,
+      f.turns,
+      { from: indexAt(f.turns, start), to: indexAt(f.turns, end) },
+      branches
+    ).ops,
+  ];
+  // The notes whose row lies inside it go with it, kept within it.
+  for (const n of ops.length > 0 ? ctx.doc.nodes : []) {
+    const r = n.messageRange;
+    const at = r ? turnAt(f.turns, r.from) - was : -1;
+    if (n.shape !== 'note' || !r || at < 0 || at > span) continue;
+    if (isLocked(ctx, n.id) || !f.seq.lifelines.some(l => l.id === n.lifeline))
+      continue;
+    const op = changeOp(n, {
+      messageRange: {
+        from: indexAt(f.turns, Math.min(start + at, end)),
+        to: indexAt(f.turns, Math.min(turnAt(f.turns, r.to) + by, end + 1)),
+      },
+    });
+    if (op) ops.push(op);
+  }
+  return { ops };
 };
 
 /** Arguments of `addSection`. */
@@ -219,7 +240,7 @@ export interface AddSectionArgs {
  * hold or its first, or where a section starts already.
  */
 export const addSection: Command<AddSectionArgs> = (ctx, args) => {
-  const f = fragmentOf(ctx.doc, args.id);
+  const f = fragmentOf(ctx.doc, args.id, ctx.kinds);
   if (!f || isLocked(ctx, args.id)) return NOTHING;
   if (!f.seq.messages.some(m => m.id === args.at)) return NOTHING;
   const at = indexOfMessage(ctx.doc, args.at);
@@ -253,7 +274,7 @@ export interface MoveSectionArgs {
  * a message of another diagram.
  */
 export const moveSection: Command<MoveSectionArgs> = (ctx, args) => {
-  const f = fragmentOf(ctx.doc, args.id);
+  const f = fragmentOf(ctx.doc, args.id, ctx.kinds);
   const list = f?.node.branches;
   const b = list?.[args.index];
   if (!f || !list || !b || isLocked(ctx, args.id)) return NOTHING;
@@ -300,7 +321,7 @@ export interface SectionArgs {
  * it. Governed by `delete`. Nothing happens for a locked fragment.
  */
 export const removeSection: Command<SectionArgs> = (ctx, args) => {
-  const f = fragmentOf(ctx.doc, args.id);
+  const f = fragmentOf(ctx.doc, args.id, ctx.kinds);
   const list = f?.node.branches;
   if (!f || !list?.[args.index] || isLocked(ctx, args.id)) return NOTHING;
   const rest = list.filter((_, k) => k !== args.index);
@@ -324,7 +345,7 @@ export interface RelabelSectionArgs extends SectionArgs {
  * `editText`. Nothing happens for a locked fragment.
  */
 export const relabelSection: Command<RelabelSectionArgs> = (ctx, args) => {
-  const f = fragmentOf(ctx.doc, args.id);
+  const f = fragmentOf(ctx.doc, args.id, ctx.kinds);
   const list = f?.node.branches;
   if (!f || !list?.[args.index] || isLocked(ctx, args.id)) return NOTHING;
   if (typeof args.label !== 'string') return NOTHING;
@@ -346,10 +367,11 @@ export function messagesWithin(
   id: Id,
   lines: Readonly<Record<Id, number>>,
   top: number,
-  bottom: number
+  bottom: number,
+  kinds?: readonly Kind[]
 ): { from: Id; to: Id } | null {
-  const f = fragmentOf(doc, id);
-  const seq = f?.seq ?? sequenceOf(doc, id);
+  const f = fragmentOf(doc, id, kinds);
+  const seq = f?.seq ?? sequenceOf(doc, id, kinds);
   if (!seq) return null;
   const inside = seq.messages.filter(m => {
     const y = lines[m.id];

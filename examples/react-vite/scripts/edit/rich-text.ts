@@ -131,8 +131,22 @@ export async function run(page: EditPage): Promise<void> {
   const sameLines = (a: number[], b: number[]) =>
     a.length === b.length && a.every((w, i) => Math.abs(w - (b[i] ?? 0)) <= 1);
 
-  // A label in several looks opens in a field that draws them.
-  const drawn = await drawnLines('rich');
+  // A label in several looks opens in a field that draws them. The
+  // drawing is read once it holds still, two readings a frame apart the
+  // same with the view unchanged, so a picture still settling after the
+  // load is never what the field is held to.
+  const zoomNow = () => evaluate<number>(`${ED()}.viewport.get().zoom`);
+  let drawn = await drawnLines('rich');
+  let drawnZoom = await zoomNow();
+  for (let i = 0; i < 20; i++) {
+    await settle();
+    const again = await drawnLines('rich');
+    const zoom = await zoomNow();
+    const still = sameLines(again, drawn) && zoom === drawnZoom;
+    drawn = again;
+    drawnZoom = zoom;
+    if (still) break;
+  }
   await open('rich');
   const kind = await evaluate<{
     editable: string;
@@ -156,10 +170,11 @@ export async function run(page: EditPage): Promise<void> {
     JSON.stringify(await lookAt('Orders'))
   );
   const shown = await fieldLines();
+  const shownZoom = await zoomNow();
   check(
     'the field breaks and measures its lines as the drawing does',
     sameLines(shown, drawn),
-    `field ${shown.join(', ')}; drawn ${drawn.join(', ')}`
+    `field ${shown.join(', ')} at zoom ${shownZoom}; drawn ${drawn.join(', ')} at zoom ${drawnZoom}`
   );
 
   // Typed text, then a chord over it: italic shows while the field is

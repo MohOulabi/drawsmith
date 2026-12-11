@@ -70,6 +70,7 @@ export function lineLike(
     'toHead',
     'routing',
     'dash',
+    'dashStyle',
     'style',
     'variant',
   ] as const)

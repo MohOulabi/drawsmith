@@ -79,6 +79,8 @@ import { useEditorLabels } from '@/components/editor/labels';
 import { ShapePreview } from '@/components/editor/shape-preview';
 import { AlignTopIcon } from '@/components/icons/align-top';
 import { ChevronDownIcon } from '@/components/icons/chevron-down';
+import { FlipAcrossIcon } from '@/components/icons/flip-across';
+import { FlipDownIcon } from '@/components/icons/flip-down';
 import { MoreIcon } from '@/components/icons/more';
 import { TextLeftIcon } from '@/components/icons/text-left';
 import { TextRightIcon } from '@/components/icons/text-right';
@@ -591,11 +593,16 @@ const PLACE = ['x', 'y', 'w', 'h'] as const;
  *  member of a stack or a stack itself, which the stack places, nor in a
  *  diagram whose layout sets every place (`editingOf(doc, id).byPosition`
  *  false: a mind map, a sequence diagram, whose lifelines' rows the
- *  sequence kind gives). */
+ *  sequence kind gives); the size alone not where the layout gives every
+ *  node its size (`bySize` false). */
 export function PlaceSection({ id }: { id: Id }): React.JSX.Element | null {
   const words = useEditorLabels();
+  const engine = useLabels();
   const run = useRun();
   const can = useAbilities();
+  // What a typed place or size the host's `onMove` or `onResize` refused
+  // says, once, in the section's own status region.
+  const [said, setSaid] = React.useState('');
   // The box before turning, which a node's place and size are.
   const ids = React.useMemo(() => [id], [id]);
   const drawn = useBoxes(ids)[id];
@@ -603,6 +610,8 @@ export function PlaceSection({ id }: { id: Id }): React.JSX.Element | null {
   const found = useRead(s => lookup(s.doc, id)?.el);
   const stacked = useRead(s => stackOf(s.doc, id) !== undefined);
   const placed = useRead(s => editingOf(s.doc, id, s).byPosition);
+  // Where the layout gives every node its size, the size is not offered.
+  const sized = useRead(s => editingOf(s.doc, id, s).bySize);
   // A locked element is not moved or resized: its place reads as it is.
   const locked = useRead(s => lockedBy(s.doc, id) !== undefined);
   if (!found || !kind || kind === 'edge' || stacked || !placed) return null;
@@ -624,9 +633,20 @@ export function PlaceSection({ id }: { id: Id }): React.JSX.Element | null {
     key === 'x' || key === 'y' ? (moves ? can.move : can.resize) : can.resize;
   const place = (key: (typeof PLACE)[number], v: number, more: boolean) => {
     const next = { ...box, [key]: v };
-    if ((key === 'x' || key === 'y') && moves)
-      run(moveBy, { ids: [id], by: { x: next.x - x, y: next.y - y } }, more);
-    else run(resize, { id, box: next }, more);
+    const out =
+      (key === 'x' || key === 'y') && moves
+        ? run(moveBy, { ids: [id], by: { x: next.x - x, y: next.y - y } }, more)
+        : // The box as drawn says where the resize starts, for the host's
+          // `onResize`, even where the layout gave the place.
+          run(resize, { id, box: next, boxes: { [id]: box } }, more);
+    const by = out.ok ? out.refusal?.by : undefined;
+    setSaid(
+      by === 'onMove'
+        ? engine.moveRefused
+        : by === 'onResize'
+          ? engine.resizeRefused
+          : ''
+    );
   };
   const names = {
     x: [words.placeX, words.axisX],
@@ -637,7 +657,7 @@ export function PlaceSection({ id }: { id: Id }): React.JSX.Element | null {
   return (
     <InspectorSection title={words.placeAndSize} data-section='place'>
       <div className='grid grid-cols-2 gap-2'>
-        {PLACE.map(key => (
+        {PLACE.filter(key => sized || key === 'x' || key === 'y').map(key => (
           <Allowed key={key} on={allowed(key) && !locked}>
             <NumberField
               data-field={key}
@@ -652,6 +672,9 @@ export function PlaceSection({ id }: { id: Id }): React.JSX.Element | null {
           </Allowed>
         ))}
       </div>
+      <p role='status' className='sr-only'>
+        {said}
+      </p>
     </InspectorSection>
   );
 }
@@ -752,6 +775,11 @@ export function AngleSection({
       );
     });
   };
+  /** Mirrors the nodes that may turn as one picture, as one step. */
+  const flipWay = (axis: 'h' | 'v') =>
+    step(false, options =>
+      commands.run('flip', { ids: turning, axis }, options)
+    );
   return (
     <InspectorSection data-section='angle'>
       <div
@@ -793,6 +821,26 @@ export function AngleSection({
             onClick={() => turnBy(90)}
           >
             <TurnRightIcon />
+          </Button>
+          <Button
+            variant='plain'
+            size='icon'
+            data-action='flip-across'
+            aria-label={words.flipAcross}
+            title={words.flipAcross}
+            onClick={() => flipWay('h')}
+          >
+            <FlipAcrossIcon />
+          </Button>
+          <Button
+            variant='plain'
+            size='icon'
+            data-action='flip-down'
+            aria-label={words.flipDown}
+            title={words.flipDown}
+            onClick={() => flipWay('v')}
+          >
+            <FlipDownIcon />
           </Button>
           {mixed || first !== 0 ? (
             <Button

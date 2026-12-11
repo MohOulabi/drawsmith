@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "kind": "custom:review-map",
+  "nodes": [
+    { "id": "launch", "label": "Launch questions" },
+    { "id": "price", "label": "Price" },
+    { "id": "free", "label": "Free tier?" },
+    { "id": "yearly", "label": "Yearly discount" },
+    { "id": "date", "label": "Date" },
+    { "id": "spring", "label": "Spring or summer" },
+    { "id": "people", "label": "People" },
+    { "id": "support", "label": "Who answers support" }
+  ],
+  "edges": [
+    { "id": "l1", "from": "launch", "to": "price" },
+    { "id": "l2", "from": "price", "to": "free" },
+    { "id": "l3", "from": "price", "to": "yearly" },
+    { "id": "l4", "from": "launch", "to": "date" },
+    { "id": "l5", "from": "date", "to": "spring" },
+    { "id": "l6", "from": "launch", "to": "people" },
+    { "id": "l7", "from": "people", "to": "support" }
+  ]
+}

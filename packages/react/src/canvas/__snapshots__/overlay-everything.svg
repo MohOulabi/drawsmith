@@ -41,6 +41,10 @@
 </rect>
 <path class="drawsmith-selection" data-drawsmith-overlay="selection" data-drawsmith-state="selected" d="M0 0L0 50" fill="none" stroke="var(--drawsmith-selection)" stroke-opacity="0.3" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke">
 </path>
+<rect class="drawsmith-selected-row" data-drawsmith-overlay="selectedRow" data-drawsmith-state="cell" data-drawsmith-row="0 1" transform="rotate(30 70 50)" x="10" y="40" width="120" height="18" fill="var(--drawsmith-selection)" fill-opacity="0.12" stroke="var(--drawsmith-selection)" stroke-opacity="0.5" stroke-width="1" vector-effect="non-scaling-stroke">
+</rect>
+<line class="drawsmith-selected-cell" data-drawsmith-overlay="selectedRow" data-drawsmith-state="cell" data-drawsmith-row="0 1" transform="rotate(30 70 50)" x1="60" y1="58" x2="120" y2="58" stroke="var(--drawsmith-selection)" stroke-width="1.5" vector-effect="non-scaling-stroke">
+</line>
 <rect class="drawsmith-focus" data-drawsmith-overlay="selection" data-drawsmith-state="focused" fill="none" stroke="var(--drawsmith-selection)" stroke-width="2" vector-effect="non-scaling-stroke" x="5.75" y="15.75" width="128.5" height="68.5" rx="4.5">
 </rect>
 <rect class="drawsmith-marquee" data-drawsmith-overlay="marquee" x="5" y="5" width="50" height="40" fill="var(--drawsmith-selection)" fill-opacity="0.08" stroke="var(--drawsmith-selection)" stroke-width="1" vector-effect="non-scaling-stroke">

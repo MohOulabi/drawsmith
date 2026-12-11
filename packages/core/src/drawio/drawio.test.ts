@@ -112,16 +112,27 @@ describe('rotated shapes', () => {
     expect(node(doc, 'side').angle).toBe(90);
     expect(node(doc, 'inside').angle).toBe(10);
     expect(node(doc, 'start').angle).toBeUndefined();
-    // A node's rotation is no longer dropped; a flip, a direction and a
-    // group's rotation still are, each named.
-    for (const id of ['tilt', 'ask', 'side', 'inside'])
+    // A node's flips are its own, beside its angle.
+    expect(node(doc, 'flipped')).toMatchObject({ flipX: true });
+    expect(node(doc, 'flipped')).not.toHaveProperty('flipY');
+    expect(node(doc, 'mirror')).toMatchObject({
+      flipX: true,
+      flipY: true,
+      angle: 30,
+    });
+    expect(node(doc, 'tilt')).not.toHaveProperty('flipX');
+    // A node's rotation and flips are no longer dropped; a direction and a
+    // group's rotation and flip still are, each named.
+    for (const id of ['tilt', 'ask', 'side', 'inside', 'mirror'])
       expect(codesOf(result, id), id).toEqual([]);
     const said = (id: string) =>
       result.warnings.find(w => w.id === id && w.code === 'style-dropped')
         ?.message ?? '';
-    expect(said('flipped')).toContain('the flip');
+    expect(said('flipped')).not.toContain('the flip');
     expect(said('flipped')).toContain('direction=south');
     expect(said('tray')).toContain('the rotation');
+    expect(said('tray')).toContain('the flip');
+    expect(doc.groups?.find(g => g.id === 'tray')).not.toHaveProperty('flipX');
     expect(doc.groups?.find(g => g.id === 'tray')).not.toHaveProperty('angle');
 
     // Drawn from its places, every line ends on its node's turned outline.
@@ -191,6 +202,8 @@ describe('a flowchart', () => {
     expect(node(doc, 'ship').shape).toBe('parallelogram');
     expect(node(doc, 'db').shape).toBe('cylinder');
     expect(node(doc, 'done').shape).toBe('ellipse');
+    // A dashed outline is the node's own.
+    expect(node(doc, 'done').style).toEqual({ dash: true });
     expect(edge(doc, 'e2')).toEqual({
       id: 'e2',
       from: 'check',
@@ -212,9 +225,7 @@ describe('a flowchart', () => {
       toHead: 'triangle',
       fromHead: 'dot',
     });
-    expect(warnings.map(w => [w.code, w.id])).toEqual([
-      ['style-dropped', 'done'],
-    ]);
+    expect(warnings).toEqual([]);
   });
 });
 

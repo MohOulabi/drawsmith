@@ -40,7 +40,13 @@ import {
   isSide,
   policyRefusal,
 } from '@drawsmith/core/edit';
-import { facingSide, toOwn } from '@drawsmith/core/svg';
+import {
+  facingSide,
+  flipOf,
+  mirroredPath,
+  mirrorSide,
+  pageToContent,
+} from '@drawsmith/core/svg';
 import type { Labels } from '../labels';
 import { shapeBoxes } from './boxes';
 import type { ConnectionRefusal } from './connection-refusal';
@@ -228,9 +234,9 @@ export function createConnectedNodes(deps: ConnectedDeps): ConnectedNodes {
     const box = p?.node(ask.from);
     if (!p || !src || !box) return null;
     const shapes = deps.shapes();
-    // Sides and points are the node's own: on a turned node they are read
-    // on its box before turning, and the new node goes beyond the page
-    // side its own side now faces.
+    // Sides and points are the node's own: on a mirrored or turned node
+    // they are read on its box before mirroring and turning, and the new
+    // node goes beyond the page side its own side is now drawn on.
     const own = ownFrame(box);
     const named =
       ask.port !== undefined && !isSide(ask.port)
@@ -243,9 +249,9 @@ export function createConnectedNodes(deps: ConnectedDeps): ConnectedNodes {
         : named
           ? sideOf(named.out)
           : ask.at
-            ? sideOf(sideFacing(own, toOwn(box, ask.at)).out)
+            ? sideOf(sideFacing(own, pageToContent(box, box, ask.at)).out)
             : 'right');
-    const beyond = facingSide(side, box.angle);
+    const beyond = facingSide(mirrorSide(side, box), box.angle);
     const base: AddConnectedNodeArgs = {
       side: beyond,
       id: ask.from,
@@ -421,9 +427,15 @@ export function createConnectedNodes(deps: ConnectedDeps): ConnectedNodes {
       const own = pick.boxes?.[from];
       const w = n.w ?? own?.w ?? 0;
       const h = n.h ?? own?.h ?? 0;
+      const shapes = deps.shapes();
       ghostWas = {
         box: { x: n.x ?? 0, y: n.y ?? 0, w, h },
-        d: deps.shapes().get(n.shape).outline(w, h, n),
+        d: mirroredPath(
+          shapes.get(n.shape).outline(w, h, n),
+          w,
+          h,
+          flipOf(c.doc, n, st, shapes)
+        ),
       };
       return ghostWas;
     },

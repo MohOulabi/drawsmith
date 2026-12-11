@@ -320,6 +320,55 @@ export function manyOutlines(
   return out;
 }
 
+/** The selected row: a faint wash over its band, inside the box's
+ *  outline, with a hairline under the selected cell when one is. */
+function selectedRow(
+  item: OverlayItems['selectedRow']
+): readonly OverlayRecord[] {
+  const { box, node, angle } = item;
+  const transform = angle
+    ? `rotate(${fmt(angle)} ${fmt(node.x + node.w / 2)} ${fmt(node.y + node.h / 2)})`
+    : undefined;
+  const marks = {
+    'data-drawsmith-overlay': 'selectedRow',
+    'data-drawsmith-state': item.cell ? 'cell' : undefined,
+    'data-drawsmith-row': `${item.compartment} ${item.row}`,
+    transform,
+  } as const;
+  const out: OverlayRecord[] = [
+    {
+      type: 'rect',
+      className: 'drawsmith-selected-row',
+      ...marks,
+      x: box.x,
+      y: box.y,
+      width: box.w,
+      height: box.h,
+      fill: SELECTION,
+      fillOpacity: 0.12,
+      stroke: SELECTION,
+      strokeOpacity: 0.5,
+      strokeWidth: 1,
+      vectorEffect: NON_SCALING,
+    },
+  ];
+  const cell = item.cell;
+  if (cell && cell.w > 0)
+    out.push({
+      type: 'line',
+      className: 'drawsmith-selected-cell',
+      ...marks,
+      x1: cell.x,
+      y1: cell.y + cell.h,
+      x2: cell.x + cell.w,
+      y2: cell.y + cell.h,
+      stroke: SELECTION,
+      strokeWidth: STROKE,
+      vectorEffect: NON_SCALING,
+    });
+  return out;
+}
+
 /** The selection rectangle: a faint wash with a hairline round it. */
 function marquee(item: OverlayItems['marquee']): readonly OverlayRecord[] {
   const { box } = item;
@@ -1263,6 +1312,7 @@ function holdRing(item: OverlayItems['holdRing']): readonly OverlayRecord[] {
  *  calls one from its own look to keep the library's for some items. */
 export const defaultLooks: Looks = {
   selection,
+  selectedRow,
   marquee,
   guides,
   resizeHandles,

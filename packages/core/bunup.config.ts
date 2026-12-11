@@ -4,6 +4,7 @@ import type { BunPlugin } from 'bun';
 import { defineConfig } from 'bunup';
 import { cleanDist, stripInternal } from '../../bunup.shared';
 
+import { buildFileJsonSchema } from './src/schema/file-json-schema.build';
 import {
   buildJsonSchema,
   serializeJsonSchema,
@@ -17,7 +18,9 @@ import { DEFAULT_THEME } from './src/theme/theme';
    `./schema.json` export), generated from the zod schema with the doc
    comments of src/model/types.ts as its descriptions, and the JSON Schema
    of ops as dist/ops.schema.json (`./ops.schema.json`), described from
-   src/ops/types.ts as well. */
+   src/ops/types.ts as well, and the JSON Schema of a file of pages as
+   dist/file.schema.json (`./file.schema.json`), described from
+   src/file/types.ts, which names the document's schema for each page. */
 function writeJsonSchemas(): void {
   const types = readFileSync(
     join(import.meta.dir, 'src/model/types.ts'),
@@ -31,6 +34,11 @@ function writeJsonSchemas(): void {
   writeFileSync(
     join(import.meta.dir, 'dist/ops.schema.json'),
     serializeJsonSchema(buildOpsJsonSchema(types, ops))
+  );
+  const file = readFileSync(join(import.meta.dir, 'src/file/types.ts'), 'utf8');
+  writeFileSync(
+    join(import.meta.dir, 'dist/file.schema.json'),
+    serializeJsonSchema(buildFileJsonSchema(file))
   );
 }
 
@@ -96,6 +104,9 @@ function writeFonts(): void {
     'NotoSansArabic-OFL.txt',
   ])
     copyFileSync(join(from, license), join(to, license));
+  /* The monospace set's files (`./font-set/mono`), which only that entry
+     names: WOFF2 for pages, TrueType for PNG and PDF. */
+  for (const file of MONO_FILES) copyFileSync(join(from, file), join(to, file));
   writeFileSync(
     join(import.meta.dir, 'dist/fonts.css'),
     '/* Drawsmith fonts: Fustat 1.010, and Inter 4.1 merged with Noto Sans\n' +
@@ -106,6 +117,19 @@ function writeFonts(): void {
       rules.join('')
   );
 }
+
+/* The files of the monospace set, with their licence. */
+const MONO_FILES: readonly string[] = [
+  'CascadiaMono-Regular.woff2',
+  'CascadiaMono-Regular.ttf',
+  'CascadiaMono-Medium.woff2',
+  'CascadiaMono-Medium.ttf',
+  'CascadiaMono-SemiBold.woff2',
+  'CascadiaMono-SemiBold.ttf',
+  'CascadiaMono-Bold.woff2',
+  'CascadiaMono-Bold.ttf',
+  'CascadiaMono-OFL.txt',
+];
 
 function writeGenerated(): void {
   writeJsonSchemas();
@@ -273,8 +297,8 @@ const fontsByName: BunPlugin = {
   },
 };
 
-/* Reading draw.io files (`./drawio`) and JSON text (`./json`) uses the
-   main entry for the little each shares with it (repairing a document,
+/* Reading draw.io files (`./drawio`), files of pages (`./file`) and JSON
+   text (`./json`) use the main entry for the little each shares with it (repairing a document,
    and for draw.io the limits and the link rule), by name: built, their
    imports of `../index` name `@drawsmith/core`, so each adds only its own
    code and a page that never reads such a text never loads it. */
@@ -283,6 +307,7 @@ const mainByName: BunPlugin = {
   setup(build) {
     build.onResolve({ filter: /^\.\.\/index$/ }, args =>
       args.importer.includes('/src/drawio/') ||
+      args.importer.includes('/src/file/') ||
       args.importer.includes('/src/json/')
         ? { path: '@drawsmith/core', external: true }
         : undefined
@@ -324,6 +349,37 @@ const drawioWriteByName: BunPlugin = {
         ? { path: published, external: true }
         : undefined;
     });
+  },
+};
+
+/* The monospace set (`./font-set/mono`) names its files by literal URLs
+   beside itself: `../../fonts/` in the source, where the package's fonts
+   folder is, and `../fonts/` once built to dist/font-set/mono.js, where
+   the core build copies them to dist/fonts. It makes its set with the
+   font set entry, by name, so it adds only its tables. In CommonJS there
+   is no `import.meta`, so there it names a constant the banner sets from
+   `__filename`. */
+const MONO_URL = '__drawsmithMonoUrl';
+const monoBuilt: BunPlugin = {
+  name: 'mono-built',
+  setup(build) {
+    build.onLoad({ filter: /\/src\/font-set\/mono\.ts$/ }, async args => ({
+      contents: (await Bun.file(args.path).text()).replaceAll(
+        "'../../fonts/",
+        "'../fonts/"
+      ),
+      loader: 'ts',
+    }));
+    build.onResolve({ filter: /^\.\/index$/ }, args =>
+      args.importer.endsWith('/src/font-set/mono.ts')
+        ? { path: '@drawsmith/core/font-set', external: true }
+        : undefined
+    );
+    if (build.config.format === 'cjs')
+      build.config.define = {
+        ...build.config.define,
+        'import.meta.url': MONO_URL,
+      };
   },
 };
 
@@ -454,6 +510,26 @@ export default defineConfig([
     plugins: [stripInternal, fontsByName],
   },
   {
+    /* The monospace font set (`./font-set/mono`), once for each module
+       format: a build of its own, so its files are named from where it is
+       written and nothing else loads it. */
+    name: 'mono-esm',
+    entry: ['src/font-set/mono.ts'],
+    ...shared,
+    format: ['esm'],
+    clean: false,
+    plugins: [stripInternal, monoBuilt],
+  },
+  {
+    name: 'mono-cjs',
+    entry: ['src/font-set/mono.ts'],
+    ...shared,
+    format: ['cjs'],
+    clean: false,
+    plugins: [stripInternal, monoBuilt],
+    banner: `const ${MONO_URL} = require('node:url').pathToFileURL(__filename).href;`,
+  },
+  {
     /* Reading PlantUML with every type's reader (`./plantuml`): a build of
        its own, so it never changes how the core entries are split. It
        holds the Mermaid adapters it hands its trees to. */
@@ -500,6 +576,17 @@ export default defineConfig([
     ...shared,
     clean: false,
     plugins: [stripInternal, makeRoomByName],
+  },
+  {
+    /* A file of pages, each a whole document: a build of its own, reaching
+       the main entry by its published name for `coerceDoc`, so it adds only
+       the envelope's code and never changes how the core entries are
+       split. Only a host that opens or saves files of pages loads it. */
+    name: 'file',
+    entry: ['src/file/index.ts'],
+    ...shared,
+    clean: false,
+    plugins: [stripInternal, mainByName],
   },
   {
     /* Reading a document written as JSON text, whole or as it arrives: a

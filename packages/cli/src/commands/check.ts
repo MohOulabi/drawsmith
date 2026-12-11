@@ -1,11 +1,13 @@
-/* `drawsmith check`: documents validated strictly with validateDoc, Mermaid
-   read with fromMermaid, and every document read run through the host's
-   own rules when `run` was given some. Nothing is drawn and nothing is
+/* `drawsmith check`: documents validated strictly with validateDoc, files
+   of pages with validateFile, each problem naming its page, Mermaid read
+   with fromMermaid, and every document read run through the host's own
+   rules when `run` was given some. Nothing is drawn and nothing is
    written. */
 
 import type { DiagramDoc } from '@drawsmith/core';
 import type { CheckOptions } from '../args';
 import type { Input } from '../files';
+import { onPage } from '../pages';
 import type { FileReport, Problem } from '../report';
 import {
   atPath,
@@ -69,6 +71,9 @@ async function checkOne(
 
   const json = readJson(source.text);
   if (!json.ok) return failed(input, [json.problem]);
+  const { isDiagramFile } = await import('@drawsmith/core/file');
+  if (source.kind === 'file' || isDiagramFile(json.value))
+    return checkFile(input, json.value, json.locate, ctx);
   const { validateDoc } = await import('@drawsmith/core/validate');
   const result = validateDoc(json.value);
   if (result.ok) {
@@ -99,21 +104,81 @@ async function checkOne(
 async function ruleProblems(
   doc: DiagramDoc,
   ctx: Context,
-  locate: Parameters<typeof atPath>[2]
+  locate: Parameters<typeof atPath>[2],
+  under?: { id: string; at: number }
 ): Promise<Problem[]> {
   const rules = ctx.options.rules ?? [];
   const kinds = ctx.options.kinds;
   if (!rules.length && !kinds?.some(k => k.rules)) return [];
   const { runRules } = await import('@drawsmith/core');
   return runRules(doc, rules, kinds ? { kinds } : {}).map(f =>
-    atPath(
-      {
-        severity: 'error',
-        code: f.code,
-        message: `${f.message} (${f.rule})`,
-      },
-      f.path,
-      locate
+    onPage(
+      atPath(
+        {
+          severity: 'error',
+          code: f.code,
+          message: `${f.message} (${f.rule})`,
+        },
+        under ? pagePath(under.at, f.path) : f.path,
+        locate
+      ),
+      under?.id
     )
   );
+}
+
+/** A path into a page's document as a path into the file. */
+function pagePath(at: number, path: string): string {
+  return `pages[${at}].doc${path === '' ? '' : `.${path}`}`.replace('.[', '[');
+}
+
+/** The id of the page a path into a file is about, as the file names
+ *  it, when it names one. */
+function pageOfPath(value: unknown, path: string): string | undefined {
+  const at = /^pages\[(\d+)\]/.exec(path)?.[1];
+  if (at === undefined) return undefined;
+  const pages = (value as { pages?: unknown } | null)?.pages;
+  const page = Array.isArray(pages) ? pages[Number(at)] : undefined;
+  const id = (page as { id?: unknown } | null | undefined)?.id;
+  return typeof id === 'string' ? id : undefined;
+}
+
+/** A file of pages checked: strictly with validateFile, every problem
+ *  naming the page it is about, then each page as a document is: it must
+ *  have something to draw, and the host's rules run over it. */
+async function checkFile(
+  input: Input,
+  value: unknown,
+  locate: Parameters<typeof atPath>[2],
+  ctx: Context
+): Promise<FileReport> {
+  const { validateFile } = await import('@drawsmith/core/validate');
+  const result = validateFile(value);
+  if (!result.ok)
+    return failed(
+      input,
+      result.issues.map(issue =>
+        onPage(
+          atPath(
+            { severity: 'error', code: issue.code, message: issue.message },
+            issue.path,
+            locate
+          ),
+          pageOfPath(value, issue.path)
+        )
+      )
+    );
+  const problems: Problem[] = [];
+  for (const [at, page] of result.file.pages.entries()) {
+    if (isEmptyDoc(page.doc)) {
+      problems.push(onPage(emptyProblem('empty'), page.id));
+      continue;
+    }
+    problems.push(
+      ...(await ruleProblems(page.doc, ctx, locate, { id: page.id, at }))
+    );
+  }
+  return problems.length
+    ? failed(input, problems)
+    : { file: input.shown, status: 'ok', outputs: [], problems };
 }

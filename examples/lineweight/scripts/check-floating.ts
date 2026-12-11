@@ -761,7 +761,7 @@ try {
     '60 frames a second panning at 2,000 nodes with the bar shown (p95 at or under 16.7 ms)',
     shownLarge && pan.ok,
     pan.detail,
-    { timing: pan.rest }
+    { timing: pan.rest, starved: pan.starved }
   );
 
   check(

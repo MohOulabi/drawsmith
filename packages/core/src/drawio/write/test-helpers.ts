@@ -2,6 +2,7 @@
  * For tests only: what a document written as a draw.io file and read back
  * should give, by the tables, and the differences from what it gave.
  */
+import type { DiagramFile } from '../../file/types';
 import type { Geometry } from '../../geometry/types';
 import type {
   ArrowHead,
@@ -14,7 +15,7 @@ import { prepareRender } from '../../render';
 import { validateDoc } from '../../schema';
 import { regionOf } from '../../svg';
 import { DEFAULT_THEME } from '../../theme';
-import { fromDrawio } from '..';
+import { fromDrawio, fromDrawioFile } from '..';
 import { DRAWIO_SHADOW } from '../read';
 import { DRAWIO_HEADS, writeHead, writeShape } from '../tables';
 import { type ToDrawioOptions, toDrawio } from './to-drawio';
@@ -200,6 +201,12 @@ export function differences(
       (e.dash ?? (message && e.messageType === 'return')) === true,
       f.dash === true
     );
+    same(
+      `edge ${e.id}.dashStyle`,
+      (e.dash ?? (message && e.messageType === 'return')) === true &&
+        e.dashStyle === 'dotted',
+      f.dashStyle === 'dotted'
+    );
     same(`edge ${e.id}.routing`, routingBack(doc, e), f.routing);
     same(`edge ${e.id}.hidden`, e.hidden === true, f.hidden === true);
     same(`edge ${e.id}.locked`, e.locked === true, f.locked === true);
@@ -261,4 +268,40 @@ export async function there(
   const internal = read.warnings.find(w => w.code === 'internal-error');
   if (internal) return [`reader: ${internal.message}`];
   return differences(prepared.doc, prepared.geometry, read.doc);
+}
+
+/**
+ * A file there and back: written as one draw.io file and read whole, each
+ * page gives back what the tables can say of its document, with its id,
+ * its name (an unnamed page coming back as `Page-<n>`) and its links.
+ */
+export async function thereFile(
+  file: DiagramFile,
+  options: ToDrawioOptions = {}
+): Promise<string[]> {
+  const written = await toDrawio(file, { themeColors: false, ...options });
+  const failed = written.warnings.find(w => w.code === 'internal-error');
+  if (failed) return [failed.message];
+  const read = await fromDrawioFile(written.text);
+  if (read.status !== 'ok') return [`read back as ${read.status}`];
+  const out: string[] = [];
+  if (read.file.pages.length !== file.pages.length)
+    out.push(`${read.file.pages.length} pages, not ${file.pages.length}`);
+  for (let i = 0; i < file.pages.length; i++) {
+    const page = file.pages[i] as DiagramFile['pages'][number];
+    const got = read.file.pages[i];
+    if (!got) continue;
+    if (got.id !== page.id) out.push(`page ${i}: id ${got.id}`);
+    const name = page.name || `Page-${i + 1}`;
+    if (got.name !== name) out.push(`page ${i}: name ${got.name}`);
+    const prepared = await prepareRender(page.doc, options);
+    if (prepared.status === 'empty') continue;
+    if (prepared.status !== 'ok') {
+      out.push(`page ${i}: not drawn: ${prepared.status}`);
+      continue;
+    }
+    for (const d of differences(prepared.doc, prepared.geometry, got.doc))
+      out.push(`page ${i}: ${d}`);
+  }
+  return out;
 }

@@ -441,6 +441,46 @@ describe('the connection rule', () => {
 });
 
 describe('the flow', () => {
+  it('names both ports of a line however it is stored, one way', () => {
+    // A line stored by port names, one by sides and one with no ports, as
+    // an older file has them, and one into a node that is not a step.
+    const d = doc(
+      [
+        node('s', 'start'),
+        node('p', 'pass'),
+        node('j', 'join'),
+        { id: 'x', shape: 'rect' },
+      ],
+      [
+        { id: 'named', from: 's', fromPort: 'next', to: 'p', toPort: 'in' },
+        { id: 'sides', from: 'p', fromPort: 'right', to: 'j', toPort: 'left' },
+        { id: 'bare', from: 'p', to: 'j' },
+        { id: 'away', from: 'j', to: 'x' },
+        { id: 'wrong', from: 'p', fromPort: 'nowhere', to: 'j' },
+      ]
+    );
+    expect(stepTypes.lineOf(d, 'named')).toEqual({
+      id: 'named',
+      from: 's',
+      fromPort: 'next',
+      to: 'p',
+      toPort: 'in',
+    });
+    expect(stepTypes.lineOf(d, 'sides')).toMatchObject({
+      fromPort: 'ok',
+      toPort: 'one',
+    });
+    expect(stepTypes.lineOf(d, 'bare')).toMatchObject({
+      fromPort: 'ok',
+      toPort: 'one',
+    });
+    expect(stepTypes.lineOf(d, 'away')).toBeNull();
+    expect(stepTypes.lineOf(d, 'wrong')).toBeNull();
+    expect(stepTypes.lineOf(d, 'none')).toBeNull();
+    // Read once per document: the same answer, the same object.
+    expect(stepTypes.lineOf(d, 'sides')).toBe(stepTypes.lineOf(d, 'sides'));
+  });
+
   it('reads an edge with no port, or a side, at the first out and in', () => {
     const d = doc(
       [
@@ -640,6 +680,52 @@ describe('the kind defineSteps makes', () => {
       'required-ports',
     ]);
     expect(Object.isFrozen(kind)).toBe(true);
+  });
+
+  it('gives a type’s icon and look to its new steps and to its node', () => {
+    const steps = defineSteps({
+      ask: { outs: [{ name: 'out' }], icon: 'user' },
+      wait: {
+        ins: [{ name: 'in' }],
+        icon: 'clock',
+        style: { color: 'amber', iconPlace: 'above' },
+      },
+      end: { ins: [{ name: 'in' }], style: { color: 'teal' } },
+    });
+    expect(steps.newStep('ask')).toMatchObject({
+      icon: 'user',
+      style: { iconPlace: 'before' },
+    });
+    expect(steps.newStep('wait').style).toEqual({
+      color: 'amber',
+      iconPlace: 'above',
+    });
+    // The style given is laid over the type's, and the rest over all.
+    expect(
+      steps.newStep('ask', { style: { fill: 'sky' }, icon: 'bell' })
+    ).toMatchObject({
+      icon: 'bell',
+      style: { iconPlace: 'before', fill: 'sky' },
+    });
+    expect(steps.newStep('end')).not.toHaveProperty('icon');
+    expect(steps.newStep('end').style).toEqual({ color: 'teal' });
+    expect(steps.kind.nodes?.ask).toMatchObject({
+      icon: 'user',
+      style: { iconPlace: 'before' },
+    });
+    expect(steps.kind.nodes?.end).not.toHaveProperty('icon');
+    expect(defineSteps(STEP_TYPES).newStep('start')).not.toHaveProperty(
+      'style'
+    );
+  });
+
+  it('is named by the words given, in any language', () => {
+    const steps = defineSteps(STEP_TYPES, {
+      labels: { kind: 'الموافقات' },
+    });
+    expect(steps.kind.label).toBe('الموافقات');
+    expect(steps.labels.kind).toBe('الموافقات');
+    expect(defineSteps(STEP_TYPES).labels.kind).toBe('Workflow');
   });
 
   it('brings the shapes its steps are drawn with, which a host may still give', () => {

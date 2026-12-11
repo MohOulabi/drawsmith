@@ -65,6 +65,14 @@ describe('COMPATIBILITY.md', () => {
     expect([...listed].filter(name => !found.has(name))).toEqual([]);
   });
 
+  it('names the fields added since the first release that draw', () => {
+    const format = section('The document format');
+    for (const field of ['`dash`', '`padding`', '`font`'])
+      expect(format, field).toContain(field);
+    expect(format).toContain("**Dashed outlines and a frame's padding.**");
+    expect(format).toContain("**A theme's own font.**");
+  });
+
   it('names every attribute the engine writes', () => {
     const written = new Set(
       SOURCE.flatMap(text =>

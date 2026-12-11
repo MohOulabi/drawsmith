@@ -11,6 +11,7 @@ import {
   ALIGNS,
   ARROW_HEADS,
   BUILTIN_SHAPES,
+  DASH_STYLES,
   DIAGRAM_KINDS,
   DIRECTIONS,
   EDGE_VARIANTS,
@@ -467,6 +468,8 @@ export const NODE_STYLE: Spec = {
   fill: color,
   textColor: color,
   strokeWidth: num(0, LIMITS.strokeWidth),
+  dash: bool,
+  dashStyle: oneOf(DASH_STYLES),
   radius: inset,
   opacity: fraction,
   shadow,
@@ -505,6 +508,9 @@ export const GROUP_STYLE: Spec = {
   fill: color,
   textColor: color,
   strokeWidth: num(0, LIMITS.strokeWidth),
+  dash: bool,
+  dashStyle: oneOf(DASH_STYLES),
+  padding,
   radius: inset,
   opacity: fraction,
   shadow,
@@ -648,6 +654,8 @@ export const NODE: Spec = {
   w: size,
   h: size,
   angle,
+  flipX: bool,
+  flipY: bool,
   group: ref,
   style: object(NODE_STYLE),
   icon: pattern(ICON_RE, Number.POSITIVE_INFINITY),
@@ -672,12 +680,14 @@ export const NODE: Spec = {
   branches: list(branch),
   meta,
 };
-/** A node's own slips: its label's, and its angle written as `rotation`
- *  or `rotate`. */
+/** A node's own slips: its label's, its angle written as `rotation` or
+ *  `rotate`, and its flips written as draw.io names them. */
 export const NODE_ALIASES: Record<string, string> = {
   ...LABEL_ALIASES,
   rotation: 'angle',
   rotate: 'angle',
+  flipH: 'flipX',
+  flipV: 'flipY',
 };
 
 /** The fields of `DiagramEdge`. */
@@ -702,6 +712,7 @@ export const EDGE: Spec = {
   fromHead: arrowHead,
   toHead: arrowHead,
   dash: bool,
+  dashStyle: oneOf(DASH_STYLES),
   waypoints: list(waypoint),
   style: object(EDGE_STYLE),
   name: text,

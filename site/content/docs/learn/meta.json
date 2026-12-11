@@ -3,6 +3,7 @@
   "pages": [
     "../index",
     "ai",
+    "docs-for-assistants",
     "---The path---",
     "show-a-diagram",
     "use-a-document",

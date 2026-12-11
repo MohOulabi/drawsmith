@@ -9,5 +9,6 @@ export {
   type GraphLink,
   type IgnoredEdge,
   type PortLinks,
+  type ReadGraphOptions,
   readGraph,
 } from './read-graph';

@@ -1,5 +1,5 @@
 import { PALETTE_KEYS } from '../model/constants';
-import type { Color } from '../model/types';
+import type { Color, DashStyle } from '../model/types';
 import { isHexColor } from './color';
 import { inkOnFill, type Theme } from './theme';
 
@@ -35,6 +35,10 @@ export interface MarkStyle {
   /** True draws the outline or line dashed, in the theme's `edge.dash`
    *  pattern; false draws it solid. */
   dash?: boolean;
+  /** How a dashed outline or line is broken: `dashed` in the theme's
+   *  `edge.dash` pattern, `dotted` in its `edge.dot` pattern. It changes
+   *  nothing unless `dash` is true. Absent: `dashed`. */
+  dashStyle?: DashStyle;
 }
 
 /** One kind of drawn piece a mark styles, as the scene tags it with
@@ -150,7 +154,12 @@ function lookOfStyle(theme: Theme, style: MarkStyle): MarkLook {
   const w = style.strokeWidth;
   if (typeof w === 'number' && Number.isFinite(w) && w >= 0)
     look.strokeWidth = Math.round(w * 100) / 100;
-  if (style.dash === true) look.dash = theme.edge.dash.trim() || 'none';
+  if (style.dash === true)
+    look.dash =
+      (style.dashStyle === 'dotted'
+        ? theme.edge.dot
+        : theme.edge.dash
+      ).trim() || 'none';
   else if (style.dash === false) look.dash = 'none';
   return look;
 }

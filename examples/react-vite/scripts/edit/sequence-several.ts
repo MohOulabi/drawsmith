@@ -418,12 +418,16 @@ export async function run(page: EditPage): Promise<void> {
       seen !== null && seen > was.c + 20,
       String(seen)
     );
+    // The lifeline after it stays, or moves along just enough to stand
+    // clear of its headers.
+    const clearOfC = box(g, 'd').x - box(g, 'c').x - box(g, 'c').w;
     check(
       'a frame dragged by its title takes its lifelines across together',
       Math.abs(stem(g, 'b') - was.b - 60) <= 1 &&
         Math.abs(stem(g, 'c') - was.c - 60) <= 1 &&
         Math.abs(stem(g, 'a') - was.a) <= 1 &&
-        Math.abs(stem(g, 'd') - was.d) <= 1,
+        (Math.abs(stem(g, 'd') - was.d) <= 1 ||
+          (stem(g, 'd') > was.d && Math.abs(clearOfC - 8) <= 1)),
       `${stem(g, 'b') - was.b} ${stem(g, 'c') - was.c} ${stem(g, 'a') - was.a} ${stem(g, 'd') - was.d}`
     );
     check(

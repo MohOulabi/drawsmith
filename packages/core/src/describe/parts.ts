@@ -26,11 +26,19 @@ export function kindCalled(
 
 /** The kind of diagram a region draws, for a group whose rule places
  *  every member (a mind map, a sequence diagram, a layout of the host's);
- *  undefined for any other group. */
-export function regionKind(g: DiagramGroup): string | undefined {
+ *  undefined for any other group. A rule naming a host's kind among
+ *  `kinds` laid out by a built-in layout, as a kind made with `extends:
+ *  sequence` or `extends: mindMap` is, draws what that layout draws, the
+ *  answer `ruleDrawnAs` in `kinds/find.ts` gives the editor. */
+export function regionKind(
+  g: DiagramGroup,
+  kinds?: readonly Kind[]
+): string | undefined {
   const rule = g.layout?.name;
-  if (rule === 'radial') return 'mindmap';
-  if (rule === 'sequence') return 'sequence';
+  const builtin = kindCalled(kinds, rule)?.layout;
+  const drawn = typeof builtin === 'string' ? builtin : rule;
+  if (drawn === 'radial') return 'mindmap';
+  if (drawn === 'sequence') return 'sequence';
   return rule?.startsWith('custom:') ? 'free' : undefined;
 }
 
@@ -107,10 +115,13 @@ export interface RegionParts {
 }
 
 /** `doc` split by its regions whose rule places their members: the
- *  canvas's own elements and the part of each region. A hidden region
- *  hides all it holds, so it is left out. With no region the canvas is
- *  `doc` itself. */
-export function regionParts(doc: DiagramDoc): RegionParts {
+ *  canvas's own elements and the part of each region, of the kind it
+ *  draws with the host's `kinds`. A hidden region hides all it holds, so
+ *  it is left out. With no region the canvas is `doc` itself. */
+export function regionParts(
+  doc: DiagramDoc,
+  kinds?: readonly Kind[]
+): RegionParts {
   const seating = (doc.groups ?? []).filter(
     g => regionKind(g) !== undefined && !g.hidden
   );
@@ -163,7 +174,7 @@ export function regionParts(doc: DiagramDoc): RegionParts {
     );
     const part: DiagramDoc = {
       version: 1,
-      kind: regionKind(r) as DiagramDoc['kind'],
+      kind: regionKind(r, kinds) as DiagramDoc['kind'],
       nodes: renumbered(
         doc,
         doc.nodes.filter(n => nodeIn(n) === r).map(n => loose(n, r)),

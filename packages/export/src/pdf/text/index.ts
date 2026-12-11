@@ -19,13 +19,15 @@ export interface TextNote {
   message: string;
 }
 
-/** The fonts of one page, each face once, in the order lines use them. */
+/** The fonts of a file, each face once, in the order lines use them, and
+ *  each written once however many pages name it. */
 class PageFonts implements FontTable, FontWriter {
   private readonly byFace = new Map<
     Sfnt,
     { font: EmbeddedFont; key: string }
   >();
   private readonly byKey = new Map<string, EmbeddedFont>();
+  private readonly written = new Map<string, number>();
 
   fontOf(face: Sfnt): { font: EmbeddedFont; key: string } {
     let f = this.byFace.get(face);
@@ -47,9 +49,13 @@ class PageFonts implements FontTable, FontWriter {
   }
 
   write(writer: PdfWriter, key: string): number {
+    const done = this.written.get(key);
+    if (done !== undefined) return done;
     const font = this.byKey.get(key);
     if (!font) throw new Error(`pdf: no font ${key}`);
-    return font.write(writer);
+    const n = font.write(writer);
+    this.written.set(key, n);
+    return n;
   }
 }
 
@@ -75,50 +81,72 @@ function textOf(el: XmlElement): string {
     .join('');
 }
 
-/** Sets every line of `root`. */
-export async function setText(
-  root: XmlElement,
+/** The text of one page, set. */
+export interface SetPage {
+  layouts: Map<XmlElement, PlacedText>;
+  /** The language its text reads in, or empty. */
+  lang: string;
+  /** `glyph-missing`, when a character of the page has no font. */
+  notes: TextNote[];
+}
+
+/** The `glyph-missing` note for the characters no font has, if any. */
+function missingNote(missing: readonly MissingChar[]): TextNote[] {
+  if (!missing.length) return [];
+  const chars = [...new Set(missing.map(m => m.ch))];
+  const shown = chars
+    .slice(0, 12)
+    .map(
+      c =>
+        `${c} (U+${(c.codePointAt(0) as number).toString(16).toUpperCase().padStart(4, '0')})`
+    )
+    .join(', ');
+  return [
+    {
+      code: 'glyph-missing',
+      message: `No font given has ${chars.length === 1 ? 'the character' : `${chars.length} characters:`} ${shown}${chars.length > 12 ? ', ...' : ''}; ${chars.length === 1 ? 'it is' : 'they are'} drawn as an empty box. Give a font that has ${chars.length === 1 ? 'it' : 'them'} in fallbackFonts.`,
+    },
+  ];
+}
+
+/**
+ * Sets every line of each root, one root a page, with one set of fonts
+ * for them all, so a face is embedded once with every glyph any page
+ * draws. `notes` holds what is said once for the file: a variable font
+ * and a font file that could not be read.
+ */
+export async function setPages(
+  roots: readonly XmlElement[],
   book: FaceBook,
   fallbacks: readonly string[],
   hb: () => Promise<HarfBuzz>
-): Promise<{
-  layouts: Map<XmlElement, PlacedText>;
-  fonts: FontWriter;
-  lang: string;
-  notes: TextNote[];
-}> {
+): Promise<{ pages: SetPage[]; fonts: FontWriter; notes: TextNote[] }> {
   const fonts = new PageFonts();
-  const layouts = new Map<XmlElement, PlacedText>();
-  const missing: MissingChar[] = [];
-  const lines: string[] = [];
-  for (const [el, style] of textStyles(root)) {
-    lines.push(textOf(el));
-    const placed = await layoutLine(
-      el,
-      style,
-      book,
-      fallbacks,
-      hb,
-      fonts,
-      missing
-    );
-    if (placed) layouts.set(el, placed);
-  }
-  const notes: TextNote[] = [];
-  if (missing.length) {
-    const chars = [...new Set(missing.map(m => m.ch))];
-    const shown = chars
-      .slice(0, 12)
-      .map(
-        c =>
-          `${c} (U+${(c.codePointAt(0) as number).toString(16).toUpperCase().padStart(4, '0')})`
-      )
-      .join(', ');
-    notes.push({
-      code: 'glyph-missing',
-      message: `No font given has ${chars.length === 1 ? 'the character' : `${chars.length} characters:`} ${shown}${chars.length > 12 ? ', ...' : ''}; ${chars.length === 1 ? 'it is' : 'they are'} drawn as an empty box. Give a font that has ${chars.length === 1 ? 'it' : 'them'} in fallbackFonts.`,
+  const pages: SetPage[] = [];
+  for (const root of roots) {
+    const layouts = new Map<XmlElement, PlacedText>();
+    const missing: MissingChar[] = [];
+    const lines: string[] = [];
+    for (const [el, style] of textStyles(root)) {
+      lines.push(textOf(el));
+      const placed = await layoutLine(
+        el,
+        style,
+        book,
+        fallbacks,
+        hb,
+        fonts,
+        missing
+      );
+      if (placed) layouts.set(el, placed);
+    }
+    pages.push({
+      layouts,
+      lang: languageOf(lines),
+      notes: missingNote(missing),
     });
   }
+  const notes: TextNote[] = [];
   for (const face of fonts.faces())
     if (face.variable)
       notes.push({
@@ -130,5 +158,27 @@ export async function setText(
       code: 'font-unreadable',
       message: `A font file of ${family} could not be read (${problem}); its text is drawn in the next font that has it.`,
     });
-  return { layouts, fonts, lang: languageOf(lines), notes };
+  return { pages, fonts, notes };
+}
+
+/** Sets every line of `root`, a PDF of one page. */
+export async function setText(
+  root: XmlElement,
+  book: FaceBook,
+  fallbacks: readonly string[],
+  hb: () => Promise<HarfBuzz>
+): Promise<{
+  layouts: Map<XmlElement, PlacedText>;
+  fonts: FontWriter;
+  lang: string;
+  notes: TextNote[];
+}> {
+  const set = await setPages([root], book, fallbacks, hb);
+  const page = set.pages[0] as SetPage;
+  return {
+    layouts: page.layouts,
+    fonts: set.fonts,
+    lang: page.lang,
+    notes: [...page.notes, ...set.notes],
+  };
 }

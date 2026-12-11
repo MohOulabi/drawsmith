@@ -1,6 +1,7 @@
-// Makes the default family's font files from the source fonts (dev only).
+// Makes the bundled font files from the source fonts (dev only).
 //
 //   bun scripts/text/build-fonts.ts          (from packages/core)
+//   bun scripts/text/build-fonts.ts mono     the monospace set's files only
 //
 // Reads Fustat's variable font from fonts/.cache/src (sh
 // scripts/text/fetch-fonts.sh) and the merged fonts/InterArabic-*.ttf
@@ -22,20 +23,35 @@
 //                         Cyrillic, some symbols), without its 'calt' and
 //                         'liga' lookups either, for exports and pages.
 //   Fustat-OFL.txt        Fustat's licence.
+//   CascadiaMono-<Face>.ttf and .woff2
+//                         the optional monospace font set's faces: the
+//                         Latin, Latin Extended and Arabic files of
+//                         @fontsource/cascadia-mono joined into one
+//                         (scripts/text/lib/merge-slices.ts), cut to the
+//                         characters the bundled face of the same weight
+//                         measures, without 'calt' and 'liga' either.
+//   CascadiaMono-OFL.txt  its licence.
 //
 // Then `bun run tables` builds the metric tables from these files.
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { brotliDecompressSync } from 'node:zlib';
 import {
   type HbSubsetExports,
   instanceFont,
+  toSfnt,
 } from '../../src/text/build/index.ts';
 import {
   DEFAULT_FACE_FILES,
   FONTS_DIR,
   fallbackCodePoints,
+  MONO_FACE_FILES,
+  MONO_FAMILY,
+  MONO_SCRIPTS,
+  measurable,
 } from './lib/fonts.ts';
+import { mergeSlices, nameFace } from './lib/merge-slices.ts';
 import { toWoff2 } from './lib/woff2.ts';
 
 const SRC = join(FONTS_DIR, '.cache', 'src');
@@ -52,8 +68,9 @@ interface SubsetExports extends HbSubsetExports {
 // hb_subset_sets_t
 const LAYOUT_FEATURE_TAGS = 6;
 
+const require = createRequire(import.meta.url);
 const wasm = readFileSync(
-  createRequire(import.meta.url).resolve('harfbuzzjs/dist/harfbuzz-subset.wasm')
+  require.resolve('harfbuzzjs/dist/harfbuzz-subset.wasm')
 );
 const hb = (await WebAssembly.instantiate(wasm)).instance
   .exports as unknown as SubsetExports;
@@ -109,26 +126,67 @@ function subsetFont(
   }
 }
 
-const variable = new Uint8Array(readFileSync(join(SRC, 'Fustat-Variable.ttf')));
 const write = (file: string, bytes: Uint8Array) => {
   writeFileSync(join(FONTS_DIR, file), bytes);
   console.log(`${file}: ${bytes.length} bytes`);
 };
-for (const f of DEFAULT_FACE_FILES) {
-  const instance = subsetFont(
-    instanceFont(hb, variable, { wght: f.weight }),
-    undefined,
-    OFF
+if (process.argv[2] !== 'mono') buildDefaultFiles();
+
+function buildDefaultFiles(): void {
+  const variable = new Uint8Array(
+    readFileSync(join(SRC, 'Fustat-Variable.ttf'))
   );
-  write(f.file, instance);
-  write(f.file.replace(/\.ttf$/, '.woff2'), toWoff2(instance));
+  for (const f of DEFAULT_FACE_FILES) {
+    const instance = subsetFont(
+      instanceFont(hb, variable, { wght: f.weight }),
+      undefined,
+      OFF
+    );
+    write(f.file, instance);
+    write(f.file.replace(/\.ttf$/, '.woff2'), toWoff2(instance));
+  }
+  // after the Fustat files, which the code points are worked out against
+  for (const f of DEFAULT_FACE_FILES) {
+    const cps = fallbackCodePoints(f);
+    const whole = new Uint8Array(readFileSync(join(FONTS_DIR, f.fallback)));
+    const cut = subsetFont(whole, cps, OFF);
+    write(f.fallbackPage.replace(/\.woff2$/, '.ttf'), cut);
+    write(f.fallbackPage, toWoff2(cut));
+  }
+  copyFileSync(join(SRC, 'Fustat-OFL.txt'), join(FONTS_DIR, 'Fustat-OFL.txt'));
 }
-// after the Fustat files, which the code points are worked out against
-for (const f of DEFAULT_FACE_FILES) {
-  const cps = fallbackCodePoints(f);
-  const whole = new Uint8Array(readFileSync(join(FONTS_DIR, f.fallback)));
-  const cut = subsetFont(whole, cps, OFF);
-  write(f.fallbackPage.replace(/\.woff2$/, '.ttf'), cut);
-  write(f.fallbackPage, toWoff2(cut));
+
+// The optional monospace font set, after the Fustat files it is cut to.
+const MONO = dirname(require.resolve('@fontsource/cascadia-mono/LICENSE'));
+for (const f of MONO_FACE_FILES) {
+  const slices = MONO_SCRIPTS.map(script =>
+    toSfnt(
+      new Uint8Array(
+        readFileSync(
+          join(
+            MONO,
+            'files',
+            `cascadia-mono-${script}-${f.weight}-normal.woff2`
+          )
+        )
+      ),
+      { brotli: data => new Uint8Array(brotliDecompressSync(data)) }
+    )
+  );
+  const cps = [...measurable(f.cutTo)].sort((a, b) => a - b);
+  const cut = nameFace(
+    subsetFont(mergeSlices(slices, cps), cps, OFF),
+    MONO_FAMILY,
+    f.face,
+    f.weight === 700
+  );
+  write(f.file, cut);
+  write(f.file.replace(/\.ttf$/, '.woff2'), toWoff2(cut));
 }
-copyFileSync(join(SRC, 'Fustat-OFL.txt'), join(FONTS_DIR, 'Fustat-OFL.txt'));
+// The package's licence file opens with its own name for the holder; the
+// font's name table says Microsoft holds the copyright.
+const licence = readFileSync(join(MONO, 'LICENSE'), 'utf8').replace(
+  /^.*\n/,
+  'Copyright 2021 Microsoft Corporation (https://github.com/microsoft/cascadia-code)\n'
+);
+writeFileSync(join(FONTS_DIR, 'CascadiaMono-OFL.txt'), licence);

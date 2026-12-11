@@ -10,7 +10,11 @@
 // - in the browser, the gallery and every example page load with no
 //   console errors and pass axe in light and dark, each Show code panel
 //   opens and holds code in more than one colour, and nothing is wider
-//   than the window at 390, 768 and 1440.
+//   than the window at 390, 768 and 1440;
+// - a whole app of the gallery is built into the site at its address, and
+//   its frame shows it live;
+// - every card's pictures are taken again as `gallery-pictures.ts` takes
+//   them and match the files, so a card always shows its example as it is.
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -19,6 +23,19 @@ import type { Driver } from '@drawsmith/checks/browser';
 import { GALLERY, GROUPS } from '../gallery/entries.ts';
 import { SITE } from '../lib/site.ts';
 import { CLONE_ONLY } from './check-docs.ts';
+import {
+  PICTURES,
+  pictureDifference,
+  pictureFile,
+  takePicture,
+} from './gallery-pictures.ts';
+
+/** How far a picture taken again may be from its file: the share of its
+ *  pixels, in percent, that differ by more than `PICTURE_CHANNEL` in a
+ *  channel. WebP and a browser's text edges move a few pixels by a shade
+ *  between runs, while an example that draws something else moves many. */
+const PICTURE_SHARE = 1.5;
+const PICTURE_CHANNEL = 40;
 
 const HERE = join(import.meta.dir, '..');
 const OUT = join(HERE, 'out');
@@ -110,6 +127,15 @@ export function checkGalleryBuild(
     'the server and the no-script examples are drawn in their pages’ HTML, so they show with scripts off',
     drawn.length === 0,
     drawn.join(', ')
+  );
+
+  const apps = GALLERY.filter(
+    e => e.app && !existsSync(join(OUT, e.app.path, 'index.html'))
+  );
+  check(
+    'every whole app of the gallery is built into the site at its address',
+    apps.length === 0,
+    apps.map(e => `${e.name} at ${e.app?.path}`).join(', ')
   );
 
   const links = GALLERY.filter(e => {
@@ -265,5 +291,67 @@ export async function checkGalleryLive(c: GalleryLiveContext): Promise<void> {
     wide.length === 0,
     wide.slice(0, 6).join('; ')
   );
+
+  // A whole app's frame loads it and shows it, on the gallery and on its
+  // own page.
+  const frames: string[] = [];
+  await browser.setScreen({
+    width: 1440,
+    height: 900,
+    scale: 1,
+    mobile: false,
+  });
+  for (const entry of GALLERY.filter(e => e.app)) {
+    for (const path of ['/examples', `/examples/${entry.name}`]) {
+      await open(path);
+      const live = await c
+        .need(
+          `document.querySelector('.app-frame[data-app="${entry.name}"]')?.dataset.appState === 'live'`,
+          60_000
+        )
+        .then(() => true)
+        .catch(() => false);
+      const drawn = live
+        ? await browser.evaluate<number>(
+            `document.querySelector('.app-frame[data-app="${entry.name}"] iframe').contentDocument.querySelectorAll('svg').length`
+          )
+        : 0;
+      if (!live || drawn === 0)
+        frames.push(`${path}: ${live ? 'nothing drawn' : 'never shown'}`);
+    }
+  }
+  check(
+    'each whole app of the gallery loads in its frame and draws, on the gallery and on its own page',
+    frames.length === 0,
+    frames.join('; ')
+  );
+
+  // Every card's pictures, taken again, match the files.
+  const stale: string[] = [];
+  for (const entry of GALLERY)
+    for (const m of ['light', 'dark'] as const) {
+      const file = join(PICTURES, pictureFile(entry.name, m));
+      if (!existsSync(file)) {
+        stale.push(`${entry.name} ${m}: no file`);
+        continue;
+      }
+      const taken = await takePicture(browser, origin, entry, m);
+      const differ = await pictureDifference(
+        browser,
+        taken,
+        readFileSync(file),
+        PICTURE_CHANNEL
+      );
+      if (differ > PICTURE_SHARE)
+        stale.push(
+          `${entry.name} ${m}: ${differ.toFixed(2)}% of pixels differ`
+        );
+    }
+  check(
+    `every card's pictures match its example as it is now, ${GALLERY.length * 2} pictures (bun scripts/gallery-pictures.ts takes them again)`,
+    stale.length === 0,
+    stale.slice(0, 6).join('; ')
+  );
+  await browser.emulateMedia({ colorScheme: null, reducedMotion: null });
   await browser.setScreen(null);
 }

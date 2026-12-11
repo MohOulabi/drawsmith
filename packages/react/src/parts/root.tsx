@@ -72,11 +72,14 @@ const REPORTED = 32;
  * another theme, font set or scene transform reach each canvas's session
  * in place, keeping the selection, the history and the view. What a
  * person may do (see `EditPolicy`: `abilities`, `readOnly`, `canConnect`),
- * and what may come in and go out (`onImport` on every paste and import,
+ * where things may move (`onMove` on every drag, arrow key and move), how
+ * they may be sized (`onResize` on every handle drag, sizing key and
+ * resize), and
+ * what may come in and go out (`onImport` on every paste and import,
  * `onExport` on every copy, cut and export), is written into the store,
  * which holds it for every canvas, hook and control inside, and a change
  * reaches them in place; given none, the store's own stands. A new
- * `canConnect`, `onImport` or `onExport` each render is fine: the one
+ * `canConnect`, `onImport`, `onExport`, `onMove` or `onResize` each render is fine: the one
  * given last is asked.
  */
 export interface EditorRootProps extends EditorBaseOptions, EditPolicy {

@@ -16,6 +16,7 @@ import { regionOf } from '@drawsmith/core/svg';
 import { regionWords } from '../../labels';
 import {
   REGION_CHIP,
+  REGION_MARGIN,
   REGION_WORDS_ZOOM,
   type RegionMark,
   regionChip,
@@ -86,7 +87,8 @@ export const createRegionChip: GestureFactory = (ctx: GestureContext) => {
       const r = p.region(id);
       const found = lookup(st.doc, id);
       if (!r || found?.kind !== 'group') continue;
-      const box = { x: r.x, y: r.y, w: r.w, h: r.h };
+      const m = REGION_MARGIN / zoom;
+      const box = { x: r.x - m, y: r.y - m, w: r.w + 2 * m, h: r.h + 2 * m };
       const words =
         zoom >= REGION_WORDS_ZOOM ? regionWords(found.el, ctx.labels()) : null;
       out.push({

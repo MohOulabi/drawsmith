@@ -8,7 +8,8 @@
 import type { Kind } from '@drawsmith/core';
 import { mindMap } from '@drawsmith/core/kinds';
 import { NUDGE, NUDGE_FAR } from '../session/keymap';
-import { type KeyBinding, kindBindings } from './keymap';
+import { chordId, type Platform } from './chord';
+import { bindingName, type KeyBinding, kindBindings } from './keymap';
 
 /** The host action the default keys bind to Mod+K, for a host's command
  *  palette. */
@@ -78,6 +79,34 @@ function nudges(prefix: string, step: number): KeyBinding[] {
     args: { by: { x: x * step, y: y * step }, grid: true },
     repeat: true,
   }));
+}
+
+/** The keys for while a row of a table or a class box is selected. */
+function rowKeys(): KeyBinding[] {
+  const row = (binding: KeyBinding): KeyBinding => ({
+    ...binding,
+    when: 'row',
+  });
+  return [
+    row({ keys: 'ArrowUp', action: { type: 'selectUp' }, repeat: true }),
+    row({ keys: 'ArrowDown', action: { type: 'selectDown' }, repeat: true }),
+    row({
+      keys: 'Alt+ArrowUp',
+      command: 'moveRow',
+      args: { dir: 'before' },
+      repeat: true,
+    }),
+    row({
+      keys: 'Alt+ArrowDown',
+      command: 'moveRow',
+      args: { dir: 'after' },
+      repeat: true,
+    }),
+    row({ keys: 'Enter', command: 'addRow', args: { cells: [] } }),
+    ...['Delete', 'Backspace', 'Shift+Delete', 'Shift+Backspace'].map(keys =>
+      row({ keys, command: 'removeRow' })
+    ),
+  ];
 }
 
 /** The editor's keys before a host changes any. */
@@ -200,6 +229,16 @@ export const DEFAULT_BINDINGS: readonly KeyBinding[] = [
   { keys: 'Alt+Enter', action: { type: 'selectInside' } },
   { keys: 'Alt+Shift+Enter', action: { type: 'selectOutside' } },
   { keys: 'Alt+E', action: { type: 'followEdge' }, repeat: true },
+  // The rows of a table or a class box. Alt+Enter goes from the selected
+  // box into its first row, as it goes into a frame, and a click on a row
+  // of the selected box selects that row. While a row is selected these
+  // win over the keys above: the arrows go to the row above or below,
+  // across compartments; Alt with Up or Down moves the row, as it moves a
+  // topic among its siblings in a mind map; Enter adds a row after it;
+  // Delete or Backspace removes it and selects the one beside it, never
+  // the box; Escape or Alt+Shift+Enter goes back to the box.
+  ...rowKeys(),
+
   // From a selected thing to the handles its diagram kind shows by it,
   // going round: Enter or Space presses one, Escape goes back.
   { keys: 'Alt+K', action: { type: 'nextHandle' } },
@@ -237,3 +276,61 @@ export function defaultBindings(
     return DEFAULT_BINDINGS;
   return [...kept, ...own];
 }
+
+/** A default key a kind's own key takes over in its units, as
+ *  `kindKeysTaken` gives it. */
+export interface KeyTaken {
+  /** The kind's name. */
+  readonly kind: string;
+  /** The chord, as the kind writes it. */
+  readonly keys: string;
+  /** What the kind's key does there: its command's full name, or the
+   *  action of a key that walks. */
+  readonly does: string;
+  /** What the key does everywhere else, by `bindingName`
+   *  (`tool:place:diamond`). */
+  readonly takes: string;
+  /** Only on this platform, when the default is bound on one alone. */
+  readonly platform?: Platform;
+}
+
+/**
+ * The editor's own keys that the kinds' keys take over in their units:
+ * each chord a kind binds that a binding for every diagram in `bindings`
+ * (absent: `DEFAULT_BINDINGS`) also binds, on either platform, with what
+ * it does there and what it does elsewhere. Nothing is refused: a kind's
+ * key is meant to win in its units, and this is the list to check that
+ * it does what was meant, or to tell a person (`describeKind` gives the
+ * kind's own keys).
+ */
+export function kindKeysTaken(
+  kinds: readonly Kind[] | undefined,
+  bindings: readonly KeyBinding[] = DEFAULT_BINDINGS
+): KeyTaken[] {
+  const out: KeyTaken[] = [];
+  const seen = new Set<string>();
+  for (const own of kindBindings(kinds))
+    for (const platform of PLATFORMS) {
+      if (own.platform !== undefined && own.platform !== platform) continue;
+      const id = chordId(own.keys, platform);
+      for (const b of bindings) {
+        if (b.kind !== undefined || b.when === 'row') continue;
+        if (b.platform !== undefined && b.platform !== platform) continue;
+        if (chordId(b.keys, platform) !== id) continue;
+        const takes = bindingName(b);
+        const key = `${own.kind}|${own.keys}|${takes}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({
+          kind: own.kind as string,
+          keys: own.keys,
+          does: bindingName(own),
+          takes,
+          ...(b.platform ? { platform: b.platform } : {}),
+        });
+      }
+    }
+  return out;
+}
+
+const PLATFORMS: readonly Platform[] = ['apple', 'other'];

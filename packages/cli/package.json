@@ -12,6 +12,16 @@
   },
   "homepage": "https://github.com/MohOulabi/drawsmith#readme",
   "bugs": "https://github.com/MohOulabi/drawsmith/issues",
+  "keywords": [
+    "cli",
+    "diagram",
+    "mermaid",
+    "svg",
+    "png",
+    "pdf",
+    "drawio",
+    "plantuml"
+  ],
   "type": "module",
   "sideEffects": false,
   "engines": {
@@ -25,6 +35,9 @@
     "!dist/bin.cjs",
     "LICENSE"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -63,7 +76,7 @@
     "@drawsmith/icons": "workspace:*"
   },
   "peerDependencies": {
-    "@drawsmith/export": "workspace:*",
+    "@drawsmith/export": "workspace:^",
     "harfbuzzjs": "1.6.4"
   },
   "peerDependenciesMeta": {

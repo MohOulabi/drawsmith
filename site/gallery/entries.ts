@@ -50,13 +50,32 @@ export interface GalleryEntry {
   proves: string;
   /** What to try on its page, in a sentence or two. */
   tryThis: string;
-  /** The docs' example it runs and shows (`EXAMPLES` in `site/examples`). */
-  example: string;
+  /** The docs' example it runs and shows (`EXAMPLES` in `site/examples`),
+   *  for every entry but one that is a whole app. */
+  example?: string;
+  /** A whole app of the repository's examples, built with the site and
+   *  run on its page in a frame, in place of a docs' example. */
+  app?: GalleryApp;
+  /** The gallery's lead piece: shown large above the groups, and not
+   *  again among its group's cards. */
+  lead?: boolean;
   /** The docs pages that explain it, its use case first, by address:
    *  their titles come from the pages themselves. */
   docs: string[];
   /** The path of its code in the repository, a folder or a file. */
   github: string;
+}
+
+/** A whole app shown by the gallery: where the site serves it, built
+ *  from its folder when the site is built, and the files shown as its
+ *  code, by their paths in the repository. */
+export interface GalleryApp {
+  /** Its address on the site, ending in a slash. */
+  path: string;
+  /** Its folder in the repository. */
+  folder: string;
+  /** The files shown behind Show code, by their paths in the folder. */
+  files: string[];
 }
 
 /** Every example, in the order of the page. */
@@ -239,14 +258,49 @@ export const GALLERY: GalleryEntry[] = [
     docs: ['/docs/guides/files', '/docs/reference/format-drawio-read'],
     github: 'site/examples/drawio-file.tsx',
   },
+  {
+    name: 'wall',
+    group: 'customising',
+    lead: true,
+    title: 'A wall of front end patterns',
+    proves:
+      'Fifteen diagrams written once as data, drawn in four looks and two languages.',
+    tryThis:
+      'Switch between the four looks and between English and Arabic. Every card is drawn again in the theme you pick. Open any card in the editor to move its boxes, restyle them or export it, then come back to the poster.',
+    app: {
+      path: '/wall/',
+      folder: 'examples/wall',
+      files: [
+        'src/wall/looks.ts',
+        'src/wall/documents.ts',
+        'src/wall/cards.ts',
+        'src/wall/fonts.ts',
+        'src/poster/app.tsx',
+        'src/poster/words.ts',
+        'src/poster/poster.css',
+        'src/editor/page.tsx',
+      ],
+    },
+    docs: [
+      '/docs/guides/theme',
+      '/docs/guides/fonts',
+      '/docs/guides/rtl',
+      '/docs/guides/ready-made-editor',
+    ],
+    github: 'examples/wall',
+  },
 ];
+
+/** The gallery's lead piece. */
+export const LEAD: GalleryEntry | undefined = GALLERY.find(e => e.lead);
 
 /** One example by its address, or undefined. */
 export function galleryEntry(name: string): GalleryEntry | undefined {
   return GALLERY.find(entry => entry.name === name);
 }
 
-/** The examples of one group, in order. */
+/** The examples of one group, in order, but the lead piece, which the
+ *  gallery shows above the groups. */
 export function galleryGroup(group: GroupId): GalleryEntry[] {
-  return GALLERY.filter(entry => entry.group === group);
+  return GALLERY.filter(entry => entry.group === group && !entry.lead);
 }

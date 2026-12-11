@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
+import { overlaps } from '../geometry/rect';
 import type { EdgePath, Rect } from '../geometry/types';
 import { layoutDoc } from '../layout/layout-doc';
 import { testSizes } from '../layout/test-sizes';
 import type { DiagramDoc } from '../model/types';
-import { placeMiddleLabels } from './labels';
+import { placeLabels, placeMiddleLabels } from './labels';
 
 const NONE = { nodes: [], frames: [], titles: [] };
 const SIZE = { w: 40, h: 20 };
@@ -222,5 +223,44 @@ describe('middle labels', () => {
       // Within reach of the decision, not down by the far end.
       expect(label.y - (q.y + q.h)).toBeLessThan(40);
     }
+  });
+});
+
+describe("a frame title's corners", () => {
+  /** One line across the top left of a titled frame, below the default
+   *  room for its title, its label placed with `padding`. */
+  function placed(padding?: number): Rect {
+    const paths: EdgePath[] = [
+      {
+        id: 'e',
+        points: [
+          { x: 0, y: 50 },
+          { x: 100, y: 50 },
+        ],
+      },
+    ];
+    placeLabels(
+      {
+        nodes: [],
+        groups: [{ id: 'g', x: -20, y: 0, w: 400, h: 300 }],
+        edges: paths,
+      },
+      {
+        edges: [{ id: 'e', from: 'a', to: 'b' }],
+        nodes: [],
+        labels: new Map([['e', SIZE]]),
+        titles: new Map([['g', { w: 60, h: 16 }]]),
+        ...(padding === undefined
+          ? {}
+          : { padding: new Map([['g', { t: padding }]]) }),
+      }
+    );
+    return paths[0]?.label as Rect;
+  }
+  const corner = { x: -20, y: 0, w: 92, h: 10 + 16 + 40 };
+
+  it('are as deep as the room the frame leaves above its members', () => {
+    expect(overlaps(placed(), corner)).toBe(true);
+    expect(overlaps(placed(40), corner)).toBe(false);
   });
 });

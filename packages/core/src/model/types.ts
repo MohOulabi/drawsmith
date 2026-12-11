@@ -12,6 +12,7 @@ import type {
   ALIGNS,
   ARROW_HEADS,
   BUILTIN_SHAPES,
+  DASH_STYLES,
   DIAGRAM_KINDS,
   DIRECTIONS,
   EDGE_VARIANTS,
@@ -180,6 +181,14 @@ export interface NodeStyle {
   textColor?: Color;
   /** Outline thickness in canvas units; 0 draws no outline. Absent: 1.6. */
   strokeWidth?: number;
+  /** A dashed outline, in the theme's dash pattern for lines, as an
+   *  edge's `dash` draws its line. Only the outline is dashed: the lines
+   *  inside a shape stay solid. Absent: false. */
+  dash?: boolean;
+  /** How the dashed outline is broken: `dashed` in the theme's dash
+   *  pattern, `dotted` in its dot pattern. It changes nothing while the
+   *  outline is solid. Absent: `dashed`. */
+  dashStyle?: DashStyle;
   /** How opaque the node is drawn, its label and icon with it, from 0 (not
    *  seen, though it is still there to select) to 1. The node is faded as
    *  one picture, so its outline does not show through its fill.
@@ -234,6 +243,9 @@ export interface NodeStyle {
 
 /** Where a node's icon stands by its label. */
 export type IconPlace = (typeof ICON_PLACES)[number];
+
+/** How a dashed line or outline is broken (`DASH_STYLES`). */
+export type DashStyle = (typeof DASH_STYLES)[number];
 
 /** One path of an icon's glyph. */
 export interface IconPath {
@@ -359,6 +371,19 @@ export interface GroupStyle {
   textColor?: Color;
   /** Frame outline thickness; 0 draws no outline. Absent: 1.6. */
   strokeWidth?: number;
+  /** A dashed frame outline, in the theme's dash pattern for frames, or
+   *  for lines when the theme draws frames solid. False draws it solid
+   *  whatever the theme says. Absent: as the theme draws frames. */
+  dash?: boolean;
+  /** How the dashed frame outline is broken: `dashed` in the theme's
+   *  dash pattern, `dotted` in its dot pattern. It changes nothing while
+   *  the outline is solid. Absent: `dashed`. */
+  dashStyle?: DashStyle;
+  /** Room between the frame's edge and what it holds: one number for
+   *  every side, or per side. With a title, the top is the room below
+   *  the title. A frame with bounds of its own keeps them. Absent: 16 on
+   *  every side, and 10 below a title. */
+  padding?: number | Padding;
   /** How opaque the frame and the words of its title are drawn, from 0
    *  (not seen) to 1. It does not reach what the frame holds: each member
    *  has its own. Absent: 1. */
@@ -459,6 +484,17 @@ export interface DiagramNode {
    *  (sequence diagrams, mind maps and other radial layouts, trees).
    *  Absent: 0. */
   angle?: number;
+  /** Mirrored left to right, about the centre of its box, before any
+   *  `angle` turns it: the outline, a host shape's drawn parts, named
+   *  ports and the sides lines name are mirrored, while text and icons
+   *  read as ever. Ignored where `angle` is, and for a node of shape
+   *  `text` or `icon`, a node with compartments, and a shape whose
+   *  definition says `flips: false`. Absent: false. */
+  flipX?: boolean;
+  /** Mirrored top to bottom, as `flipX` is left to right. Both together
+   *  draw the outline as a half turn does, but for the text, which stays
+   *  upright. Absent: false. */
+  flipY?: boolean;
   /** Id of the innermost group this node belongs to. A node is in at most one
    *  group; nesting is expressed by the group's own `group`. Absent: in no
    *  group. */
@@ -698,6 +734,10 @@ export interface DiagramEdge {
   /** Dashed line. Absent: false for flow edges, sync and async messages; true
    *  for return messages. */
   dash?: boolean;
+  /** How a dashed line is broken: `dashed` in the theme's dash pattern,
+   *  `dotted` in its dot pattern. It changes nothing while the line is
+   *  solid. Absent: `dashed`. */
+  dashStyle?: DashStyle;
   /** Flow edges: bend points the line passes through, in order, in canvas
    *  units. Written by the editor when the user bends an edge. Absent: the
    *  router decides. */

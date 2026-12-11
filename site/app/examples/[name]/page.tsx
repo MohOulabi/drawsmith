@@ -4,16 +4,24 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { BetaNote, Masthead } from '~/components/docs-frame';
-import { CodeTabs, tabsOfEntry } from '~/components/example';
+import { type CodeTab, CodeTabs, tabsOfEntry } from '~/components/example';
 import { EXAMPLES } from '~/examples';
 import { LiveExample } from '~/examples/live';
-import { GALLERY, GROUPS, galleryEntry, galleryGroup } from '~/gallery/entries';
+import { appTabs, WallMade } from '~/gallery/app-code';
+import { AppFrame } from '~/gallery/app-frame';
+import {
+  GALLERY,
+  type GalleryEntry,
+  GROUPS,
+  galleryEntry,
+  galleryGroup,
+} from '~/gallery/entries';
 import {
   docsTitle,
   galleryMetadata,
   githubUrl,
-  installLines,
-  needsOf,
+  installLinesOf,
+  needsOfEntry,
 } from '~/gallery/packages';
 import { highlightCode } from '~/lib/highlight';
 
@@ -36,20 +44,53 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   );
 }
 
+/** The code of an entry, whether it runs a docs' example or is a whole
+ *  app. */
+function tabsOf(entry: GalleryEntry): Promise<CodeTab[]> {
+  if (entry.app) return appTabs(entry.app);
+  const example = EXAMPLES[entry.example ?? ''];
+  if (!(entry.example && example))
+    throw new Error(`no example is named ${entry.example}`);
+  return tabsOfEntry(entry.example, example);
+}
+
+/** What runs on the page: the docs' example, or the whole app in a
+ *  frame with a link to it on its own page. */
+function Stage({ entry }: { entry: GalleryEntry }) {
+  if (entry.app)
+    return (
+      <div className='gallery-stage app-stage' data-example={entry.name}>
+        <AppFrame
+          path={entry.app.path}
+          name={entry.name}
+          title={`${entry.title}, live`}
+          className='app-frame-tall'
+        />
+        <p className='app-stage-foot'>
+          <a href={entry.app.path}>Open it on a page of its own</a>
+        </p>
+      </div>
+    );
+  const example = EXAMPLES[entry.example ?? ''];
+  const Server = example?.component;
+  return (
+    <div className='gallery-stage' data-example={entry.example}>
+      {Server ? <Server /> : <LiveExample name={entry.example ?? ''} />}
+    </div>
+  );
+}
+
 export default async function Page({ params }: Params) {
   const entry = galleryEntry((await params).name);
   if (!entry) notFound();
-  const example = EXAMPLES[entry.example];
-  if (!example) throw new Error(`no example is named ${entry.example}`);
   const group = GROUPS.find(g => g.id === entry.group);
   const siblings = galleryGroup(entry.group);
   const at = siblings.indexOf(entry);
   const previous = siblings[at - 1];
   const next = siblings[at + 1];
-  const tabs = await tabsOfEntry(entry.example, example);
-  const install = await highlightCode(installLines(entry.example), 'sh');
-  const { packages } = needsOf(entry.example);
-  const Server = example.component;
+  const tabs = await tabsOf(entry);
+  const install = await highlightCode(installLinesOf(entry), 'sh');
+  const { packages } = needsOfEntry(entry);
   return (
     <>
       <Masthead />
@@ -62,9 +103,7 @@ export default async function Page({ params }: Params) {
         </nav>
         <h1>{entry.title}</h1>
         <p className='lead'>{entry.proves}</p>
-        <div className='gallery-stage' data-example={entry.example}>
-          {Server ? <Server /> : <LiveExample name={entry.example} />}
-        </div>
+        <Stage entry={entry} />
         <div className='gallery-about'>
           <div className='gallery-main'>
             <h2>Try it</h2>
@@ -95,6 +134,7 @@ export default async function Page({ params }: Params) {
             </ul>
           </aside>
         </div>
+        {entry.name === 'wall' ? <WallMade /> : null}
         <nav className='pager' aria-label={`More in ${group?.title}`}>
           {previous ? (
             <Link href={`/examples/${previous.name}`} rel='prev'>

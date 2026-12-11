@@ -174,6 +174,21 @@ const pdfInputs: PdfInput[] = (await allScenes()).flatMap(
       ...(i % 3 === 0 ? [{ colors: 'dark' as const, background: false }] : []),
     ].map(options => ({ name, svg: svgOf(scene), options }))
 );
+// a file of pages: every fifth scene a page, each linking to the next
+// and to one that is not there, named in Latin and Arabic letters
+const pageScenes = (await allScenes()).filter((_, i) => i % 5 === 0);
+pdfInputs.push({
+  name: 'pages',
+  svg: pageScenes.map(({ name, scene }, i) => ({
+    svg: svgOf(scene).replace(
+      '</svg>',
+      `<a href="#page=p${i + 1}"><rect width="10" height="10"/></a><a href="#page=gone"><rect x="10" width="10" height="10"/></a></svg>`
+    ),
+    id: `p${i}`,
+    name: i % 2 ? `صفحة ${i}` : name,
+  })),
+  options: { colors: 'light' },
+});
 const pdfInputsFile = join(OUT, 'pdf-inputs.json');
 writeFileSync(pdfInputsFile, JSON.stringify(pdfInputs));
 const pdfBuilt = await Bun.build({

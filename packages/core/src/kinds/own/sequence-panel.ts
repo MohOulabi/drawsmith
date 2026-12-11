@@ -169,7 +169,6 @@ const LIFELINE_ROWS: readonly KindPanelRow[] = [
     field: 'header-drop',
     type: 'number',
     section: 'place',
-    min: 0,
     needs: ['move'],
     read: (el, unit) => {
       const found = lifeline(el, unit);
@@ -181,7 +180,7 @@ const LIFELINE_ROWS: readonly KindPanelRow[] = [
       const v = numberOr(value);
       if (v === null) return { id: el.id, drop: null };
       // Never below the first thing on the lifeline, as a drag of its
-      // header stops there.
+      // header stops there; below zero stands it above the top row.
       const drop =
         unit.boxes.size > 0
           ? sequenceSnap(
@@ -190,7 +189,7 @@ const LIFELINE_ROWS: readonly KindPanelRow[] = [
               snapDrawn(unit)
             ).drop
           : v;
-      return { id: el.id, drop: Math.max(0, drop) };
+      return { id: el.id, drop };
     },
   },
 ];

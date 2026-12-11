@@ -18,6 +18,7 @@
    It is an entry of its own, `@drawsmith/core/internal/layout/regions`,
    which layout loads only for a document with such a region. */
 
+import { framePaddingOf } from '../geometry/frame-room';
 import type {
   EdgePath,
   Geometry,
@@ -28,6 +29,8 @@ import type {
   Size,
   Sizes,
 } from '../geometry/types';
+import { isSequenceRule, ruleDrawnAs } from '../kinds/find';
+import type { Kind } from '../kinds/kind';
 import { type Region, regionsOf, seatsMembers } from '../model/region';
 import { type PlaceholderBox, regionDoc } from '../model/region-doc';
 import { docTree } from '../model/tree-doc';
@@ -36,13 +39,15 @@ import type {
   DiagramEdge,
   DiagramGroup,
   DiagramNode,
+  GroupLayoutName,
   Id,
+  Padding,
   Point,
 } from '../model/types';
 import type { ShapeRegistry } from '../shapes/registry';
 import { type RouteLines, routeCrossing } from './crossing';
 import { finish } from './finish';
-import { frameInsets, frameMinWidth, type prepare } from './graph';
+import { frameLeast, frameRoom, type prepare } from './graph';
 import type { LayoutDocOptions, LayoutDocResult } from './layout-doc';
 import { aborted, type LayoutNote } from './notes';
 import { EMPTY_STACK } from './stacks';
@@ -243,11 +248,18 @@ export async function layoutRegions(
     const own =
       r.rule === 'stack'
         ? stackDoc(doc, sizes, r, apart)
-        : regionDoc(doc, g.id, sizes, boxes);
+        : regionDoc(
+            doc,
+            g.id,
+            sizes,
+            boxes,
+            ruleDrawnAs(r.rule, o.kinds) as GroupLayoutName | undefined
+          );
     if (!own) continue;
     const before = notes.length;
-    const previous =
-      r.rule !== 'sequence' ? framed(o.previous, own.doc, g.id) : undefined;
+    const previous = !isSequenceRule(r.rule, o.kinds)
+      ? framed(o.previous, own.doc, g.id)
+      : undefined;
     const out = await run(
       own.doc,
       own.sizes,
@@ -263,7 +275,7 @@ export async function layoutRegions(
     const box =
       r.rule === 'stack'
         ? stackBox(placed, g)
-        : boxOf(placed, g, titles.get(g.id));
+        : boxOf(placed, g, titles.get(g.id), sizes.framePadding);
     laid.set(g.id, { geometry: placed, box, origin });
     if (parts) {
       const entry = {
@@ -341,7 +353,15 @@ export async function layoutRegions(
   const crossed =
     o.routes === 'none'
       ? placed
-      : await routeCrossing(doc, placed, sizes, route, apart);
+      : await routeCrossing(
+          doc,
+          placed,
+          sizes,
+          route,
+          apart,
+          o.kinds,
+          out.method === 'positions'
+        );
   if (o.signal?.aborted) return aborted(notes);
   const result: LayoutDocResult = {
     ...out,
@@ -451,7 +471,8 @@ function withoutPlaceholders(
 function boxOf(
   g: Geometry,
   group: DiagramGroup,
-  title: { w: number; h: number } | undefined
+  title: { w: number; h: number } | undefined,
+  fallback: number | Padding | undefined
 ): Rect {
   const b = g.bounds;
   const drawn = group.frame !== false && !group.hidden;
@@ -459,11 +480,12 @@ function boxOf(
     return { x: 0, y: 0, ...EMPTY_STACK };
   if (!drawn) return { ...b };
   const t = title && title.w > 0 && title.h > 0 ? title : undefined;
-  const [top, right, bottom, left] = frameInsets(t);
+  const pad = group.style?.padding ?? fallback;
+  const [top, right, bottom, left] = frameRoom(t, pad);
   return {
     x: b.x - left,
     y: b.y - top,
-    w: Math.max(b.w + left + right, frameMinWidth(t)),
+    w: Math.max(b.w + left + right, frameLeast(t, pad)),
     h: b.h + top + bottom,
   };
 }
@@ -538,6 +560,7 @@ function canvasDoc(
       nodes: entries,
       groupTitles: sizes.groupTitles.filter(t => keptGroups.has(t.id)),
       edgeLabels: sizes.edgeLabels.filter(l => edgeIds.has(l.id)),
+      ...framePaddingOf(sizes),
     },
     placeholders,
   };
@@ -595,6 +618,7 @@ function stackDoc(
       nodes: sizes.nodes.filter(s => ids.has(s.id)),
       groupTitles: sizes.groupTitles.filter(t => ids.has(t.id)),
       edgeLabels: sizes.edgeLabels.filter(l => lines.has(l.id)),
+      ...framePaddingOf(sizes),
     },
   };
 }
@@ -675,8 +699,9 @@ export interface RegionDrawing {
  * `fresh`, the room and drops a person gave are left out. With `inner`,
  * that document is laid out as the region's own, in place of the one cut
  * from `doc`: the region as it would stand after a change. Undefined for a
- * region that is not a sequence region with a stored origin, or one that
- * holds another region.
+ * region that is not a sequence region with a stored origin (`kinds`, the
+ * host's, say which regions of theirs are), or one that holds another
+ * region.
  * @internal
  */
 export function sequenceRegionNow(
@@ -687,15 +712,16 @@ export function sequenceRegionNow(
   sizes: Sizes,
   shapes: ShapeRegistry,
   fresh = false,
-  inner?: DiagramDoc
+  inner?: DiagramDoc,
+  kinds?: readonly Kind[]
 ): RegionDrawing | undefined {
   const r = regionsOf(doc).byId.get(id);
   const g = r?.group;
-  if (!r || !g || r.rule !== 'sequence' || r.children.length > 0)
+  if (!r || !g || !isSequenceRule(r.rule, kinds) || r.children.length > 0)
     return undefined;
   const origin = storedOrigin(g);
   if (!origin || r.folded) return undefined;
-  const cut = regionDoc(doc, id, sizes, new Map());
+  const cut = regionDoc(doc, id, sizes, new Map(), 'sequence');
   if (!cut) return undefined;
   const own = inner ? { doc: inner, sizes: cut.sizes } : cut;
   const notes: LayoutNote[] = [];
@@ -704,7 +730,7 @@ export function sequenceRegionNow(
     layoutSequence(own.doc, p, own.sizes, shapes, notes, undefined, fresh)
   );
   const title = sizes.groupTitles.find(t => t.id === id);
-  const box = moveRect(boxOf(local, g, title), origin);
+  const box = moveRect(boxOf(local, g, title, sizes.framePadding), origin);
   const placed = finish({
     nodes: local.nodes.map(n => moveNode(n, origin)),
     groups: local.groups.map(f => moveRect(f, origin)),

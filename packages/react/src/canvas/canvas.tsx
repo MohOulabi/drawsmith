@@ -146,6 +146,12 @@ export interface CanvasProps
    *  gives the page its scroll back (see `EditorOptions.pressToPan`). Read
    *  when the canvas starts. Default false. */
   pressToPan?: boolean;
+  /** The least size, in pixels on screen, of a node's label in the first
+   *  view: a diagram that fitted whole would draw its labels smaller opens
+   *  at that size from its top and its reading start, and the person pans
+   *  to the rest (see `EditorOptions.readableFit`). Read when the canvas
+   *  starts. Default none: the first view shows the whole diagram. */
+  readableFit?: number;
   /** An end of a line dragged onto the end of another line lands on the
    *  same point, so like lines merge (see `EditorOptions.mergeOnDrop`).
    *  Read when the canvas starts. Default false. */
@@ -343,7 +349,7 @@ function CanvasRoot(props: CanvasProps): ReactElement {
   const fontSet = props.fontSet ?? root?.fontSet;
   const fontSetNow = useRef(fontSet);
   fontSetNow.current = fontSet;
-  const scope = useThemeScope(theme, fontSet);
+  const scope = useThemeScope(theme, fontSet, colors);
   const policy = usePolicy(props);
   useStorePolicy(store, policy, givesPolicy(props));
   const [ownMarks] = useState<MarkStore>(() => createMarks());
@@ -382,6 +388,7 @@ function CanvasRoot(props: CanvasProps): ReactElement {
   stackLeaves.current = props.stackLeaves ?? own?.stackLeaves;
   // Read when the session starts: a later value does not start it again.
   const pressToPanAtStart = useRef(props.pressToPan === true);
+  const readableAtStart = useRef(props.readableFit);
   const mergeAtStart = useRef(props.mergeOnDrop === true);
   const clipboard = props.clipboard ?? own?.clipboard;
   const clipboardNow = useRef(clipboard);
@@ -451,6 +458,9 @@ function CanvasRoot(props: CanvasProps): ReactElement {
       onClipboard: result => onClipboard.current?.(result),
       ...(clipboardNow.current === false ? { clipboard: false } : {}),
       ...(pressToPan ? { pressToPan } : {}),
+      ...(readableAtStart.current !== undefined
+        ? { readableFit: readableAtStart.current }
+        : {}),
       ...(mergeAtStart.current ? { mergeOnDrop: true } : {}),
       ...(offNow.current ? { overlays: overlaysOf(offNow.current) } : {}),
       nodeSize: node => nodeSize.current?.(node),
@@ -720,7 +730,7 @@ function CanvasRoot(props: CanvasProps): ReactElement {
     only: farOut ? NONE : big ? only : undefined,
     selection: store.getState().selection,
     hover: overlay?.hover?.id ?? null,
-    colorMode,
+    colorMode: colorMode === 'system' ? undefined : colorMode,
     marks,
     shapes,
   });

@@ -2,9 +2,13 @@
    free canvas. The document's own rule then places only what that region
    holds, so anything can be added beside it. */
 
-import { groupedOf } from '../kinds/find';
+import {
+  groupedOf,
+  isSequenceCanvas,
+  isSequenceRule,
+  kindOf,
+} from '../kinds/find';
 import type { HostLayouts } from '../parts/layouts';
-import { isSequenceDoc } from './backdrop';
 import { editingOf } from './editing';
 import { layoutOf } from './layout-of';
 import { regionsOf } from './region';
@@ -13,6 +17,7 @@ import type {
   DiagramGroup,
   DiagramNode,
   GroupLayout,
+  GroupLayoutName,
   Id,
 } from './types';
 
@@ -65,8 +70,15 @@ export function asRegion(
   if (editingOf(doc, null, host).byPosition) return doc;
   // A kind whose things are never one unit leaves them loose.
   if (groupedOf(host?.kinds, doc.kind) === 'never') return doc;
+  // A document of a host's kind with a layout stays of that kind as a
+  // region, its rule the kind's name, whatever layout the kind names.
+  const kind = kindOf(doc, host?.kinds);
   const layout: GroupLayout = {
-    name: isSequenceDoc(doc) ? 'sequence' : layoutOf(doc, host),
+    name: kind?.layout
+      ? (kind.name as GroupLayoutName)
+      : isSequenceCanvas(doc, host?.kinds)
+        ? 'sequence'
+        : layoutOf(doc, host),
   };
   if (doc.direction) layout.direction = doc.direction;
   if (doc.oneSided !== undefined) layout.oneSided = doc.oneSided;
@@ -82,7 +94,7 @@ export function asRegion(
   };
   // The canvas is free, whatever the host gives a document naming none.
   if (!editingOf(draft, null, host).byPosition) draft.layout = 'layered';
-  if (layout.name === 'sequence') return draft;
+  if (isSequenceRule(layout.name, host?.kinds)) return draft;
   const seated = new Set(regionsOf(draft).byId.get(id)?.nodes);
   return {
     ...draft,

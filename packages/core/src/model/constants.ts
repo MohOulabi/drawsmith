@@ -148,6 +148,9 @@ export const VALIGNS = ['top', 'middle', 'bottom'] as const;
  *  it as the label is read. */
 export const ICON_PLACES = ['above', 'before', 'after'] as const;
 
+/** How a dashed line or outline is broken: into dashes, or into dots. */
+export const DASH_STYLES = ['dashed', 'dotted'] as const;
+
 /** A side of a node's box, used to pin an edge end. */
 export const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 

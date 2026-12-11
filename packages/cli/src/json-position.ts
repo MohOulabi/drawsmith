@@ -330,6 +330,21 @@ export function jsonLocator(
   };
 }
 
+/** The value `steps` lead to from `root`, as `['pages', 1, 'doc']` leads
+ *  to the document of a file's second page. */
+function within(
+  root: Located,
+  steps: readonly PathStep[]
+): Located | undefined {
+  let node: Located | undefined = root;
+  for (const step of steps)
+    node =
+      typeof step === 'number'
+        ? node?.items?.[step]
+        : node?.keys?.get(step)?.value;
+  return node;
+}
+
 /** A node's place to write into a document's text. */
 export interface NodePlace {
   id: string;
@@ -344,7 +359,8 @@ interface Edit {
 }
 
 /**
- * Writes nodes' `x` and `y` into a document's JSON text and changes nothing
+ * Writes nodes' `x` and `y` into a document's JSON text, or into the
+ * document `at` leads to inside it (a page of a file), and changes nothing
  * else: values already there are replaced where they stand, and missing
  * ones are added after the node's last property in the node's own style
  * (on one line, or one property a line at its indentation). Gives the text
@@ -353,15 +369,16 @@ interface Edit {
  */
 export function writeNodePlaces(
   text: string,
-  places: readonly NodePlace[]
+  places: readonly NodePlace[],
+  at: readonly PathStep[] = []
 ): string {
-  let root: Located;
+  let root: Located | undefined;
   try {
-    root = read(text);
+    root = within(read(text), at);
   } catch {
     return text;
   }
-  const nodes = root.keys?.get('nodes')?.value.items;
+  const nodes = root?.keys?.get('nodes')?.value.items;
   if (!nodes) return text;
   const want = new Map(places.map(p => [p.id, p]));
   const edits: Edit[] = [];
@@ -402,22 +419,24 @@ const BOUNDS = new Set(['x', 'y', 'w', 'h']);
 
 /**
  * Takes `x`, `y`, `w` and `h` off the named groups in a document's JSON
- * text and changes nothing else: each key goes with the comma and space
+ * text, or in the document `at` leads to inside it, and changes nothing
+ * else: each key goes with the comma and space
  * that separate it from its neighbour, so what is left reads as it was
  * written. Gives the text unchanged when no named group has any of them,
  * or when the text is not a JSON object with a `groups` array.
  */
 export function dropGroupBounds(
   text: string,
-  ids: ReadonlySet<string>
+  ids: ReadonlySet<string>,
+  at: readonly PathStep[] = []
 ): string {
-  let root: Located;
+  let root: Located | undefined;
   try {
-    root = read(text);
+    root = within(read(text), at);
   } catch {
     return text;
   }
-  const groups = root.keys?.get('groups')?.value.items;
+  const groups = root?.keys?.get('groups')?.value.items;
   if (!groups) return text;
   const edits: Edit[] = [];
   for (const group of groups) {

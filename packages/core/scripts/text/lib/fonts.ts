@@ -10,15 +10,12 @@
 // double the table.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { COVERAGE } from '../../../src/text/build/index.ts';
 import { HB, loadHbFont, type StackedFont } from './hb.ts';
 
-export const FONTS_DIR: string = join(
-  import.meta.dir,
-  '..',
-  '..',
-  '..',
-  'fonts'
+export const FONTS_DIR: string = fileURLToPath(
+  new URL('../../../fonts', import.meta.url)
 );
 /** The default family, which labels are measured and drawn in. */
 export const FAMILY = 'Fustat';
@@ -59,7 +56,8 @@ export const FACE_FILES: [string, number, boolean][] = DEFAULT_FACE_FILES.map(
   f => [f.file, f.weight, false]
 );
 
-function measurable(file: string): Set<number> {
+/** The code points of a file in fonts/ that the table builder measures. */
+export function measurable(file: string): Set<number> {
   const face = new HB.Face(new HB.Blob(readFileSync(join(FONTS_DIR, file))));
   return new Set(
     face
@@ -111,3 +109,37 @@ export function defaultFaceFonts(f: DefaultFaceFiles): StackedFont[] {
     },
   ];
 }
+
+/** One face of the optional monospace font set: Cascadia Mono, whose npm
+ *  package splits each face into one file per script. The Latin, Latin
+ *  Extended and Arabic files are joined into one, cut to what the bundled
+ *  face of the same weight measures. */
+export interface MonoFaceFiles {
+  /** The style's name in file names: `Regular`, `Bold`. */
+  face: string;
+  weight: number;
+  /** The joined, cut file (`.woff2` beside it for pages). */
+  file: string;
+  /** The bundled face whose measured characters it is cut to. */
+  cutTo: string;
+}
+
+/** The family of the optional monospace font set. */
+export const MONO_FAMILY = 'Cascadia Mono';
+
+/** The package's files of one face that are joined, in the order their
+ *  characters are taken. */
+export const MONO_SCRIPTS: readonly string[] = ['latin', 'latin-ext', 'arabic'];
+
+/** The four faces of the optional monospace font set. */
+export const MONO_FACE_FILES: MonoFaceFiles[] = [
+  ['Regular', 400],
+  ['Medium', 500],
+  ['SemiBold', 600],
+  ['Bold', 700],
+].map(([face, weight]) => ({
+  face: face as string,
+  weight: weight as number,
+  file: `CascadiaMono-${face}.ttf`,
+  cutTo: `Fustat-${face}.ttf`,
+}));

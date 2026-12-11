@@ -2,6 +2,14 @@ import { docsNav, type NavArea, type NavSection, navPackages } from '../nav';
 import { SITE } from '../site';
 import type { DocsPage } from '../source';
 import { markdownUrl } from './address';
+
+import {
+  type PartFile,
+  type PartGroup,
+  type PartPage,
+  partFiles,
+  slugOf,
+} from './llms-parts';
 import { markdownBody, markdownPages } from './page';
 
 /*
@@ -9,18 +17,24 @@ import { markdownBody, markdownPages } from './page';
  * them by being in the sidebar and an area keeps its own name when it is
  * renamed:
  *
- * - `/llms.txt`: a title, a summary, then a section for each of the four
- *   areas, Learn, Guides, Reference and Examples, with a heading for each
- *   group of its sidebar and one line per page, every link to the page's
- *   Markdown (the examples link to their pages, which have none);
- * - `/llms-full.txt`: every page's Markdown in one file, in the same order,
- *   but the reference's, which is a whole file of its own;
+ * - `/llms.txt`: a title, a summary, the files of whole pages with a line
+ *   on what each holds, then a section for each of the four areas, Learn,
+ *   Guides, Reference and Examples, with a heading for each group of its
+ *   sidebar and one line per page, every link to the page's Markdown (the
+ *   examples link to their pages, which have none);
+ * - `/llms/<name>.txt`: the pages of one part of the docs in one file
+ *   (Learn, each group of Guides, each package of the reference), made
+ *   small enough to hand an assistant whole by `llms-parts.ts`;
  * - `/docs/reference/<package>/llms.txt`: the same index with only one
  *   package's pages.
  *
  * Planned pages are not listed: they are not written yet. A page that is
  * in no area is listed once at the end, under "More".
  */
+
+/** The page that says what these files are and how to give them to an
+ *  assistant, which the index names first. */
+export const ASSISTANT_GUIDE = '/docs/learn/docs-for-assistants';
 
 /** A group of an area's sidebar, as pages. */
 interface PageSection {
@@ -34,30 +48,6 @@ interface PageGroup {
   sections: PageSection[];
   /** The area the pages are in, none for those outside every area. */
   area?: NavArea['id'];
-}
-
-/**
- * Areas whose pages are kept out of `/llms-full.txt` and put in a whole
- * file of their own at the area's address, `/docs/reference/llms-full.txt`:
- * the reference, which is made from every public name and would make the
- * one file too large to hand an assistant.
- */
-export const APART: readonly NavArea['id'][] = ['reference'];
-
-/** The address of an area's own folder, `/docs/reference`. */
-function areaUrl(area: NavArea): string {
-  return `/docs/${area.id}`;
-}
-
-/** The address of the whole file of an area kept apart, in the area's
- *  own folder: `/docs/reference/llms-full.txt`. */
-export function areaFullUrl(area: NavArea): string {
-  return `${areaUrl(area)}/llms-full.txt`;
-}
-
-/** The areas kept apart, as the navigation has them. */
-export function apartAreas(): NavArea[] {
-  return docsNav().filter(a => APART.includes(a.id));
 }
 
 /** The page at an address, among those with a Markdown version. */
@@ -120,9 +110,19 @@ function exampleLines(area: NavArea): string {
     .join('\n\n');
 }
 
-/** A page as one line of an index. */
+/** The first sentence of a page's description, for its line of an
+ *  index: the text up to the first full stop, question or exclamation
+ *  mark that ends a sentence. */
+export function firstSentence(text: string): string {
+  return /^.*?[.!?](?=\s|$)/s.exec(text.trim())?.[0] ?? text.trim();
+}
+
+/** A page as one line of an index: its title, its Markdown's address and
+ *  the first sentence of its description. */
 function line(page: DocsPage): string {
-  const about = page.data.description ? `: ${page.data.description}` : '';
+  const about = page.data.description
+    ? `: ${firstSentence(page.data.description)}`
+    : '';
   return `- [${page.data.title}](${SITE.url}${markdownUrl(page.url)})${about}`;
 }
 
@@ -136,11 +136,25 @@ export function packageIndexUrl(pkg: NavPackage): string {
 
 export { navPackages };
 
+/** The index's list of the files of whole pages: a line for each, with
+ *  the pages it holds. */
+function partLines(files: LlmsPartFile[]): string {
+  return files
+    .map(f => {
+      const of = f.count > 1 ? ` (${f.index} of ${f.count})` : '';
+      const kb = Math.ceil(Buffer.byteLength(f.text) / 1000);
+      return `- [${f.title}${of}](${SITE.url}${f.url}): ${kb} KB, ${f.pages.length} ${f.pages.length === 1 ? 'page' : 'pages'}: ${f.pages.join(', ')}.`;
+    })
+    .join('\n');
+}
+
 /** The site's index of every page. */
-export function llmsIndex(): string {
+export async function llmsIndex(): Promise<string> {
+  const files = await llmsParts();
   const areas = docsNav();
   const packages = navPackages();
   const ai = markdownPages().find(p => p.url === '/docs/learn/ai');
+  const guide = markdownPages().find(p => p.url === ASSISTANT_GUIDE);
   const examples = areas.find(a => a.id === 'examples');
   return `${[
     `# ${SITE.name}`,
@@ -148,15 +162,15 @@ export function llmsIndex(): string {
     [
       'Every docs page has a Markdown version at its own address with `.md` added, and every link below to a docs page goes to one.',
       'Examples there are whole files, each under the name it has in an app, so they can be copied as they are.',
-      `Everything in one file: ${SITE.url}/llms-full.txt${apartAreas()
-        .map(
-          a =>
-            `, and the ${a.title.toLowerCase()} in a file of its own: ${SITE.url}${areaFullUrl(a)}`
-        )
-        .join('')}.`,
+      'Every part of the docs is also in a file of its own, listed below, each small enough to hand an assistant whole.',
+      ...(guide
+        ? [
+            `How to give these files to an assistant: [${guide.data.title}](${SITE.url}${markdownUrl(guide.url)}).`,
+          ]
+        : []),
       ...(ai
         ? [
-            `How to use these docs with an assistant, and rules that prevent the usual mistakes: [${ai.data.title}](${SITE.url}${markdownUrl(ai.url)}).`,
+            `Rules for a coding assistant that prevent the usual mistakes, and prompts to paste: [${ai.data.title}](${SITE.url}${markdownUrl(ai.url)}).`,
           ]
         : []),
     ].join(' '),
@@ -167,6 +181,7 @@ export function llmsIndex(): string {
             .join(', ')}.`,
         ]
       : []),
+    `## Whole pages in files\n\nEach file holds every page of one part of the docs in the sidebar's order, as one text to attach to a chat or keep beside a project.\n\n${partLines(files)}`,
     ...pageGroups(areas).map(
       g =>
         `## ${g.title}\n\n${g.sections
@@ -186,41 +201,83 @@ export function llmsIndex(): string {
   ].join('\n\n')}\n`;
 }
 
-/** One package's index: only its pages. */
-export function packageIndex(pkg: NavPackage): string {
+/** One package's index: only its pages, and the files that hold them
+ *  whole. */
+export async function packageIndex(pkg: NavPackage): Promise<string> {
   const pages = sectionPages(pkg, pageMap());
   const overview = pages[0];
+  const files = (await llmsParts()).filter(
+    f => f.title === `Reference: ${pkg.title}`
+  );
   return `${[
     `# ${pkg.title}`,
     ...(overview?.data.description ? [`> ${overview.data.description}`] : []),
     `The ${pkg.title} pages of the ${SITE.name} reference, each a link to its Markdown. Every page of the docs: ${SITE.url}/llms.txt.`,
+    ...(files.length
+      ? [`## These pages in one text\n\n${partLines(files)}`]
+      : []),
     `## Pages\n\n${pages.map(line).join('\n')}`,
   ].join('\n\n')}\n`;
 }
 
-/** Every page's Markdown in one file, in the index's order: every page
- *  but those of the areas kept apart, or, given one of those, its pages
- *  alone. */
-export async function llmsFull(area?: NavArea): Promise<string> {
-  const groups = pageGroups().filter(g =>
-    area ? g.area === area.id : !(g.area && APART.includes(g.area))
-  );
-  const apart = apartAreas();
-  const intro = area
-    ? `# ${SITE.name}: ${area.title.toLowerCase()}\n\n> Every page of the ${area.title.toLowerCase()} of the ${SITE.name} docs in one file.\n\nEach page below starts with its title as a heading of the first level and its address. The other pages are in ${SITE.url}/llms-full.txt, and the index of every page is ${SITE.url}/llms.txt.`
-    : `# ${SITE.name}: every docs page\n\n> ${SITE.description}\n\nEach page below starts with its title as a heading of the first level and its address. The index of pages is ${SITE.url}/llms.txt.${apart.map(a => ` The ${a.title.toLowerCase()} is in a file of its own: ${SITE.url}${areaFullUrl(a)}.`).join('')}`;
-  const parts: string[] = [intro];
-  for (const group of groups)
-    for (const page of pagesOf(group)) {
-      const text = await markdownBody(page);
-      // The address goes under the page's title.
-      parts.push(
-        text.replace(
-          /^# .*\n/,
-          title =>
-            `${title}\nAddress: ${SITE.url}${page.url} (Markdown: ${SITE.url}${markdownUrl(page.url)})\n`
-        )
-      );
+/** A file of whole pages with its address. */
+export interface LlmsPartFile extends PartFile {
+  /** `/llms/guides-layout.txt`. */
+  url: string;
+}
+
+/** The address of a file of whole pages by its name. */
+export function partUrl(name: string): string {
+  return `/llms/${name}.txt`;
+}
+
+/** The groups the files of whole pages are made from: Learn whole, each
+ *  group of Guides and of the reference (a package each), and what no
+ *  area holds. */
+async function partGroups(): Promise<PartGroup[]> {
+  const out: PartGroup[] = [];
+  const asPart = async (page: DocsPage, area?: string): Promise<PartPage> => ({
+    title: page.data.title,
+    address: `${SITE.url}${page.url}`,
+    markdown: `${SITE.url}${markdownUrl(page.url)}`,
+    text: await markdownBody(page),
+    ...(area === 'reference' ? { tablesApart: true } : {}),
+  });
+  for (const group of pageGroups()) {
+    const whole = !group.area || group.area === 'learn';
+    const sections = whole
+      ? [{ title: undefined, pages: pagesOf(group) }]
+      : group.sections;
+    for (const section of sections) {
+      const title = section.title
+        ? `${group.title}: ${section.title}`
+        : group.title;
+      const pages: PartPage[] = [];
+      for (const page of section.pages)
+        pages.push(await asPart(page, group.area));
+      out.push({
+        slug: section.title
+          ? `${slugOf(group.title)}-${slugOf(section.title)}`
+          : slugOf(group.title),
+        title,
+        pages,
+      });
     }
-  return `${parts.join('\n\n---\n\n').trim()}\n`;
+  }
+  return out;
+}
+
+let parts: Promise<LlmsPartFile[]> | undefined;
+
+/** Every file of whole pages, in the sidebar's order, made once. */
+export function llmsParts(): Promise<LlmsPartFile[]> {
+  parts ??= partGroups().then(groups =>
+    groups.flatMap(group =>
+      partFiles(group, {
+        name: `${SITE.name} docs`,
+        index: `${SITE.url}/llms.txt`,
+      }).map(file => ({ ...file, url: partUrl(file.name) }))
+    )
+  );
+  return parts;
 }

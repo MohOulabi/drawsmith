@@ -3,6 +3,7 @@
    so a node is turned by one answer everywhere. */
 
 import { normalAngle } from '../geometry/angle';
+import type { Flips } from '../geometry/flip';
 import type { HostLayouts } from '../parts/layouts';
 import { type DocEditing, editingOf, editingReader } from './editing';
 import { lockedBy } from './locked';
@@ -33,8 +34,8 @@ export type TurnRefusal =
 
 /* Why no node edited as `editing` says may turn, or null where one may. */
 function ruleRefusal(editing: DocEditing): TurnRefusal | null {
-  if (editing.model === 'sequence') return 'sequence';
-  if (editing.model === 'mindmap') return 'mindmap';
+  if (editing.drawnAs === 'sequence') return 'sequence';
+  if (editing.drawnAs === 'mindmap') return 'mindmap';
   return editing.byPosition ? null : 'host-layout';
 }
 
@@ -150,6 +151,96 @@ export function anglesOf(
     if (n.angle === undefined || ruleRefusal(editing(n.id))) continue;
     const angle = ownAngle(doc, n);
     if (angle !== 0) out.set(n.id, angle);
+  }
+  return out;
+}
+
+/** What `flipOf` asks a shape: a shape registry, or anything that finds a
+ *  definition by name and says whether it may be mirrored. @internal */
+export interface FlipShapes {
+  get(name: string | undefined): { readonly flips?: boolean };
+}
+
+/* Whether `node` shows nothing when mirrored but would have its lines'
+   ends moved: words alone (`text`), an icon with its label under it
+   (`icon`), a box with compartments, and a shape whose definition says
+   `flips: false`. */
+function shownUnmirrored(node: DiagramNode, shapes?: FlipShapes): boolean {
+  return (
+    node.shape === 'text' ||
+    node.shape === 'icon' ||
+    node.compartments !== undefined ||
+    shapes?.get(node.shape).flips === false
+  );
+}
+
+/**
+ * Which ways `node` is drawn mirrored: its own `flipX` and `flipY`, or
+ * undefined where it is mirrored neither way. The flags are ignored where
+ * `angleOf` ignores an angle (a member of a stack, a fork or join bar, a
+ * node whose document or region places its nodes itself), and for a node
+ * that would show nothing mirrored: shape `text` or `icon`, a node with
+ * compartments, and a shape whose definition in `shapes` says
+ * `flips: false`. Groups and frames are never mirrored.
+ * @internal
+ */
+export function flipOf(
+  doc: DiagramDoc,
+  node: DiagramNode,
+  host?: HostLayouts,
+  shapes?: FlipShapes
+): Flips | undefined {
+  if (node.flipX !== true && node.flipY !== true) return undefined;
+  if (shapeRefusal(doc, node, host) || shownUnmirrored(node, shapes))
+    return undefined;
+  return ownFlips(node);
+}
+
+/**
+ * Whether `node` would be drawn mirrored if it were given a flip: false
+ * wherever `flipOf` ignores the flags (where `mayTurn` is false, and for a
+ * node that shows nothing mirrored: shape `text` or `icon`, a node with
+ * compartments, and a shape whose definition in `shapes` says
+ * `flips: false`).
+ * @internal
+ */
+export function mayFlip(
+  doc: DiagramDoc,
+  node: DiagramNode,
+  host?: HostLayouts,
+  shapes?: FlipShapes
+): boolean {
+  return (
+    shapeRefusal(doc, node, host) === null && !shownUnmirrored(node, shapes)
+  );
+}
+
+/* The flags `node` sets, as fields of their own. */
+function ownFlips(node: DiagramNode): Flips {
+  return {
+    ...(node.flipX === true ? { flipX: true } : {}),
+    ...(node.flipY === true ? { flipY: true } : {}),
+  };
+}
+
+/** `flipOf` for each of `nodes` (nodes of `doc`) that is mirrored, by id;
+ *  empty when none is. The document is read once for all of them.
+ *  @internal */
+export function flipsOf(
+  doc: DiagramDoc,
+  nodes: readonly DiagramNode[],
+  host?: HostLayouts,
+  shapes?: FlipShapes
+): Map<Id, Flips> {
+  const out = new Map<Id, Flips>();
+  if (!nodes.some(n => n.flipX === true || n.flipY === true)) return out;
+  const editing = editingReader(doc, host);
+  for (const n of nodes) {
+    if (n.flipX !== true && n.flipY !== true) continue;
+    if (ruleRefusal(editing(n.id)) || n.shape === 'bar') continue;
+    if (stackOf(doc, n.id) !== undefined || shownUnmirrored(n, shapes))
+      continue;
+    out.set(n.id, ownFlips(n));
   }
   return out;
 }

@@ -6,6 +6,7 @@
 
 import type { DiagramNode, ShapeDraws } from '@drawsmith/core';
 import {
+  type ApplyResult,
   type Command,
   lookup,
   type StylePatch,
@@ -21,12 +22,12 @@ import * as React from 'react';
 import { useRead } from '@/components/editor/fields';
 
 /** Runs a command as one undo step, or with `continued` as part of the
- *  step this control made last. */
+ *  step this control made last, and gives what the store answered. */
 export function useRun(): <A>(
   command: Command<A>,
   args: A,
   continued?: boolean
-) => void {
+) => ApplyResult {
   const store = useDiagramStore();
   const step = useUndoStep();
   return React.useCallback(

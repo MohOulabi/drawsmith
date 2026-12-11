@@ -5,6 +5,7 @@ import {
   ALIGNS,
   ARROW_HEADS,
   BUILTIN_SHAPES,
+  DASH_STYLES,
   DIAGRAM_KINDS,
   DIRECTIONS,
   EDGE_VARIANTS,
@@ -153,7 +154,24 @@ function shadow(rand: Rand): string {
   return pick(rand, ['low', 'high', 'glow-2']);
 }
 
-function nodeStyle(rand: Rand, fade: boolean, cast: boolean): Obj {
+/** An inset on every side, or on some sides. */
+function padding(rand: Rand): unknown {
+  return rand() < 0.5
+    ? inset(rand)
+    : some(rand, 0.5, {
+        t: () => inset(rand),
+        r: () => inset(rand),
+        b: () => inset(rand),
+        l: () => inset(rand),
+      });
+}
+
+function nodeStyle(
+  rand: Rand,
+  fade: boolean,
+  cast: boolean,
+  outlines: boolean
+): Obj {
   return shuffled(
     rand,
     some(rand, 0.3, {
@@ -162,15 +180,7 @@ function nodeStyle(rand: Rand, fade: boolean, cast: boolean): Obj {
       textColor: () => color(rand),
       strokeWidth: () => number(rand, 0, LIMITS.strokeWidth),
       radius: () => inset(rand),
-      padding: () =>
-        rand() < 0.5
-          ? inset(rand)
-          : some(rand, 0.5, {
-              t: () => inset(rand),
-              r: () => inset(rand),
-              b: () => inset(rand),
-              l: () => inset(rand),
-            }),
+      padding: () => padding(rand),
       align: () => pick(rand, ALIGNS),
       valign: () => pick(rand, VALIGNS),
       font: () => font(rand),
@@ -181,6 +191,12 @@ function nodeStyle(rand: Rand, fade: boolean, cast: boolean): Obj {
       iconGap: () => inset(rand),
       ...(fade ? { opacity: () => opacity(rand) } : {}),
       ...(cast ? { shadow: () => shadow(rand) } : {}),
+      ...(outlines
+        ? {
+            dash: () => rand() < 0.5,
+            dashStyle: () => pick(rand, DASH_STYLES),
+          }
+        : {}),
     })
   );
 }
@@ -197,7 +213,12 @@ function edgeStyle(rand: Rand, fade: boolean): Obj {
   });
 }
 
-function groupStyle(rand: Rand, fade: boolean, cast: boolean): Obj {
+function groupStyle(
+  rand: Rand,
+  fade: boolean,
+  cast: boolean,
+  outlines: boolean
+): Obj {
   return some(rand, 0.4, {
     color: () => color(rand),
     fill: () => color(rand),
@@ -209,6 +230,13 @@ function groupStyle(rand: Rand, fade: boolean, cast: boolean): Obj {
     fontWeight: () => pick(rand, FONT_WEIGHTS),
     ...(fade ? { opacity: () => opacity(rand) } : {}),
     ...(cast ? { shadow: () => shadow(rand) } : {}),
+    ...(outlines
+      ? {
+          dash: () => rand() < 0.5,
+          dashStyle: () => pick(rand, DASH_STYLES),
+          padding: () => padding(rand),
+        }
+      : {}),
   });
 }
 
@@ -254,6 +282,9 @@ export interface GenerateOptions {
   /** A shadow in the styles of nodes and groups, left out for the same
    *  reason. */
   shadows?: boolean;
+  /** A dashed outline in the styles of nodes and groups, and a group's
+   *  padding, left out for the same reason. */
+  outlines?: boolean;
   /** Groups that stack their members, left out for the same reason. */
   stacks?: boolean;
   /** Groups with a rule of their own, left out for the same reason. */
@@ -394,7 +425,12 @@ export function validDoc(
         hidden: () => rand() < 0.5,
         locked: () => rand() < 0.5,
         style: () =>
-          groupStyle(rand, options.opacity === true, options.shadows === true),
+          groupStyle(
+            rand,
+            options.opacity === true,
+            options.shadows === true,
+            options.outlines === true
+          ),
         name: () => texts(rand),
         meta: () => meta(rand),
         ...(options.regions
@@ -429,7 +465,12 @@ export function validDoc(
         w: () => size(rand),
         h: () => size(rand),
         style: () =>
-          nodeStyle(rand, options.opacity === true, options.shadows === true),
+          nodeStyle(
+            rand,
+            options.opacity === true,
+            options.shadows === true,
+            options.outlines === true
+          ),
         icon: () => pick(rand, ['server', 'aws:lambda', 'a.b/c-d']),
         compartments: () => [['+id: int', '+name: string'], [], ['+save()']],
         stereotype: () => texts(rand),
@@ -449,6 +490,8 @@ export function validDoc(
           ? {
               angle: () =>
                 pick(rand, [0, 90, 359.99, Math.floor(rand() * 36_000) / 100]),
+              flipX: () => rand() < 0.5,
+              flipY: () => rand() < 0.5,
             }
           : {}),
         stem: () => size(rand),
@@ -501,6 +544,7 @@ export function validDoc(
         fromHead: () => pick(rand, ARROW_HEADS),
         toHead: () => pick(rand, ARROW_HEADS),
         dash: () => rand() < 0.5,
+        dashStyle: () => pick(rand, DASH_STYLES),
         waypoints: () => [
           { x: coordinate(rand), y: coordinate(rand) },
           { y: 0, x: -0.5 },

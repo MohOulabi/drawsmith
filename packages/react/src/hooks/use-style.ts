@@ -3,6 +3,7 @@
 
 import {
   type DiagramDoc,
+  type DiagramNode,
   type HostLayouts,
   type Id,
   PALETTE_KEYS,
@@ -22,6 +23,7 @@ import {
   DEFAULT_THEME,
   lockedBy,
   shadowLooks,
+  shapeByKind,
   type TextRole,
   type Theme,
 } from '@drawsmith/core/svg';
@@ -91,8 +93,8 @@ const SHARED = [
 /** The fields under `style` each kind takes, as `styleSelection` writes
  *  them. */
 const STYLE_KEYS = {
-  node: [...SHARED, 'fill', 'radius', 'shadow', 'padding'],
-  group: [...SHARED, 'fill', 'radius', 'shadow'],
+  node: [...SHARED, 'fill', 'radius', 'shadow', 'padding', 'dash', 'dashStyle'],
+  group: [...SHARED, 'fill', 'radius', 'shadow', 'dash', 'dashStyle'],
   edge: SHARED,
 } as const;
 
@@ -138,7 +140,13 @@ export function styleOf(
         el.shape === 'fragment' ||
         el.lifeline !== undefined ||
         el.messageRange !== undefined;
-      if (!keeps) take('shape', el.shape);
+      // A node whose kind's look gives its shape has none to choose
+      // (`shapeByKind`): the look would draw over it.
+      if (
+        !keeps &&
+        !shapeByKind(doc, el as unknown as DiagramNode, host?.kinds)
+      )
+        take('shape', el.shape);
       take('icon', el.icon);
       take('align', style.align);
       take('valign', style.valign);
@@ -154,6 +162,7 @@ export function styleOf(
         take('toHead', el.toHead);
       }
       take('dash', el.dash);
+      take('dashStyle', el.dashStyle);
       if (message) take('messageType', el.messageType);
     }
   }

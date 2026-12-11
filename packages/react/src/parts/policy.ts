@@ -8,6 +8,8 @@ import type {
   EditPolicy,
   OnExport,
   OnImport,
+  OnMove,
+  OnResize,
 } from '@drawsmith/core/edit';
 import { useLayoutEffect, useMemo, useRef } from 'react';
 
@@ -29,12 +31,14 @@ function useLatest<F extends (...args: never[]) => unknown>(
   );
 }
 
-/** The policy in `given`, with one `canConnect`, `onImport` and
- *  `onExport` for as long as each is given, which asks the latest: a new
+/** The policy in `given`, with one `canConnect`, `onImport`, `onExport`,
+ *  `onMove` and `onResize` for as long as each is given, which asks the latest: a new
  *  function each render is fine. */
 export function usePolicy(given: EditPolicy): EditPolicy {
   const onImport = useLatest<OnImport>(given.onImport);
   const onExport = useLatest<OnExport>(given.onExport);
+  const onMove = useLatest<OnMove>(given.onMove);
+  const onResize = useLatest<OnResize>(given.onResize);
   const latest = useRef(given.canConnect);
   latest.current = given.canConnect;
   const asking = given.canConnect !== undefined;
@@ -57,6 +61,8 @@ export function usePolicy(given: EditPolicy): EditPolicy {
       canConnect,
       onImport,
       onExport,
+      onMove,
+      onResize,
     }),
     [
       move,
@@ -69,6 +75,8 @@ export function usePolicy(given: EditPolicy): EditPolicy {
       canConnect,
       onImport,
       onExport,
+      onMove,
+      onResize,
     ]
   );
 }
@@ -80,7 +88,9 @@ export function givesPolicy(given: EditPolicy): boolean {
     given.readOnly !== undefined ||
     given.canConnect !== undefined ||
     given.onImport !== undefined ||
-    given.onExport !== undefined
+    given.onExport !== undefined ||
+    given.onMove !== undefined ||
+    given.onResize !== undefined
   );
 }
 

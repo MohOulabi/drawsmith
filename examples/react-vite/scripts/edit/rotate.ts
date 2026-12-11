@@ -1141,7 +1141,7 @@ async function farLevels(page: EditPage): Promise<void> {
     'zooming across every level with 400 turned nodes among 2,000 holds 60 frames a second (p95 at or under 16.7 ms)',
     sweep.ok,
     sweep.detail,
-    { timing: sweep.rest }
+    { timing: sweep.rest, starved: sweep.starved }
   );
   await evaluate(`${STORE()}.undo()`);
   await until(

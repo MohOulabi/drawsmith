@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { DiagramDoc, Point } from '@drawsmith/core';
+import { type DiagramDoc, defineKind, type Point } from '@drawsmith/core';
 import { describe, expect, it } from 'vitest';
 import { EMPTY_OVERLAY } from './overlay';
 import { OVERLAY_NAMES, resolveOverlays, shownConnect } from './overlays';
@@ -259,5 +259,23 @@ describe('what connecting draws with overlays off', () => {
         resolveOverlays({ connectPoints: false, connectPreview: false })
       )
     ).toBeNull();
+  });
+});
+
+describe('resize handles where the layout gives every node its size', () => {
+  it('are left out, and shown again where the kind keeps sizes', async () => {
+    const sized = (bySize: boolean) =>
+      defineKind({ name: 'custom:sized', editing: { bySize } });
+    const doc: DiagramDoc = { ...DOC, kind: 'custom:sized' };
+    const { store, editor } = await s.open(doc, { kinds: [sized(false)] });
+    store.select(['a']);
+    s.runFrames();
+    expect(editor.getOverlay().handles).toEqual([]);
+    expect(editor.getOverlay().selection.length).toBe(1);
+    editor.setDefinitions({ kinds: [sized(true)] });
+    store.select([]);
+    store.select(['a']);
+    s.runFrames();
+    expect(editor.getOverlay().handles.length).toBe(8);
   });
 });

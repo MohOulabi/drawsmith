@@ -248,6 +248,59 @@ describe('waypoints', () => {
     expect(at[0]).toBeGreaterThanOrEqual(0);
     expect(at[1]).toBeGreaterThan(at[0] as number);
   });
+
+  it('runs straight from a bend nearer the side than the run into the end', () => {
+    // The last bend is 20 from b's side, inside the 22 the `to` end keeps,
+    // and the first 10 from a's, inside its 12: each end sits in line with
+    // its bend and the line has no step before the node.
+    const waypoints = [
+      { x: 90, y: 20 },
+      { x: 90, y: 160 },
+      { x: 380, y: 160 },
+    ];
+    const pts = only({
+      obstacles: [box('a', 0, 0), box('b', 400, 140)],
+      edges: [{ ...edge('e', 'a', 'b'), waypoints }],
+    });
+    // The last bend lies on the stretch into b, which is drawn whole.
+    expect(pts).toEqual([
+      { x: 80, y: 20 },
+      { x: 90, y: 20 },
+      { x: 90, y: 160 },
+      { x: 400, y: 160 },
+    ]);
+  });
+
+  it('keeps an end in line with its bend when the bend steps towards a neighbour', () => {
+    // The bent line's first bend is where an even spread would put the
+    // other end on a's bottom side, and the line then steps 2 units
+    // towards it. The step does not put the bent end before its
+    // neighbour: it stays in line with its bend and the other end moves.
+    const routes = route({
+      obstacles: [
+        box('a', 0, 0, 120, 60),
+        box('b', -40, 300),
+        box('c', 60, 300),
+      ],
+      edges: [
+        {
+          ...edge('bent', 'a', 'c'),
+          waypoints: [
+            { x: 80, y: 120 },
+            { x: 78, y: 120 },
+          ],
+        },
+        edge('other', 'a', 'b'),
+      ],
+    });
+    expect(routes[0]?.points).toEqual([
+      { x: 80, y: 60 },
+      { x: 80, y: 120 },
+      { x: 78, y: 120 },
+      { x: 78, y: 300 },
+    ]);
+    expect(((routes[1] as RoutedEdge).points[0] as Point).x).toBeLessThan(80);
+  });
 });
 
 describe('frames', () => {
@@ -336,6 +389,29 @@ describe('self-loops', () => {
       expect(r0).toBeGreaterThan(0);
     }
   );
+  it.each([
+    ['its own way', 10, 30],
+    ['the other way', 30, 10],
+  ])('bent by hand %s, runs through its bends in line', (_, y0, y1) => {
+    const pts = only({
+      obstacles: [box('a', 0, 0), box('n', 200, 0), box('s', 0, 200)],
+      edges: [
+        {
+          ...edge('e', 'a', 'a'),
+          waypoints: [
+            { x: 120, y: y0 },
+            { x: 120, y: y1 },
+          ],
+        },
+      ],
+    });
+    expect(pts).toEqual([
+      { x: 80, y: y0 },
+      { x: 120, y: y0 },
+      { x: 120, y: y1 },
+      { x: 80, y: y1 },
+    ]);
+  });
 });
 
 describe('room for arrowheads and corners', () => {

@@ -50,11 +50,11 @@ These steps are for the editor at full size in your app. In a box narrower than 
 - **Templates.** Leave `templates` out for the English list, or give `DEFAULT_TEMPLATES_AR` for the Arabic one. `null` or an empty list removes the New from template button, the palette row, the card on an empty canvas and the templates under More shapes. `EditorShell`, the frame on its own, offers templates only when given a list.
 - **The double click.** `true`, the default, places the shape last added. `'text'` places a text element. A function from the request gives the stage to place, or nothing. `false` places nothing.
 - **A line dropped on empty canvas.** `nodePicker` asks what to make there. `nodePicker={false}` makes nothing.
-- **In a narrow column.** Below 720 pixels of its own width, or with `compact`, the editor takes its narrow layout. The bar's buttons show only their icons, and the lists and panels open over the canvas from their buttons. The bar puts `fileState` in small type under `fileName`, so "Saving" and "Saved" stay in sight. Wider than that, a bar whose words do not fit folds the same way and is marked `data-folded`.
+- **In a narrow column.** The editor reads its own width, not the window's. Below 720 pixels of it, where docking the rail, lists and panels would leave the canvas less than 480 pixels, or with `compact`, it takes its narrow layout. The bar's buttons show only their icons, and the lists and panels open over the canvas from their buttons. The bar puts `fileState` in small type under `fileName`, so "Saving" and "Saved" stay in sight. Wider than that, a bar whose words do not fit folds the same way and is marked `data-folded`.
 
 ## What this does not do
 
-- A table's rows and a class's members are kept in a stage's `compartments`. The canvas does not edit them. Your code or the JSON does.
+- A table's rows and a class's members are kept in a stage's `compartments`. On the canvas a person selects a row and adds, removes and moves rows by key, but the words of a cell are typed in the inspector's Rows section, not on the canvas.
 
 ## Reference used
 

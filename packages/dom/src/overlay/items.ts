@@ -16,6 +16,7 @@ import type {
   RegionMark,
   ResizeHandle,
   RotateHandle,
+  RowMark,
 } from '../session/overlay';
 import type { OverlayName } from '../session/overlays';
 import type { SnapGuide } from '../snap';
@@ -52,6 +53,11 @@ export type SelectionItem = Outline &
     entered: boolean;
     focused: boolean;
   };
+
+/** The selected row of a table or a class box: its band, the width of
+ *  the box, drawn from its own corner and turned with the node about the
+ *  middle of `node`. */
+export type SelectedRowItem = RowMark & OverlayItem;
 
 /** The selection rectangle, drawn from its own corner. */
 export interface MarqueeItem extends OverlayItem {
@@ -166,6 +172,7 @@ export interface HoldRingItem extends OverlayItem {
 /** The item each overlay's look is given, by the overlay's name. */
 export interface OverlayItems {
   selection: SelectionItem;
+  selectedRow: SelectedRowItem;
   marquee: MarqueeItem;
   guides: GuideItem;
   resizeHandles: ResizeHandleItem;

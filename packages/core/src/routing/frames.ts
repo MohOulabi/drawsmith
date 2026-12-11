@@ -29,10 +29,15 @@ export function frameMinWidth(title: Size | undefined): number {
 }
 
 /** Where a titled frame's title may be drawn: its top-left corner, or its
- *  top-right for right-to-left text, so both are kept clear. */
-export function titleCorners(frame: Rect, title: Size): [Rect, Rect] {
+ *  top-right for right-to-left text, so both are kept clear, as deep as
+ *  the room `top` the frame leaves above its members (`frameRoom`). */
+export function titleCorners(
+  frame: Rect,
+  title: Size,
+  top: number
+): [Rect, Rect] {
   const w = Math.min(frame.w, title.w + 2 * FRAME_PADDING);
-  const h = frameInsets(title)[0];
+  const h = top;
   return [
     { x: frame.x, y: frame.y, w, h },
     { x: frame.x + frame.w - w, y: frame.y, w, h },

@@ -12,17 +12,34 @@
   },
   "homepage": "https://github.com/MohOulabi/drawsmith#readme",
   "bugs": "https://github.com/MohOulabi/drawsmith/issues",
+  "keywords": [
+    "diagram",
+    "svg",
+    "mermaid",
+    "plantuml",
+    "drawio",
+    "flowchart",
+    "sequence-diagram",
+    "layout",
+    "headless"
+  ],
   "type": "module",
   "sideEffects": [
     "./dist/*.css",
     "./dist/layout/elk-worker.js",
     "./dist/layout/elk-worker.cjs"
   ],
+  "engines": {
+    "node": ">=22"
+  },
   "files": [
     "dist",
     "LICENSE",
     "THIRD-PARTY-NOTICES.md"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -247,6 +264,16 @@
         "default": "./dist/json/index.cjs"
       }
     },
+    "./file": {
+      "import": {
+        "types": "./dist/file/index.d.ts",
+        "default": "./dist/file/index.js"
+      },
+      "require": {
+        "types": "./dist/file/index.d.cts",
+        "default": "./dist/file/index.cjs"
+      }
+    },
     "./mermaid": {
       "import": {
         "types": "./dist/mermaid/index.d.ts",
@@ -397,6 +424,16 @@
         "default": "./dist/font-set/index.cjs"
       }
     },
+    "./font-set/mono": {
+      "import": {
+        "types": "./dist/font-set/mono.d.ts",
+        "default": "./dist/font-set/mono.js"
+      },
+      "require": {
+        "types": "./dist/font-set/mono.d.cts",
+        "default": "./dist/font-set/mono.cjs"
+      }
+    },
     "./text/faces/*": {
       "import": {
         "types": "./dist/text/faces/*.d.ts",
@@ -409,6 +446,7 @@
     },
     "./schema.json": "./dist/schema.json",
     "./ops.schema.json": "./dist/ops.schema.json",
+    "./file.schema.json": "./dist/file.schema.json",
     "./theme.css": "./dist/theme.css",
     "./fonts.css": "./dist/fonts.css",
     "./package.json": "./package.json"
@@ -439,6 +477,7 @@
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
     "@fontsource-variable/fustat": "5.3.0",
+    "@fontsource/cascadia-mono": "5.3.0",
     "@types/bun": "^1.4.4",
     "bunup": "^0.16.32",
     "harfbuzzjs": "1.6.4",

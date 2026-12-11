@@ -8,6 +8,7 @@ import {
   RUN_MARKS,
   type RunEvent,
   type RunOptions,
+  runMarks,
   runWorkflow,
   type StepHandlers,
   whenAll,
@@ -287,6 +288,198 @@ describe('runWorkflow', () => {
     });
   });
 
+  it('says where it holds as a later run’s from, so a join keeps what reached it', async () => {
+    // A check that waits for a person on one side of a join, the start
+    // straight into the join on the other.
+    const d = doc(
+      [
+        node('s', 'start'),
+        node('c', 'check'),
+        node('j', 'join'),
+        node('e', 'end'),
+      ],
+      [
+        edge('sc', 's', 'next', 'c'),
+        edge('sj', 's', 'next', 'j', 'b'),
+        edge('cj', 'c', 'yes', 'j', 'a'),
+        edge('je', 'j', 'out', 'e'),
+      ]
+    );
+    const joined: unknown[] = [];
+    const handlers: Some = {
+      ...BRANCH_HANDLERS,
+      check: ({ resumed, values }) =>
+        resumed ? { yes: `answer ${String(values.in)}` } : undefined,
+      join: whenAll(({ values }) => {
+        joined.push(values);
+        return { out: null };
+      }),
+    };
+    const first = await run(d, handlers, { initial: 5 });
+    expect(first.ended).toMatchObject({ held: ['c', 'j'] });
+    const from = first.r.resumeFrom();
+    expect(from).toEqual([
+      { step: 'c', port: 'in', value: 5 },
+      { step: 'j', port: 'b', value: 5 },
+    ]);
+    const answered = [
+      ...from.filter(f => f.step !== 'c'),
+      { step: 'c', value: 'yes' },
+    ];
+    const second = await run(d, handlers, { from: answered });
+    expect(joined).toEqual([{ a: 'answer yes', b: 5 }]);
+    expect(second.ended).toMatchObject({ outcome: 'completed', held: [] });
+    expect(second.r.resumeFrom()).toEqual([]);
+    // A held start is given back with the initial it was called with.
+    const start = await run(
+      d,
+      { ...handlers, start: () => {} },
+      {
+        initial: 'go',
+      }
+    );
+    expect(start.r.resumeFrom()).toEqual([{ step: 's', value: 'go' }]);
+  });
+
+  it('takes a value for a held step while the run goes on', async () => {
+    // A check that waits for a person, and a slow step beside it that
+    // keeps the run going while the answer comes.
+    const d = doc(
+      [
+        node('s', 'start'),
+        node('c', 'check'),
+        node('w', 'wait'),
+        node('e', 'end'),
+        node('f', 'end'),
+      ],
+      [
+        edge('sc', 's', 'next', 'c'),
+        edge('sw', 's', 'next', 'w'),
+        edge('ce', 'c', 'yes', 'e'),
+        edge('wf', 'w', 'next', 'f'),
+      ]
+    );
+    const calls: unknown[] = [];
+    let release!: () => void;
+    const slow = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    const events: RunEvent[] = [];
+    const r = runWorkflow(
+      stepTypes,
+      d,
+      {
+        ...BRANCH_HANDLERS,
+        check: call => {
+          calls.push([call.port, call.values, call.resumed, call.edge]);
+          return call.values.in === 'yes' ? { yes: 1 } : undefined;
+        },
+        wait: async () => {
+          await slow;
+          return { next: null };
+        },
+      } as StepHandlers<K>,
+      { initial: 5, onEvent: e => events.push(e) }
+    );
+    // Nothing is held before the run reaches the step.
+    expect(r.arrive({ step: 'c', value: 'yes' })).toBe(false);
+    await sleep(5);
+    expect(events.at(-1)).toMatchObject({ type: 'step-held', step: 'c' });
+    expect(r.arrive({ step: 'c', port: 'nowhere', value: 'yes' })).toBe(false);
+    expect(r.arrive({ step: 'nobody', value: 'yes' })).toBe(false);
+    expect(r.arrive({ step: 'c', value: 'yes' })).toBe(true);
+    // Taken once: the step is no longer held.
+    expect(r.arrive({ step: 'c', value: 'no' })).toBe(false);
+    release();
+    const ended = await r.ended;
+    expect(calls).toEqual([
+      ['in', { in: 5 }, false, 'sc'],
+      ['in', { in: 'yes' }, false, undefined],
+    ]);
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: 'step-arrived', step: 'c', port: 'in' })
+    );
+    expect(ended).toMatchObject({ outcome: 'completed', held: [] });
+    // Once the run is over, it takes nothing.
+    expect(r.arrive({ step: 'c', value: 'yes' })).toBe(false);
+  });
+
+  it('tells an answer from a step put back with what it held', async () => {
+    const d = doc(
+      [node('s', 'start'), node('c', 'check'), node('e', 'end')],
+      [edge('sc', 's', 'next', 'c'), edge('ce', 'c', 'yes', 'e')]
+    );
+    const calls: unknown[] = [];
+    const handlers: Some = {
+      ...BRANCH_HANDLERS,
+      check: call => {
+        calls.push([call.resumed, call.answered, call.answer, call.values]);
+        return call.answered ? { yes: call.answer } : undefined;
+      },
+    };
+    const first = await run(d, handlers, { initial: 5 });
+    expect(first.ended).toMatchObject({ held: ['c'] });
+    const second = await run(d, handlers, {
+      from: [
+        ...first.r.resumeFrom(),
+        { step: 'c', value: 'approved', answer: true },
+      ],
+    });
+    expect(second.ended).toMatchObject({ outcome: 'completed', held: [] });
+    expect(calls).toEqual([
+      [false, false, undefined, { in: 5 }],
+      // Put back as it was, then answered: the answer is not a value.
+      [true, false, undefined, { in: 5 }],
+      [true, true, 'approved', { in: 5 }],
+    ]);
+    // An answer to a live run, and to a held start, which keeps the
+    // initial it was called with.
+    calls.length = 0;
+    const starts: unknown[] = [];
+    let release!: () => void;
+    const slow = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    // One start holds, the other keeps the run going through a slow step.
+    const live = doc(
+      [
+        node('s', 'start'),
+        node('t', 'start'),
+        node('w', 'wait'),
+        node('c', 'check'),
+      ],
+      [edge('tw', 't', 'next', 'w'), edge('sc', 's', 'next', 'c')]
+    );
+    const r = runWorkflow(
+      stepTypes,
+      live,
+      {
+        ...BRANCH_HANDLERS,
+        start: call => {
+          if (call.step.id === 't') return { next: null };
+          starts.push([call.answered, call.answer, call.initial]);
+          return call.answered ? { next: call.answer } : undefined;
+        },
+        check: handlers.check,
+        wait: async () => {
+          await slow;
+          return { next: null };
+        },
+      } as StepHandlers<K>,
+      { initial: 'go' }
+    );
+    await sleep(5);
+    expect(r.arrive({ step: 's', value: 'now', answer: true })).toBe(true);
+    await sleep(5);
+    release();
+    await r.ended;
+    expect(starts).toEqual([
+      [false, undefined, 'go'],
+      [true, 'now', 'go'],
+    ]);
+    expect(calls).toEqual([[false, false, undefined, { in: 'now' }]]);
+  });
+
   it('queues arrivals at a step, so it never has two calls at once', async () => {
     const d = doc(
       [
@@ -498,8 +691,13 @@ describe('runWorkflow', () => {
     expect(missing.events[0]).toMatchObject({
       reason: 'no-handler',
       stepType: 'check',
+      message: 'No handler runs a step of type check or end.',
     });
-    expect(missing.ended).toMatchObject({ outcome: 'failed', started: 0 });
+    expect(missing.ended).toMatchObject({
+      outcome: 'failed',
+      started: 0,
+      missing: ['check', 'end'],
+    });
 
     const nowhere = await run(BRANCH, BRANCH_HANDLERS, {
       from: [{ step: 'gone' }],
@@ -511,6 +709,45 @@ describe('runWorkflow', () => {
     });
     expect(nowhere.events[0] && 'stepType' in nowhere.events[0]).toBe(false);
     expect(nowhere.ended.outcome).toBe('failed');
+  });
+
+  it('checks every handler at the start unless told not to, and fails a step reached without one', async () => {
+    const some = { start: () => ({ next: 1 }), check: BRANCH_HANDLERS.check };
+    const checked = await run(BRANCH, some);
+    expect(checked.ended).toMatchObject({
+      outcome: 'failed',
+      started: 0,
+      missing: ['end'],
+    });
+
+    const late = await run(BRANCH, some, { checkHandlers: false });
+    expect(types(late.events)).toEqual([
+      'step-started s',
+      'step-finished s',
+      'step-arrived c',
+      'step-started c',
+      'step-finished c',
+      'step-arrived small',
+      'step-started small',
+      'step-failed small',
+      'ended',
+    ]);
+    expect(late.events.at(-2)).toMatchObject({
+      reason: 'no-handler',
+      stepType: 'end',
+      edge: 'cn',
+      message: 'No handler runs a step of type end.',
+    });
+    expect(late.ended).toMatchObject({ outcome: 'failed', started: 3 });
+    expect('missing' in late.ended).toBe(false);
+
+    // A run that never reaches the step without a handler completes.
+    const part = await run(
+      BRANCH,
+      { start: () => ({ next: 1 }) },
+      { checkHandlers: false, from: [] }
+    );
+    expect(part.ended.outcome).toBe('completed');
   });
 
   it('waits for calls still running after a cancel, and drops their results', async () => {
@@ -604,6 +841,19 @@ describe('runWorkflow', () => {
 });
 
 describe('marks', () => {
+  it('come in a colour a host names, each keeping its weight and dash', () => {
+    const marks = runMarks('indigo');
+    expect(Object.keys(marks)).toEqual(Object.keys(RUN_MARKS));
+    for (const [mark, style] of Object.entries(RUN_MARKS))
+      expect(marks[mark as keyof typeof marks]).toEqual({
+        ...style,
+        color: 'indigo',
+      });
+    expect(runMarks('#336699').held).toEqual({ dash: true, color: '#336699' });
+    // The plain marks are left as they were.
+    expect(RUN_MARKS.held).toEqual({ dash: true });
+  });
+
   it('sets the marks each event calls for', () => {
     const e = { runId: 'r', seq: 0, at: 0 };
     expect(
@@ -689,6 +939,51 @@ describe('the handlers’ types', () => {
     const r = runWorkflow(stepTypes, BRANCH, every);
     r.cancel();
     expect(r.runId).toBe('run');
+  });
+
+  it('type a step’s settings by its type’s defaults, at no cost to the run', async () => {
+    const typed = defineSteps({
+      route: {
+        ins: [{ name: 'in' }],
+        outs: [{ name: 'out' }],
+        settings: { limit: 5000, to: 'ops', urgent: false, tags: ['a'] },
+      },
+      end: { ins: [{ name: 'in' }] },
+    });
+    const seen: unknown[] = [];
+    const r = runWorkflow(
+      typed,
+      doc(
+        [
+          { ...node('r', 'route'), meta: { settings: { limit: 10 } } },
+          node('e', 'end'),
+        ],
+        [edge('re', 'r', 'out', 'e')]
+      ),
+      {
+        route: ({ settings }) => {
+          const limit: number = settings.limit;
+          const to: string = settings.to;
+          const urgent: boolean = settings.urgent;
+          const tags: readonly string[] = settings.tags;
+          // @ts-expect-error: a number is not a string
+          const wrong: string = settings.limit;
+          // A key the type does not declare is any JSON value.
+          const other = settings.other;
+          seen.push(limit + 1, to, urgent, tags, wrong, other);
+          return { out: null };
+        },
+        end: ({ settings }) => {
+          // A type with no settings has them all as JSON values.
+          // @ts-expect-error: not known to be a number
+          const n: number = settings.limit;
+          seen.push(n);
+        },
+      },
+      { from: [{ step: 'r', value: 1 }] }
+    );
+    await r.ended;
+    expect(seen).toEqual([11, 'ops', false, ['a'], 10, undefined, undefined]);
   });
 
   it('refuse a handler for a step type there is not', () => {

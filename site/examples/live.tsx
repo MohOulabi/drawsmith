@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic';
 import { type ComponentType, useState } from 'react';
 import { EDITOR_GUIDE_LIVE } from './editor-guides-live';
 import { FILES_GUIDE_LIVE } from './files-guides-live';
+import { KIND_GUIDE_LIVE } from './kind-guides-live';
 
 /* The examples that run in the browser, each loaded only by a page that
    shows it: every docs page is one route, and a plain import here would
@@ -12,6 +13,7 @@ import { FILES_GUIDE_LIVE } from './files-guides-live';
 const LIVE: Record<string, ComponentType> = {
   ...EDITOR_GUIDE_LIVE,
   ...FILES_GUIDE_LIVE,
+  ...KIND_GUIDE_LIVE,
   'ready-made-editor': dynamic(() =>
     import('./ready-made-editor-live').then(m => m.ReadyMadeEditorLive)
   ),
@@ -202,6 +204,15 @@ const LIVE: Record<string, ComponentType> = {
   ),
   rtl: dynamic(() => import('./rtl-live').then(m => m.RtlLive)),
   theme: dynamic(() => import('./theme-live').then(m => m.ThemeLive)),
+  'read-on-a-phone': dynamic(() =>
+    import('./read-on-a-phone-live').then(m => m.ReadOnAPhoneLive)
+  ),
+  'mono-font-set': dynamic(() =>
+    import('./mono-font-set-live').then(m => m.MonoFontSetLive)
+  ),
+  'dash-styles': dynamic(() =>
+    import('./dash-styles/app/outlines').then(m => m.Outlines)
+  ),
   fonts: dynamic(() => import('./fonts-live').then(m => m.FontsLive)),
 };
 

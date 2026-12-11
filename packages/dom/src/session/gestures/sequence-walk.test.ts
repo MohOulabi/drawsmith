@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 // A part of a sequence diagram dragged one unit at a time past another:
 // its turn changes once, where the pointer crosses, it never goes back
-// while the pointer goes on, and nothing else moves.
+// while the pointer goes on, and nothing else moves but the lifelines a
+// lifeline held in a narrow gap moves along.
 import type { DiagramDoc, Point } from '@drawsmith/core';
 import type { DiagramStore } from '@drawsmith/core/edit';
 import { describe, expect, it } from 'vitest';
@@ -141,13 +142,16 @@ function walk(
 /** Holds a walk to the rules: the turn changes at most once per part
  *  passed and never comes back, the dragged part never goes back while
  *  the pointer goes on (and follows it exactly with snapping off), and
- *  every other part stays within a rounding unit of where it was. */
+ *  every other part stays within a rounding unit of where it was. With
+ *  `along`, for a lifeline, the parts drawn after it may instead move
+ *  along together by one amount, never back. */
 function hold(
   steps: Step[],
   moved: string,
   before: Record<string, number>,
   sign: number,
-  exact: boolean
+  exact: boolean,
+  along = false
 ): void {
   const seen: string[] = [];
   for (const s of steps) {
@@ -176,13 +180,30 @@ function hold(
       expect(held.size, `${moved} off the pointer at ${s.pointer}`).toBe(1);
     } else held.clear();
     last = v;
+    // A lifeline held between others stands clear of their headers, and
+    // those after it move along by one amount, as room before them does.
+    const after = along
+      ? Object.keys(before).filter(
+          id => id !== moved && (s.at[id] as number) > v
+        )
+      : [];
+    const by =
+      after.length > 0
+        ? Math.min(
+            ...after.map(id => (s.at[id] as number) - (before[id] as number))
+          )
+        : 0;
     for (const [id, was] of Object.entries(before)) {
       if (id === moved) continue;
+      const shift = after.includes(id) ? by : 0;
       expect(
-        Math.abs((s.at[id] as number) - was),
+        Math.abs((s.at[id] as number) - was - shift),
         `${id} moved at ${s.pointer}`
       ).toBeLessThanOrEqual(1);
     }
+    expect(by, `the lifelines after ${moved} went back`).toBeGreaterThanOrEqual(
+      -1
+    );
   }
 }
 
@@ -273,8 +294,8 @@ describe.each([
           () => ({ turn: lifelineOrder(store), at: stems(editor) }),
           mod
         );
-        hold(out, id, before, way, false);
-        hold(back, id, before, -way, false);
+        hold(out, id, before, way, false, true);
+        hold(back, id, before, -way, false, true);
         expect(out[0]?.turn).toBe('a b c d');
         expect(out.at(-1)?.turn).not.toBe('a b c d');
       });

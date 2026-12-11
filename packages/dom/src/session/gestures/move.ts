@@ -60,8 +60,11 @@ import type {
 } from '@drawsmith/core';
 import {
   ancestors,
+  askOnMove,
+  carriedBy,
   duplicate,
   lookup,
+  type MoveQuestion,
   moveBy,
   setCollapsed,
   setGroup,
@@ -130,6 +133,8 @@ function inUndrawn(doc: DiagramDoc, id: Id): boolean {
 
 interface Drag {
   edit: LiveEdit;
+  /** Whether the host's refusal has been said in this drag. */
+  said?: boolean;
   /** Where the press went down, in canvas units. */
   origin: Point;
   /** The offset applied so far, in whole canvas units. */
@@ -163,6 +168,29 @@ interface Drag {
   /** The ends of bent lines at what moves, whose boxes `moveBy` is given
    *  so it can tell which bends still hold. */
   ends: Id[];
+  /** What the store's `onMove` is asked about this drag, but `to`: what
+   *  the drag carries, the box round it at the press and the document
+   *  then. Null when nothing that moves has a box. */
+  asked: Omit<MoveQuestion, 'to' | 'via'> | null;
+  /** How far the place `onMove` answered is from the editor's own, which
+   *  the frame a drop goes into is aimed by too. */
+  offset: Point;
+}
+
+/** The box round `boxes`, or null when there are none. */
+function around(boxes: readonly Rect[]): Rect | null {
+  if (boxes.length === 0) return null;
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const b of boxes) {
+    x0 = Math.min(x0, b.x);
+    y0 = Math.min(y0, b.y);
+    x1 = Math.max(x1, b.x + b.w);
+    y1 = Math.max(y1, b.y + b.h);
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
 /** A drag whose copies are made, waiting for the picture to be drawn
@@ -291,6 +319,7 @@ export const createMove: GestureFactory = ctx => {
         : null;
     const ends = bentLineEnds(doc, moving);
     picture?.lift(moving);
+    const from = around(boxes);
     return {
       edit,
       origin,
@@ -308,6 +337,33 @@ export const createMove: GestureFactory = ctx => {
       was,
       seated: new Map(),
       ends: [...ends],
+      asked: from ? { ids: carriedBy(doc, ids), from, doc } : null,
+      offset: { x: 0, y: 0 },
+    };
+  }
+
+  /** Where the store's `onMove` puts the drag `d` that the editor would
+   *  move by `total` since the press: the offset from the press to the
+   *  place it answers, in whole units, or null when it refuses. With no
+   *  `onMove`, `total` itself. */
+  function placed(d: Drag, total: Point): Point | null {
+    const onMove = ctx.store.getState().policy.onMove;
+    if (!onMove || !d.asked) return total;
+    const { from } = d.asked;
+    const said = askOnMove(onMove, {
+      ...d.asked,
+      to: { ...from, x: from.x + total.x, y: from.y + total.y },
+      via: 'pointer',
+    });
+    if (said === false) {
+      // Said once a drag, however many frames are refused.
+      if (!d.said) ctx.announce(ctx.labels().moveRefused);
+      d.said = true;
+      return null;
+    }
+    return {
+      x: Math.round(said.x - from.x),
+      y: Math.round(said.y - from.y),
     };
   }
 
@@ -443,14 +499,16 @@ export const createMove: GestureFactory = ctx => {
     let next: DropOutline | null = null;
     let nextGap: Gap | null = null;
     if (picture && !mod && d.units.some(u => !u.stays)) {
-      const id = targetAt(d, picture, d.last);
+      // Where the pointer would be had the host's place been the editor's.
+      const at = { x: d.last.x + d.offset.x, y: d.last.y + d.offset.y };
+      const id = targetAt(d, picture, at);
       const b = id === undefined ? undefined : picture.box(id);
       if (id !== undefined && b) {
         next = { type: 'group', id, box: b };
         const doc = ctx.store.getState().doc;
         const found = lookup(doc, id);
         if (found?.kind === 'group' && found.el.layout?.name === 'stack')
-          nextGap = gapAt(picture, doc, id, d.last);
+          nextGap = gapAt(picture, doc, id, at);
       }
     }
     if (same(next, drop) && same(nextGap, gap)) return false;
@@ -485,7 +543,16 @@ export const createMove: GestureFactory = ctx => {
     }
     // Whole units, so positions that were whole stay whole; a line a
     // snap found half a unit away is drawn where it is.
-    const total = { x: Math.round(dx), y: Math.round(dy) };
+    const own = { x: Math.round(dx), y: Math.round(dy) };
+    // The host's say comes last: a refusal leaves the drag where it last
+    // was allowed, and the guides hold only along an axis where the place
+    // used is the editor's own.
+    const total = placed(d, own) ?? d.applied;
+    if (total.x !== own.x || total.y !== own.y)
+      next = next.filter(g =>
+        g.axis === 'x' ? total.x === own.x : total.y === own.y
+      );
+    d.offset = { x: total.x - own.x, y: total.y - own.y };
     const by = { x: total.x - d.applied.x, y: total.y - d.applied.y };
     const guidesChanged = guides.show(next);
     if (by.x === 0 && by.y === 0) {
@@ -499,7 +566,11 @@ export const createMove: GestureFactory = ctx => {
       ctx.picture()?.regroup(seated);
     }
     const boxes = endBoxes(d);
-    d.edit.run(moveBy, boxes ? { by, boxes } : { by });
+    // Asked about already: the store does not ask `onMove` again.
+    d.edit.run(
+      moveBy,
+      boxes ? { by, boxes, source: 'pointer' } : { by, source: 'pointer' }
+    );
     aim(d);
   }
 
@@ -653,7 +724,20 @@ export const createMove: GestureFactory = ctx => {
         beneath = null;
         return;
       }
-      if (!moved && press) ctx.select(pressClick(press, hit));
+      if (!moved && press) {
+        // A click on a row of the one box already selected selects that
+        // row; anywhere else on the box goes back to the box alone.
+        const sel = ctx.store.getState().selection;
+        const row =
+          press.on === 'element' &&
+          press.wasSelected &&
+          !press.shift &&
+          sel.length === 1 &&
+          sel[0] === press.unit
+            ? ctx.rowAt(press.unit, origin)
+            : null;
+        ctx.select(row ? { type: 'row', row } : pressClick(press, hit));
+      }
     },
     doubleClick(input) {
       const t = input.target;

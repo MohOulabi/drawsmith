@@ -67,8 +67,6 @@ export interface Words {
   exportNote: string;
   /** The PNG exporter's name in the export dialog. */
   png: string;
-  /** What a workflow is called, as the editor names the diagram. */
-  kind: string;
   /** The button beside a selected step that adds the step after it. */
   nextStep: string;
 }
@@ -191,6 +189,7 @@ const EN: Words = {
   problems: 'Problems',
   noProblems: 'No problems: the workflow can run.',
   labels: {
+    kind: 'Workflow',
     findings: {
       ...WORKFLOW_LABELS.findings,
       'no-start': () => 'The workflow has no trigger.',
@@ -210,7 +209,6 @@ const EN: Words = {
   exportNote:
     "Pictures draw each step's icon and name; Mermaid lists what it cannot keep.",
   png: 'PNG picture',
-  kind: 'Workflow',
 };
 
 function EN_CHOICE(value: unknown): string {
@@ -343,6 +341,7 @@ const AR: Words = {
   problems: 'المشكلات',
   noProblems: 'لا مشكلات: يمكن تشغيل سير العمل.',
   labels: {
+    kind: 'سير عمل',
     refusals: WORKFLOW_LABELS_AR.refusals,
     findings: {
       ...WORKFLOW_LABELS_AR.findings,
@@ -361,7 +360,6 @@ const AR: Words = {
   nextStep: 'إضافة الخطوة التالية',
   exportNote: 'ترسم الصور أيقونة كل خطوة واسمها، وتذكر Mermaid ما لا تحفظه.',
   png: 'صورة PNG',
-  kind: 'سير عمل',
 };
 
 // The types' and the ports' words are the labels' too, for the types the

@@ -11,7 +11,9 @@ import {
   lowestZoom,
   overflow,
   type Point,
+  type ReadingStart,
   type Rect,
+  readableView,
   type Size,
   touchActionFor,
   type Viewport,
@@ -66,6 +68,14 @@ export interface ViewportOptions {
    *  `data-drawsmith-engaged` while it pans, for a page to show a hint.
    *  Default false. */
   pressToPan?: boolean;
+  /** The least zoom of the opening view: the first fit, and a fit asked
+   *  for with `opening`. Content that view would show smaller opens at
+   *  this zoom instead, its top at the top and its reading start (the
+   *  left, or the right where the page round the element reads right to
+   *  left) at that side, and the person pans to the rest. Any other fit
+   *  shows the whole content. Absent or 0: every fit shows the whole
+   *  content. */
+  readableZoom?: number;
 }
 
 export interface ZoomOptions {
@@ -88,8 +98,10 @@ export interface ViewportController {
    *  Gives the viewport it moves to, as clamped. */
   set(view: Viewport, options?: MoveOptions): Viewport;
   /** Shows the whole content; it stays fitted through resizes until the
-   *  user moves it. */
-  fit(options?: { animate?: boolean }): void;
+   *  user moves it. With `opening`, it shows the opening view instead
+   *  (see `ViewportOptions.readableZoom`), which resizes keep in the same
+   *  way. */
+  fit(options?: { animate?: boolean; opening?: boolean }): void;
   zoomTo(zoom: number, options?: ZoomOptions): void;
   zoomBy(factor: number, options?: ZoomOptions): void;
   /** Moves the content by (dx, dy) element pixels; with `animate`
@@ -98,9 +110,16 @@ export interface ViewportController {
   /** New content bounds; a fitted view fits them. With `animate` (unless
    *  the user prefers reduced motion) it glides there, and bounds that
    *  change again on the way, as a diagram growing line by line does, bend
-   *  the glide rather than restart it. */
-  setBounds(bounds: Rect | null, options?: MoveOptions): void;
-  /** Whether the view is still the fitted one. */
+   *  the glide rather than restart it. With `keep` the view stays where it
+   *  is, and a fitted view stops being the fitted one only when the bounds
+   *  differ from those it fitted. */
+  setBounds(
+    bounds: Rect | null,
+    options?: MoveOptions & { keep?: boolean }
+  ): void;
+  /** Whether the view is still the fitted one. It stops being so only
+   *  when its pan or zoom changes, or when `setBounds` with `keep` gives
+   *  other bounds. */
   isFitted(): boolean;
   /** A client point (as on a mouse event) in content coordinates. */
   toCanvas(clientX: number, clientY: number): Point;
@@ -122,9 +141,19 @@ export interface ViewportController {
   setOptions(
     options: Pick<
       ViewportOptions,
-      'padding' | 'minZoom' | 'maxZoom' | 'dragThreshold' | 'glide'
+      | 'padding'
+      | 'minZoom'
+      | 'maxZoom'
+      | 'dragThreshold'
+      | 'glide'
+      | 'readableZoom'
     >
   ): void;
+}
+
+/** A positive finite number, else 0. */
+function positive(n: number | undefined): number {
+  return typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : 0;
 }
 
 /** Wheel events further apart than this start a new gesture, in ms. */
@@ -179,6 +208,12 @@ export function createViewport(
   // A view with no initial value is fitted, even before it can be computed:
   // it fits for real once the element has a size.
   let fitted = !options.initial;
+  // The least zoom of the opening view, whether the fitted view is that
+  // view (the first fit is), and whether it shows only part of the
+  // content, which the reader may then scroll.
+  let readable = positive(options.readableZoom);
+  let opening = true;
+  let partial = false;
   let frameId = 0;
   let animationId = 0;
 
@@ -202,6 +237,16 @@ export function createViewport(
   const addedTabIndex =
     options.keyboard !== false && !element.hasAttribute('tabindex');
   if (addedTabIndex) element.setAttribute('tabindex', '0');
+
+  /** Where reading starts round the element: its right where the page
+   *  around it reads right to left. The element's own direction is not
+   *  asked, since a drawing sets its own to left to right. */
+  function readingStart(): ReadingStart {
+    const around = element.parentElement ?? element;
+    return win.getComputedStyle?.(around).direction === 'rtl'
+      ? 'right'
+      : 'left';
+  }
 
   /** The lowest zoom allowed now: the minimum, or the fitting zoom of
    *  content too large to be seen whole at the minimum. */
@@ -274,9 +319,18 @@ export function createViewport(
     flush();
   }
 
+  /** Sets the view. It stops being the fitted one only when its pan or
+   *  zoom changes: a press or a drag that moves nothing keeps it fitted. */
   function commit(next: Viewport, keepFitted = false): void {
-    view = clampView(next, frame());
-    if (!keepFitted) fitted = false;
+    const clamped = clampView(next, frame());
+    if (
+      !keepFitted &&
+      (clamped.x !== view.x ||
+        clamped.y !== view.y ||
+        clamped.zoom !== view.zoom)
+    )
+      fitted = false;
+    view = clamped;
     schedule();
   }
 
@@ -398,10 +452,25 @@ export function createViewport(
    *  that keep changing, by following them. */
   function fitNow(animate: boolean | 'follow'): void {
     fitted = true;
+    partial = false;
     if (!bounds) return;
-    const next = fitView(bounds, size, padding, floor(), maxZoom, fitMaxZoom);
+    const whole = fitView(bounds, size, padding, floor(), maxZoom, fitMaxZoom);
     // An element with no size yet: stay fitted and fit on the first resize.
-    if (!next) return;
+    if (!whole) return;
+    const next =
+      opening && readable > 0
+        ? readableView(
+            bounds,
+            size,
+            padding,
+            whole,
+            readable,
+            readingStart(),
+            floor(),
+            maxZoom
+          )
+        : whole;
+    partial = next !== whole;
     const target = clampView(next, frame());
     if (animate === 'follow') follow(target);
     else moveTo(target, animate, true);
@@ -459,7 +528,7 @@ export function createViewport(
       const pageBusy = now - pageWheelLast < WHEEL_GESTURE_GAP;
       wheelOwner =
         !pageBusy &&
-        !fitted &&
+        (!fitted || partial) &&
         canPan(view, frame(), along ? -d.x : 0, along ? 0 : -d.y)
           ? 'diagram'
           : 'page';
@@ -668,6 +737,7 @@ export function createViewport(
     } else if (e.key === '-' || e.key === '_') {
       zoomAt(view.zoom / KEY_ZOOM, center(), true);
     } else if (e.key === '0') {
+      opening = false;
       fitNow(true);
     } else if (e.key === '1') {
       zoomAt(1, center(), true);
@@ -755,7 +825,10 @@ export function createViewport(
       }
       return target;
     },
-    fit: o => fitNow(o?.animate ?? false),
+    fit(o) {
+      opening = o?.opening === true;
+      fitNow(o?.animate ?? false);
+    },
     zoomTo(zoom, o) {
       const at = o?.at ? local(o.at.x, o.at.y) : center();
       zoomAt(zoom, at, o?.animate ?? false);
@@ -766,8 +839,21 @@ export function createViewport(
     },
     panBy: pan,
     setBounds(next, o) {
+      const same =
+        next === bounds ||
+        (!!next &&
+          !!bounds &&
+          next.x === bounds.x &&
+          next.y === bounds.y &&
+          next.w === bounds.w &&
+          next.h === bounds.h);
       bounds = next;
-      if (fitted) fitNow(o?.animate ? 'follow' : false);
+      if (fitted && o?.keep) {
+        if (same) return;
+        stopAnimation();
+        fitted = false;
+        commit(view, true);
+      } else if (fitted) fitNow(o?.animate ? 'follow' : false);
       else commit(view);
     },
     isFitted: () => fitted,
@@ -816,6 +902,7 @@ export function createViewport(
       maxZoom = o.maxZoom ?? maxZoom;
       threshold = o.dragThreshold ?? threshold;
       glide = o.glide ?? glide;
+      if (o.readableZoom !== undefined) readable = positive(o.readableZoom);
       if (fitted) fitNow(false);
       else commit(clampView(view, frame()));
     },

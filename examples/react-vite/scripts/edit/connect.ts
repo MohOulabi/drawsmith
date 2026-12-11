@@ -561,7 +561,7 @@ export async function run(page: EditPage): Promise<void> {
         '60 frames a second drawing an edge at 200 nodes (p95 at or under 16.7 ms)',
         connect.ok,
         connect.detail,
-        { timing: connect.rest }
+        { timing: connect.rest, starved: connect.starved }
       );
       // A drop at 200 nodes: how long until the new edge is drawn.
       const a200 = gs.nodes[100];

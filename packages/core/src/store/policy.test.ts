@@ -228,6 +228,7 @@ const SAMPLES: Record<string, Sample> = {
   resize: { args: { id: 'a', box: { x: 0, y: 0, w: 120, h: 50 } } },
   resizeBy: { args: { ids: ['a'], by: { x: 5, y: 0 } } },
   rotate: { args: { ids: ['a'], angle: 30 } },
+  flip: { args: { ids: ['a', 'b'], axis: 'h' } },
   resizeSelection: {
     args: { ids: ['a', 'b'], to: { x: 0, y: 0, w: 600, h: 80 } },
   },
@@ -384,6 +385,9 @@ describe('the policy over every built-in command', () => {
     expect(run({ x: 3 }, off('move'))).toBe(false);
     expect(run({ w: 3 }, off('resize'))).toBe(false);
     expect(run({ angle: 30 }, off('rotate'))).toBe(false);
+    expect(run({ flipX: true }, off('rotate'))).toBe(false);
+    expect(run({ flipY: true }, off('rotate'))).toBe(false);
+    expect(run({ flipX: true }, off('move'))).toBe(true);
     expect(run({ x: 3 }, off('rotate'))).toBe(true);
     expect(run({ label: 'Q' }, off('editText'))).toBe(false);
     expect(run({ name: 'Q' }, off('editText'))).toBe(true);

@@ -1,8 +1,5 @@
 import { markdownUrl } from '~/lib/markdown/address';
 import {
-  apartAreas,
-  areaFullUrl,
-  llmsFull,
   navPackages,
   packageIndex,
   packageIndexUrl,
@@ -18,8 +15,7 @@ import {
  * when the site is built. Next writes them under `/markdown`, and the
  * site's build moves them beside the pages they belong to
  * (`scripts/place-markdown.ts`): `/docs/learn/install.md`,
- * `/docs/reference/core/llms.txt`, and the whole file of an area kept out
- * of `/llms-full.txt`, `/docs/reference/llms-full.txt`. A docs page's own route takes every
+ * `/docs/reference/core/llms.txt`. A docs page's own route takes every
  * address under `/docs`, so these cannot be made there.
  */
 
@@ -30,7 +26,6 @@ function addresses(): string[] {
   return [
     ...markdownPages().map(p => markdownUrl(p.url)),
     ...navPackages().map(packageIndexUrl),
-    ...apartAreas().map(areaFullUrl),
   ];
 }
 
@@ -48,12 +43,7 @@ export async function GET(
   const address = `/${path.join('/')}`;
   const pkg = navPackages().find(p => packageIndexUrl(p) === address);
   if (pkg)
-    return new Response(packageIndex(pkg), {
-      headers: { 'content-type': 'text/plain; charset=utf-8' },
-    });
-  const area = apartAreas().find(a => areaFullUrl(a) === address);
-  if (area)
-    return new Response(await llmsFull(area), {
+    return new Response(await packageIndex(pkg), {
       headers: { 'content-type': 'text/plain; charset=utf-8' },
     });
   const page = pageAtMarkdown(address);

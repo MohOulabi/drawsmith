@@ -36,7 +36,7 @@ npx shadcn@latest add @lineweight/step-card @lineweight/step-inspector @lineweig
 
 **2. Give each step type its settings.** `settings` are what a new step of that type starts with, in <Lines example='workflow-steps' file='workflow/step-types.ts' mark='settings' />. A step keeps its own under `meta.settings` in the drawing, so they are saved with it. `stepTypes.settingsOf(step)` gives the step type's settings with the step's own over them. `data` is yours, and the package never reads it. Here it lists the fields the settings panel shows for each step type.
 
-**3. Let the run follow the settings.** The condition's handler leaves by yes or no as the step's `answer` says, in <Lines example='workflow-steps' file='workflow/handlers.ts' mark='condition' />. Yours would ask your stock service there.
+**3. Let the run follow the settings.** The condition's handler leaves by yes or no as the step's `answer` says, in <Lines example='workflow-steps' file='workflow/handlers.ts' mark='condition' />. Yours would ask your stock service there. A handler's `settings` are typed by the step type's settings, so with `answer: 'yes'` among them, `settings.answer` is a string and needs no cast. The type is only a promise: a stored drawing can hold any value in its place, so check settings that come from outside.
 
 **4. Draw each step as a card.** `renderNode` gives your own React content for a node's box, and the box stays the editor's: it is still what lines end on and what a click selects. In <Lines example='workflow-steps' file='app/workflow/step-parts.tsx' mark='card' />, every step is a `StepCard`, with its type's icon, its name, one line on what it is set to do, and the names of its outs beside them. Anything that is not a step is drawn as the editor draws it.
 

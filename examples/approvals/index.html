@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en" dir="ltr" data-theme="light" class="lineweight">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Approvals</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cstyle%3E.s%7Bstroke:%23191514%7D@media (prefers-color-scheme:dark)%7B.s%7Bstroke:%23ece8e8%7D%7D%3C/style%3E%3Cpath class='s' d='M2 8.5L6 12.5L14 3.5' fill='none' stroke-width='2'/%3E%3C/svg%3E"
+    />
+    <script>
+      // The theme and language come from the address before the first
+      // paint, so the page never flashes the other theme.
+      (() => {
+        var q = new URLSearchParams(location.search);
+        var root = document.documentElement;
+        if (q.get('theme') === 'dark') root.setAttribute('data-theme', 'dark');
+        if (q.get('lang') === 'ar') {
+          root.lang = 'ar';
+          root.dir = 'rtl';
+          document.title = 'الموافقات';
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

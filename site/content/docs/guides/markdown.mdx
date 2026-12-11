@@ -56,19 +56,56 @@ Three files. In `next.config.ts` you add only the marked lines. The rest of it i
 ## If it does not work
 
 - **The build stops with "Cannot find module '@drawsmith/markdown'".** The package is not installed in your app. Install it as above.
+- **The build stops with "does not have serializable options".** An option you gave is a function or holds one, such as `onDiagram` or `shapes`. Turbopack hands the plugin plain values only. Build with webpack, as under Options.
 - **Your page is dark and the diagram is a white box on it.** The plugin has no `colors: 'system'`. Without it the pictures take light or dark only from a `dark` class or a `data-theme` attribute on your page, and a new Next.js page has neither.
 
 ## Options
 
-- **With webpack instead of Turbopack.** Run `next build --webpack`, and you can pass the plugin itself: or import `remarkDrawsmith` in `next.config.ts` and write `remarkPlugins: [[remarkDrawsmith, { colors: 'system', failure: 'throw' }]]`.
+- **Options that are functions, with webpack.** Turbopack hands the plugin plain values only, so `onDiagram`, `transformScene`, `nodeSize`, `shapes`, `layouts`, `icons` and `kinds` need `next build --webpack`. There, import `remarkDrawsmith` in `next.config.ts` and write `remarkPlugins: [[remarkDrawsmith, { colors: 'system', onDiagram }]]`.
 - **A fence that cannot be drawn.** `failure: 'note'`, the default, keeps the code with a short note above it. `'code'` keeps it quietly. `'throw'` stops the build.
-- **Fence options.** `title="…"` names the diagram, `direction=LR` replaces its direction, and `nodraw` leaves the fence as code.
+- **Fence options.** `title="…"` names the diagram, `direction=LR` replaces its direction, `page=` picks a page of a file of pages, and `nodraw` leaves the fence as code.
 - **Colours from your site's own switch.** Leave `colors` out, and it is `page`: every colour is a variable from `theme.css`, so a site whose dark mode is a `dark` class or a `data-theme` attribute follows its own switch. `light` or `dark` writes one mode into each picture.
 - **The HTML step instead.** `rehypeDrawsmith` replaces the code block in the HTML tree. Put it before a code highlighter, which would take the block apart. Use one of the two plugins, never both.
 - **Keep drawings between builds.** `cacheDir` keeps each drawing as a file. If you also give `shapes`, `layouts`, `icons`, `nodeSize` or `transformScene`, set `cacheKey` and change it when what they draw changes, since the cache cannot see inside your code.
 - **Other tools.** With unified on its own, use the plugin between `remark-parse` and `remark-rehype`, and run the pipeline with `process`, not `processSync`, since drawing is asynchronous. Fumadocs takes it in `mdxOptions.remarkPlugins` of `source.config.ts`. Astro takes it in `markdown.remarkPlugins` of `astro.config.mjs`, with `@astrojs/markdown-remark` installed. Docusaurus takes it in `beforeDefaultRemarkPlugins`, with the two stylesheets in `customCss` and its own Mermaid left off.
 
 The Next.js example on this page was run with Turbopack and with webpack, and unified on its own was run with Node 22. Fumadocs runs the plugin on every build of this site. The lines for Astro and Docusaurus were not run.
+
+## A file of pages
+
+A `drawsmith` fence may hold a file of pages, the JSON a `.drawsmith` file holds ([Files with pages](/docs/reference/files-with-pages)). Its first page is drawn. `page=` on the fence names another, by its id or by its name, quoted when it has a space:
+
+```drawsmith page=payment title="The payment page"
+{
+  "version": 1,
+  "pages": [
+    {
+      "id": "overview",
+      "name": "Overview",
+      "doc": {
+        "version": 1,
+        "nodes": [{ "id": "cart", "label": "Cart" }, { "id": "pay", "label": "Pay" }],
+        "edges": [{ "id": "go", "from": "cart", "to": "pay" }]
+      }
+    },
+    {
+      "id": "payment",
+      "name": "Payment",
+      "doc": {
+        "version": 1,
+        "nodes": [{ "id": "card", "label": "Card" }, { "id": "done", "label": "Paid" }],
+        "edges": [{ "id": "ok", "from": "card", "to": "done" }]
+      }
+    }
+  ]
+}
+```
+
+The writer of that fence put `drawsmith page=payment title="The payment page"` on its first line, and this page shows the Payment page drawn. Without `page=` it would show Overview.
+
+`page=` takes an id or a name, never a place. The command line's `--page` also takes a page's place counted from 1, but in a fence `page=2` looks for a page whose id or name is `2`. Name the page by its id, which stays the same when pages are renamed or moved.
+
+A page the file does not have is a fence that cannot be drawn, handled as `failure` says, and so is `page=` on a fence that holds one diagram. The note names the pages the file has. Each page is drawn and cached on its own, and a fence without `page=` keeps the drawing and the ids it had before.
 
 ## What this does not do
 

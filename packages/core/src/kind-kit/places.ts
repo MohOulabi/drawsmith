@@ -4,6 +4,8 @@
    in as drawn. */
 
 import type { Rect } from '../geometry/types';
+import type { KindWords } from '../kinds/kind';
+import { numberWriterOf } from '../kinds/words';
 import type { DiagramDoc, Id, Point } from '../model/types';
 
 /** Where a layout puts one node: its corner, and its size when the layout
@@ -137,14 +139,26 @@ export function aroundPoints(id: Id, points: readonly Point[]): Placed {
   return { id, x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
-/** `word` with each `{name}` in it filled from `values`, as a kind's
- *  word for a landing is written once and filled each time (`Stops at
- *  {name}`). A name `values` lacks is left as written. */
+/**
+ * The kind's word under `key`, each `{name}` in it filled from `values`,
+ * as a kind's word for a landing is written once and filled each time
+ * (`Stops at {name}`). A number is written as the editor that gave
+ * `words` writes numbers (`ctx.words` in a move: Arabic digits in Arabic),
+ * and as digits for words no editor gave, as a kind's `describe` is
+ * given. A name `values` lacks is left as written, and a key `words`
+ * lacks gives an empty string.
+ */
 export function fillWord(
-  word: string,
-  values: Readonly<Record<string, string | number>>
+  words: KindWords,
+  key: string,
+  values: Readonly<Record<string, string | number>> = {}
 ): string {
-  return word.replace(/\{([A-Za-z0-9_]+)\}/g, (all, key: string) =>
-    Object.hasOwn(values, key) ? String(values[key]) : all
-  );
+  const word = words[key];
+  if (typeof word !== 'string') return '';
+  const write = numberWriterOf(words);
+  return word.replace(/\{([A-Za-z0-9_]+)\}/g, (all, name: string) => {
+    if (!Object.hasOwn(values, name)) return all;
+    const value = values[name];
+    return typeof value === 'number' && write ? write(value) : String(value);
+  });
 }

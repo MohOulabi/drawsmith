@@ -1,0 +1,40 @@
+---
+title: Use the docs with an AI assistant
+description: Plain text files hold these docs for an assistant to read, an index of every page and the pages of each part of the docs in files small enough to attach. What each holds and how to give them to your assistant.
+---
+
+These docs come as plain text for an assistant to read, as well as pages for you. Every page has a Markdown version, and the files below gather them.
+
+## The files
+
+### The index
+
+`<site-url>/llms.txt` has one line for each page: its title, one sentence on what it is for and the address of its Markdown, grouped by Learn, Guides, Reference and Examples. It starts with the files of whole pages, each with its size and the pages it holds. Give it to an assistant that can read the web, which then fetches the pages it needs.
+
+### Whole pages, a part of the docs at a time
+
+Each part of the docs has a file of its own: Learn in one, such as `<site-url>/llms/learn.txt`, each group of Guides in one, such as `<site-url>/llms/guides-layout.txt`, and each package of the reference in one, such as `<site-url>/llms/reference-react.txt`. Each holds every page of its part in the order of the sidebar, and each page starts after a line of three dashes, with its title as a heading and then its address. Every file is under 150 KB, so it can be attached to a chat whole. A part larger than that is split into numbered files, such as `reference-core-2.txt`.
+
+To keep them small, the files leave out what a page repeats and what an assistant reads better on its own:
+
+- An example's file shown on several pages is written once in a file, and the pages after name the page that has it.
+- A reference page's tables of parameters and fields stay in that page's own Markdown, and a line says how many rows each has there. The names, their signatures and what they do are in the file.
+- A very long page, such as the full list of what is stable, stops at a heading, and a line names the sections left in its own Markdown.
+
+Each page's own Markdown is always whole, so an assistant that meets one of those lines can fetch the page.
+
+Each package also has an index of its own pages at its reference address with `/llms.txt` added, such as `<site-url>/docs/reference/core/llms.txt`.
+
+All of these files are made from the pages themselves each time the site is built. They hold the same words as the pages, so they change only when a page changes. There is no single file of every page: the docs whole would be too large for most chats.
+
+## Give them to your assistant
+
+- **An assistant that reads the web.** Paste the address of `llms.txt` into the chat and ask it to read the pages for your task. It follows the links to each page's Markdown.
+- **An assistant that cannot read the web.** Open the index, pick the files for your task, such as Learn and the guides you are following, and attach them to the chat, or paste their text.
+- **A coding assistant in your editor.** Save the files your project needs, for example under `docs/drawsmith/`, and name them in your assistant's instructions file. Save them again after you update the packages.
+- **One page.** Add `.md` to the page's address, or use the menu beside the page's title, which copies its Markdown.
+
+## Next
+
+- [Use Drawsmith with an AI assistant](/docs/learn/ai), for a rules file that heads off the usual mistakes and prompts to paste.
+- [Show a diagram](/docs/learn/show-a-diagram), the first step of the path.

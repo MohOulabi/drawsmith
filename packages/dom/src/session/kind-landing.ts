@@ -24,6 +24,7 @@ import {
   kindUnit,
   lookup,
   policyRefusal,
+  wordsWithNumbers,
 } from '@drawsmith/core/edit';
 import { kindWithin, lockedBy, regionOf } from '@drawsmith/core/svg';
 import { stepLabel } from '../labels/labels';
@@ -178,7 +179,10 @@ export function kindContext(
     start: start ?? now,
     memo: memo ?? {},
     ...(handle !== undefined ? { handle } : {}),
-    words: { ...kind.words, ...ctx.labels().kinds[kind.name]?.words },
+    words: wordsWithNumbers(
+      { ...kind.words, ...ctx.labels().kinds[kind.name]?.words },
+      n => ctx.labels().number(n)
+    ),
     number: n => ctx.labels().number(n),
     origin:
       g && g.x !== undefined && g.y !== undefined ? { x: g.x, y: g.y } : null,

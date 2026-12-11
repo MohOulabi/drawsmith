@@ -194,6 +194,14 @@
           "description": "Dashed line. Absent: false for flow edges, sync and async messages; true for return messages.",
           "type": "boolean"
         },
+        "dashStyle": {
+          "description": "How a dashed line is broken: `dashed` in the theme's dash pattern, `dotted` in its dot pattern. It changes nothing while the line is solid. Absent: `dashed`.",
+          "type": "string",
+          "enum": [
+            "dashed",
+            "dotted"
+          ]
+        },
         "waypoints": {
           "description": "Flow edges: bend points the line passes through, in order, in canvas units. Written by the editor when the user bends an edge. Absent: the router decides.",
           "type": "array",
@@ -407,6 +415,14 @@
           "description": "Dashed line. Absent: false for flow edges, sync and async messages; true for return messages.",
           "type": "boolean"
         },
+        "dashStyle": {
+          "description": "How a dashed line is broken: `dashed` in the theme's dash pattern, `dotted` in its dot pattern. It changes nothing while the line is solid. Absent: `dashed`.",
+          "type": "string",
+          "enum": [
+            "dashed",
+            "dotted"
+          ]
+        },
         "waypoints": {
           "description": "Flow edges: bend points the line passes through, in order, in canvas units. Written by the editor when the user bends an edge. Absent: the router decides.",
           "type": "array",
@@ -616,6 +632,14 @@
           "type": "number",
           "minimum": 0,
           "exclusiveMaximum": 360
+        },
+        "flipX": {
+          "description": "Mirrored left to right, about the centre of its box, before any `angle` turns it: the outline, a host shape's drawn parts, named ports and the sides lines name are mirrored, while text and icons read as ever. Ignored where `angle` is, and for a node of shape `text` or `icon`, a node with compartments, and a shape whose definition says `flips: false`. Absent: false.",
+          "type": "boolean"
+        },
+        "flipY": {
+          "description": "Mirrored top to bottom, as `flipX` is left to right. Both together draw the outline as a half turn does, but for the text, which stays upright. Absent: false.",
+          "type": "boolean"
         },
         "group": {
           "description": "Id of the innermost group this node belongs to. A node is in at most one group; nesting is expressed by the group's own `group`. Absent: in no group.",
@@ -895,6 +919,14 @@
         "dash": {
           "description": "Dashed line. Absent: false for flow edges, sync and async messages; true for return messages.",
           "type": "boolean"
+        },
+        "dashStyle": {
+          "description": "How a dashed line is broken: `dashed` in the theme's dash pattern, `dotted` in its dot pattern. It changes nothing while the line is solid. Absent: `dashed`.",
+          "type": "string",
+          "enum": [
+            "dashed",
+            "dotted"
+          ]
         },
         "waypoints": {
           "description": "Flow edges: bend points the line passes through, in order, in canvas units. Written by the editor when the user bends an edge. Absent: the router decides.",
@@ -1269,6 +1301,31 @@
           "minimum": 0,
           "maximum": 100
         },
+        "dash": {
+          "description": "A dashed frame outline, in the theme's dash pattern for frames, or for lines when the theme draws frames solid. False draws it solid whatever the theme says. Absent: as the theme draws frames.",
+          "type": "boolean"
+        },
+        "dashStyle": {
+          "description": "How the dashed frame outline is broken: `dashed` in the theme's dash pattern, `dotted` in its dot pattern. It changes nothing while the outline is solid. Absent: `dashed`.",
+          "type": "string",
+          "enum": [
+            "dashed",
+            "dotted"
+          ]
+        },
+        "padding": {
+          "description": "Room between the frame's edge and what it holds: one number for every side, or per side. With a title, the top is the room below the title. A frame with bounds of its own keeps them. Absent: 16 on every side, and 10 below a title.",
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            {
+              "$ref": "#/$defs/Padding"
+            }
+          ]
+        },
         "radius": {
           "description": "Frame corner radius. Absent: 12.",
           "type": "number",
@@ -1444,6 +1501,14 @@
           "minimum": 0,
           "exclusiveMaximum": 360
         },
+        "flipX": {
+          "description": "Mirrored left to right, about the centre of its box, before any `angle` turns it: the outline, a host shape's drawn parts, named ports and the sides lines name are mirrored, while text and icons read as ever. Ignored where `angle` is, and for a node of shape `text` or `icon`, a node with compartments, and a shape whose definition says `flips: false`. Absent: false.",
+          "type": "boolean"
+        },
+        "flipY": {
+          "description": "Mirrored top to bottom, as `flipX` is left to right. Both together draw the outline as a half turn does, but for the text, which stays upright. Absent: false.",
+          "type": "boolean"
+        },
         "group": {
           "description": "Id of the innermost group this node belongs to. A node is in at most one group; nesting is expressed by the group's own `group`. Absent: in no group.",
           "$ref": "#/$defs/Id"
@@ -1590,6 +1655,18 @@
           "type": "number",
           "minimum": 0,
           "maximum": 100
+        },
+        "dash": {
+          "description": "A dashed outline, in the theme's dash pattern for lines, as an edge's `dash` draws its line. Only the outline is dashed: the lines inside a shape stay solid. Absent: false.",
+          "type": "boolean"
+        },
+        "dashStyle": {
+          "description": "How the dashed outline is broken: `dashed` in the theme's dash pattern, `dotted` in its dot pattern. It changes nothing while the outline is solid. Absent: `dashed`.",
+          "type": "string",
+          "enum": [
+            "dashed",
+            "dotted"
+          ]
         },
         "radius": {
           "description": "Corner radius for shapes with corners. Absent: the shape's default.",

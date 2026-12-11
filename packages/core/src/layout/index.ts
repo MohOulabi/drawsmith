@@ -4,6 +4,7 @@
    @internal and left out of the declaration files. */
 
 export type { Geometry, Sizes } from '../geometry';
+export { frameLeast, frameRoom } from '../geometry/frame-room';
 export type { Arranged } from './arranged';
 export type {
   LayoutSignal,

@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import ts from 'typescript';
+import { GALLERY } from '../../gallery/entries';
 import { readPackages } from '../packages';
 import { docOf, exportsOf, load, loadAll } from './api';
 import {
@@ -691,14 +692,15 @@ function exampleFiles(): Map<string, string[]> {
   return out;
 }
 
-/** The gallery's examples, by the docs example each runs. */
+/** The gallery's examples, by the docs example each runs: the entries
+ *  read as data, so their order in the file does not matter, and a whole
+ *  app, which runs no docs example, left out. */
 function galleryPages(): { name: string; title: string; example: string }[] {
-  const text = readFileSync(join(process.cwd(), 'gallery/entries.ts'), 'utf8');
-  return [
-    ...text.matchAll(
-      /name: '([^']+)',[\s\S]*?title: '([^']+)',[\s\S]*?example: '([^']+)'/g
-    ),
-  ].map(m => ({ name: m[1] ?? '', title: m[2] ?? '', example: m[3] ?? '' }));
+  return GALLERY.flatMap(entry =>
+    entry.example
+      ? [{ name: entry.name, title: entry.title, example: entry.example }]
+      : []
+  );
 }
 
 /** Fills each entry's "Used in": the guides whose prose or code names it

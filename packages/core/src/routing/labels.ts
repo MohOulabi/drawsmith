@@ -38,6 +38,7 @@
 
    Only `+ - * /` are used, so the result is the same in every engine. */
 
+import { frameRoom } from '../geometry/frame-room';
 import { contains, grow, overlaps } from '../geometry/rect';
 import type {
   EdgePath,
@@ -50,6 +51,7 @@ import type {
   DiagramEdge,
   DiagramNode,
   Id,
+  Padding,
   Point,
   Routing,
 } from '../model/types';
@@ -566,6 +568,10 @@ export interface LabelPlan {
   labels: ReadonlyMap<Id, Size>;
   /** The size of each drawn frame's title, by group id. */
   titles: ReadonlyMap<Id, Size>;
+  /** The padding each frame is fitted with (`framePaddings`), by group
+   *  id, which sets how deep its title's corners are. Absent: the default
+   *  room. */
+  padding?: ReadonlyMap<Id, number | Padding>;
   /** The router's label slots, by edge id, for edges it routed. */
   slots?: ReadonlyMap<Id, readonly { a: Point; b: Point }[]>;
   /** Place only these edges' labels. Absent: every edge's. The others
@@ -649,7 +655,10 @@ export function placeLabels(
   const titles: Rect[] = [];
   for (const f of g.groups) {
     const title = plan.titles.get(f.id);
-    if (title) titles.push(...titleCorners(f, title));
+    if (title)
+      titles.push(
+        ...titleCorners(f, title, frameRoom(title, plan.padding?.get(f.id))[0])
+      );
   }
   placeMiddleLabels(
     g.edges,

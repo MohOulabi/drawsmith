@@ -145,11 +145,11 @@ export function simulatedHandlers(
     condition: async ({ step, settings, values, signal }) => {
       const key = salt(step.id);
       await clock.sleep(TAKES.condition, signal);
-      const yes = chance(seed, key) * 100 < Number(settings.chance);
+      const yes = chance(seed, key) * 100 < settings.chance;
       return yes ? { yes: values.in } : { no: values.in };
     },
     wait: async ({ settings, values, signal }) => {
-      await clock.sleep(Number(settings.seconds) * 500, signal);
+      await clock.sleep(settings.seconds * 500, signal);
       return { next: values.in };
     },
     end: async ({ signal }) => {

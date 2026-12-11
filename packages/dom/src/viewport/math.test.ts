@@ -7,6 +7,8 @@ import {
   type Frame,
   fitView,
   lowestZoom,
+  readableView,
+  readableZoom,
   touchActionFor,
   type Viewport,
   wheelPixels,
@@ -265,5 +267,61 @@ describe('wheel input', () => {
     expect(wheelZoomFactor(10)).toBeLessThan(1);
     expect(wheelZoomFactor(100)).toBe(wheelZoomFactor(25));
     expect(wheelZoomFactor(10) * wheelZoomFactor(-10)).toBeCloseTo(1, 12);
+  });
+});
+
+describe('readableZoom', () => {
+  it('reads a label size against the theme label size', () => {
+    expect(readableZoom(12, 12)).toBe(1);
+    expect(readableZoom(14.5)).toBe(1);
+    expect(readableZoom(7.25)).toBe(0.5);
+  });
+
+  it('is off for anything but a positive number', () => {
+    expect(readableZoom(undefined)).toBe(0);
+    expect(readableZoom(0)).toBe(0);
+    expect(readableZoom(-3)).toBe(0);
+    expect(readableZoom(Number.NaN)).toBe(0);
+    expect(readableZoom(12, 0)).toBe(0);
+  });
+});
+
+describe('readableView', () => {
+  // A wide flow, 2000 by 300, in a phone's 375 by 600.
+  const wide = { x: 0, y: 0, w: 2000, h: 300 };
+  const phone = { width: 375, height: 600 };
+  const fit = fitView(wide, phone, 0, 0.01, 8, 1) as Viewport;
+
+  it('keeps a fit that already shows the text at the least size', () => {
+    expect(readableView(wide, phone, 0, fit, fit.zoom, 'left', 0.1, 8)).toBe(
+      fit
+    );
+    expect(readableView(wide, phone, 0, fit, 0, 'left', 0.1, 8)).toBe(fit);
+  });
+
+  it('opens a wide flow at the least zoom from its left edge', () => {
+    const v = readableView(wide, phone, 0, fit, 0.8, 'left', 0.1, 8);
+    expect(v.zoom).toBe(0.8);
+    expect(v.x).toBe(0);
+    // 240 high at that zoom fits in 600: centred down.
+    expect(v.y).toBe(300 - 150 * 0.8);
+  });
+
+  it('opens from the right edge for right to left', () => {
+    const v = readableView(wide, phone, 8, fit, 0.8, 'right', 0.1, 8);
+    expect(v.x + 2000 * 0.8).toBe(375 - 8);
+  });
+
+  it('starts at the top when the content is taller than the element', () => {
+    const tall = { x: 50, y: 40, w: 2000, h: 3000 };
+    const f = fitView(tall, phone, 0, 0.01, 8, 1) as Viewport;
+    const v = readableView(tall, phone, 10, f, 0.8, 'left', 0.1, 8);
+    expect(v.y).toBe(10 - 40 * 0.8);
+    expect(v.x).toBe(10 - 50 * 0.8);
+  });
+
+  it('stays within the highest zoom', () => {
+    const v = readableView(wide, phone, 0, fit, 4, 'left', 0.1, 2);
+    expect(v.zoom).toBe(2);
   });
 });

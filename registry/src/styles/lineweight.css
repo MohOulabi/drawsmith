@@ -11,7 +11,8 @@
  * rest. Galley is the light mode and Lampblack the dark one. They are
  * chosen as the engine's own theme.css chooses its modes: light on the
  * root, `.light` or `data-theme="light"`; dark on `.dark` or
- * `data-theme="dark"`, on any ancestor.
+ * `data-theme="dark"`, on any ancestor; and on `data-theme="system"` the
+ * one the reader's system prefers.
  *
  * Those values change nothing on a page by themselves. The system's look
  * is drawn inside an element with the class `lineweight`: the editor puts
@@ -27,7 +28,8 @@
 /* ------------------------------------------------------------ Galley */
 :root,
 .light,
-[data-theme='light'] {
+[data-theme='light'],
+[data-theme='system'] {
   --lw-scheme: light;
 
   /* ground: what everything sits on. raised for panels, inputs and the
@@ -184,6 +186,80 @@
   --lw-drawing-violet-on: #191514;
   --lw-drawing-shadow-low: #000000;
   --lw-drawing-shadow-high: #000000;
+}
+
+/* Lampblack again where the editor says `system` before the page is live,
+   when the reader's system prefers dark: the same values as above. */
+@media (prefers-color-scheme: dark) {
+  [data-theme='system'] {
+    --lw-scheme: dark;
+
+    --lw-ground: #120e0e;
+    --lw-ground-raised: #1d1817;
+    --lw-ground-sunk: #0c0909;
+    --lw-ground-float: #262221;
+    --lw-rule: #342f2e;
+    --lw-rule-strong: #787372;
+    --lw-ink: #ece8e8;
+    --lw-ink-soft: #b5b0af;
+    --lw-generated: #847f7e;
+    --lw-generated-ink: #aea9a8;
+    --lw-generated-fill: #1c1918;
+    --lw-hand: #ff6a4d;
+    --lw-hand-ink: #ff7a5f;
+    --lw-hand-wash: #3b1d16;
+    --lw-on-hand: #120e0e;
+    --lw-scrim: color-mix(in oklab, var(--lw-ground-sunk) 72%, transparent);
+
+    --lw-pigment-graphite: #847f7e;
+    --lw-pigment-madder: #da8184;
+    --lw-pigment-ochre: #d6ac72;
+    --lw-pigment-terre-verte: #88b898;
+    --lw-pigment-verdigris: #79b8b7;
+    --lw-pigment-woad: #86b0d5;
+    --lw-pigment-iron-gall: #95a5c5;
+    --lw-pigment-folium: #bb95c4;
+
+    /* The drawing's graphite is lifted to the lightness of the quietest
+       pigment, as it sits in Galley: at the interface's graphite its lines
+       read faint on this ground. */
+    --lw-drawing-edge: #a29d9c;
+    --lw-drawing-slate: #a29d9c;
+    --lw-drawing-slate-soft: #292322;
+    --lw-drawing-slate-faint: #211c1b;
+    --lw-drawing-slate-ink: #a29d9c;
+    --lw-drawing-slate-on: #191514;
+    --lw-drawing-rose-soft: #2d2120;
+    --lw-drawing-rose-faint: #231b1a;
+    --lw-drawing-rose-ink: #da8184;
+    --lw-drawing-rose-on: #191514;
+    --lw-drawing-amber-soft: #2d251f;
+    --lw-drawing-amber-faint: #221c1a;
+    --lw-drawing-amber-ink: #d6ac72;
+    --lw-drawing-amber-on: #191514;
+    --lw-drawing-emerald-soft: #272622;
+    --lw-drawing-emerald-faint: #201d1b;
+    --lw-drawing-emerald-ink: #88b898;
+    --lw-drawing-emerald-on: #191514;
+    --lw-drawing-teal-soft: #262624;
+    --lw-drawing-teal-faint: #201d1c;
+    --lw-drawing-teal-ink: #79b8b7;
+    --lw-drawing-teal-on: #191514;
+    --lw-drawing-sky-soft: #272527;
+    --lw-drawing-sky-faint: #201c1c;
+    --lw-drawing-sky-ink: #86b0d5;
+    --lw-drawing-sky-on: #191514;
+    --lw-drawing-indigo-soft: #282426;
+    --lw-drawing-indigo-faint: #211c1c;
+    --lw-drawing-indigo-ink: #95a5c5;
+    --lw-drawing-indigo-on: #191514;
+    --lw-drawing-violet-soft: #2a2326;
+    --lw-drawing-violet-faint: #221c1c;
+    --lw-drawing-violet-ink: #bb95c4;
+    --lw-drawing-violet-on: #191514;
+    --lw-drawing-shadow-low: #000000;
+    --lw-drawing-shadow-high: #000000;
+  }
 }
 
 /* ------------------------------------------- the same in both modes */
@@ -564,6 +640,13 @@ html.lineweight,
   .lineweight :where(.dark, [data-theme='dark']),
   :where(.dark, [data-theme='dark']) .lineweight {
     letter-spacing: 0.01em;
+  }
+  @media (prefers-color-scheme: dark) {
+    .lineweight:where([data-theme='system']),
+    .lineweight :where([data-theme='system']),
+    :where([data-theme='system']) .lineweight {
+      letter-spacing: 0.01em;
+    }
   }
   .lineweight:where(:lang(ar)),
   .lineweight :where(:lang(ar)) {

@@ -1039,7 +1039,7 @@ exports[`a sequence diagram, region > answers the arrow keys 1`] = `
           "y": 116,
         },
       ],
-      "said": "1 edge selected, in Sequence",
+      "said": "A message cannot go above the first row.",
       "selection": [
         "m0",
       ],
@@ -1686,7 +1686,7 @@ exports[`a sequence diagram, region > answers the arrow keys 1`] = `
           "y": 116,
         },
       ],
-      "said": "Web app, in Sequence",
+      "said": "It is already the first lifeline.",
       "selection": [
         "a",
       ],
@@ -1737,6 +1737,7 @@ exports[`a sequence diagram, region > answers the arrow keys 1`] = `
           "shape": "lifeline",
         },
         {
+          "drop": 1,
           "id": "b",
           "label": "Orders",
           "shape": "lifeline",
@@ -1771,12 +1772,21 @@ exports[`a sequence diagram, region > answers the arrow keys 1`] = `
           "y": 116,
         },
       ],
-      "said": "Orders, in Sequence",
+      "said": "Moved Orders",
       "selection": [
         "b",
       ],
-      "step": null,
-      "steps": 0,
+      "step": {
+        "command": "moveLifeline",
+        "ids": [
+          "b",
+        ],
+        "names": [
+          "Orders",
+        ],
+        "value": "kept",
+      },
+      "steps": 1,
       "tool": "select",
     },
   ],
@@ -3244,7 +3254,7 @@ exports[`a sequence diagram, region > changes nothing where something is locked,
       },
     ],
     "hint": {
-      "text": "Tail 232",
+      "text": "The tail of Payments is 232 long.",
       "x": -168,
       "y": 394,
     },
@@ -3435,7 +3445,7 @@ exports[`a sequence diagram, region > drags a tail longer, and stops it at the l
         "y": 116,
       },
     ],
-    "said": "Tail 312",
+    "said": "The tail of Payments is 312 long.",
     "selection": [
       "c",
     ],
@@ -3466,7 +3476,7 @@ exports[`a sequence diagram, region > drags a tail longer, and stops it at the l
       },
     ],
     "hint": {
-      "text": "Tail 312",
+      "text": "The tail of Payments is 312 long.",
       "x": -168,
       "y": 474,
     },
@@ -5944,9 +5954,22 @@ exports[`a sequence diagram, region > moves a message in time 1`] = `
     "ghost": null,
     "guides": [],
     "handles": [],
-    "hint": null,
+    "hint": {
+      "text": "A message cannot go above the first row.",
+      "x": -426,
+      "y": 202,
+    },
     "insert": null,
-    "stop": null,
+    "stop": {
+      "from": {
+        "x": -436,
+        "y": 202,
+      },
+      "to": {
+        "x": -416,
+        "y": 202,
+      },
+    },
   },
   "undone": 0,
 }
@@ -6149,9 +6172,22 @@ exports[`a sequence diagram, region > moves a message in time 3`] = `
     "ghost": null,
     "guides": [],
     "handles": [],
-    "hint": null,
+    "hint": {
+      "text": "A message cannot go above the first row.",
+      "x": -429,
+      "y": 238,
+    },
     "insert": null,
-    "stop": null,
+    "stop": {
+      "from": {
+        "x": -439,
+        "y": 238,
+      },
+      "to": {
+        "x": -419,
+        "y": 238,
+      },
+    },
   },
   "undone": 0,
 }
@@ -6990,14 +7026,13 @@ exports[`a sequence diagram, region > takes a lifeline past the others, and the 
       {
         "id": "c",
         "label": "Payments",
-        "room": 0,
         "shape": "lifeline",
       },
       {
         "drop": 12,
         "id": "a",
         "label": "Web app",
-        "room": -52,
+        "room": 0,
         "shape": "lifeline",
       },
       {
@@ -7046,11 +7081,18 @@ exports[`a sequence diagram, region > takes a lifeline past the others, and the 
     "dragging": true,
     "drop": null,
     "ghost": null,
-    "guides": [],
+    "guides": [
+      {
+        "at": 4,
+        "axis": "x",
+        "from": 116,
+        "to": 174,
+      },
+    ],
     "handles": [
       {
         "handle": "tail",
-        "x": -48,
+        "x": 4,
         "y": 394,
       },
     ],
@@ -7887,7 +7929,7 @@ exports[`a sequence diagram, whole > answers the arrow keys 1`] = `
           "y": 24,
         },
       ],
-      "said": "1 edge selected, in Sequence",
+      "said": "A message cannot go above the first row.",
       "selection": [
         "m0",
       ],
@@ -8534,7 +8576,7 @@ exports[`a sequence diagram, whole > answers the arrow keys 1`] = `
           "y": 24,
         },
       ],
-      "said": "Web app, in Sequence",
+      "said": "It is already the first lifeline.",
       "selection": [
         "a",
       ],
@@ -8585,6 +8627,7 @@ exports[`a sequence diagram, whole > answers the arrow keys 1`] = `
           "shape": "lifeline",
         },
         {
+          "drop": 1,
           "id": "b",
           "label": "Orders",
           "shape": "lifeline",
@@ -8619,12 +8662,21 @@ exports[`a sequence diagram, whole > answers the arrow keys 1`] = `
           "y": 24,
         },
       ],
-      "said": "Orders, in Sequence",
+      "said": "Moved Orders",
       "selection": [
         "b",
       ],
-      "step": null,
-      "steps": 0,
+      "step": {
+        "command": "moveLifeline",
+        "ids": [
+          "b",
+        ],
+        "names": [
+          "Orders",
+        ],
+        "value": "kept",
+      },
+      "steps": 1,
       "tool": "select",
     },
   ],
@@ -10092,7 +10144,7 @@ exports[`a sequence diagram, whole > changes nothing where something is locked, 
       },
     ],
     "hint": {
-      "text": "Tail 232",
+      "text": "The tail of Payments is 232 long.",
       "x": 434,
       "y": 302,
     },
@@ -10283,7 +10335,7 @@ exports[`a sequence diagram, whole > drags a tail longer, and stops it at the la
         "y": 24,
       },
     ],
-    "said": "Tail 312",
+    "said": "The tail of Payments is 312 long.",
     "selection": [
       "c",
     ],
@@ -10314,7 +10366,7 @@ exports[`a sequence diagram, whole > drags a tail longer, and stops it at the la
       },
     ],
     "hint": {
-      "text": "Tail 312",
+      "text": "The tail of Payments is 312 long.",
       "x": 434,
       "y": 382,
     },
@@ -12792,9 +12844,22 @@ exports[`a sequence diagram, whole > moves a message in time 1`] = `
     "ghost": null,
     "guides": [],
     "handles": [],
-    "hint": null,
+    "hint": {
+      "text": "A message cannot go above the first row.",
+      "x": 176,
+      "y": 110,
+    },
     "insert": null,
-    "stop": null,
+    "stop": {
+      "from": {
+        "x": 166,
+        "y": 110,
+      },
+      "to": {
+        "x": 186,
+        "y": 110,
+      },
+    },
   },
   "undone": 0,
 }
@@ -12997,9 +13062,22 @@ exports[`a sequence diagram, whole > moves a message in time 3`] = `
     "ghost": null,
     "guides": [],
     "handles": [],
-    "hint": null,
+    "hint": {
+      "text": "A message cannot go above the first row.",
+      "x": 173,
+      "y": 146,
+    },
     "insert": null,
-    "stop": null,
+    "stop": {
+      "from": {
+        "x": 163,
+        "y": 146,
+      },
+      "to": {
+        "x": 183,
+        "y": 146,
+      },
+    },
   },
   "undone": 0,
 }
@@ -13838,14 +13916,13 @@ exports[`a sequence diagram, whole > takes a lifeline past the others, and the f
       {
         "id": "c",
         "label": "Payments",
-        "room": 0,
         "shape": "lifeline",
       },
       {
         "drop": 12,
         "id": "a",
         "label": "Web app",
-        "room": -52,
+        "room": 0,
         "shape": "lifeline",
       },
       {
@@ -13894,11 +13971,18 @@ exports[`a sequence diagram, whole > takes a lifeline past the others, and the f
     "dragging": true,
     "drop": null,
     "ghost": null,
-    "guides": [],
+    "guides": [
+      {
+        "at": 606,
+        "axis": "x",
+        "from": 24,
+        "to": 82,
+      },
+    ],
     "handles": [
       {
         "handle": "tail",
-        "x": 554,
+        "x": 606,
         "y": 302,
       },
     ],

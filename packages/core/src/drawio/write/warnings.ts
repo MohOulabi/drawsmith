@@ -46,6 +46,8 @@ export interface DrawioWriteWarning {
   given?: string;
   /** For `stand-in`: the built-in its nodes are written as. */
   drawnAs?: string;
+  /** When a file of pages is written: the id of the page it is about. */
+  page?: string;
 }
 
 /** The warnings of one write, each said once. */

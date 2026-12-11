@@ -53,8 +53,8 @@ import { routingOf } from '../../routing/routing-of';
 import { DEFAULT_STROKE, headsOf } from '../../shapes/heads';
 import type { ShapeRegistry } from '../../shapes/registry';
 import {
-  frameInsets,
-  frameMinWidth,
+  frameLeast,
+  frameRoom,
   type Prepared,
   turned as withAngle,
 } from '../graph';
@@ -616,7 +616,7 @@ export function placeTree(
           w: s.w,
           h: s.h,
         })
-      : { id: nd.id, ...room };
+      : withAngle(p, { id: nd.id, ...room });
     own.set(nd.id, box);
     return box;
   });
@@ -769,7 +769,7 @@ export function placeTree(
         y1 = Math.max(y1, q.y + FRAME_PADDING);
       }
     }
-    const [t, r, b, l] = frameInsets(p.titles.get(f.id));
+    const [t, r, b, l] = frameRoom(p.titles.get(f.id), p.padding.get(f.id));
     for (const g of done) {
       const inner = byGroup.get(g.id);
       if (!inner || !inside(g, f)) continue;
@@ -1016,8 +1016,9 @@ function subtreeFrames(
       continue;
     }
     const title = p.titles.get(g.id);
-    const [t, r, b, l] = frameInsets(title);
-    const minW = frameMinWidth(title);
+    const pad = p.padding.get(g.id);
+    const [t, r, b, l] = frameRoom(title, pad);
+    const minW = frameLeast(title, pad);
     const f = { id: g.id, top, size: set.size, minW };
     if (dir === 'BT') out.push({ ...f, near: b, far: t, left: l, right: r });
     else if (dir === 'LR')

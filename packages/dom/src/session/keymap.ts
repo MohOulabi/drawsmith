@@ -79,6 +79,9 @@ export interface KeyInput {
    *  model of editing (`mindmap` for a mind map, a host kind's name),
    *  whose own bindings then apply. */
   kind?: EditingModel;
+  /** A row of a table or a class box is selected, so the bindings for
+   *  that (`when: 'row'`) apply first. */
+  row?: boolean;
 }
 
 /** What the session asks of a keymap: a key to an action, or to null to

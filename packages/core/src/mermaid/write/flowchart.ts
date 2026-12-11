@@ -28,6 +28,7 @@ import {
   Lines,
   type Notes,
   nodeFields,
+  OUTLINE_DOT,
   quoted,
   quotedRuns,
   runsText,
@@ -318,7 +319,10 @@ function edge(
   notes: Notes,
   name: (id: string) => string
 ): { text: string; style?: string } {
-  edgeFields(e, notes, ['labelRuns']);
+  edgeFields(e, notes, [
+    'labelRuns',
+    ...(e.dash && !e.hidden ? ['dashStyle' as const] : []),
+  ]);
   if (e.variant === 'message' || e.messageType !== undefined)
     notes.add(
       'approximate',
@@ -361,6 +365,8 @@ function edge(
       ? `|${quotedRuns(e.label, e.labelRuns, notes, e.id)}|`
       : '';
   const decl = declarations(style, true, notes, e.id);
+  if (e.dash && !e.hidden && e.dashStyle === 'dotted')
+    decl.push(`stroke-dasharray:${OUTLINE_DOT}`);
   const curve =
     e.routing !== undefined ? `interpolate ${CURVES[e.routing]} ` : '';
   return {

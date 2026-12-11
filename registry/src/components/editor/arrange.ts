@@ -23,6 +23,8 @@ import { BringForwardIcon } from '@/components/icons/bring-forward';
 import { BringFrontIcon } from '@/components/icons/bring-front';
 import { DistributeAcrossIcon } from '@/components/icons/distribute-across';
 import { DistributeDownIcon } from '@/components/icons/distribute-down';
+import { FlipAcrossIcon } from '@/components/icons/flip-across';
+import { FlipDownIcon } from '@/components/icons/flip-down';
 import type { IconProps } from '@/components/icons/icon';
 import { SendBackIcon } from '@/components/icons/send-back';
 import { SendBackwardIcon } from '@/components/icons/send-backward';
@@ -243,6 +245,25 @@ export const FRAME_CALLS: readonly NamedCall[] = [
     word: 'turnIntoGroup',
     name: 'setFrame',
     args: { frame: false },
+  },
+];
+
+/** Mirroring the selection as one picture, left to right and top to
+ *  bottom, as the context menu and the command palette offer it. */
+export const FLIP_CALLS: readonly NamedCall[] = [
+  {
+    id: 'flip-across',
+    word: 'flipAcross',
+    name: 'flip',
+    args: { axis: 'h' },
+    Icon: FlipAcrossIcon,
+  },
+  {
+    id: 'flip-down',
+    word: 'flipDown',
+    name: 'flip',
+    args: { axis: 'v' },
+    Icon: FlipDownIcon,
   },
 ];
 

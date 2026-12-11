@@ -19,7 +19,9 @@ It needs Node 22 or later, or Bun. It never uses the network.
 
 ### `drawsmith render <files...>`
 
-Draws each input as a picture named after it: `flow.mmd` gives `flow.svg`, or `flow.png` with `--to png` and `flow.pdf` with `--to pdf`. Inputs are Mermaid (`.mmd`, `.mermaid`) and Drawsmith documents (`.json`, `.drawsmith.json`). With `-` the diagram is read from standard input and the picture written to standard output.
+Draws each input as a picture named after it: `flow.mmd` gives `flow.svg`, or `flow.png` with `--to png` and `flow.pdf` with `--to pdf`. Inputs are Mermaid (`.mmd`, `.mermaid`), Drawsmith documents (`.json`, `.drawsmith.json`) and files of pages (`.drawsmith`, or a `.json` file that holds one). With `-` the diagram is read from standard input and the picture written to standard output.
+
+A file of pages gives a picture for each page, named after the input and then the page: `flow.drawsmith` with the pages Overview and Details gives `flow.Overview.svg` and `flow.Details.svg`, and with `--colors light,dark` gives `flow.Overview.light.svg` and so on. A page's name is used, or its id when it has none. Characters a file name cannot safely hold become `-`, and two pages whose names would match, even in a different case, get `-2`, `-3` after the later one, so the names are the same on every run. With `--to pdf` the file gives one PDF with a page for each, a link to another page (`#page=details`) jumps to it inside the PDF, and the pages' names are the PDF's bookmarks. `--page` draws one page, named as a single diagram is (`flow.svg`). Standard output holds one picture, so a file of several pages read from `-` needs `--page`, unless the output is a PDF.
 
 | Option | Meaning |
 | --- | --- |
@@ -34,6 +36,7 @@ Draws each input as a picture named after it: `flow.mmd` gives `flow.svg`, or `f
 | `--fallback-font <file>` | For PNG and PDF: a TrueType, OpenType or WOFF font (not WOFF2) to draw with after the bundled ones. Repeatable. A missing file, a file that is not such a font, or the option with SVG output is a usage mistake (exit code 2). |
 | `--font-set <module>` | A module whose default export, or `fontSet` export, is a font set made with `createFontSet` from `@drawsmith/core/font-set` (the faces `drawsmith font add` writes go into one): labels are measured and drawn with its faces, and a PNG draws with their files. Also taken by `layout`. A module that cannot be loaded or exports no font set is a usage mistake (exit code 2). Under Node the module must be JavaScript. |
 | `--marks <file>` | A JSON file of marks by element id, such as `{"build": "running"}`: each marked element is drawn in the style its words have in the theme's `marks` (give the theme with `--theme`), as a still picture of a live state. A file that cannot be read, is not a JSON object, or holds a value that is not a mark is a usage mistake (exit code 2). |
+| `--page <page>` | For a file of pages: draw only this page, named by its id, its name or its place counted from 1, tried in that order. A page that is not there fails the file with `no-page`, which lists the pages. |
 | `--strict` | Count a Mermaid type that is not drawn yet (`gantt`, `pie`, ...) as a failure. Without it such a file is skipped with a warning. |
 
 The four colour modes, by the names `renderDiagram`'s `colors` option uses:
@@ -57,7 +60,7 @@ Labels are measured with the bundled font, Fustat (with Inter Arabic for Greek, 
 
 **PNG** comes from `@drawsmith/export`, an optional package: install it beside `@drawsmith/cli` and `--to png` draws each colour mode as a PNG, at `--scale` pixels per unit, with the fonts that package ships. Without it, `--to png` stops with exit code 2 and says so. `--colors system` gives the light picture as a PNG; `--no-background` gives a transparent one. Colour emoji are drawn as outlines, and Chinese, Japanese and Korean text needs a font of your own, given with `--fallback-font` (Noto Sans CJK, for example).
 
-**PDF** comes from the same package's `@drawsmith/export/pdf`, and also needs `harfbuzzjs` installed beside the command line to set its text: `--to pdf` writes a one-page PDF for each colour mode, on the paper `--paper` names. Without either package it stops with exit code 2 and says what to install.
+**PDF** comes from the same package's `@drawsmith/export/pdf`, and also needs `harfbuzzjs` installed beside the command line to set its text: `--to pdf` writes a PDF for each colour mode, on the paper `--paper` names: one page for a diagram, and a page each for a file of pages. Without either package it stops with exit code 2 and says what to install.
 
 ### `drawsmith convert <files...> --to mermaid|json|drawio`
 
@@ -65,25 +68,28 @@ Labels are measured with the bundled font, Fustat (with Inter Arabic for Greek, 
 
 A document made from Mermaid remembers the type it was read from, so a timeline, a kanban board or a C4 diagram goes back as what it was. `--type` writes every document as the type you name instead.
 
-It also reads draw.io files (`.drawio`, `.drawio.xml`, `.xml`, or standard input that starts with `<`): `--to json` writes the first page as a document with every node placed (`flow.drawio` gives `flow.drawsmith.json`), and `--to mermaid` writes it as Mermaid through the document. Whatever the document cannot hold of the page is printed as a warning naming the cell. `render`, `check` and `layout` do not read draw.io files; convert one first.
+It also reads draw.io files (`.drawio`, `.drawio.xml`, `.xml`, or standard input that starts with `<`). A file of one page becomes a document with every node placed (`flow.drawio` gives `flow.drawsmith.json` with `--to json`), and `--to mermaid` writes it as Mermaid through the document. A file of several pages becomes a file of pages (`flow.drawio` gives `flow.drawsmith`), its links between pages kept, and `--to mermaid` writes a text for each page. `--page` picks one page by its id, its name or its place counted from 1, which is then converted as a file of one page is. Whatever the document cannot hold of the page is printed as a warning naming the cell. `render`, `check` and `layout` do not read draw.io files; convert one first.
 
 PlantUML is read the same way (`.puml`, `.plantuml`, `.pu`, or standard input with an `@startuml` line): `--to json` writes its first diagram as a document and `--to mermaid` writes it as Mermaid through the document, each warning printed with its line and column. `--from plantuml` reads a file as PlantUML whatever its name, and `--from` takes `mermaid`, `json` and `drawio` too. `render`, `check` and `layout` do not read PlantUML; convert it first.
 
 `--to drawio` writes Mermaid, PlantUML and documents as draw.io files (`flow.mmd` gives `flow.drawio`): one page of plain XML, each input laid out as `render` lays it out, with whatever draw.io cannot hold printed as a warning naming the element. With `--pack`, a pack's shapes are written as their stand-ins.
 
-An input already in the format asked for (a document with `--to json`, Mermaid with `--to mermaid`, a draw.io file with `--to drawio`) is refused with `same-kind`.
+A file of pages (`.drawsmith`, or a `.json` file that holds one) is written whole: `--to drawio` gives one draw.io file with every page, and `--to mermaid` a text for each page, named as `render` names its pictures (`flow.Overview.mmd`), so a file of several pages needs `--out`. With `--page`, the page picked is converted as a document is, and `--to json` writes that page's document.
+
+An input already in the format asked for (a document with `--to json`, Mermaid with `--to mermaid`, a draw.io file with `--to drawio`, a file of pages with `--to json` and no `--page`) is refused with `same-kind`.
 
 | Option | Meaning |
 | --- | --- |
 | `--to <format>` | `mermaid`, `json` or `drawio`. Required. |
-| `--from <kind>` | What every input holds, whatever its name says: `mermaid`, `json`, `drawio` or `plantuml`. |
+| `--from <kind>` | What every input holds, whatever its name says: `mermaid`, `json`, `file` (a file of pages), `drawio` or `plantuml`. |
 | `--type <type>` | With `--to mermaid`, the Mermaid type to write: `flowchart`, `sequence`, `class`, `er`, `state`, `mindmap`, `architecture`, `requirement`, `timeline`, `c4`, `journey` or `kanban`. Without it each document is written as the type it was read from, or the one chosen from what it holds. With `--to json`, or with a type not in this list, the command stops with exit code 2. |
 | `-o, --out <folder>` | Where to write, as for `render`. Without it a single input goes to standard output; several inputs need a folder. |
+| `--page <page>` | For a file of pages or a draw.io file: convert only this page, as for `render`. |
 | `--strict` | As for `render`. |
 
 ### `drawsmith check <files...>`
 
-Writes nothing. A document is checked strictly against the schema, and every problem is listed at once with its path in the document and its line and column in the file. Mermaid is read, and anything the reader had to skip or guess is a warning. A Mermaid type that is not drawn yet is a warning (an error with `--strict`). A diagram with nothing to draw is an error, as it is for `render`, so a file that passes `check` also renders.
+Writes nothing. A document is checked strictly against the schema, and every problem is listed at once with its path in the document and its line and column in the file. Mermaid is read, and anything the reader had to skip or guess is a warning. A Mermaid type that is not drawn yet is a warning (an error with `--strict`). A diagram with nothing to draw is an error, as it is for `render`, so a file that passes `check` also renders. Every page of a file of pages is checked, each must have something to draw, and every problem names its page (`page "details"`) as well as its path in the file (`pages[1].doc.nodes[0].shape`).
 
 | Option | Meaning |
 | --- | --- |
@@ -100,6 +106,7 @@ Lays each document out and writes each node's `x` and `y`, in whole units, into 
 - A member of a stack (a group with `layout: { name: 'stack' }`), such as a card on a kanban board, gets no position, since the stack places it, and the stacking group keeps its bounds, which say where it stands.
 - A Mermaid file is read into a document first and written with `--out` as `name.drawsmith.json`.
 - A document must be valid (see `check`) before positions are written into it.
+- In a file of pages, each page is laid out on its own and its places are written into it where it stands in the file. Nothing else in the file changes.
 
 | Option | Meaning |
 | --- | --- |
@@ -181,7 +188,7 @@ docs/flow.drawsmith.json:4:18: error: nodes[0].shape: Expected a built-in shape 
 docs/pie.mmd:1:1: warning: Drawsmith does not draw pie diagrams yet, so this file was skipped. [unsupported-diagram]
 ```
 
-That is `file:line:column: severity: message [code]`, the form editors and CI tools read. The line and column are left out where no place is known, a path into the document comes before the message where there is one, and `<stdin>` stands for standard input. Severities are `error`, `warning` and `info` (shown with `--verbose`). Codes are stable; messages may be reworded (see the repository's [COMPATIBILITY.md](../../COMPATIBILITY.md) for what else is kept between releases).
+That is `file:line:column: severity: message [code]`, the form editors and CI tools read. The line and column are left out where no place is known, the page (`page "details": `) and a path into the document come before the message where there are some, and `<stdin>` stands for standard input. Severities are `error`, `warning` and `info` (shown with `--verbose`). Codes are stable; messages may be reworded (see [COMPATIBILITY.md](https://github.com/MohOulabi/drawsmith/blob/main/COMPATIBILITY.md) for what else is kept between releases).
 
 What was written goes to standard output as `wrote docs/img/flow.svg`, then one summary line, unless `--quiet`. When a diagram is written to standard output, those lines go to standard error instead.
 
@@ -227,7 +234,7 @@ One object on standard output, keys always in this order: `reportVersion`, `comm
 - `reportVersion` changes only if a field changes meaning or goes away.
 - `status` is `ok`, `unchanged` (`layout --write` found nothing to change), `skipped` (a Mermaid type not drawn yet) or `failed`.
 - `outputs` are the files written, shown like `file`; `-` is standard output.
-- A problem has `severity`, `code` and `message`, and `line`, `column`, `path` (a place in a document) and `id` (the element it is about) when they are known.
+- A problem has `severity`, `code` and `message`, and `line`, `column`, `path` (a place in a document), `id` (the element it is about) and `page` (the id of the page of a file of pages it is about) when they are known. `page` was added without changing `reportVersion`, since no field changed meaning.
 - For exit code 2 the object has `error`, the sentence that says what was wrong, after `exitCode`, and `files` is empty. The sentence is also printed to standard error:
 
 ```json
@@ -256,7 +263,7 @@ When the `GITHUB_ACTIONS` variable is set, as it is in every GitHub Actions job,
 
 ## In a workflow
 
-This renders a repository's diagrams, fails the build on an invalid one, and fails it again if the committed images are not the ones the diagrams give. It has not been run on GitHub yet, and the package is not published yet, so for now it describes how it is meant to be used.
+This renders a repository's diagrams, fails the build on an invalid one, and fails it again if the committed images are not the ones the diagrams give. It has not been tried on GitHub yet.
 
 ```yaml
 name: Diagrams

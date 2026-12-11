@@ -1795,7 +1795,7 @@ try {
     'a run marking 200 steps keeps each change under the frame bar (p95 at or under 16.7 ms)',
     held.ok,
     `${changes} changes; ${held.detail}`,
-    { timing: held.rest }
+    { timing: held.rest, starved: held.starved }
   );
   writeFileSync(
     join(pictures, 'workflow-large.png'),

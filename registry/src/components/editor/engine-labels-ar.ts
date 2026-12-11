@@ -189,6 +189,8 @@ export const EDITOR_AR: Labels = {
   groupSelected: n => `المحدد: مجموعة تضم ${arabicCount(n, ELEMENTS_AFTER)}`,
   regionSelected: name => `المحدد: ${name}`,
   inRegion: (selection, region) => `${selection}، في ${region}`,
+  rowSelected: (place, rows, words) =>
+    `المحدد: الصف ${arabicNumber(place)} من ${arabicNumber(rows)}${words ? `: ${words}` : '، فارغ'}`,
   mindMapRegion: 'خريطة ذهنية',
   sequenceRegion: 'تسلسل',
   layoutRegion: 'تخطيط',
@@ -199,8 +201,15 @@ export const EDITOR_AR: Labels = {
   editTitle: name => `تعديل عنوان ${name}`,
   // Arabic keyboards print these keys in Latin letters, and products name
   // them as printed.
+  editCell: (row, cell, cells, name) =>
+    cells > 1
+      ? `تعديل الخانة ${arabicNumber(cell)} من الصف ${arabicNumber(row)} في ${name}`
+      : `تعديل الصف ${arabicNumber(row)} في ${name}`,
   fieldOpened: name =>
     `${name}: ‏Enter للحفظ، وShift+Enter لسطر جديد، وEscape للإلغاء.`,
+  cellOpened: name =>
+    `${name}: ‏Enter للحفظ، وTab للخانة التالية، وEscape للإلغاء.`,
+  cellClosed: 'الصندوق مقفل أو المحرر للقراءة فقط، فلا تُكتب صفوفه.',
   fieldSaved: 'تم الحفظ.',
   fieldUnchanged: 'لم يتغير شيء.',
   fieldCanceled: 'أُلغي التعديل.',
@@ -281,6 +290,7 @@ export const EDITOR_AR: Labels = {
     resize: 'تغيير الحجم',
     resizeBy: 'تكبير أو تصغير',
     rotate: 'تدوير',
+    flip: 'قلب',
     resizeSelection: 'تغيير الحجم معًا',
     reverseEdge: 'عكس اتجاه الخط',
     mergeEnds: 'دمج الخطوط',
@@ -416,11 +426,15 @@ export const EDITOR_AR: Labels = {
     moveGroup: w => `نقل ${els(w)} في القائمة`,
     moveLane: w => `نقل ${w.name || 'المسار'} إلى موضع آخر بين المسارات`,
     moveLifeline: w =>
-      w.count > 1
-        ? `نقل ${els(w)}`
-        : w.value === 'kept'
-          ? `نقل ${w.name || 'خط الحياة'}`
-          : `نقل ${w.name || 'خط الحياة'} إلى موضع آخر`,
+      w.value === 'joined'
+        ? `نقل ${w.name || 'خط الحياة'} إلى داخل ${w.other || 'الإطار'}`
+        : w.value === 'left'
+          ? `نقل ${w.name || 'خط الحياة'} إلى خارج ${w.other || 'الإطار'}`
+          : w.count > 1
+            ? `نقل ${els(w)}`
+            : w.value === 'kept'
+              ? `نقل ${w.name || 'خط الحياة'}`
+              : `نقل ${w.name || 'خط الحياة'} إلى موضع آخر`,
     moveRow: w =>
       w.value === 'before'
         ? `نقل صف في ${w.name || 'صندوق'} إلى الأعلى`
@@ -455,6 +469,7 @@ export const EDITOR_AR: Labels = {
         : `تغيير طول ذيل ${w.name || 'خط الحياة'}`,
     resizeBy: w => `تغيير حجم ${els(w)}`,
     rotate: w => `تدوير ${els(w)}`,
+    flip: w => `قلب ${els(w)}`,
     resizeSelection: w => `تغيير حجم ${els(w)}`,
     reverseEdge: w => `عكس اتجاه ${els(w)}`,
     mergeEnds: w => `دمج ${arabicCount(w.count, LINES_AFTER)} في خط واحد`,
@@ -527,6 +542,8 @@ export const EDITOR_AR: Labels = {
   streamComplete: a => `اكتمل المخطط. ${written(a, true)}`,
   streamStopped: a => `توقفت الكتابة. ${written(a, false)}`,
   moveLocked: 'العنصر مقفل، فلم يتحرك شيء.',
+  moveRefused: 'هذا المكان غير مسموح به هنا.',
+  resizeRefused: 'هذا الحجم غير مسموح به هنا.',
   connectionRefused: reason =>
     reason ? `لم يتم التوصيل: ${reason}` : 'لم يتم التوصيل.',
   mergeRefused: reason =>
@@ -580,9 +597,14 @@ export const EDITOR_AR: Labels = {
         tail: 'الذيل',
         from: 'بداية الرسالة',
         to: 'نهاية الرسالة',
-        tailLength: 'الذيل {length}',
+        tailLength: 'طول ذيل {name} {length}.',
+        tailLengthOne: 'طول الذيل {length}.',
         stopsAt: 'يتوقف عند {name}',
         stopsHere: 'يتوقف هنا',
+        firstRow: 'لا يمكن نقل الرسالة فوق الصف الأول.',
+        lastRow: 'لا يمكن نقل الرسالة تحت الصف الأخير.',
+        firstPlace: 'هذا أول خط حياة.',
+        lastPlace: 'هذا آخر خط حياة.',
         joined: 'انضمت إلى {name}.',
         joinedOne: 'انضمت إلى مقطع.',
         left: 'خرجت من {name}.',

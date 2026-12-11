@@ -1,0 +1,69 @@
+---
+title: Read and write a kind as text
+description: Give a kind a text form of its own that people and models can write, read it as it arrives, and let paste, import and export use it. The sixth of eight pages that build a roadmap kind.
+---
+
+By the end of this page a roadmap can be written as a few lines of text, a button writes a new plan into the editor line by line as the text arrives, and the editor's export, import and paste all know the roadmap's text.
+
+This builds on [Give a kind keys, a menu and an inspector](/docs/guides/kind-commands).
+
+## Is this the one you want?
+
+- **Use this** when people, or a model, should write your kind as text, and when it should come out as text too.
+- **Text that is already Mermaid?** The editor reads it with no kind. See [Show what a model writes](/docs/guides/model-output).
+
+## What you need
+
+- The roadmap from [the page before](/docs/guides/kind-commands).
+
+## The example
+
+<Example name='kind-text' />
+
+Make `lib/roadmap-text.ts`. Change `lib/roadmap.ts` and `app/roadmap/roadmap-editor.tsx`.
+
+The roadmap's text starts with `roadmap:` and its title. Each line after it is a stage, written as its name, its weeks and its status, such as `Build, 5 weeks, doing`, with planned left out. A line that starts with a star, such as `  * First demo`, is a milestone of the stage above it, and `Build -> Beta` says Beta waits for Build. The comment at the top of `lib/roadmap-text.ts` shows a whole roadmap.
+
+## Steps
+
+**1. Read the text.** `readRoadmap` gives a document of the kind, or null for text that is not a roadmap so the next reader is asked, in <Lines example='kind-text' file='lib/roadmap-text.ts' mark='read' />. It never throws. A line it cannot read, such as a line naming a stage that does not exist, becomes a warning.
+
+**2. Keep ids steady.** The same stage gets the same id on every call, `stage:1`, `stage:2` and so on in the order they are written, however much more text has arrived. The editor rests on that to merge each longer text into what is drawn without starting over.
+
+**3. Leave the last line while it arrives.** With `streaming` set, the text may stop in the middle of a line. The reader leaves the last line until it ends, so a stage never shows half its name.
+
+**4. Write the text.** `writeRoadmap` writes a document back as text that `readRoadmap` reads to the same document, in <Lines example='kind-text' file='lib/roadmap-text.ts' mark='write' />. Commas and arrows in a name are left out, since they would read as something else.
+
+**5. Give both to the kind.** `read` and `write`, in <Lines example='kind-text' file='lib/roadmap.ts' mark='text' />. Paste, the import dialog and the export dialog now offer the roadmap's text.
+
+**6. Write arriving text into the editor.** The answer stands for text from your server or a model, in <Lines example='kind-text' file='app/roadmap/roadmap-editor.tsx' mark='answer' />. A timer lets four more characters arrive every 30 milliseconds, in <Lines example='kind-text' file='app/roadmap/roadmap-editor.tsx' mark='timer' />. The editor takes the text so far as `source`, whether more is coming as `streaming`, and the kind's reader as `read`, in <Lines example='kind-text' file='app/roadmap/roadmap-editor.tsx' mark='stream' />.
+
+## Check it works
+
+1. Press Write a new plan as it arrives. The editor opens an empty roadmap, and Discovery, Prototype, a milestone under it, Build and Store review come one after another, with a line from Prototype to Build at the end.
+2. Open the export dialog and choose the roadmap's text. You see the plan written as lines, as the reader reads them.
+
+## If it does not work
+
+- **Nothing arrives.** `read` gave null for the text. The first line must start with `roadmap:`.
+- **Stages flicker or come back as new.** The reader gave a stage another id for a longer text. Ids must depend only on what came before.
+- **The export dialog has no roadmap text.** The document's `kind` is not the kind's name, or the kind has no `write`.
+
+## Options
+
+- **On a server.** `readKindText(text, kinds)` and `writeKindText(doc, kinds)` from `@drawsmith/core` do the same with no editor.
+- **Warnings.** Each has a `code` of your own, starting with `custom:`, and a message for a person.
+
+## What this does not do
+
+- A kind's text is not Mermaid. `fromMermaid` and `toMermaid` know nothing of kinds.
+- The reader is given text, never a file. Reading a file is your app's part.
+
+## Reference used
+
+- [`KindRead`](/docs/reference/core/kinds#KindRead), [`KindReadOptions`](/docs/reference/core/kinds#KindReadOptions) and [`readKindText`](/docs/reference/core/kinds#readKindText), from `@drawsmith/core`
+- [`EditorRoot`](/docs/reference/react-edit/editor-root#EditorRoot), whose `source`, `streaming` and `read` are used here
+
+## Next
+
+- [Test a kind and ship it in a pack](/docs/guides/kind-testing).

@@ -6,7 +6,13 @@
    head sits on a stretch shorter than itself and the corner shows
    through it. */
 
-import { facingSide, isTurned, type Rotated, toPage } from '../geometry/angle';
+import { facingSide, isTurned, type Rotated } from '../geometry/angle';
+import {
+  contentToPage,
+  type Flips,
+  isFlipped,
+  mirrorSide,
+} from '../geometry/flip';
 import type {
   ArrowHead,
   DiagramDoc,
@@ -67,18 +73,19 @@ export function endRuns(edge: DiagramEdge): { from: number; to: number } {
 /**
  * The side a port name stands for on `node`: the side itself, or the side
  * a named port of its shape faces (its direction, else the nearest side).
- * On a node turned by `angle`, the page side that side now faces
- * (`facingSide`). Undefined when the shape has no such port.
+ * On a node mirrored and turned as `turn` says, the page side that side
+ * is drawn on once mirrored (`mirrorSide`) and turned (`facingSide`).
+ * Undefined when the shape has no such port.
  */
 export function portSide(
   shapes: ShapeRegistry,
   node: DiagramNode,
   port: string | undefined,
-  angle?: number
+  turn?: { readonly angle?: number } & Flips
 ): Side | undefined {
-  if (angle !== undefined) {
+  if (turn && (turn.angle !== undefined || isFlipped(turn))) {
     const own = portSide(shapes, node, port);
-    return own && facingSide(own, angle);
+    return own && facingSide(mirrorSide(own, turn), turn.angle);
   }
   if (port === undefined) return undefined;
   if (isSide(port)) return port;
@@ -97,17 +104,17 @@ export function portSide(
 }
 
 /** The point a port name gives on a node placed at `box`, with the side
- *  it leaves by, or undefined when the name gives no point. On a turned
- *  box the point turns with it and the side is the page side its own side
- *  faces (`facingSide`). */
+ *  it leaves by, or undefined when the name gives no point. On a mirrored
+ *  or turned box the point is mirrored and turned with it and the side is
+ *  the page side its own side is drawn on (`mirrorSide`, `facingSide`). */
 export function anchorOf(
   shapes: ShapeRegistry,
   node: DiagramNode | undefined,
-  box: Rotated,
+  box: Rotated & Flips,
   port: string | undefined
 ): EndPoint | undefined {
   if (!node || port === undefined) return undefined;
-  if (isTurned(box)) {
+  if (isTurned(box) || isFlipped(box)) {
     const flat = anchorOf(
       shapes,
       node,
@@ -115,8 +122,12 @@ export function anchorOf(
       port
     );
     if (!flat) return undefined;
-    const p = toPage(box, flat);
-    return { x: p.x, y: p.y, side: facingSide(flat.side, box.angle) };
+    const p = contentToPage(box, box, flat);
+    return {
+      x: p.x,
+      y: p.y,
+      side: facingSide(mirrorSide(flat.side, box), box.angle),
+    };
   }
   const placed = { ...node, x: box.x, y: box.y, w: box.w, h: box.h };
   const a = resolvePort(shapes, placed, port);
@@ -185,7 +196,12 @@ export function unlikeEnds(
     return 'end-label';
   if (endKind(a.edge, a.end, doc) !== endKind(b.edge, b.end, doc))
     return 'mark';
-  if ((a.edge.dash === true) !== (b.edge.dash === true)) return 'dash';
+  if (
+    (a.edge.dash === true) !== (b.edge.dash === true) ||
+    (a.edge.dash === true &&
+      (a.edge.dashStyle === 'dotted') !== (b.edge.dashStyle === 'dotted'))
+  )
+    return 'dash';
   if (
     (a.edge.style?.strokeWidth ?? DEFAULT_STROKE) !==
     (b.edge.style?.strokeWidth ?? DEFAULT_STROKE)

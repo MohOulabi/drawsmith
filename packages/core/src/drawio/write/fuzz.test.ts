@@ -19,7 +19,8 @@ import type {
   DiagramNode,
 } from '../../model/types';
 import { validateDoc } from '../../schema';
-import { fromDrawio } from '..';
+import { validateFile } from '../../schema/validate-file';
+import { fromDrawio, fromDrawioFile } from '..';
 import { readXml } from '../xml';
 import { toDrawio } from '.';
 import { there } from './test-helpers';
@@ -154,12 +155,57 @@ describe('generated documents', { timeout: 120_000 }, () => {
     expect(failures.slice(0, 5)).toEqual([]);
   });
 
+  it('write a file of any valid documents as one page each, read back whole', async () => {
+    const rand = mulberry32(29);
+    const failures: string[] = [];
+    for (let i = 0; i < 10; i++) {
+      const docs = [validDoc(rand), validDoc(rand), validDoc(rand)];
+      const file = {
+        version: 1 as const,
+        pages: docs.map((doc, k) => ({
+          id: `p.${k}`,
+          ...(k === 1 ? {} : { name: `Sheet ${k} & <more>` }),
+          doc: {
+            ...doc,
+            nodes: doc.nodes.map((n, j) =>
+              j === 0 ? { ...n, link: `#page=p.${(k + 1) % 3}` } : n
+            ),
+          },
+        })),
+      };
+      const written = await toDrawio(file);
+      if (!readXml(written.text).complete)
+        failures.push(`${i}: not well formed`);
+      const read = await fromDrawioFile(written.text);
+      if (read.status !== 'ok') {
+        failures.push(`${i}: read back as ${read.status}`);
+        continue;
+      }
+      if (!validateFile(read.file).ok) failures.push(`${i}: not valid`);
+      const ids = read.file.pages.map(p => p.id).join(' ');
+      if (ids !== 'p.0 p.1 p.2') failures.push(`${i}: pages ${ids}`);
+      read.file.pages.forEach((page, k) => {
+        const first = page.doc.nodes.find(
+          n => n.id === file.pages[k]?.doc.nodes[0]?.id
+        );
+        if (first && first.link !== `#page=p.${(k + 1) % 3}`)
+          failures.push(`${i}: page ${k} link ${first.link}`);
+      });
+    }
+    expect(failures.slice(0, 5)).toEqual([]);
+  });
+
   it('never throws or rejects on input that is not a document', async () => {
     const rand = mulberry32(5);
     for (let i = 0; i < 200; i++) {
       const out = await toDrawio(garbage(rand) as DiagramDoc);
       expect(typeof out.text).toBe('string');
       expect(readXml(out.text).complete).toBe(true);
+      const pages = await toDrawio({
+        version: 1,
+        pages: [garbage(rand), { id: 3, doc: garbage(rand) }],
+      } as unknown as DiagramDoc);
+      expect(readXml(pages.text).complete).toBe(true);
     }
   });
 });

@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "kind": "flowchart",
+  "direction": "TB",
+  "nodes": [
+    { "id": "web", "label": "Checkout page", "shape": "stadium" },
+    {
+      "id": "gateway",
+      "label": "api-gateway:8080",
+      "style": { "font": "mono" }
+    },
+    {
+      "id": "pay",
+      "label": "payments.v2",
+      "style": { "font": "mono", "color": "teal" }
+    },
+    {
+      "id": "notice",
+      "label": "إشعار الدفع رقم 4021",
+      "style": { "font": "mono", "color": "amber" }
+    },
+    {
+      "id": "orders",
+      "label": "orders-db 0x1F4A",
+      "shape": "cylinder",
+      "style": { "font": "mono", "color": "indigo" }
+    }
+  ],
+  "edges": [
+    { "id": "e1", "from": "web", "to": "gateway" },
+    { "id": "e2", "from": "gateway", "to": "pay", "label": "POST /pay" },
+    { "id": "e3", "from": "pay", "to": "notice" },
+    { "id": "e4", "from": "pay", "to": "orders" }
+  ]
+}

@@ -6,6 +6,7 @@ import {
   isMarkStore,
   type MarkOptions,
   type MarkStore,
+  readableZoom,
   type Viewport,
   type ViewportController,
   type ViewportMode,
@@ -70,9 +71,9 @@ export interface DiagramHandle {
   zoomOut(): void;
   /** Zooms about the centre; 1 is the natural size. */
   zoomTo(zoom: number): void;
-  /** Back to the view the diagram opened with. That view is the fitted
-   *  one, so this does exactly what `fit()` does; it is kept as its own
-   *  name for hosts whose reset button means "as it was". */
+  /** Back to the view the diagram opened with: the fitted one, or with
+   *  `readableFit` the view at that label size from the reading start
+   *  where the fitted one would draw labels smaller. */
   reset(): void;
   /** The current view, or null when none is shown. */
   getViewport(): Viewport | null;
@@ -107,6 +108,17 @@ export interface DiagramProps
   /** False for a still picture: no pan, no zoom, no keyboard. Default
    *  true. */
   interactive?: boolean;
+  /** The least size, in pixels on screen, of a node's label in the first
+   *  view. A diagram that fitted whole would draw its labels smaller, as a
+   *  wide flow on a phone does, opens at that size instead, from its top
+   *  and its reading start (the left, or the right where the page reads
+   *  right to left), and the reader pans to the rest; `fit()` and the 0
+   *  key still show the whole diagram. Without a height from the host the
+   *  diagram is then as tall as the drawing at that size, never taller
+   *  than its natural size. A still picture (`interactive` false) is
+   *  always shown whole. Default none: the first view shows the whole
+   *  diagram. */
+  readableFit?: number;
   /** Classes for the root element. A height given here (or in `style`)
    *  makes the diagram fill that box; without one it takes its own height
    *  at the width it has, never drawn larger than its natural size. */
@@ -249,6 +261,9 @@ export function Diagram(props: DiagramProps): ReactElement {
     ref,
   } = props;
   const state = useDiagramScene(props);
+  // The least zoom of the first view, from `readableFit` and the theme's
+  // label size; 0 when it is not given.
+  const least = readableZoom(props.readableFit, props.theme?.node.fontSize);
   const colorMode = useColorModeAttribute(colors);
   const own = useViewerTheme(
     props.theme,
@@ -442,7 +457,7 @@ export function Diagram(props: DiagramProps): ReactElement {
     geometry: ready?.geometry,
     scene,
     only: sight,
-    colorMode,
+    colorMode: colorMode === 'system' ? undefined : colorMode,
     marks,
     backdrops,
     shapes: props.shapes,
@@ -491,6 +506,7 @@ export function Diagram(props: DiagramProps): ReactElement {
       mode,
       padding: 0,
       bounds: scene.viewBox,
+      readableZoom: least,
     });
     viewport.current = vp;
     apply(vp.get());
@@ -507,6 +523,11 @@ export function Diagram(props: DiagramProps): ReactElement {
       setFar({ level: 0, want: 'off' });
     };
   }, [live, mode]);
+
+  // A new `readableFit` or label size reaches the live view in place.
+  useLayoutEffect(() => {
+    viewport.current?.setOptions({ readableZoom: least });
+  }, [least]);
 
   // A large scene's content waits for the view; ask for it once it exists.
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per live view
@@ -773,7 +794,7 @@ export function Diagram(props: DiagramProps): ReactElement {
       zoomIn: () => viewport.current?.zoomBy(ZOOM_STEP, { animate: true }),
       zoomOut: () => viewport.current?.zoomBy(1 / ZOOM_STEP, { animate: true }),
       zoomTo: zoom => viewport.current?.zoomTo(zoom, { animate: true }),
-      reset: () => viewport.current?.fit({ animate: true }),
+      reset: () => viewport.current?.fit({ animate: true, opening: true }),
       getViewport: () => viewport.current?.get() ?? null,
       focusNode: id => {
         const target = id ?? order?.[0]?.id;
@@ -992,6 +1013,12 @@ export function Diagram(props: DiagramProps): ReactElement {
             maxWidth: '100%',
             height: 'auto',
             aspectRatio: `${vb.w} / ${vb.h}`,
+            // With `readableFit` on a diagram that moves, tall enough to
+            // show the drawing's height at that size, never beyond its
+            // natural size.
+            ...(least > 0 && interactive
+              ? { minHeight: `${Math.min(vb.h, vb.h * least)}px` }
+              : {}),
           }}
         />
         {code && content && custom && mounted ? (

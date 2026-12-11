@@ -41,7 +41,7 @@ npm install @resvg/resvg-wasm@2.6.2
 
 **2. Draw the PNG in the route.** `renderDiagramPng` from `@drawsmith/export/node` reads the text, lays it out and draws it with resvg, in <Lines example='png-on-your-server' file='app/api/shipping/png/route.ts' mark='route' />. `fallbackFonts` comes after the bundled fonts, so English stays in the bundled font and each character it lacks is drawn from the next file that has it, in <Lines example='png-on-your-server' file='app/api/shipping/png/route.ts' mark='fallback' />. The address chooses the colours and the ground. It never throws: a result that is not `ok` says why.
 
-**3. Tell Next.js to leave resvg alone.** resvg on Node is native code, which Next.js cannot bundle. Next.js leaves out by itself only the native packages on a list of its own, such as `sharp`, and resvg is not on it, so the line in <Lines example='png-on-your-server' file='next.config.ts' mark='config' /> has Next.js load it from `node_modules` as it is.
+**3. Tell Next.js to leave resvg alone.** resvg on Node is native code, which Next.js cannot bundle. Next.js leaves out by itself only the native packages on a list of its own, such as `sharp`, and resvg is not on it, so the line in <Lines example='png-on-your-server' file='next.config.ts' mark='config' /> has Next.js load it from `node_modules` as it is. With `next build --webpack`, Next.js does that only for a package your app itself can load. npm puts resvg where it can. With pnpm, which does not, also run `pnpm add @resvg/resvg-js@2.6.2`.
 
 **4. Draw it where native code cannot run.** Edge runtimes and workers cannot load native code and have no files. `@drawsmith/export/wasm` draws with resvg compiled to WebAssembly and reads no files: the worker is handed resvg's wasm file and every font as bytes, in <Lines example='png-on-your-server' file='worker/png-worker.ts' mark='wasm' />. It lays the diagram out with `renderDiagram` first, as the server does, in <Lines example='png-on-your-server' file='worker/png-worker.ts' mark='worker' />.
 
@@ -58,7 +58,7 @@ The worker gives the same picture. It was run as a Web Worker under Bun, with th
 
 ## If it does not work
 
-- **The build stops with "non-ecmascript placeable asset" and names a `resvgjs` `.node` file.** Next.js tried to bundle resvg, which is native code. Add the line in step 3.
+- **The build stops with "non-ecmascript placeable asset" and names a `resvgjs` `.node` file.** Next.js tried to bundle resvg, which is native code. Add the line in step 3. With `next build --webpack` the same mistake reads "Module parse failed: Unexpected character".
 - **The Japanese labels are empty boxes.** No font given has those characters, and the result's `warnings` hold `glyph-missing` naming them. Most often the route did not find `fonts/NotoSansJP-Regular.ttf`: a `fallbackFonts` path that is missing is left out and the PNG is drawn without it, and the result's `warnings` hold `font-unreadable` naming the path. Check the file is there, beside `package.json`. A server PNG draws only with the bundled fonts and the files you give. It never uses the fonts installed on the machine unless you pass `systemFonts: true`.
 - **The worker rejects with "pass the font files as `fonts`".** The font list was empty. The worker has no fonts of its own.
 
@@ -66,7 +66,7 @@ The worker gives the same picture. It was run as a Web Worker under Bun, with th
 
 - **A PNG of an SVG you already have.** `renderPng(svg, options)` from `@drawsmith/export/node` draws it and gives `{ png, width, height, warnings }`.
 - **Scale, colours and the ground.** `scale`, `colors` (`light` or `dark`) and `background` (`true`, `false` or a colour), as in the browser.
-- **Your brand font.** Give your font set as `fontSet`, with each face's `file` as a path or bytes. [Use your own fonts](/docs/guides/fonts) shows how to make one.
+- **Your brand font.** Give your font set as `fontSet`, with each face's `file` as a path or bytes. `@drawsmith/export/wasm` reads no files, so there each face's `file` must be its bytes: read the files of a set made with paths, such as the ready monospace set, and give a copy of the set with the bytes in their place. [Use your own fonts](/docs/guides/fonts) shows how to make one.
 - **A variable font.** resvg draws a variable font file at its default weight, whatever weight is asked. Give one static file per weight. `drawsmith font add --instance` writes them ([The command line](/docs/guides/cli)).
 - **A font package with one file per script.** resvg takes one file per face, so a family shipped as a file for each script draws only one script and falls back for the others. Give a file that holds every script you need.
 - **The fonts installed on the machine.** `systemFonts: true` lets resvg use them after the ones given. It is off, so a picture does not change from one machine to the next.

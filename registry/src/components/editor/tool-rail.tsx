@@ -245,12 +245,13 @@ function RailIconNode(): React.JSX.Element {
 
 const ICON_SHAPE: readonly string[] = ['icon'];
 
-/** The nodes a kind of the app's own offers (`Kind.nodes`), after the
- *  shapes, while the document or the unit the selection lies in is of
- *  the kind: each placed as the shapes are, under the kind's word for
- *  it. */
+/** The nodes a kind of the app's own offers (`Kind.nodes`), first, before
+ *  the shapes, while the document or the unit the selection lies in is
+ *  of the kind, since those are what is added there most: each placed as
+ *  the shapes are, under the kind's word for it. */
 function KindNodeItems(): React.JSX.Element | null {
   const nodes = useKindNodes();
+  const icons = useIcons();
   const key = nodes.map(n => n.spec.shape).join('\n');
   // The names are kept by their text, so a new list of the same names is
   // the same list.
@@ -261,6 +262,8 @@ function KindNodeItems(): React.JSX.Element | null {
     <>
       {nodes.map(node => {
         const shape = shapes.find(s => s.name === node.spec.shape);
+        // The kind's icon for the node when a set draws it, else its shape.
+        const glyph = node.icon ? icons.glyph(node.icon) : undefined;
         return (
           <RailItem
             key={node.type}
@@ -268,7 +271,14 @@ function KindNodeItems(): React.JSX.Element | null {
             label={node.label}
             data-shape={node.spec.shape}
             data-kind-node={node.type}
-            icon={shape ? <ShapePreview shape={shape} size={24} /> : null}
+            {...(glyph ? { 'data-icon': node.icon } : {})}
+            icon={
+              glyph ? (
+                <IconPicture glyph={glyph} size={20} />
+              ) : shape ? (
+                <ShapePreview shape={shape} size={24} />
+              ) : null
+            }
           />
         );
       })}
@@ -1012,54 +1022,64 @@ export function ToolRail({
       }}
       {...props}
     >
-      <RailTool name='select' icon={<SelectIcon />} />
-      <RailTool name='pan' icon={<PanIcon />} />
-      <RailTool name='text' icon={<TextIcon />} />
-      <ToolbarSeparator />
-      {/* biome-ignore lint/a11y/useSemanticElements: buttons grouped in a toolbar */}
+      {/* The tools scroll when the rail is taller than the screen, as on
+          a phone, so every one stays in reach; the end stays in sight. */}
       <div
-        role='group'
-        data-slot='tool-rail-shapes'
-        aria-label={words.groupShapes}
-        className='flex flex-col items-center gap-0.5'
+        data-slot='tool-rail-tools'
+        className='flex min-h-0 w-full flex-1 flex-col items-center gap-0.5 overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
       >
-        {items ?? (
-          <>
-            {options.map(shape => (
-              <RailShape
-                key={shape.name}
-                shape={shape}
-                size={sizes.get(shape.name) ?? 24}
-                render={renderShape}
-              />
-            ))}
-            <KindNodeItems />
-            {iconNode ? <RailIconNode /> : null}
-            {more ? (
-              <MoreShapes
-                render={renderShape}
-                templates={templates}
-                onTemplates={onTemplates}
-              />
-            ) : null}
-          </>
-        )}
+        <RailTool name='select' icon={<SelectIcon />} />
+        <RailTool name='pan' icon={<PanIcon />} />
+        <RailTool name='text' icon={<TextIcon />} />
+        <ToolbarSeparator />
+        {/* biome-ignore lint/a11y/useSemanticElements: buttons grouped in a toolbar */}
+        <div
+          role='group'
+          data-slot='tool-rail-shapes'
+          aria-label={words.groupShapes}
+          className='flex flex-col items-center gap-0.5'
+        >
+          {items ?? (
+            <>
+              <KindNodeItems />
+              {options.map(shape => (
+                <RailShape
+                  key={shape.name}
+                  shape={shape}
+                  size={sizes.get(shape.name) ?? 24}
+                  render={renderShape}
+                />
+              ))}
+              {iconNode ? <RailIconNode /> : null}
+              {more ? (
+                <MoreShapes
+                  render={renderShape}
+                  templates={templates}
+                  onTemplates={onTemplates}
+                />
+              ) : null}
+            </>
+          )}
+        </div>
+        <ToolbarSeparator />
+        <RailTool name='connect' icon={<ConnectorIcon />} />
+        <RailTool name='connectMany' icon={<ConnectManyIcon />} />
+        <BarButton
+          label={frame.label}
+          tooltip='beside'
+          data-command='frameSelection'
+          className='h-9 w-[38px]'
+          icon={<FrameIcon />}
+          shortcut={frame.shortcut}
+          enabled={frame.enabled}
+          onClick={() => frame.run()}
+        />
       </div>
-      <ToolbarSeparator />
-      <RailTool name='connect' icon={<ConnectorIcon />} />
-      <RailTool name='connectMany' icon={<ConnectManyIcon />} />
-      <BarButton
-        label={frame.label}
-        tooltip='beside'
-        data-command='frameSelection'
-        className='h-9 w-[38px]'
-        icon={<FrameIcon />}
-        shortcut={frame.shortcut}
-        enabled={frame.enabled}
-        onClick={() => frame.run()}
-      />
       {end ? (
-        <div data-slot='tool-rail-end' className='mt-auto flex flex-col'>
+        <div
+          data-slot='tool-rail-end'
+          className='mt-auto flex shrink-0 flex-col pt-0.5'
+        >
           {end}
         </div>
       ) : null}

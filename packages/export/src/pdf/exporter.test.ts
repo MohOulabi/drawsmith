@@ -2,7 +2,7 @@ import { fromMermaid } from '@drawsmith/core/mermaid';
 import { describe, expect, it } from 'vitest';
 import { sceneOf } from '../flatten/test-corpus';
 import { type ExportContext, PDF_PAPER_WORDS_AR, pdfExporter } from './index';
-import { readPdf } from './test-read';
+import { readPdf, readPdfPages } from './test-read';
 
 async function context(paper?: string): Promise<ExportContext> {
   const read = fromMermaid('flowchart LR\n  A[Order] --> B[طلب جديد]');
@@ -63,5 +63,36 @@ describe('the PDF format an export dialog takes', () => {
     await expect(
       format.create({ ...(await context()), scene: null })
     ).rejects.toThrow('Nothing here.');
+  });
+
+  it('writes every page of a file the dialog gives it', async () => {
+    const format = pdfExporter();
+    expect(format.pages).toBe('every');
+    const shown = await context('a4');
+    const made = await format.create({
+      ...shown,
+      file: {
+        version: 1,
+        pages: [
+          { id: 'one', name: 'One', doc: shown.doc },
+          {
+            id: 'two',
+            name: 'Two',
+            doc: {
+              version: 1,
+              nodes: [{ id: 'n', label: 'Back', link: '#page=one' }],
+              edges: [],
+            },
+          },
+        ],
+      },
+    });
+    const read = await readPdfPages(
+      new Uint8Array(await made.content.arrayBuffer())
+    );
+    expect(read.pages).toHaveLength(2);
+    expect(read.pages[1]?.links).toEqual([{ page: 0 }]);
+    expect(read.outline.map(o => o.title)).toEqual(['One', 'Two']);
+    expect(made.warnings).toEqual([]);
   });
 });

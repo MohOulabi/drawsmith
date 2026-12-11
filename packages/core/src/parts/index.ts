@@ -6,6 +6,7 @@
 export {
   type DefaultLayout,
   type HostLayouts,
+  type HostShapes,
   type LayoutEditing,
   type LayoutEngine,
   type LayoutEngineNote,

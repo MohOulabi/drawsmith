@@ -14,10 +14,12 @@
 // frame without the router. On release the route, with bends that lie in
 // line removed, is written as the edge's waypoints, and an end slid along
 // its side gets that side and its place there (`reconnect` with `at`), in
-// one undo step; the session routes it through them. An end that cannot
-// be given a place (connecting is off, it is on a group, or on a named
-// port) stays where it was while the drag runs, and the bends take the
-// line to where it was dragged. Escape puts the route back. A double
+// one undo step, unless the route keeps a bend and the end is one the
+// router places, which sits in line with that bend; the session routes it
+// through them, and Clear bends gives such a line back whole. An end that
+// cannot be given a place (connecting is off, it is on a group, or on a
+// named port) stays where it was while the drag runs, and the bends take
+// the line to where it was dragged. Escape puts the route back. A double
 // click on a bend removes it.
 
 import type {
@@ -38,7 +40,7 @@ import {
   setWaypoints,
 } from '@drawsmith/core/edit';
 import { endRuns, fixedEndNear, routingOf } from '@drawsmith/core/routing/edit';
-import { lockedBy } from '@drawsmith/core/svg';
+import { lockedBy, mirrorSide } from '@drawsmith/core/svg';
 import {
   createSnap,
   type SnapBox,
@@ -627,10 +629,34 @@ export const createWaypoints: GestureFactory = ctx => {
       const near = fixedEndNear(ctx.shapes, node.el, turned, p, Infinity);
       return near ? { side: near.side, at: near.at } : null;
     }
-    const place = fixedEndNear(ctx.shapes, node.el, box, p, Infinity, {
-      side,
-    });
-    return place ? { side, at: place.at } : null;
+    // On a mirrored node the side drawn is the content's other side.
+    const own = turned ? mirrorSide(side, turned) : side;
+    const place = fixedEndNear(
+      ctx.shapes,
+      node.el,
+      turned ?? box,
+      p,
+      Infinity,
+      {
+        side: own,
+      }
+    );
+    return place ? { side: own, at: place.at } : null;
+  }
+
+  /** Whether the `end` of line `id`, slid along its side, is held where
+   *  it was slid by the nearest bend of the route: an end with no side of
+   *  its own, which the router sets in line with that bend, on a node that
+   *  is neither turned nor a fork or join bar (whose ends are spread along
+   *  the side whatever the bends say). */
+  function bendHolds(id: Id, end: 'from' | 'to'): boolean {
+    const e = lookup(doc(), id);
+    if (e?.kind !== 'edge') return false;
+    if ((end === 'from' ? e.el.fromPort : e.el.toPort) !== undefined)
+      return false;
+    const node = lookup(doc(), end === 'from' ? e.el.from : e.el.to);
+    if (node?.kind !== 'node' || node.el.shape === 'bar') return false;
+    return !ctx.picture()?.node(node.el.id)?.angle;
   }
 
   function finish(d: Drag): void {
@@ -640,12 +666,19 @@ export const createWaypoints: GestureFactory = ctx => {
       d.edit.cancel();
       return;
     }
-    const from = placeOf(d, route, 'from');
-    const to = placeOf(d, route, 'to');
+    let from = placeOf(d, route, 'from');
+    let to = placeOf(d, route, 'to');
     // A route left with no bend whose ends both have their places is held
     // by them; one that cannot be said that way keeps the middle of its
     // segment as a bend, as the router then draws it.
     const waypoints = from && to ? route.slice(1, -1) : heldPoints(route);
+    // An end the router places sits in line with its nearest bend, so a
+    // bend that stays holds it where it was slid: it is given no place,
+    // and Clear bends gives the line back whole.
+    if (waypoints.length > 0) {
+      if (from && bendHolds(d.id, 'from')) from = null;
+      if (to && bendHolds(d.id, 'to')) to = null;
+    }
     d.edit.run(setWaypoints, {
       id: d.id,
       waypoints: waypoints.length > 0 ? waypoints : null,

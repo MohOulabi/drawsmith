@@ -42,8 +42,8 @@ import { clipEnds, outlinesFor } from '../../routing/clip-ends';
 import type { ShapeRegistry } from '../../shapes/registry';
 import {
   FRAME_PADDING,
-  frameInsets,
-  frameMinWidth,
+  frameLeast,
+  frameRoom,
   type Prepared,
   prepare,
 } from '../graph';
@@ -290,7 +290,7 @@ function subtreeGroups(
       );
       continue;
     }
-    const [t, r, b, l] = frameInsets(p.titles.get(g.id));
+    const [t, r, b, l] = frameRoom(p.titles.get(g.id), p.padding.get(g.id));
     const now = pads.get(top) ?? NO_PADS;
     pads.set(top, [now[0] + t, now[1] + r, now[2] + b, now[3] + l]);
   }
@@ -627,7 +627,7 @@ function extent(ctx: Ctx, t: Placed, root: Id): Rect {
     const sub = subtreeBox(ctx, t, id);
     const w = Math.max(
       sub.w + pads[1] + pads[3],
-      frameMinWidth(ctx.p.titles.get(id))
+      frameLeast(ctx.p.titles.get(id), ctx.p.padding.get(id))
     );
     take({ x: sub.x - pads[3], y: 0, w, h: 0 });
     take({ x: sub.x + sub.w + pads[1] - w, y: 0, w, h: 0 });

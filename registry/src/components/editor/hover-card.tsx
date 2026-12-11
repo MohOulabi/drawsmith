@@ -20,6 +20,7 @@ import { createPortal } from 'react-dom';
 import { useRead } from '@/components/editor/fields';
 import { FLOATING_ACTION, useFloatingPart } from '@/components/editor/floating';
 import { useEditorLabels } from '@/components/editor/labels';
+import { usePages } from '@/components/editor/pages';
 import { usePortalContainer } from '@/components/ui/portal-container';
 import { cn } from '@/lib/utils';
 
@@ -88,6 +89,8 @@ function DefaultCard({ card }: { card: CardElement }): React.JSX.Element {
         ? words.kindLine('edge')
         : words.kindLine(card.element.frame === false ? 'group' : 'frame');
   const link = (card.element as { link?: string }).link;
+  const pages = usePages();
+  const linked = link && pages ? pages.linkedPage(link) : undefined;
   return (
     <>
       <p data-slot='hover-card-kind' className='text-key text-ink-soft'>
@@ -104,12 +107,18 @@ function DefaultCard({ card }: { card: CardElement }): React.JSX.Element {
         <a
           data-slot='hover-card-link'
           href={link}
-          target='_blank'
-          rel='noopener noreferrer'
+          // A link to a page of the file shows that page in place.
+          {...(linked
+            ? {
+                onClick: (e: React.MouseEvent) => {
+                  if (pages?.follow(link)) e.preventDefault();
+                },
+              }
+            : { target: '_blank', rel: 'noopener noreferrer' })}
           dir='ltr'
           className='truncate text-meta text-hand-ink underline underline-offset-2 outline-none focus-visible:focus-ring'
         >
-          {link}
+          {linked && pages ? pages.nameOf(linked) : link}
         </a>
       ) : null}
     </>

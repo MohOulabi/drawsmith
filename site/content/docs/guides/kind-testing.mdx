@@ -1,0 +1,92 @@
+---
+title: Test a kind and ship it in a pack
+description: Test a kind with no browser through testKind and its standard checks, give it rules, and hand it to apps, servers and the command line as one pack. The seventh of eight pages that build a roadmap kind.
+---
+
+By the end of this page the roadmap has tests that drag, press keys, delete and read its text back with no browser, a rule that every stage needs a name, and a pack that the command line checks and draws plans with.
+
+This builds on [Read and write a kind as text](/docs/guides/kind-text).
+
+## Is this the one you want?
+
+- **Use this** before you give the kind to anyone. The standard checks ask it everything the editor will.
+- **Checking diagrams, not the kind?** [Check diagrams in your build](/docs/guides/check).
+
+## What you need
+
+- The roadmap from [the page before](/docs/guides/kind-text).
+- A test runner. The tests here are written for Vitest.
+
+```sh
+npm install --save-dev vitest
+```
+
+## The example
+
+<Example name='kind-ship' />
+
+Make `lib/roadmap.test.ts` and `lib/roadmap-pack.ts`. Change `lib/roadmap.ts` to add the rule.
+
+## Steps
+
+**1. Start from a document.** `testKind` takes the kind and a document, and lays it out with the kind's `runNow`, in <Lines example='kind-ship' file='lib/roadmap.test.ts' mark='start' />. Each test makes its own, so none sees another's changes.
+
+**2. Run the standard checks.** `checks()` asks the kind what an editor asks, in <Lines example='kind-ship' file='lib/roadmap.test.ts' mark='checks' />. It checks that the kind can be used at all, that every node has a place and none overlap, that every move answers and every key, menu row and inspector row runs, that every handle has a word, that `needs` are met, that the text reads back to the same text with the same ids over every part of it as it arrives, and that `describe` and the rules run. It throws one error naming each check that failed.
+
+**3. Drag with no pointer.** `land` asks a move what a drop at a point would do, and `drop` makes it, in <Lines example='kind-ship' file='lib/roadmap.test.ts' mark='drag' />. `drawn()` gives the boxes, so the point is worked out from the picture.
+
+**4. Press a key.** `select` and `key` press a chord as the editor would, in <Lines example='kind-ship' file='lib/roadmap.test.ts' mark='key' />.
+
+**5. Run a command.** `run` runs a command by name, the kind's own delete included, in <Lines example='kind-ship' file='lib/roadmap.test.ts' mark='delete' />.
+
+**6. Read the text back.** `roundTrip` writes the document and reads it again, in <Lines example='kind-ship' file='lib/roadmap.test.ts' mark='text' />.
+
+**7. Add a rule.** `rules` checks a roadmap and gives problems with a path, a code and a message, in <Lines example='kind-ship' file='lib/roadmap.ts' mark='rules' />. `runRules` and the command line report them, named `custom:roadmap/named`.
+
+**8. Make a pack.** `lib/roadmap-pack.ts` exports `{ kinds: [roadmap] }` as a `Pack`. The kind brings its own shape, so the pack needs nothing else. Give it to anything that takes a pack, or to the command line by its path.
+
+## Check it works
+
+1. Run the tests.
+
+```sh
+npx vitest run lib/roadmap.test.ts
+```
+
+2. All five pass.
+3. Check the plan with the pack.
+
+```sh
+npx drawsmith check lib/launch-plan.json --pack lib/roadmap-pack.ts
+```
+
+4. It says the file is valid. Take the label off Beta in a copy of the plan and check the copy. It fails with "Every stage and milestone needs a name".
+5. Draw the plan as a picture with `npx drawsmith render lib/launch-plan.json --pack lib/roadmap-pack.ts`. The SVG shows the arrows, the milestone and the line, as the editor does.
+
+## If it does not work
+
+- **`checks()` says a node has no place.** The kind has no `runNow`, or `runNow` leaves a node out.
+- **`checks()` says a key or row did not run.** The command it names is not in `commands`, or it needs a selection the check did not give. The message names the key or row.
+- **The command line says it cannot load the pack.** A pack written in TypeScript needs Bun, or a Node that runs TypeScript with no flag, such as Node 22.20. Write the pack in JavaScript for an older Node.
+
+## Options
+
+- **Your own boxes.** `testKind(kind, { doc, boxes })` uses boxes you give when the kind has no `runNow`.
+- **Several packs.** `--pack` may be given more than once, and `combinePacks` joins packs in code.
+- **More in a pack.** A pack may also hold `shapes`, `layouts`, `rules`, `commands` and `icons`.
+
+## What this does not do
+
+- `testKind` runs no browser. It does not see what a person sees, so try each change by hand in the editor too.
+- The command line runs the pack's code with your rights. Never give it a path a document names.
+
+## Reference used
+
+- [`testKind`](/docs/reference/core/kinds#testKind), from `@drawsmith/core/kind-kit/test`
+- [`KindRule`](/docs/reference/core/kinds#KindRule), from `@drawsmith/core`
+- [`Pack` and `combinePacks`](/docs/reference/core/shapes#Pack), from `@drawsmith/core/svg`
+- [The command line](/docs/reference/cli)
+
+## Next
+
+- [Extend the mind map](/docs/guides/kind-extend), to change one of the library's own kinds.

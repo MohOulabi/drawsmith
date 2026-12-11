@@ -245,6 +245,30 @@ describe('describeDoc', () => {
     expect(describeDoc(map).text).not.toContain('turned');
   });
 
+  it('says how a node is mirrored, beside its turn', () => {
+    const doc = coerceDoc({
+      version: 1,
+      nodes: [
+        { id: 'a', label: 'Wide', flipX: true },
+        { id: 'b', label: 'Tall', flipY: true, angle: 30 },
+        { id: 'c', label: 'Both', flipX: true, flipY: true },
+        { id: 'd', label: 'Words', shape: 'text', flipX: true },
+        { id: 'e', label: 'Plain', flipX: false },
+      ],
+      edges: [],
+    }).doc;
+    expect(describeDoc(doc).lines).toEqual([
+      'Wide is mirrored left to right.',
+      'Tall is mirrored top to bottom and turned 30 degrees.',
+      'Both is mirrored both ways.',
+      'Words.',
+      'Plain.',
+    ]);
+    expect(describeDoc(doc).nodes.find(n => n.id === 'b')?.text).toBe(
+      'Tall. Mirrored top to bottom and turned 30 degrees.'
+    );
+  });
+
   describe('regions', () => {
     const map = docOf('mindmap\n  Plans\n    Soon\n    Later\n');
     const seq = docOf(

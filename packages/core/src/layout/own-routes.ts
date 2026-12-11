@@ -1,9 +1,11 @@
 /* The routes a layout engine gives for lines it draws itself: read from
    its result, checked, and given the label boxes it left out. A route is
-   used as it is; nothing here moves a point. */
+   used as it is, but for its ends, which a host's engine may leave on its
+   nodes' boxes: those are moved onto the outlines (`outlineEnds` in
+   `routing/own-ends.ts`) before the labels are set. */
 
 import type { EdgePath, Rect, Size } from '../geometry/types';
-import type { Id, Point } from '../model/types';
+import type { DiagramEdge, Id, Point } from '../model/types';
 import type { Prepared } from './graph';
 import { type LayoutNote, layoutNote } from './notes';
 
@@ -68,18 +70,20 @@ function besideEnd(points: readonly Point[], atStart: boolean, s: Size): Rect {
  * edge has: the engine's own, or one set on the route. A route with fewer
  * than two points, or a point that is not a number, is left out with a
  * note, and the edge router draws that line instead. Routes for edges that
- * are hidden or not in the document are passed over.
+ * are hidden or not in the document are passed over. `ends`, when given,
+ * moves each route's ends before its labels are set.
  */
 export function ownRoutes(
   given: unknown,
   p: Prepared,
   name: string,
-  notes: LayoutNote[]
+  notes: LayoutNote[],
+  ends?: (edge: DiagramEdge, points: Point[]) => Point[]
 ): Map<Id, EdgePath> {
   const out = new Map<Id, EdgePath>();
   if (!Array.isArray(given)) return out;
-  const drawn = new Set<Id>();
-  for (const e of p.edges) if (!e.hidden) drawn.add(e.id);
+  const drawn = new Map<Id, DiagramEdge>();
+  for (const e of p.edges) if (!e.hidden) drawn.set(e.id, e);
   let bad = 0;
   for (const route of given as Partial<EdgePath>[]) {
     const id = route?.id;
@@ -89,9 +93,10 @@ export function ownRoutes(
       bad++;
       continue;
     }
+    const copied = points.map(q => ({ x: q.x, y: q.y }));
     const path: EdgePath = {
       id,
-      points: points.map(q => ({ x: q.x, y: q.y })),
+      points: ends ? ends(drawn.get(id) as DiagramEdge, copied) : copied,
     };
     const sizes = p.labels.get(id);
     if (sizes?.label) {

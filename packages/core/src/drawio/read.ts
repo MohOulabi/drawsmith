@@ -6,12 +6,16 @@
  * for a line's labels, an edge. Positions are relative to the parent
  * vertex, so they are made absolute here.
  */
+
+import { pageLink } from '../file/links';
 import { normalAngle } from '../geometry/angle';
 import { coerceDoc, isUsableLink, LIMITS } from '../index';
+import { isDotPattern } from '../model/dash-pattern';
 import { refitRuns, wholeRunsToStyle } from '../model/runs';
 import type {
   ArrowHead,
   Color,
+  DashStyle,
   DiagramDoc,
   DiagramEdge,
   DiagramGroup,
@@ -129,10 +133,19 @@ class PageReader {
   readonly w: WarningList;
   /** The fonts the page names, filled as cells are read. */
   readonly fonts: DrawioFont[];
+  /** The id each page of the file has in the file read, by the id
+   *  draw.io gave it, when the file is read whole. */
+  readonly pages: ReadonlyMap<string, string> | undefined;
 
-  constructor(w: WarningList, root: XmlElement, fonts: DrawioFont[] = []) {
+  constructor(
+    w: WarningList,
+    root: XmlElement,
+    fonts: DrawioFont[] = [],
+    pages?: ReadonlyMap<string, string>
+  ) {
     this.w = w;
     this.fonts = fonts;
+    this.pages = pages;
     this.collect(root);
   }
 
@@ -387,13 +400,15 @@ export interface ReadPageOptions {
 export function readPage(
   model: XmlElement,
   w: WarningList,
-  fonts: DrawioFont[] = []
+  fonts: DrawioFont[] = [],
+  pages?: ReadonlyMap<string, string>
 ): DiagramDoc {
   const rootEl = childNamed(model, 'root');
   const r = new PageReader(
     w,
     rootEl ?? { name: 'root', attrs: new Map(), children: [], text: '' },
-    fonts
+    fonts,
+    pages
   );
   r.findCycles();
 
@@ -698,16 +713,17 @@ function droppedStyle(c: Cell, kind: 'node' | 'group' | 'edge'): string[] {
   const gradient = readColor(s.values.get('gradientColor'));
   if (gradient && gradient !== 'none') out.push('the gradient');
   if (kind !== 'edge') {
-    // A node keeps its rotation as its angle (`angleOf`); a group cannot turn.
+    // A node keeps its rotation as its angle (`angleOf`) and its flips as
+    // its own (`flipOf`); a group can neither turn nor flip.
     if (
       kind === 'group' &&
       (readNumber(s.values.get('rotation')) ?? 0) % 360 !== 0
     )
       out.push('the rotation');
-    if (isOn(s, 'flipH') || isOn(s, 'flipV')) out.push('the flip');
+    if (kind === 'group' && (isOn(s, 'flipH') || isOn(s, 'flipV')))
+      out.push('the flip');
     const direction = s.values.get('direction');
     if (direction && direction !== 'east') out.push(`direction=${direction}`);
-    if (isOn(s, 'dashed')) out.push('the dashed outline');
     const lp = s.values.get('labelPosition');
     const vp = s.values.get('verticalLabelPosition');
     if ((lp && lp !== 'center') || (vp && vp !== 'middle'))
@@ -729,7 +745,6 @@ const DROPPED_KEYS: Readonly<Record<string, string>> = {
   'the gradient': 'gradientColor',
   'the rotation': 'rotation',
   'the flip': 'flipH',
-  'the dashed outline': 'dashed',
   'the label placed outside the shape': 'labelPosition',
   'the animation': 'flowAnimation',
   'the fill opacity': 'fillOpacity',
@@ -771,16 +786,34 @@ function opacityOf(s: Style, key: string): number {
 export const DRAWIO_SHADOW = 'low';
 
 /** The whole cell's look: its `opacity` as the element's, and for a node
- *  or a frame its `shadow`. */
+ *  or a frame its `shadow` and its dashed outline (`dashed=1`, drawn in
+ *  the theme's dash, or its dot when `dashPattern` is one of dots). */
 function looks(
   s: Style,
-  into: { opacity?: number; shadow?: string },
-  shadow: boolean
+  into: {
+    opacity?: number;
+    shadow?: string;
+    dash?: boolean;
+    dashStyle?: DashStyle;
+  },
+  box: boolean
 ): void {
   const opacity = readNumber(s.values.get('opacity'));
   if (opacity !== undefined && opacity < 100)
     into.opacity = Math.round(Math.max(0, opacity)) / 100;
-  if (shadow && isOn(s, 'shadow')) into.shadow = DRAWIO_SHADOW;
+  if (box && isOn(s, 'shadow')) into.shadow = DRAWIO_SHADOW;
+  if (box && isOn(s, 'dashed')) {
+    into.dash = true;
+    if (dotted(s)) into.dashStyle = 'dotted';
+  }
+}
+
+/** Whether a dashed cell's `dashPattern` is one of dots, as draw.io's
+ *  own dotted patterns (`1 1`, `1 2`, `1 4`) are: draw.io counts it in
+ *  the line's widths. */
+function dotted(s: Style): boolean {
+  const pattern = s.values.get('dashPattern');
+  return pattern !== undefined && isDotPattern(pattern, 1);
 }
 
 /** draw.io's label inset, as a node's padding: `spacing` (2 when it is
@@ -949,9 +982,26 @@ function setBox(
   return b;
 }
 
+/** How draw.io writes a link to another page of its file, before the
+ *  page's id. */
+const DRAWIO_PAGE_LINK = 'data:page/id,';
+
 function readLink(r: PageReader, c: Cell): string | undefined {
   const link = c.wrapper?.attrs.get('link');
   if (link === undefined || link === '') return undefined;
+  if (link.startsWith(DRAWIO_PAGE_LINK)) {
+    // A link to another page is `#page=<id>` in a file read whole.
+    const page = r.pages?.get(link.slice(DRAWIO_PAGE_LINK.length));
+    if (page !== undefined) return pageLink(page);
+    r.w.add(
+      'unsafe-link',
+      r.pages
+        ? `${named(c)}: the link names a page the file does not have, so it was left out.`
+        : `${named(c)}: the link goes to another page of the file, which reading one page cannot keep, so it was left out. Read the file whole with fromDrawioFile to keep it.`,
+      c.raw
+    );
+    return undefined;
+  }
   if (link.length <= LIMITS.linkLength && isUsableLink(link)) return link;
   r.w.add(
     'unsafe-link',
@@ -987,6 +1037,13 @@ function readAngle(c: Cell, node: DiagramNode): void {
   if (angle !== 0) node.angle = angle;
 }
 
+/** draw.io's `flipH` and `flipV` as the node's `flipX` and `flipY`: draw.io
+ *  mirrors a shape before it turns it, as the document does. */
+function readFlips(c: Cell, node: DiagramNode): void {
+  if (isOn(c.style, 'flipH')) node.flipX = true;
+  if (isOn(c.style, 'flipV')) node.flipY = true;
+}
+
 /** The runs of a cell's label on its element, fitted to the label the
  *  element was given (cut, or joined with others, it may differ). */
 function withRuns(
@@ -1005,6 +1062,7 @@ function readNode(r: PageReader, c: Cell): DiagramNode {
   if (label) node.label = label;
   const b = setBox(r, c, node);
   readAngle(c, node);
+  readFlips(c, node);
   if (c.role === 'box') {
     if (isOn(c.style, 'rounded')) node.shape = 'round';
     const rows = rowsOf(r, c);
@@ -1427,7 +1485,10 @@ function readEdge(
   if (toHead !== undefined && toHead !== 'solid') edge.toHead = toHead;
   const fromHead = headOf(r, c, 'start');
   if (fromHead !== undefined && fromHead !== 'none') edge.fromHead = fromHead;
-  if (isOn(s, 'dashed')) edge.dash = true;
+  if (isOn(s, 'dashed')) {
+    edge.dash = true;
+    if (dotted(s)) edge.dashStyle = 'dotted';
+  }
 
   const points = g?.children.find(
     p => p.name === 'Array' && p.attrs.get('as') === 'points'

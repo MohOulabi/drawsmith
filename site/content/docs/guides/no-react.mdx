@@ -60,6 +60,7 @@ npm install @drawsmith/dom @drawsmith/core
 - **The clipboard.** Copy, cut and paste work on the element, and a paste takes Drawsmith JSON, Mermaid, PlantUML or draw.io. `onClipboard` is told what each did. `clipboard: false` turns it off for an app with its own. `attachClipboard`, `addBeside` and `replaceDoc` are the parts to build one from.
 - **Snapping.** `snapping` takes `{ distance, align, spacing, sameSize }`, each switch on unless `false`, or `false` for none. Holding Cmd, or Ctrl off a Mac, turns it off for one drag.
 - **In a page that scrolls.** `pressToPan: true` leaves the wheel to the page until someone presses the element. Escape or a press outside gives the page its scroll back, and Ctrl or Cmd with the wheel zooms at any time. The element carries `data-drawsmith-press-to-pan`, and `data-drawsmith-engaged` while it pans, for a hint of your own.
+- **On a phone.** `readableFit: 12` opens a diagram too wide to read when fitted whole with its labels at 12 pixels, from its reading start, and people pan to the rest ([`readableFit`](/docs/learn/glossary#readable-fit)).
 - **Only a picture.** A page with no editing needs only `renderDiagram` from `@drawsmith/core/render`, and no session ([Draw on the server](/docs/guides/server)).
 
 ## What this does not do

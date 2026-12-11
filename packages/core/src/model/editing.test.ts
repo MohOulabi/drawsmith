@@ -26,19 +26,25 @@ function doc(
 
 const PLAIN: DocEditing = {
   byPosition: true,
+  bySize: true,
   model: null,
+  drawnAs: null,
   bends: true,
   ends: true,
 };
 const MIND_MAP: DocEditing = {
   byPosition: false,
+  bySize: false,
   model: 'mindmap',
+  drawnAs: 'mindmap',
   bends: false,
   ends: false,
 };
 const SEQUENCE: DocEditing = {
   byPosition: false,
+  bySize: false,
   model: 'sequence',
+  drawnAs: 'sequence',
   bends: false,
   ends: true,
 };
@@ -64,7 +70,9 @@ describe('editingOf', () => {
       expect(editingOf(doc(kind, 'tree'), null)).toEqual(PLAIN);
       expect(editingOf(doc(kind, 'custom:lanes'), null)).toEqual({
         byPosition: true,
+        bySize: true,
         model: 'custom:lanes',
+        drawnAs: null,
         bends: true,
         ends: true,
       });

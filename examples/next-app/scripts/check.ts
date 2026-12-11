@@ -10,11 +10,18 @@
 // - the server-drawn page lays nothing out again in the browser, and the
 //   browser-drawn page lays out in a worker;
 // - pan and zoom work after hydration, the keyboard walks the nodes in
-//   reading order, and axe finds no violations, in light and dark.
+//   reading order, and axe finds no violations, in light and dark;
+// - a route sends a PNG and a PDF as they come back, a page writes a PDF,
+//   a Server Component that cannot read the PDF's fonts says what to do,
+//   and a Markdown page has its diagram drawn by the plugin named by its
+//   package's name;
+// - the first page of the docs, copied, follows a dark computer from the
+//   first paint, with and without script, in Chrome and in WebKit.
 //
 // Chrome is found at CHROME_PATH or the standard paths; without it the check
 // skips and says so. `--dev` runs against `next dev` instead of a build;
-// `--shots <dir>` keeps screenshots there.
+// `--webpack` builds with webpack in place of Turbopack; `--shots <dir>`
+// keeps screenshots there.
 //
 //   bun run check            (from examples/next-app)
 
@@ -35,6 +42,7 @@ const HERE = join(import.meta.dir, '..');
 const PORT = 3143;
 const ORIGIN = `http://localhost:${PORT}`;
 const DEV = process.argv.includes('--dev');
+const WEBPACK = process.argv.includes('--webpack');
 const chromePath = findChrome();
 if (!chromePath) {
   console.log('Chrome not found (set CHROME_PATH): Next example check SKIPPED');
@@ -59,12 +67,46 @@ if (taken) {
   process.exit(1);
 }
 
+/** The ground of each diagram on the page. */
+const GROUNDS =
+  "[...document.querySelectorAll('.drawsmith-view')].map(d => getComputedStyle(d).backgroundColor)";
+
+/** Run before the page's own scripts: keeps every ground the first diagram
+ *  is painted on, from its first frame until it has been live a while. */
+const WATCH_GROUNDS = `window.__grounds = [];
+(() => {
+  const start = performance.now();
+  const look = () => {
+    const d = document.querySelector('.drawsmith-view');
+    if (d) {
+      const g = getComputedStyle(d).backgroundColor;
+      if (window.__grounds.at(-1) !== g) window.__grounds.push(g);
+    }
+    if (performance.now() - start < 4000) requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+})();`;
+
+/** The ground the Markdown plugin's drawing gives itself. */
+const FENCE_GROUND =
+  "getComputedStyle(document.querySelector('figure.drawsmith svg')).getPropertyValue('--drawsmith-bg').trim()";
+
+/** A ground a reader sees as dark: rgb() or a hex colour. */
+const darkGround = (c: string | undefined) =>
+  !!c &&
+  (c.startsWith('#')
+    ? Number.parseInt(c.slice(1, 3), 16)
+    : Number(/\d+/.exec(c)?.[0] ?? 255)) < 80;
+
 if (!DEV) {
-  const build = Bun.spawnSync(['bunx', 'next', 'build'], {
-    cwd: HERE,
-    stdout: 'ignore',
-    stderr: 'inherit',
-  });
+  const build = Bun.spawnSync(
+    ['bunx', 'next', 'build', ...(WEBPACK ? ['--webpack'] : [])],
+    {
+      cwd: HERE,
+      stdout: 'ignore',
+      stderr: 'inherit',
+    }
+  );
   if (build.exitCode !== 0) throw new Error('next build failed');
 }
 /* With `cacheComponents` on, a page whose drawing was still waiting when
@@ -170,7 +212,9 @@ try {
   console.log(
     ((await cdp.send('Browser.getVersion')) as { product: string }).product
   );
-  console.log(DEV ? 'next dev' : 'next build and start');
+  console.log(
+    DEV ? 'next dev' : `next build${WEBPACK ? ' --webpack' : ''} and start`
+  );
 
   const errors: string[] = [];
   cdp.on('Runtime.exceptionThrown', p => {
@@ -576,6 +620,28 @@ try {
     light !== dark,
     `${light} -> ${dark}`
   );
+  // In a box that shrinks to what it holds it keeps its natural width, as
+  // an image does, and gives way to a narrower box.
+  const shrunk = await evaluate<number[]>(`(() => {
+    const d = document.querySelector('.drawsmith-static');
+    const box = document.createElement('div');
+    d.before(box);
+    const out = [];
+    for (const css of ['display:inline-block', 'display:inline-block;max-width:200px']) {
+      box.style.cssText = css;
+      box.appendChild(d);
+      const r = d.querySelector('svg').getBoundingClientRect();
+      out.push(Math.round(r.width), Math.round(r.height));
+    }
+    box.before(d);
+    box.remove();
+    return out;
+  })()`);
+  check(
+    'a static diagram in a box that shrinks to its content is drawn at its width',
+    shrunk[0] > 300 && shrunk[1] > 20 && shrunk[2] === 200 && shrunk[3] > 5,
+    `${shrunk[0]} by ${shrunk[1]}, and ${shrunk[2]} by ${shrunk[3]}`
+  );
   await shot('04-static-dark-no-script');
   errors.length = 0;
   await open('/static');
@@ -585,6 +651,197 @@ try {
     errors.length === 0,
     errors.slice(0, 3).join(' | ')
   );
+
+  // Pictures from routes, and PDF in a page and a Server Component.
+  console.log('\n/api/png, /api/pdf and /pdf (export)');
+  const png = await fetch(`${ORIGIN}/api/png`);
+  const pngBytes = new Uint8Array(await png.arrayBuffer());
+  check(
+    'a route sends the PNG as it comes back',
+    png.ok &&
+      png.headers.get('content-type') === 'image/png' &&
+      pngBytes.length > 1000 &&
+      [0x89, 0x50, 0x4e, 0x47].every((b, i) => pngBytes[i] === b),
+    `${png.status}, ${pngBytes.length} bytes`
+  );
+  const pdf = await fetch(`${ORIGIN}/api/pdf`);
+  const pdfHead = new TextDecoder().decode(
+    new Uint8Array(await pdf.arrayBuffer()).slice(0, 5)
+  );
+  const pdfSaid = (await (
+    await fetch(`${ORIGIN}/api/pdf?warnings`)
+  ).json()) as string[];
+  const toldWhatToDo = (said: readonly string[]) =>
+    said.length > 0 && said.every(w => w.includes('serverExternalPackages'));
+  /* A route under Turbopack reads the PDF's fonts and starts its shaper
+     where the bundle put them. Under webpack it cannot, and says so. This
+     example cannot list the package in serverExternalPackages: a package
+     linked from the workspace is bundled whatever that list says. */
+  if (WEBPACK)
+    check(
+      'a webpack route that cannot write the PDF says what to do',
+      !pdf.ok && toldWhatToDo(pdfSaid),
+      pdfSaid.slice(0, 1).join(' ')
+    );
+  else
+    check(
+      'a Turbopack route sends the PDF, with every font it needs',
+      pdf.ok && pdfHead === '%PDF-' && pdfSaid.length === 0,
+      `${pdfHead} ${pdfSaid.slice(0, 1).join(' ')}`
+    );
+  const serverPdf = await (await fetch(`${ORIGIN}/pdf`)).text();
+  const serverSaid =
+    serverPdf.match(/data-server-pdf[^>]*>([^<]*)/)?.[1] ?? 'no result';
+  check(
+    'a Server Component that cannot write the PDF says what to do, and the build does not wait for its fonts',
+    (DEV || PRERENDERED.includes('/pdf')) &&
+      toldWhatToDo(
+        serverSaid.split('\n').filter(line => !/^\d+ bytes$/.test(line))
+      ),
+    serverSaid.slice(0, 160)
+  );
+  errors.length = 0;
+  await open('/pdf/browser');
+  await evaluate(
+    "document.querySelector('button.switch:not([aria-pressed])').click()"
+  );
+  check(
+    'a client component writes the PDF in the page',
+    await until(
+      "/^\\d+ bytes, 0 warnings$/.test(document.querySelector('[data-browser-pdf]').dataset.browserPdf)",
+      30_000
+    ),
+    await evaluate<string>(
+      "document.querySelector('[data-browser-pdf]').dataset.browserPdf"
+    )
+  );
+  check(
+    'no console errors',
+    errors.length === 0,
+    errors.slice(0, 3).join(' | ')
+  );
+
+  // Markdown.
+  console.log('\n/guide (Markdown)');
+  const guide = await (await fetch(`${ORIGIN}/guide`)).text();
+  check(
+    'the plugin named by its package name draws the fence',
+    /<figure class="drawsmith"[^>]*>\s*<svg/.test(guide) &&
+      !guide.includes('language-mermaid'),
+    guide.includes('language-mermaid') ? 'the fence is still code' : ''
+  );
+
+  // The first page of the docs, copied, on a computer set to dark.
+  console.log('\n/plain (copied from the first page)');
+  await cdp.send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-color-scheme', value: 'dark' }],
+  });
+  await open('/plain', false);
+  const unscripted = await evaluate<string[]>(GROUNDS);
+  check(
+    "with no script, colors='system' is dark with the computer from the first paint",
+    darkGround(unscripted[0]),
+    unscripted.join(', ')
+  );
+  // A host's own rule on the diagram, put before theme.css, still wins.
+  const hosted = await evaluate<string[]>(
+    `document.head.prepend(Object.assign(document.createElement('style'), { textContent: '.diagram { --drawsmith-bg: rgb(1, 2, 3) }' })); ${GROUNDS}`
+  );
+  check(
+    "a host's stylesheet setting the variables wins over colors='system'",
+    hosted[0] === 'rgb(1, 2, 3)',
+    hosted[0] ?? ''
+  );
+  await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: WATCH_GROUNDS,
+  });
+  await open('/plain');
+  await need(
+    "document.querySelectorAll('.drawsmith-view[data-drawsmith-status=ok]').length === 2"
+  );
+  await settle();
+  const painted = await evaluate<string[]>('window.__grounds');
+  check(
+    'with the script, it is dark from the first paint and never changes',
+    painted.length === 1 && darkGround(painted[0]),
+    painted.join(' then ')
+  );
+  // as a new Next.js page is: dark by the computer's setting alone, with no
+  // class on the page
+  await evaluate("document.documentElement.classList.remove('dark', 'light')");
+  await settle();
+  const grounded = await evaluate<string[]>(GROUNDS);
+  check(
+    "colors='system' turns the diagram dark with the computer",
+    darkGround(grounded[0]) &&
+      (await evaluate<string | null>(
+        "document.querySelector('.drawsmith-view').dataset.drawsmithMode ?? null"
+      )) === 'dark',
+    grounded.join(', ')
+  );
+  check(
+    'without it the diagram takes the page, which says light',
+    !darkGround(grounded[1]),
+    grounded[1] ?? ''
+  );
+  await open('/guide', false);
+  const fence = await evaluate<string>(FENCE_GROUND);
+  check(
+    "the Markdown plugin's colors: 'system' is dark with the computer, with no script",
+    darkGround(fence),
+    fence
+  );
+  await open('/plain');
+  await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+  await shot('05-plain-dark');
+
+  // The same first paint in WebKit, Safari's engine, as Playwright builds it.
+  console.log('\n/plain in WebKit');
+  const { webkit } = await import('playwright-core');
+  if (!existsSync(webkit.executablePath()))
+    console.log(
+      "skip Playwright's WebKit build not found (from examples/checks, `bunx playwright-core install webkit` fetches it)"
+    );
+  else {
+    const browser = await webkit.launch();
+    try {
+      for (const script of [false, true]) {
+        const context = await browser.newContext({
+          colorScheme: 'dark',
+          javaScriptEnabled: script,
+        });
+        const page = await context.newPage();
+        if (script) await page.addInitScript(WATCH_GROUNDS);
+        await page.goto(`${ORIGIN}/plain`, { waitUntil: 'load' });
+        if (script)
+          await page.waitForFunction(
+            "document.querySelectorAll('.drawsmith-view[data-drawsmith-status=ok]').length === 2"
+          );
+        const seen = script
+          ? await page.evaluate<string[]>('window.__grounds')
+          : await page.evaluate<string[]>(GROUNDS);
+        check(
+          script
+            ? "with the script, colors='system' is dark from the first paint and never changes"
+            : "with no script, colors='system' is dark from the first paint",
+          (script ? seen.length === 1 : true) && darkGround(seen[0]),
+          seen.join(script ? ' then ' : ', ')
+        );
+        if (!script) {
+          await page.goto(`${ORIGIN}/guide`, { waitUntil: 'load' });
+          const fence = await page.evaluate<string>(FENCE_GROUND);
+          check(
+            "with no script, the Markdown plugin's colors: 'system' is dark",
+            darkGround(fence),
+            fence
+          );
+        }
+        await context.close();
+      }
+    } finally {
+      await browser.close();
+    }
+  }
 
   cdp.close();
 } catch (error) {

@@ -165,6 +165,66 @@ layout: 1 file, 0 written, 1 unchanged, 0 failed.
 
 Nodes that have places keep them, and the others are placed beside their neighbours. `--fresh` lays every node out again. Sequence diagrams, mind maps and trees are laid out the same way every time, so no places are written for them, and a card in a kanban column gets none, since the column places it. Only places are written: bends and label places stay as they are.
 
+## Files of pages
+
+A file of pages holds several diagrams, as tabs, each a page with an id and a name ([Files with pages](/docs/reference/files-with-pages)). The command reads one from a `.drawsmith` file, or from a `.json` file or standard input that holds one. `render` draws a picture for each page, named after the file and then the page:
+
+```console
+$ npx drawsmith render diagrams/shop.drawsmith --out img --colors light,dark
+wrote img/shop.Overview.light.svg
+wrote img/shop.Payment.light.svg
+wrote img/shop.Overview.dark.svg
+wrote img/shop.Payment.dark.svg
+render: 1 file, 4 written, 0 failed.
+```
+
+A page is named by its name, or by its id when it has none. Characters a file name cannot safely hold become `-`, and when two pages would get the same name, even in a different case, the later one gets `-2`. The names come out the same on every run.
+
+`--to pdf` writes one PDF with a page for each. A node linked to another page, with `#page=payment`, jumps to that page inside the PDF, and the pages' names are its bookmarks:
+
+```console
+$ npx drawsmith render diagrams/shop.drawsmith --to pdf --paper a4 --out img
+wrote img/shop.pdf
+render: 1 file, 1 written, 0 failed.
+```
+
+`--page` draws one page, by its id, its name or its place counted from 1, and names the picture as for a single diagram:
+
+```console
+$ npx drawsmith render diagrams/shop.drawsmith --page Payment --out img
+wrote img/shop.svg
+render: 1 file, 1 written, 0 failed.
+```
+
+A page the file does not have fails the file, and the message lists the pages:
+
+```console
+$ npx drawsmith render diagrams/shop.drawsmith --page Refunds
+diagrams/shop.drawsmith: error: No page is "Refunds". The pages are 1 "overview" ("Overview"), 2 "payment" ("Payment"). [no-page]
+render: 1 file, 0 written, 1 failed.
+```
+
+`convert` writes a file of pages to draw.io whole, every page a tab, and to Mermaid as a text for each page. A draw.io file with several tabs comes back as a file of pages, its links between tabs kept:
+
+```console
+$ npx drawsmith convert diagrams/shop.drawsmith --to drawio --out drawio
+wrote drawio/shop.drawio
+convert: 1 file, 1 written, 0 failed.
+$ npx drawsmith convert drawio/shop.drawio --to json --out back
+wrote back/shop.drawsmith
+convert: 1 file, 1 written, 0 failed.
+$ npx drawsmith convert diagrams/shop.drawsmith --to mermaid --out mermaid
+wrote mermaid/shop.Overview.mmd
+wrote mermaid/shop.Payment.mmd
+convert: 1 file, 2 written, 0 failed.
+```
+
+With `--page`, `convert` takes one page of a file of pages or of a draw.io file, and converts it as a single diagram. `--to json --page Payment` writes that page as a document.
+
+`check` checks every page, and each problem names its page before its path in the file, as in `page "payment": pages[1].doc.nodes[0].shape`. `layout --write` lays each page out and writes its places into it, and changes nothing else in the file.
+
+Standard output holds one picture, so a file of several pages read from `-` needs `--page`, unless it is written as one PDF.
+
 ## Add a font
 
 `font add` reads a TrueType, OpenType, WOFF or WOFF2 file and writes the module that measures text in it. The font here is Atkinson Hyperlegible, a free font under the SIL Open Font License, with its Regular and Bold files saved in `fonts/`. A font of your own works the same way, and the names and counts printed are then your font's:
@@ -246,6 +306,7 @@ convert: 1 file, 1 written, 0 failed, 1 warning.
 ## If it does not work
 
 - **"PNG output needs @drawsmith/export"** or **"PDF output needs harfbuzzjs"**, with exit code 2. Install the package the message names beside the command.
+- **`[page-needed]`.** A file of several pages was read from standard input or written to it, and standard output holds one picture. Pick a page with `--page`, or give `--out`.
 - **`[convert-first]` on a `.puml` or `.drawio` file.** `render`, `check` and `layout` read only Mermaid and documents. Run `convert --to json` first.
 - **Empty boxes where Chinese, Japanese or Korean text should be, and `[glyph-missing]`.** Give a font that has those characters with `--fallback-font`.
 - **`[font-unreadable]` on a PNG or PDF.** A font given with `--fallback-font` or in the font set could not be read, so its text is drawn in the next font that has it. Check the file is whole.

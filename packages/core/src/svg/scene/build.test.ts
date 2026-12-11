@@ -247,7 +247,9 @@ describe('mind map branches', () => {
       'var(--drawsmith-indigo)',
       'var(--drawsmith-emerald)',
       'var(--drawsmith-emerald)',
-      'var(--drawsmith-amber)',
+      // C is the third branch, and takes the third colour: B's own
+      // colour takes B's turn, never C's.
+      'var(--drawsmith-rose)',
       'var(--drawsmith-indigo)',
       'var(--drawsmith-indigo)',
       'var(--drawsmith-emerald)',

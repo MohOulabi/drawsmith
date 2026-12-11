@@ -192,6 +192,71 @@ describe('waypoints set while editing', () => {
     expect(ab.points).toEqual(fresh.points);
   });
 
+  it('takes the side that comes with a new place along it', async () => {
+    const { shapes, sizes } = setup();
+    const g = await laid(DOC);
+    const r = createEditRouter(DOC, g, sizes, { shapes });
+    const next: DiagramDoc = {
+      ...DOC,
+      edges: DOC.edges.map(e =>
+        e.id === 'ab'
+          ? {
+              ...e,
+              waypoints: [{ x: 200, y: 120 }],
+              toPort: 'bottom',
+              toAt: 0.8,
+            }
+          : e
+      ),
+    };
+    r.reshape(next.edges.filter(e => e.id === 'ab'));
+    r.settle();
+    const ab = r.paths().find(p => p.id === 'ab') as EdgePath;
+    // The end is at 80% of the bottom side of b, and arrives from below.
+    const b = g.nodes.find(n => n.id === 'b') as NodeBox;
+    const end = { x: b.x + 0.8 * b.w, y: b.y + b.h };
+    expect(ab.points.at(-1)).toEqual(end);
+    expect(ab.points.at(-2)).toMatchObject({ x: end.x });
+    expect((ab.points.at(-2) as Point).y).toBeGreaterThan(end.y);
+  });
+
+  it('draws ends placed a hair out of line as one straight stretch', () => {
+    // The places are written to four digits, so the two ends sit 0.004
+    // apart across the line: less than the drawing's rounding.
+    const nodes = [
+      { id: 'a', x: 0, y: 0, w: 120, h: 60 },
+      { id: 'b', x: 400, y: 10, w: 120, h: 120 },
+    ];
+    const doc: DiagramDoc = {
+      version: 1,
+      nodes,
+      edges: [{ id: 'ab', from: 'a', to: 'b' }],
+    };
+    const g = { nodes, groups: [] };
+    const sizes = { edgeLabels: [], groupTitles: [] };
+    const placed = {
+      ...doc.edges[0],
+      id: 'ab',
+      from: 'a',
+      to: 'b',
+      fromPort: 'right' as const,
+      fromAt: 0.5,
+      toPort: 'left' as const,
+      toAt: 0.1667,
+    };
+    const r = createEditRouter(doc, g, sizes);
+    r.reshape([placed]);
+    r.settle();
+    const straight = [
+      { x: 120, y: 30 },
+      { x: 400, y: 30 },
+    ];
+    expect(r.paths()[0]?.points).toEqual(straight);
+    expect(routeDoc({ ...doc, edges: [placed] }, g, sizes)[0]?.points).toEqual(
+      straight
+    );
+  });
+
   it('draws a curved edge through its new waypoints', async () => {
     const { shapes, sizes } = setup();
     const g = await laid(DOC);

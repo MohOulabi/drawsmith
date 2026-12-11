@@ -18,6 +18,7 @@ import type {
   Exporter,
   ExportGrade,
   ExportOption,
+  ExportPages,
 } from '@/components/editor/export-dialog';
 
 /** True when each type can stand for the other. */
@@ -44,3 +45,9 @@ export const PDF_CONTEXTS_MATCH: Same<ExportContext, PdfExportContext> = true;
  *  input one the dialog draws. */
 export const PDF_IS_AN_EXPORTER: PdfExporter extends Exporter ? true : false =
   true;
+
+/** An exporter that writes every page names it as the dialog reads it:
+ *  the PDF exporter's `pages` is the dialog's `ExportPages`. */
+export const PAGES_MATCH: PdfExporter extends { readonly pages: infer P }
+  ? Same<P, ExportPages>
+  : true = true;

@@ -3,6 +3,7 @@ import { markCss } from './marks';
 import { shadowVariables } from './shadows';
 import {
   type ColorMode,
+  DEFAULT_THEME,
   faintTint,
   inkTint,
   onTint,
@@ -67,12 +68,21 @@ function block(selector: string, vars: [string, string][]): string {
   return `${selector}{${vars.map(([k, v]) => `${k}:${v};`).join('')}}`;
 }
 
+/** An element whose colours follow the reader's system setting, as the
+ *  engine writes it for `colors="system"` before a script can read that
+ *  setting. Weightless, so a host's own rule on the same element and a
+ *  theme scoped by `scopedThemeCss` win over it. */
+const SYSTEM = ':where([data-drawsmith-mode="system"])';
+
 /**
  * The stylesheet published as `@drawsmith/core/theme.css`: light on `:root`
  * (and on `.light` or `[data-theme="light"]`), dark on `.dark` or
  * `[data-theme="dark"]`, so a page switches mode by setting a class on any
  * ancestor of the diagram; the same on `data-drawsmith-mode`, which the
- * engine writes on its own roots for a mode given as `colors`; followed by the rules that draw the theme's
+ * engine writes on its own roots for a mode given as `colors`; light again
+ * on `data-drawsmith-mode="system"`, and dark there when the reader's system
+ * prefers it, so such a root has the reader's colours from the first paint
+ * with no script; followed by the rules that draw the theme's
  * marks, if it has any (see `markCss`). One rule per line, so a diff of
  * the generated file reads well.
  */
@@ -98,6 +108,11 @@ export function themeCss(theme: Theme): string {
       light
     ) +
     lines('.dark,\n[data-theme="dark"],\n[data-drawsmith-mode="dark"]', dark) +
+    lines(SYSTEM, light) +
+    `@media (prefers-color-scheme: dark) {\n${lines(SYSTEM, dark)
+      .split('\n')
+      .map(l => (l ? `  ${l}` : l))
+      .join('\n')}}\n` +
     markCss(theme)
   );
 }
@@ -111,14 +126,29 @@ export function themeCss(theme: Theme): string {
  * the one of `theme.css` on the same element, whatever the order of the two
  * stylesheets. An ancestor saying light inside one saying dark is read as
  * dark. The rules that draw the theme's marks follow, under the same
- * scope (see `markCss`).
+ * scope (see `markCss`). The selection and guide colours are written only
+ * in a mode where the theme gives other ones than the default theme, so
+ * otherwise the page's own (`theme.css`, or a design system's variables)
+ * reach the editor. With `colors` set to `system`, the scope saying
+ * `data-drawsmith-mode="system"` takes the mode of the reader's system
+ * setting, as `theme.css` gives it; any other value adds nothing.
  */
-export function scopedThemeCss(theme: Theme, scope: string): string {
-  const mode = (m: ColorMode): [string, string][] => [
-    ...themeVariables(theme, m),
-    ...shadowVariables(theme, m),
-    ...editorVariables(theme, m),
-  ];
+export function scopedThemeCss(
+  theme: Theme,
+  scope: string,
+  colors?: Colors
+): string {
+  // The editor's own colours are left to the page where the theme keeps
+  // the default ones, so a design system's token for them (Lineweight's
+  // `--lw-hand`) reaches an editor drawn in any theme that chooses none.
+  const mode = (m: ColorMode): [string, string][] => {
+    const base = new Map(editorVariables(DEFAULT_THEME, m));
+    return [
+      ...themeVariables(theme, m),
+      ...shadowVariables(theme, m),
+      ...editorVariables(theme, m).filter(([k, v]) => base.get(k) !== v),
+    ];
+  };
   const dark = ':is(.dark,[data-theme="dark"],[data-drawsmith-mode="dark"])';
   return (
     block(scope, [...fontVariables(theme), ...mode('light')]) +
@@ -128,6 +158,13 @@ export function scopedThemeCss(theme: Theme, scope: string): string {
       mode('light')
     ) +
     block(`${scope}${dark}`, mode('dark')) +
+    (colors === 'system'
+      ? block(`${scope}[data-drawsmith-mode="system"]`, mode('light')) +
+        `@media (prefers-color-scheme:dark){${block(
+          `${scope}[data-drawsmith-mode="system"]`,
+          mode('dark')
+        )}}`
+      : '') +
     markCss(theme, scope)
   );
 }

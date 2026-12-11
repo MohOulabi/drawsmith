@@ -198,6 +198,7 @@ export function contextFor(
     ignorePolicy: options.ignorePolicy ?? false,
     ...(options.layouts ? { layouts: options.layouts } : {}),
     ...(options.kinds ? { kinds: options.kinds } : {}),
+    ...(options.shapes ? { shapes: options.shapes } : {}),
     ...(options.defaultLayout ? { defaultLayout: options.defaultLayout } : {}),
   };
 }

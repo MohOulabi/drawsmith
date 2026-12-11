@@ -150,6 +150,11 @@ export interface ShapeDefinition {
    *  figure with its label under it. Absent: true, the icon and the label
    *  are drawn as one block inside the shape. */
   icon?: boolean;
+  /** False when a node of this shape is never drawn mirrored, so its
+   *  `flipX` and `flipY` are ignored: a shape whose picture says nothing
+   *  mirrored, such as a card whose words and icon are its whole face.
+   *  Absent: true, the outline, parts and ports are mirrored. */
+  flips?: boolean;
   /** The category a palette lists it under. The built-ins are in
    *  `basic`, `flowchart`, `state`, `uml` or `general`; a host shape may
    *  name one of those or a category of its own. Absent: a host's own

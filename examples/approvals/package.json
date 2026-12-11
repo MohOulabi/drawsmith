@@ -1,0 +1,39 @@
+{
+  "name": "@drawsmith/example-approvals",
+  "version": "0.0.0",
+  "private": true,
+  "description": "An approval flow on the Lineweight editor and @drawsmith/workflow: a request routed by its amount, a person who approves or rejects, a reminder on a timer, a budget check in parallel and a join that waits, the result recorded; the run held at the person and resumed from the page (port 3158).",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "type-check": "tsc --noEmit && tsc --noEmit -p scripts",
+    "test": "vitest run",
+    "check": "vitest run && run-checks check.ts",
+    "check:webkit": "run-checks check.ts --engine webkit"
+  },
+  "dependencies": {
+    "@drawsmith/core": "workspace:*",
+    "@drawsmith/icons": "workspace:*",
+    "@drawsmith/react": "workspace:*",
+    "@drawsmith/registry": "workspace:*",
+    "@drawsmith/workflow": "workspace:*",
+    "@fontsource-variable/fustat": "^5.3.0",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7"
+  },
+  "devDependencies": {
+    "@drawsmith/checks": "workspace:*",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/bun": "^1.4.4",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.8",
+    "vitest": "^4.1.10"
+  }
+}
