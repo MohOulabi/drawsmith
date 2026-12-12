@@ -28,25 +28,38 @@ Save this file in your project, where your assistant reads its instructions: `AG
 Docs: <site-url>/llms.txt lists every page. Each page has a Markdown
 version at its address with `.md` added. Read the page for the task
 before writing code, and copy its files rather than guessing props.
+When a page's first line says which app its code is for, files under a
+heading In Next.js are for Next.js, and the rest are a React app made
+with Vite.
 
 ## Setup
 - The packages need React 19 and React DOM 19. Their peer is `^19`,
   so they do not install into a React 18 app.
 - Import `@drawsmith/core/theme.css` and `@drawsmith/core/fonts.css`
-  once, in the root layout. Without `theme.css` a diagram is drawn
-  in plain black. Without `fonts.css` labels are drawn in another font
-  than they were measured in, and no longer fit their boxes as meant.
+  once. Without `theme.css` a diagram is drawn in plain black. Without
+  `fonts.css` labels are drawn in another font than they were measured
+  in, and no longer fit their boxes as meant.
+
+### In a Vite app
+- Import the two stylesheets in `src/main.tsx`, never in a component.
+- Vite's dev server needs `optimizeDeps: { exclude: ['@drawsmith/core'],
+  include: ['@drawsmith/core > elkjs/lib/elk.bundled.js'] }`, or layout
+  runs on the main thread. A production build needs nothing.
+- A Vite app has no server. Save to our own server with `fetch`, and in
+  development proxy `/api` to it in `vite.config.ts`.
+
+### In Next.js
+- Import the two stylesheets in the root layout. Next.js needs no
+  other setting for showing, editing or saving.
 - `'use client'`: the client entries are marked already, so a Server
   Component may render `<Diagram source={text} />` as it is. Add
   `'use client'` only to a file of ours that calls a hook, keeps state
   or passes a function as a prop (`onChange`, `onNodeClick`,
-  `renderNode`). Never add it to an async page or to a file that
-  exports `metadata` or `generateStaticParams`: those must stay on the
-  server. A page that awaits `params` renders an editor from a client
-  file of its own.
-- Vite's dev server needs `optimizeDeps: { exclude: ['@drawsmith/core'],
-  include: ['@drawsmith/core > elkjs/lib/elk.bundled.js'] }`, or layout
-  runs on the main thread. Next.js needs nothing more.
+  `renderNode`). Vite ignores the line, so keep it on such files in
+  either app. Never add it to an async page or to a file that exports
+  `metadata` or `generateStaticParams`: those must stay on the server.
+  A page that awaits `params` renders an editor from a client file of
+  its own.
 
 ## Which entry runs where
 - In the browser: `Diagram` from `@drawsmith/react`. Editing:
@@ -77,16 +90,19 @@ before writing code, and copy its files rather than guessing props.
   `coerceDoc(json).doc` from `@drawsmith/core` first. It always gives a
   valid document and lists what it repaired in `notes`. Write no checks
   of our own.
-- `Diagram` takes Mermaid text as `source` or a document as `doc`.
-  `EditorRoot` takes a document only. To edit Mermaid, read it with
-  `fromMermaid(text)` from `@drawsmith/core/mermaid` and use its `doc`
-  when `status` is `'ok'`.
+- `Diagram` takes Mermaid text, or a document written as JSON text,
+  as `source`, or a document as `doc`. `EditorRoot` opens a document.
+  To edit Mermaid, read it with `fromMermaid(text)` from
+  `@drawsmith/core/mermaid` and use its `doc` when `status` is `'ok'`.
+  To write a model's answer into an editor as it arrives, give
+  `EditorRoot` the text so far as `source` with `streaming` true.
 
 ## Results and errors
 - These never throw. They return a result with a `status`, so check
   `status === 'ok'` before reading `svg`, `png`, `pdf` or `doc`:
   `renderDiagram`, `renderDiagramPng` (`@drawsmith/export/node`),
-  `renderDiagramPdf`, `fromMermaid`, `fromDrawio`, `fromPlantUML`.
+  `renderDiagramPdf`, `fromMermaid`, `fromDrawio`, `fromPlantUML`,
+  `fromJson`.
 - These throw, so call them in `try`: `renderPng` in every export
   entry, `renderPdf`, and any editing hook called outside `EditorRoot`.
 - Colours have three defaults. `Diagram` uses `'page'`, the page's
@@ -130,9 +146,10 @@ Each prompt names the page it follows, so the assistant reads the page first. Fi
 ### Add a diagram to a page
 
 ```md
-Add a Drawsmith diagram to [the page, such as app/page.tsx]. First read
-<site-url>/docs/guides/diagram.md and follow it: install the two
-packages, import the two stylesheets once in my root layout, and render
+Add a Drawsmith diagram to [the component, such as src/App.tsx]. First
+read <site-url>/docs/learn/show-a-diagram.md and follow it: install the
+two packages, import the two stylesheets once in src/main.tsx (in the
+root layout if this is a Next.js app), and render
 `Diagram` with this Mermaid as its `source`: [your Mermaid]. Keep the rest of
 my page as it is. When you finish, list the files you changed and the
 install command.
@@ -141,13 +158,14 @@ install command.
 ### Add an editor that saves to my server
 
 ```md
-Add a Drawsmith diagram editor at [the page, such as /edit] that saves to
-my server through [my API, for example PUT /api/diagram]. First read
-<site-url>/docs/learn/save-to-your-server.md and use its files, the change
-to my root layout included. If I want the whole ready-made editor rather
-than a canvas with a few buttons, follow
-<site-url>/docs/guides/ready-made-editor.md instead. Its
-`lib/diagram-store.ts` is a stand-in: keep `readDiagram` and
+Add a Drawsmith diagram editor to [the component, such as src/App.tsx]
+that saves to my server through [my API, for example PUT /api/diagram].
+First read <site-url>/docs/learn/save-to-your-server.md and use its
+files: the client files in my app, the files under server/ on my
+server, and the files under In Next.js if this is a Next.js app. If I
+want the whole ready-made editor rather than a canvas with a few
+buttons, follow <site-url>/docs/guides/ready-made-editor.md instead. Its
+`server/diagram-store.ts` is a stand-in: keep `readDiagram` and
 `writeDiagram` and call my database in them, and keep the check
 `source !== 'layout'` in the change handler so that opening a diagram
 writes nothing. When you finish, list the files you created or changed.
@@ -159,7 +177,7 @@ writes nothing. When you finish, list the files you created or changed.
 Make every Drawsmith diagram in this app match my brand: [colours, font,
 corners]. First read <site-url>/docs/guides/theme.md. Set the colours
 as the `--drawsmith-` variables on an element round the diagrams, as the
-page does. Make one theme with `createTheme` from `@drawsmith/core/svg` for
+page does. Make one theme with `createTheme` from `@drawsmith/core/theme` for
 sizes and corners, once, outside any component, and pass it to each
 `Diagram` as `theme`. Keep light and dark working. When you finish, list
 the variables you set.
@@ -167,7 +185,7 @@ the variables you set.
 
 ## What to check in what comes back
 
-- The two stylesheets are imported once, at the root.
+- The two stylesheets are imported once, in `src/main.tsx` or the root layout.
 - Documents use `from` and `to` on edges, and JSON from outside passes through `coerceDoc`.
 - Hooks sit in a child of `EditorRoot`, and a `Canvas` has the height you want.
-- No file that renders a page on the server starts with `'use client'`.
+- In Next.js, no file that renders a page on the server starts with `'use client'`.

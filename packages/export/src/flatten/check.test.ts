@@ -15,10 +15,10 @@ describe('checkFlatSvg', () => {
 
   it('names everything a strict renderer would draw wrongly', () => {
     const problems = checkFlatSvg(
-      `<svg ${NS} class="drawsmith-diagram" style="--drawsmith-bg:#fff;direction:rtl">` +
+      `<svg ${NS} class="drawsmith-diagram" style="--drawsmith-background:#fff;direction:rtl">` +
         '<style>.a{fill:red}</style>' +
         '<marker id="m" orient="auto-start-reverse"><path d="M0,0" fill="context-stroke"/></marker>' +
-        '<path d="M0,0" fill="var(--drawsmith-bg)" stroke="color-mix(in oklab, red, blue)"/>' +
+        '<path d="M0,0" fill="var(--drawsmith-background)" stroke="color-mix(in oklab, red, blue)"/>' +
         '<path d="M0,0" fill="oklch(0.5 0.1 200)"/>' +
         '<foreignObject width="1" height="1"/>' +
         '<text font-family="system-ui" font-weight="550">a</text>' +
@@ -27,7 +27,7 @@ describe('checkFlatSvg', () => {
     );
     expect(problems).toEqual([
       '<svg>: class="drawsmith-diagram"',
-      '<svg>: custom property --drawsmith-bg',
+      '<svg>: custom property --drawsmith-background',
       '<svg>: direction rtl',
       '<style>: element left in',
       '<marker>: orient auto-start-reverse',

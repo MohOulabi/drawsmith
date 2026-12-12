@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { createTheme } from '@drawsmith/core/svg';
+import { createTheme } from '@drawsmith/core/theme';
 import { cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Diagram } from './diagram';

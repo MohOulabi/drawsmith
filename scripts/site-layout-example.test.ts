@@ -69,6 +69,7 @@ describe('the grid layout of the docs', () => {
     expect(out.notes).toEqual([
       {
         code: 'custom-layout-note',
+        severity: 'warning',
         message: 'The grid drew 3 of 4 lines itself. The router drew the rest.',
       },
     ]);
@@ -94,6 +95,7 @@ describe('the grid layout of the docs', () => {
   it('says what an editor may offer', () => {
     expect(editingOf(steps('a', 'b'), null, OPTIONS)).toEqual({
       byPosition: false,
+      bySize: false,
       model: 'custom:grid',
       drawnAs: null,
       bends: false,

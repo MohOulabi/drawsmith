@@ -3,7 +3,7 @@
 import { overlaps } from '../geometry/rect';
 import { groupedOf, isSequenceCanvas } from '../kinds/find';
 import type { Kind } from '../kinds/kind';
-import { isStack, stackOf } from '../model/stack';
+import { stackOf } from '../model/stack';
 import type { DiagramDoc, Id } from '../model/types';
 import type { GroupContent, Op } from '../ops/types';
 import { boxOf, type DrawnBoxes, type DrawnBoxesArgs } from './boxes';
@@ -29,6 +29,7 @@ import {
   stacked,
   stepped,
 } from './sides';
+import { addStackAfter } from './stack-members';
 import type { Command, CommandContext, CommandResult } from './types';
 
 const NOTHING: CommandResult = { ops: [] };
@@ -93,10 +94,11 @@ export const FRAME_TITLE = 'Frame';
  * as `group` takes them, but one node is enough: a frame round a single
  * thing is a container for what comes next.
  *
- * With one stacking frame selected that is a member of a stack running
- * `across` (a column of a board), it adds an empty frame after it in that
- * stack instead, stacking by the same rule and with an empty title, and
- * selects that. With one swimlane selected (`lanesOf`), it adds an empty
+ * With one stacking frame selected that is a member of a stack (a column
+ * of a board, a timeline's period or section, a journey's stage), it adds
+ * an empty frame after it in that stack instead, stacking by the same
+ * rule, drawn and styled as it is and with an empty title, and selects
+ * that (`addStackAfter`). With one swimlane selected (`lanesOf`), it adds an empty
  * lane after it in the same way, the lanes after it moving along to make
  * room.
  */
@@ -106,26 +108,9 @@ export const frameSelection: Command<GroupArgs> = (ctx, args) => {
   const one = units.length === 1 ? lookup(ctx.doc, units[0] as Id) : undefined;
   const lanes = one?.kind === 'group' ? lanesOf(ctx.doc, one.el.id) : undefined;
   if (one && lanes) return addLane(ctx, one.el.id, lanes, args.boxes);
-  const row = one ? stackOf(ctx.doc, one.el.id) : undefined;
-  if (
-    one?.kind === 'group' &&
-    isStack(one.el) &&
-    row?.layout?.axis === 'across'
-  ) {
-    if (isLocked(ctx, row.id)) return NOTHING;
-    const id = args.group?.id ?? ctx.newId('group');
-    const groups = ctx.doc.groups ?? [];
-    const at = groups.findIndex(g => g.id === one.el.id) + 1;
-    const group: GroupContent = {
-      label: '',
-      ...args.group,
-      id,
-      group: row.id,
-      layout: { ...one.el.layout, name: 'stack' },
-    };
-    const op: Op = { op: 'add', group };
-    if (at < groups.length) op.at = at;
-    return { ops: [op], select: [id] };
+  if (one?.kind === 'group') {
+    const next = addStackAfter(ctx, one.el.id, args.group);
+    if (next) return next;
   }
   return wrap(ctx, units, { label: FRAME_TITLE, ...args.group });
 };
@@ -205,8 +190,8 @@ export const setFrame: Command<SetFrameArgs> = (ctx, args) => {
   return { ops };
 };
 
-/** Arguments of `renameGroup`. */
-export interface RenameGroupArgs {
+/** Arguments of `relabelGroup`. */
+export interface RelabelGroupArgs {
   /** The group. */
   id: Id;
   /** Its new title, trimmed; empty clears it. */
@@ -215,7 +200,7 @@ export interface RenameGroupArgs {
 
 /** Sets a group's title (its `label`, drawn on the frame), unless the
  *  group is locked (`lockedBy`). */
-export const renameGroup: Command<RenameGroupArgs> = (ctx, args) => {
+export const relabelGroup: Command<RelabelGroupArgs> = (ctx, args) => {
   const found = lookup(ctx.doc, args.id);
   const label = args.label.trim();
   if (

@@ -5,7 +5,7 @@
 
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { Pack } from '@drawsmith/core/svg';
+import type { Pack } from '@drawsmith/core';
 import { UsageError } from './args';
 
 const LISTS = ['shapes', 'layouts', 'kinds', 'rules', 'commands'] as const;

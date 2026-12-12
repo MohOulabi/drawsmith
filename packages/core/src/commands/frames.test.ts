@@ -46,6 +46,63 @@ describe('setGroup', () => {
     undoable(FRAMES, setGroup, { group: 'f1' }, ['a', 'b']);
   });
 
+  it('gives a member moved between stacks the colour of the stack it joins', () => {
+    const periods: DiagramDoc = doc({
+      nodes: [
+        { id: 'e0', label: 'Plain', group: 'p0', style: { color: 'teal' } },
+        { id: 'e1', label: 'Mine', group: 'p0', style: { color: 'rose' } },
+        { id: 'e2', label: 'None', group: 'p0' },
+        { id: 'e3', label: 'Later', group: 'p1', style: { color: 'amber' } },
+      ],
+      edges: [],
+      groups: [
+        {
+          id: 'board',
+          frame: false,
+          layout: { name: 'stack', axis: 'across' },
+        },
+        {
+          id: 'p0',
+          group: 'board',
+          layout: { name: 'stack' },
+          style: { color: 'teal', header: true },
+        },
+        {
+          id: 'p1',
+          group: 'board',
+          layout: { name: 'stack' },
+          style: { color: 'amber' },
+        },
+        { id: 'p2', group: 'board', layout: { name: 'stack' } },
+      ],
+    });
+    const colour = (d: DiagramDoc, id: string) =>
+      d.nodes.find(n => n.id === id)?.style?.color;
+    // Its period's colour follows it, a colour of its own stays.
+    const moved = pure(periods, setGroup, {
+      ids: ['e0', 'e1', 'e2'],
+      group: 'p1',
+    });
+    expect(colour(moved.doc, 'e0')).toBe('amber');
+    expect(colour(moved.doc, 'e1')).toBe('rose');
+    expect(colour(moved.doc, 'e2')).toBeUndefined();
+    // Into a stack with no colour it wears none, and with none it takes
+    // none on its next move.
+    const plain = pure(periods, setGroup, { ids: ['e3'], group: 'p2' });
+    expect(plain.doc.nodes.find(n => n.id === 'e3')?.style).toBeUndefined();
+    const back = pure(plain.doc, setGroup, { ids: ['e3'], group: 'p0' });
+    expect(colour(back.doc, 'e3')).toBeUndefined();
+    // Within its own stack, or out of every stack, nothing changes colour.
+    const turn = pure(periods, setGroup, {
+      ids: ['e0'],
+      group: 'p0',
+      index: 2,
+    });
+    expect(colour(turn.doc, 'e0')).toBe('teal');
+    undoable(periods, setGroup, { ids: ['e0', 'e1'], group: 'p1' }, []);
+    undoable(periods, setGroup, { ids: ['e3'], group: 'p2' }, []);
+  });
+
   it('nests a frame in another', () => {
     const r = pure(FRAMES, setGroup, { ids: ['f2'], group: 'f1' });
     expect(r.doc.groups?.find(g => g.id === 'f2')?.group).toBe('f1');

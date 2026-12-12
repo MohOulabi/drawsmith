@@ -61,6 +61,7 @@ Change `lib/roadmap.ts`, `lib/roadmap-commands.ts` and `app/roadmap/roadmap-edit
 - **Editor actions in the menu.** A row may give `action` in place of a command, one of the editor's own selection actions.
 - **Sections.** An inspector row may name a `section`, the heading it stands under.
 - **A row that can be reset.** `isSet` makes a row show Set or Automatic, with a Reset that writes null.
+- **In an editor of your own.** The ready-made editor draws the menu and inspector rows for you. In an editor built from `EditorRoot` and `Canvas`, [`useKindMenu`](/docs/reference/react-edit/hooks#useKindMenu) gives the menu rows for the selection and [`useKindPanel`](/docs/reference/react-edit/hooks#useKindPanel) the inspector rows, each with its value and a setter that runs the row's command. Both give nothing while the selection lies outside a roadmap.
 
 ## What this does not do
 

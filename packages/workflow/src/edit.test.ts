@@ -18,7 +18,7 @@ import { defineSteps } from '@drawsmith/workflow';
 import {
   DELETE_AND_JOIN,
   deleteAndJoin,
-  joinedDelete,
+  deleteAndJoinKindCommand,
 } from '@drawsmith/workflow/edit';
 import { describe, expect, it } from 'vitest';
 
@@ -249,7 +249,7 @@ describe('deleteAndJoin', () => {
     store.select(['a1']);
     runCommand(store, COMMANDS, DELETE_AND_JOIN, {});
     expect(store.getState().doc).toEqual(chain(2));
-    expect(DELETE_AND_JOIN).toBe('custom:workflow/delete-and-join');
+    expect(DELETE_AND_JOIN).toBe('custom:workflow/deleteAndJoin');
   });
 });
 
@@ -258,7 +258,7 @@ describe('the workflow as a kind', () => {
   const KIND = defineKind({
     extends: stepTypes.kind,
     name: stepTypes.kind.name,
-    commands: { deleteElements: joinedDelete },
+    commands: { deleteElements: deleteAndJoinKindCommand },
   });
 
   /** `chain(n)` as a document of the workflow's kind. */

@@ -1,7 +1,7 @@
 'use client';
 
 import type { PaletteKey } from '@drawsmith/core';
-import { type Swatch, type Theme, themeSwatches } from '@drawsmith/core/svg';
+import { type Swatch, type Theme, themeSwatches } from '@drawsmith/core/theme';
 import { RadioGroup as RadioGroupPrimitive } from 'radix-ui';
 import * as React from 'react';
 import { LINEWEIGHT_THEME } from '@/lib/lineweight-theme';

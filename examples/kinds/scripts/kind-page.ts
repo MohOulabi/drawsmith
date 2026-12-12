@@ -35,7 +35,7 @@ export const SESSION = 'window.editPage.canvases[0].getSession()';
  * them: read from the picture's own elements, never from the document.
  */
 export function drawnOrder(kind: 'node' | 'edge', axis: 'x' | 'y'): string {
-  return `[...document.querySelectorAll('#editor g.drawsmith-${kind}[data-drawsmith-kind=${kind}]')].map(g => [g.getAttribute('data-drawsmith-id'), g.getBBox().${axis}]).sort((a, b) => a[1] - b[1]).map(p => p[0]).join()`;
+  return `[...document.querySelectorAll('#editor g[data-drawsmith-part=${kind}][data-drawsmith-kind=${kind}]')].map(g => [g.getAttribute('data-drawsmith-id'), g.getBBox().${axis}]).sort((a, b) => a[1] - b[1]).map(p => p[0]).join()`;
 }
 
 export interface KindPage {

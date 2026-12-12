@@ -53,6 +53,12 @@ import type {
 } from '@drawsmith/core';
 import { isUsableLink, LIMITS } from '@drawsmith/core';
 import {
+  isSeated,
+  lockedBy,
+  readRows,
+  writeRows,
+} from '@drawsmith/core/document';
+import {
   addNode,
   addRow,
   ancestors,
@@ -69,22 +75,18 @@ import {
   setRunStyle,
 } from '@drawsmith/core/edit';
 import {
-  DEFAULT_THEME,
-  isSeated,
   isTurned,
-  lockedBy,
   measure,
   normalAngle,
   ownElements,
   type RowBox,
-  readRows,
   resizedAbout,
   type Scene,
   type SceneElement,
   type SceneText,
   type TextBlock,
-  writeRows,
 } from '@drawsmith/core/svg';
+import { DEFAULT_THEME } from '@drawsmith/core/theme';
 import { runsFromHtml } from '../../clipboard/html-runs';
 import { typesCharacter } from '../../keys/chord';
 import { DEFAULT_LABELS, type Labels, regionWords } from '../../labels';
@@ -666,7 +668,7 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
       background:
         o.kind === 'node' && !o.cell
           ? null
-          : (o.backing ?? 'var(--drawsmith-bg)'),
+          : (o.backing ?? 'var(--drawsmith-background)'),
     });
     const style = (lookup(doc(), o.id)?.el as DiagramNode | undefined)?.style;
     // A cell is plain text: no looks, and no line through or under it.
@@ -885,7 +887,8 @@ export const createTextEdit = (ctx: GestureContext): TextGesture => {
           const inner = fillOf(el.children);
           if (inner) return inner;
         } else if (el.type === 'path' && el.fill && el.fill !== 'none')
-          return el.fill;
+          // A gradient as its first stop, the colour after its reference.
+          return el.fill.replace(/^url\([^)]*\)\s*/, '') || null;
       }
       return null;
     };

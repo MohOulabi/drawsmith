@@ -1,7 +1,7 @@
 'use client';
 
 import type { Geometry } from '@drawsmith/core';
-import { backdropIds } from '@drawsmith/core/svg';
+import { backdropIds } from '@drawsmith/core/document';
 import {
   useDiagramStore,
   useEditorSession,

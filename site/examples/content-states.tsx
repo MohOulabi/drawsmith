@@ -1,6 +1,6 @@
 'use client';
 
-import type { NodeSizer } from '@drawsmith/core/svg';
+import type { NodeSizer } from '@drawsmith/core';
 import type { RenderNode } from '@drawsmith/react';
 import { Canvas, EditorRoot } from '@drawsmith/react/edit';
 import { useState } from 'react';

@@ -19,12 +19,12 @@ import { fitId } from './ids';
 import { labelText } from './labels';
 import type { ReadStyle, StyleTarget } from './styles';
 import { readStyle } from './styles';
-import type { ImportWarningCode, Warnings } from './warnings';
+import type { AdapterWarningCode, Warnings } from './warnings';
 import { addWarning } from './warnings';
 
 /** Adds one warning. */
 export type Say = (
-  code: ImportWarningCode | ParseWarningCode,
+  code: AdapterWarningCode | ParseWarningCode,
   severity: 'warning' | 'info',
   message: string,
   at: Span

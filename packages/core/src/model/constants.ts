@@ -13,7 +13,7 @@ export const SCHEMA_VERSION = 1 as const;
 
 /** The built-in kinds of diagram a document may name. Hosts add their own
  *  as `custom:<name>`. */
-export const DIAGRAM_KINDS = [
+export const BUILTIN_KINDS = [
   'flowchart',
   'sequence',
   'class',
@@ -32,7 +32,7 @@ export const DIRECTIONS = ['TB', 'BT', 'LR', 'RL'] as const;
 /** Built-in layout algorithms. Hosts add their own as `custom:<name>`.
  *  `tree` came after the first release: a reader from before it keeps the
  *  value under `meta` and lays the document out with its default. */
-export const LAYOUTS = ['layered', 'radial', 'tree'] as const;
+export const BUILTIN_LAYOUTS = ['layered', 'radial', 'tree'] as const;
 
 /** The built-in rules a group may lay its members out by, which make it a
  *  region: `stack` (one after another), `layered`, `tree`, `radial` (a
@@ -150,6 +150,17 @@ export const ICON_PLACES = ['above', 'before', 'after'] as const;
 
 /** How a dashed line or outline is broken: into dashes, or into dots. */
 export const DASH_STYLES = ['dashed', 'dotted'] as const;
+
+/** How a stack's rail is drawn: one line, dashes or dots. */
+export const RAIL_STYLES = ['solid', 'dashed', 'dotted'] as const;
+
+/** Where a fill's gradient runs to from its first colour: the side of the
+ *  box its second colour reaches. */
+export const GRADIENT_DIRECTIONS = ['bottom', 'right', 'top', 'left'] as const;
+
+/** How a line is drawn where it crosses a line painted before it: a small
+ *  arc over the other line, a gap in its own line, or straight through. */
+export const EDGE_JUMPS = ['arc', 'gap', 'none'] as const;
 
 /** A side of a node's box, used to pin an edge end. */
 export const SIDES = ['top', 'right', 'bottom', 'left'] as const;

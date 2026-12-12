@@ -1,6 +1,6 @@
 {
   /* The browser checks run under Bun and drive Chrome through the shared
-     driver of examples/checks. */
+     driver of tools/checks. */
   "compilerOptions": {
     "target": "ES2023",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],

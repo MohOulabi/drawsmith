@@ -151,7 +151,7 @@ describe('a kind made from the sequence diagram', () => {
     for (const doc of [WHOLE, canvas()]) {
       const out = await renderDiagram(doc, { kinds: KINDS });
       if (out.status !== 'ok') throw new Error(out.status);
-      const stems = out.svg.match(/class="drawsmith-stem"/g) ?? [];
+      const stems = out.svg.match(/data-drawsmith-part="stem"/g) ?? [];
       expect(stems).toHaveLength(doc.nodes.length);
     }
   });

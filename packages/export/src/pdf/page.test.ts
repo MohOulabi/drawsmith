@@ -78,9 +78,9 @@ describe('the page', () => {
   it('lays the diagram on paper inside the margin, centred, never larger than itself', async () => {
     const wide = svg('<path d="M0 0 H1000 V500 H0 Z" fill="#ccc"/>', 1000, 500);
     const a4 = await renderPdf(wide, { paper: { size: 'a4' } });
-    expect([a4.width, a4.height]).toEqual(
-      [...(PAPER_SIZES.a4 as [number, number])].reverse()
-    );
+    expect([a4.width, a4.height]).toEqual([...PAPER_SIZES.a4].reverse());
+    const named = await renderPdf(wide, { paper: 'a4' });
+    expect(named.pdf).toEqual(a4.pdf);
     const content = new TextDecoder('latin1').decode(a4.pdf);
     expect(content).toContain(`/MediaBox [0 0 841.89 595.28]`);
     const portrait = await renderPdf(wide, {

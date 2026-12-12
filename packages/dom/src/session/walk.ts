@@ -24,6 +24,7 @@
 
 import type {
   DiagramDoc,
+  EditingModel,
   Geometry,
   HostLayouts,
   Id,
@@ -33,15 +34,13 @@ import type {
   Rect,
   Way,
 } from '@drawsmith/core';
+import { editingOf, regionOf, seatsMembers } from '@drawsmith/core/document';
 import {
   ancestors,
-  type EditingModel,
-  editingOf,
   lookup,
   SEQUENTIAL_IDS,
   unitOf,
 } from '@drawsmith/core/edit';
-import { regionOf, seatsMembers } from '@drawsmith/core/svg';
 import { kindInForce } from './own-kinds';
 
 /** A way the selection can move. */

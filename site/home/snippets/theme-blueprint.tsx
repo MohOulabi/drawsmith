@@ -1,5 +1,5 @@
 import type { DiagramDoc } from '@drawsmith/core';
-import { createTheme, type Theme } from '@drawsmith/core/svg';
+import { createTheme, type Theme } from '@drawsmith/core/theme';
 import { Diagram } from '@drawsmith/react';
 
 // White lines on a deep blue ground: thinner strokes, square corners,

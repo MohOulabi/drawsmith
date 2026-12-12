@@ -19,6 +19,20 @@ export const docs = defineDocs({
          names what the page uses, `runs` where its code runs. */
       packages: z.array(z.string()).optional(),
       runs: z.string().optional(),
+      /* What the page teaches sits on: the engine with no framework, the
+         editing session, React, or the ready-made editor. */
+      layer: z.enum(['engine', 'session', 'react', 'editor']).optional(),
+      /* The apps its code is for, the one its examples lead with first:
+         `[react]` a React app made with Vite, `[react, next]` that app
+         with its Next.js files under In Next.js, `[server, react]` a
+         Next.js app with its server files, the Vite app under In a Vite
+         app, `[server]` code that runs on a server or a command line,
+         `[plain]` a page made with Vite and no framework. A page without
+         it has not been written for a Vite app yet (`lib/hosts.ts`). */
+      hosts: z
+        .array(z.enum(['react', 'next', 'server', 'plain']))
+        .min(1)
+        .optional(),
     }),
     /* The date of each page's last commit, for its Markdown version's
        `updated`, so that file changes only when the page does. */

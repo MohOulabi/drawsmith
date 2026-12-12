@@ -21,7 +21,8 @@ export interface ElementCounts {
 /** What a copy, cut or paste did, as the clipboard tells it. */
 export interface ClipboardSummary extends ElementCounts {
   readonly operation: 'copy' | 'cut' | 'paste';
-  /** `refused`: the host's `onImport` or `onExport` said no. */
+  /** `refused`: the host's `onImport` or `onExport` said no, or the
+   *  store's `canChange` refused the paste or the cut. */
   readonly status: 'ok' | 'unsupported' | 'too-large' | 'error' | 'refused';
   /** For `unsupported`, the Mermaid keyword; for `error`, why. */
   readonly detail?: string | undefined;
@@ -69,7 +70,7 @@ export type BuiltinCommandName =
   | 'relabel'
   | 'removeRow'
   | 'removeWaypoint'
-  | 'renameGroup'
+  | 'relabelGroup'
   | 'reorderElement'
   | 'resize'
   | 'resizeBy'
@@ -609,7 +610,7 @@ export const DEFAULT_LABELS: Labels = {
     relabel: 'Rename',
     removeRow: 'Delete row',
     removeWaypoint: 'Remove bend',
-    renameGroup: 'Rename group',
+    relabelGroup: 'Rename group',
     reorderElement: 'Reorder element',
     resize: 'Resize',
     resizeBy: 'Grow or shrink',
@@ -783,7 +784,7 @@ export const DEFAULT_LABELS: Labels = {
     relabel: w => (w.value ? `Renamed ${w.value}` : `Cleared ${els(w)}`),
     removeRow: w => `Deleted a row from ${or(w.name, 'a box')}`,
     removeWaypoint: () => 'Removed a bend',
-    renameGroup: w =>
+    relabelGroup: w =>
       w.value ? `Renamed ${w.value}` : `Cleared the title of ${els(w)}`,
     reorderElement: w => `Reordered ${els(w)}`,
     resize: w =>
@@ -1052,7 +1053,7 @@ export function kindCommandWord(
 }
 
 /** Counts of each kind of element among `ids`, by `kindOf`. */
-export function countKinds(
+export function countElements(
   ids: readonly string[],
   kindOf: (id: string) => 'node' | 'edge' | 'group' | 'frame' | undefined
 ): ElementCounts {

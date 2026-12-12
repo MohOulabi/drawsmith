@@ -22,6 +22,17 @@ The rows of a table or a class box are typed in on the canvas, one cell at a tim
 
 A locked box, or an editor that is read only, opens no cell and says so.
 
+## Keys the ready-made editor adds
+
+The ready-made editor puts these after the bindings it is given, each only when nothing else is bound to its action. They work while the canvas or one of the editor's bars has the keys.
+
+| Keys | What it does | Action |
+| --- | --- | --- |
+| F6 | Moves the keys to the next part of the editor, such as its bar, its rail or the canvas | `nextRegion` |
+| Shift+F6 | Moves the keys to the part before | `previousRegion` |
+| Alt+F10 | Moves the keys to the bar above the selection, then the hover card, then back, when those parts are on | `focusFloating` |
+| ? | Opens the list of keyboard shortcuts, unless `shortcuts` is false | `shortcuts` |
+
 ## draw.io's keys
 
 `DRAWIO_BINDINGS` comes with the ready-made editor in `@/components/lineweight/editor/drawio-bindings`, off until you add it after the defaults: `bindings={defaults => [...defaults, ...DRAWIO_BINDINGS]}`. A later binding wins, so where one of these takes a chord the defaults use, this one is in force.

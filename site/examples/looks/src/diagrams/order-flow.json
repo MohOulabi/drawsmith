@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "kind": "flowchart",
+  "direction": "TB",
+  "nodes": [
+    {
+      "id": "placed",
+      "label": "Order placed",
+      "shape": "stadium",
+      "style": { "color": "teal" }
+    },
+    {
+      "id": "stock",
+      "label": "In stock?",
+      "shape": "diamond",
+      "style": { "color": "amber" }
+    },
+    { "id": "pay", "label": "Take payment" },
+    {
+      "id": "paid",
+      "label": "Paid?",
+      "shape": "diamond",
+      "style": { "color": "amber" }
+    },
+    { "id": "pack", "label": "Pack and ship" },
+    {
+      "id": "done",
+      "label": "Delivered",
+      "shape": "stadium",
+      "style": { "color": "teal" }
+    },
+    {
+      "id": "wait",
+      "label": "Tell the customer",
+      "style": { "color": "rose" }
+    },
+    {
+      "id": "retry",
+      "label": "Ask for another card",
+      "style": { "color": "rose" }
+    }
+  ],
+  "edges": [
+    { "id": "placed-stock", "from": "placed", "to": "stock" },
+    { "id": "stock-pay", "from": "stock", "to": "pay", "label": "yes" },
+    {
+      "id": "stock-wait",
+      "from": "stock",
+      "to": "wait",
+      "label": "no",
+      "style": { "color": "rose" }
+    },
+    {
+      "id": "wait-stock",
+      "from": "wait",
+      "to": "stock",
+      "label": "restocked",
+      "dash": true,
+      "style": { "color": "rose" }
+    },
+    { "id": "pay-paid", "from": "pay", "to": "paid" },
+    { "id": "paid-pack", "from": "paid", "to": "pack", "label": "yes" },
+    {
+      "id": "paid-retry",
+      "from": "paid",
+      "to": "retry",
+      "label": "no",
+      "style": { "color": "rose" }
+    },
+    {
+      "id": "retry-pay",
+      "from": "retry",
+      "to": "pay",
+      "dash": true,
+      "style": { "color": "rose" }
+    },
+    { "id": "pack-done", "from": "pack", "to": "done" }
+  ]
+}

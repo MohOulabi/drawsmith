@@ -1,18 +1,19 @@
 'use client';
 
 import './page-answers-saves';
+import '@drawsmith/workflow/run.css';
 import { coerceDoc } from '@drawsmith/core';
 import { useState } from 'react';
-import { WorkflowEditor as BuilderEditor } from './workflow-builder/app/workflow/workflow-editor';
-import firstFlow from './workflow-builder/workflow/order-flow.json';
-import { WorkflowEditor as ConnectionsEditor } from './workflow-connections/app/workflow/workflow-editor';
-import { WorkflowEditor as LiveEditor } from './workflow-live/app/workflow/workflow-editor';
-import { handlers as liveHandlers } from './workflow-live/workflow/handlers';
-import { WorkflowEditor as RunEditor } from './workflow-run/app/workflow/workflow-editor';
-import { handlers as runHandlers } from './workflow-run/workflow/handlers';
-import { WorkflowEditor as SaveEditor } from './workflow-save/app/workflow/workflow-editor';
-import { WorkflowEditor as StepsEditor } from './workflow-steps/app/workflow/workflow-editor';
-import stockFlow from './workflow-steps/workflow/order-flow.json';
+import firstFlow from './workflow-builder/src/workflow/order-flow.json';
+import { WorkflowEditor as BuilderEditor } from './workflow-builder/src/workflow-editor';
+import { WorkflowEditor as ConnectionsEditor } from './workflow-connections/src/workflow-editor';
+import { handlers as liveHandlers } from './workflow-live/src/workflow/handlers';
+import { WorkflowEditor as LiveEditor } from './workflow-live/src/workflow-editor';
+import { handlers as runHandlers } from './workflow-run/src/workflow/handlers';
+import { WorkflowEditor as RunEditor } from './workflow-run/src/workflow-editor';
+import { WorkflowEditor as SaveEditor } from './workflow-save/src/workflow-editor';
+import stockFlow from './workflow-steps/src/workflow/order-flow.json';
+import { WorkflowEditor as StepsEditor } from './workflow-steps/src/workflow-editor';
 
 /* The workflow guides' examples, each the editor of its page given the
    order flow its page reads, as the page's server would hand it over.

@@ -20,8 +20,8 @@ export function RoadmapEditor() {
       >
         {arabic ? 'Show in English' : 'Show in Arabic'}
       </button>
-      <div style={{ height: 520, marginTop: 8 }}>
-        {/* [!mark editor:13] */}
+      <div style={{ height: 740, marginTop: 8 }}>
+        {/* [!mark editor:14] */}
         <Editor
           defaultDoc={plan}
           kinds={KINDS}
@@ -29,6 +29,7 @@ export function RoadmapEditor() {
           templates={null}
           lists={false}
           minimap={false}
+          compact
           pressToPan
           // [!mark language:4] [!note Each a value made once, so the editor merges the words once.]
           dir={arabic ? 'rtl' : 'ltr'}

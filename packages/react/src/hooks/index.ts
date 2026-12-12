@@ -44,17 +44,17 @@ export {
   useEdgeEnds,
 } from './use-edge-ends';
 export {
+  type CanvasControlsValue,
   type ContextMenuValue,
-  type EditorValue,
   type NewNodeRequestValue,
   type PlaceValue,
   type ToolInfo,
   type ToolValue,
   useBusy,
+  useCanvasControls,
   useConnectionRefusal,
   useContextMenu,
   useDoubleClick,
-  useEditor,
   useEditorSession,
   useLabels,
   useMark,
@@ -68,6 +68,34 @@ export {
   type ElementListValue,
   useElementList,
 } from './use-element-list';
+export {
+  DEFAULT_EXPORT_CHOICES,
+  EXPORT_SCALES,
+  type ExportChoiceInput,
+  type ExportChoiceOption,
+  type ExportChoices,
+  type ExportColors,
+  type ExportContext,
+  type Exporter,
+  type ExporterOffer,
+  type ExportGiven,
+  type ExportGrade,
+  type ExportInput,
+  type ExportInputRow,
+  type ExportInputValue,
+  type ExportMade,
+  type ExportOption,
+  type ExportOutcome,
+  type ExportPages,
+  type ExportRequest,
+  type ExportResult,
+  type ExportScope,
+  type ExportSession,
+  type ExportValue,
+  kindExporters,
+  pictureSize,
+  useExport,
+} from './use-export';
 export {
   type FontFamilyOption,
   useDiagramWarnings,
@@ -96,6 +124,7 @@ export {
 } from './use-rows';
 export { type SelectionValue, useSelection } from './use-selection';
 export { type ShapeOption, useShapes } from './use-shapes';
+export { useShortcuts } from './use-shortcuts';
 export { useStreaming } from './use-streaming';
 export {
   MIXED,

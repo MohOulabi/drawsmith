@@ -3,9 +3,10 @@
 // component only hosts its element, draws the scene and the overlay it
 // hands out, and applies the view as a transform without rendering.
 
+import type { ShowingOptions } from '@drawsmith/core';
+import { backdropIds } from '@drawsmith/core/document';
 import type { DiagramStore, EditPolicy } from '@drawsmith/core/edit';
-import type { Scene, ShowingOptions } from '@drawsmith/core/svg';
-import { backdropIds } from '@drawsmith/core/svg';
+import type { Scene } from '@drawsmith/core/svg';
 import type { Viewport } from '@drawsmith/dom';
 import {
   type ClipboardResult,
@@ -46,6 +47,7 @@ import {
   SceneItems,
   useColorModeAttribute,
   useFarDrawing,
+  usePaintScope,
 } from '@drawsmith/react';
 import {
   ContentLayer,
@@ -58,7 +60,6 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
-  type RefObject,
   useContext,
   useEffect,
   useId,
@@ -69,7 +70,6 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { flushSync } from 'react-dom';
 import { RootContext } from '../hooks/context';
 import { givesPolicy, usePolicy, useStorePolicy } from '../parts/policy';
 import { startGlide } from './glide';
@@ -111,7 +111,7 @@ export interface CanvasHandle {
  * selection, the history and the view; it never starts a new one, and
  * neither does another `snapping` (`setSnapping`) or `feel` (`setFeel`),
  * each compared by what it says, so it may be written in place.
- * `nodeSize` is read whenever a node is measured and `stackLeaves` at each
+ * `nodeSize` is read whenever a node is measured and `stackLeavesOver` at each
  * layout. A theme's colours are given to the
  * canvas, scoped to it, in the mode `colors` says (or for `page`, the
  * mode the page sets on an ancestor). What a person may do (see
@@ -128,7 +128,8 @@ export interface CanvasProps
   store?: DiagramStore;
   /** Classes for the root element, which fills the box the host gives it.
    *  Give it a height here or in `style`; without one it is 480 pixels
-   *  tall. */
+   *  tall, and as a flex item it keeps that height unless also given
+   *  `min-height: 0`, as any flex item keeps its content's height. */
   className?: string;
   style?: CSSProperties;
   /** The accessible name. Default: the `canvas` label, `Diagram
@@ -195,7 +196,7 @@ export interface CanvasProps
 const ZOOM_STEP = 1.25;
 /** Leaves the scene's background out of a canvas showing the grid. */
 const GRID_STYLE =
-  '.drawsmith-diagram[data-drawsmith-grid] .drawsmith-background{display:none}';
+  '.drawsmith-diagram[data-drawsmith-grid] [data-drawsmith-part=background]{display:none}';
 
 const HIDDEN: CSSProperties = {
   position: 'absolute',
@@ -233,38 +234,27 @@ function useCanvasStore(props: CanvasProps): DiagramStore {
 
 const NOTHING = (): (() => void) => () => {};
 
-/** How tall a canvas is drawn when its host gives it no height. */
-const UNSIZED_HEIGHT = 480;
-
 /**
- * Whether the canvas at `root` has been laid out with a width and no
- * height, as a canvas whose host gave it none is: its children are all
- * placed over it, so it would be 0 pixels high and show nothing. Once
- * true it stays true. A canvas with no size at all (in a hidden tab or a
- * closed dialog) is not taken for one, and is looked at again when it
- * gets a size, before that is painted.
+ * The root's own height when its host gives it none, as a style sheet in
+ * the canvas's own markup, so a server's markup has it and no script
+ * changes it. Every child is placed over the root, so without this a
+ * canvas given no height would be 0 pixels high.
+ *
+ * Where the browser knows `contain-intrinsic-height`, size containment
+ * takes the root's height from it alone, never from what the root holds.
+ * Where it does not (Safari before 17), size containment would leave the
+ * root 0 pixels high, so the root is not contained and an empty block of
+ * 480 pixels stands in its flow instead. Either way the height is used
+ * only while the root's own height is `auto`: a height the host gives, a
+ * box that stretches it, or `top` and `bottom` both set, win over it; a
+ * min-height above it wins and one below it is already met. The rules
+ * are inside `:where`, so any rule of the host's wins over them. In a box
+ * with no size (a hidden tab, a closed dialog) the canvas has none
+ * either.
  */
-function useUnsized(root: RefObject<HTMLDivElement | null>): boolean {
-  const [unsized, setUnsized] = useState(false);
-  useLayoutEffect(() => {
-    const el = root.current;
-    if (!el || unsized) return;
-    const bare = () => el.clientWidth > 0 && el.clientHeight === 0;
-    if (bare()) {
-      setUnsized(true);
-      return;
-    }
-    const Observer = el.ownerDocument.defaultView?.ResizeObserver;
-    if (!Observer) return;
-    // Drawn before the browser paints the box it was just given.
-    const watch = new Observer(() => {
-      if (bare()) flushSync(() => setUnsized(true));
-    });
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, [root, unsized]);
-  return unsized;
-}
+const UNSIZED_CSS =
+  '@supports (contain-intrinsic-height:1px){:where(.drawsmith-canvas){contain:size;contain-intrinsic-height:480px}}' +
+  '@supports not (contain-intrinsic-height:1px){:where(.drawsmith-canvas)::before{content:"";display:block;height:480px}}';
 
 /** No elements: what a host's content is drawn for from far away. */
 const NONE: ReadonlySet<string> = new Set();
@@ -285,6 +275,14 @@ const NONE: ReadonlySet<string> = new Set();
  * and `@drawsmith/core/fonts.css`. The canvas is one tab stop; while it has
  * focus its keys are its own, so two canvases on a page never both react.
  * The selection is announced in a polite status region.
+ *
+ * Rendered on a server, as a client component of a Next.js page is, it
+ * draws nothing: the session that lays out and draws the document starts
+ * in the browser. The server's markup is the empty canvas at the size it
+ * will have, with `data-drawsmith-status="loading"`, which hydrates with
+ * no warning and draws once the session has its first picture. A page
+ * that must show the diagram before any script runs draws it with
+ * `ServerDiagram`.
  */
 function CanvasRoot(props: CanvasProps): ReactElement {
   const { colors, className, style, title, ref } = props;
@@ -378,14 +376,15 @@ function CanvasRoot(props: CanvasProps): ReactElement {
   const gridNow = useRef(grid);
   gridNow.current = grid;
   const gridId = useId();
+  const paintScope = usePaintScope();
   /** The last glide started, so each runs once. */
   const glided = useRef(0);
   const contentRef = useRef<HTMLDivElement>(null);
   const overRef = useRef<SVGGElement>(null);
   const nodeSize = useRef(props.nodeSize ?? own?.nodeSize);
   nodeSize.current = props.nodeSize ?? own?.nodeSize;
-  const stackLeaves = useRef(props.stackLeaves ?? own?.stackLeaves);
-  stackLeaves.current = props.stackLeaves ?? own?.stackLeaves;
+  const stackLeavesOver = useRef(props.stackLeavesOver ?? own?.stackLeavesOver);
+  stackLeavesOver.current = props.stackLeavesOver ?? own?.stackLeavesOver;
   // Read when the session starts: a later value does not start it again.
   const pressToPanAtStart = useRef(props.pressToPan === true);
   const readableAtStart = useRef(props.readableFit);
@@ -417,9 +416,6 @@ function CanvasRoot(props: CanvasProps): ReactElement {
     level: 0,
     want: 'off',
   });
-
-  const rootRef = useRef<HTMLDivElement>(null);
-  const unsized = useUnsized(rootRef);
 
   // One session per store and element; StrictMode creates and destroys a
   // first one, which lets go of everything it took.
@@ -464,8 +460,8 @@ function CanvasRoot(props: CanvasProps): ReactElement {
       ...(mergeAtStart.current ? { mergeOnDrop: true } : {}),
       ...(offNow.current ? { overlays: overlaysOf(offNow.current) } : {}),
       nodeSize: node => nodeSize.current?.(node),
-      get stackLeaves() {
-        return stackLeaves.current;
+      get stackLeavesOver() {
+        return stackLeavesOver.current;
       },
       // Asked with the session's own document, which may hold a node the
       // content layer has not been given yet, such as one just added.
@@ -746,6 +742,7 @@ function CanvasRoot(props: CanvasProps): ReactElement {
             only={only}
             swap={swap}
             shift={editor.getItemShift}
+            paintScope={paintScope}
           />
         ) : (
           // An editor never follows a link: a press on a node selects it.
@@ -754,10 +751,11 @@ function CanvasRoot(props: CanvasProps): ReactElement {
             swap={swap}
             group={MarkedGroup}
             withLinks={false}
+            paintScope={paintScope}
           />
         )
       ) : null,
-    [scene, big, only, swap, editor]
+    [scene, big, only, swap, editor, paintScope]
   );
   // Merged from far away the items are hidden, so they are left as they
   // were, not drawn again as the scene changes; they catch up, changes
@@ -787,15 +785,15 @@ function CanvasRoot(props: CanvasProps): ReactElement {
       data-drawsmith-theme={scope?.key}
       data-drawsmith-status={status}
       data-drawsmith-busy={busy || undefined}
-      ref={rootRef}
       style={{
         position: 'relative',
         overflow: 'hidden',
-        background: ground ?? 'var(--drawsmith-bg)',
+        background: ground ?? 'var(--drawsmith-background)',
         color: 'var(--drawsmith-ink)',
         ...style,
       }}
     >
+      <style data-drawsmith-unsized=''>{UNSIZED_CSS}</style>
       {scope ? <style>{scope.css}</style> : null}
       <svg
         ref={svgRef}
@@ -829,13 +827,17 @@ function CanvasRoot(props: CanvasProps): ReactElement {
           </>
         ) : null}
         <g ref={groupRef}>
-          {farDrawing ? <FarItems drawing={farDrawing} /> : null}
+          {farDrawing ? (
+            <FarItems drawing={farDrawing} paintScope={paintScope} />
+          ) : null}
           {/* The drawing is described by the editor's own announcements;
               its items are not read one by one. */}
           {/* biome-ignore lint/a11y/noAriaHiddenOnFocusable: nothing in the drawing takes focus; the canvas does */}
           <g ref={itemsRef} aria-hidden='true'>
-            {/* Inside the hidden layer: rules, not words. */}
-            <style>{FAR_STYLE}</style>
+            {/* Inside the hidden layer: rules, not words. Only once the
+                session runs, which alone sets the far levels; a server's
+                markup holds none. */}
+            {editor ? <style>{FAR_STYLE}</style> : null}
             <MarkContext.Provider value={marks}>{items}</MarkContext.Provider>
           </g>
           {custom ? null : over}
@@ -859,11 +861,6 @@ function CanvasRoot(props: CanvasProps): ReactElement {
             <g ref={overRef}>{over}</g>
           </svg>
         </>
-      ) : null}
-      {unsized ? (
-        // The host gave the canvas no height: this gives it one, and any
-        // height the host gives later wins over it.
-        <div aria-hidden='true' style={{ height: UNSIZED_HEIGHT }} />
       ) : null}
       <TextFieldLayer
         editor={editor}

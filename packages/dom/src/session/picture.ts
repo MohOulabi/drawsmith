@@ -19,37 +19,41 @@ import type {
   Point,
   Rect,
   RegionBox,
+  Rows,
+  ShapeRegistry,
   Size,
 } from '@drawsmith/core';
-import type { BoxChange } from '@drawsmith/core/routing/edit';
 import {
   anglesOf,
-  type BuildSceneOptions,
   backdropIds,
+  flipsOf,
+  isSeated,
+  readRows,
+  seatsMembers,
+  stackOf,
+} from '@drawsmith/core/document';
+import type { BoxChange } from '@drawsmith/core/routing/edit';
+import {
+  type BuildSceneOptions,
   buildScene,
   buildSceneItems,
-  DEFAULT_THEME,
   flipFields,
-  flipsOf,
   fmt,
   isFlipped,
-  isSeated,
   isTurned,
   type Measured,
   type NodeText,
   type Rotated,
   type RowBox,
-  type Rows,
-  readRows,
   rotatedBounds,
   round2,
   rowBoxes,
   type Scene,
   type SceneItem,
   sameFlips,
-  seatsMembers,
-  stackOf,
+  sceneJumps,
 } from '@drawsmith/core/svg';
+import { DEFAULT_THEME } from '@drawsmith/core/theme';
 import { carryPath, exitPoint, fixedEndShift, withSetLabel } from './carry';
 import {
   boundedFrames,
@@ -62,6 +66,10 @@ import {
 
 /** Items built again at a time by `tidy`, doubled while there is time. */
 const TIDY_BATCH = 100;
+
+/** The scene's options as the session gives them: the shapes always as
+ *  one registry, which the picture's own reading of outlines takes. */
+export type SceneOptions = BuildSceneOptions & { shapes: ShapeRegistry };
 
 /** What moving changed in a picture. */
 export interface Moved {
@@ -238,7 +246,7 @@ export class Picture {
   scene: Scene;
   /** Bumped whenever the geometry changes, for caches built from it. */
   version = 0;
-  private readonly options: BuildSceneOptions;
+  private readonly options: SceneOptions;
   private tree: FrameTree;
   /** The nesting as the document says it. */
   private base: FrameTree;
@@ -265,12 +273,16 @@ export class Picture {
   private partsAt = new Map<Id, number[]>();
   /** Elements whose items are drawn moved by a transform; see `shift`. */
   private readonly moved = new Set<Id>();
+  /** The line jumps each line is drawn with, written out, by line: a
+   *  line another line's move gave jumps or took them from is drawn
+   *  again with what changed (`withJumps`). */
+  private jumps = new Map<Id, string>();
 
   constructor(
     doc: DiagramDoc,
     measured: Measured,
     geometry: Geometry,
-    options: BuildSceneOptions,
+    options: SceneOptions,
     scene?: Scene
   ) {
     this.doc = doc;
@@ -317,7 +329,28 @@ export class Picture {
     this.index();
   }
 
+  /** The line jumps of the geometry as it is now, written out by line. */
+  private jumpsNow(): Map<Id, string> {
+    const out = new Map<Id, string>();
+    const now = sceneJumps(this.doc, this.geometry, this.options);
+    if (now) for (const [id, j] of now) out.set(id, JSON.stringify(j));
+    return out;
+  }
+
+  /** `ids` with every line whose jumps are not those it is drawn with:
+   *  a line that was not moved may cross a line that was. */
+  private withJumps(ids: ReadonlySet<Id>): ReadonlySet<Id> {
+    const now = this.jumpsNow();
+    if (now.size === 0 && this.jumps.size === 0) return ids;
+    const out = new Set(ids);
+    for (const id of new Set([...now.keys(), ...this.jumps.keys()]))
+      if (now.get(id) !== this.jumps.get(id)) out.add(id);
+    this.jumps = now;
+    return out;
+  }
+
   private index(): void {
+    this.jumps = this.jumpsNow();
     this.itemAt = new Map();
     this.partsAt = new Map();
     this.moved.clear();
@@ -1146,9 +1179,11 @@ export class Picture {
     return this.moved.size === 0;
   }
 
-  /** Builds again the scene items of `ids` from the geometry as it is now,
-   *  replacing only those. */
-  redraw(ids: ReadonlySet<Id>): void {
+  /** Builds again the scene items of `given` from the geometry as it is
+   *  now, and those of every line whose jumps changed, replacing only
+   *  those. */
+  redraw(given: ReadonlySet<Id>): void {
+    const ids = this.withJumps(given);
     if (ids.size === 0) return;
     for (const id of ids) this.moved.delete(id);
     const items = buildSceneItems(

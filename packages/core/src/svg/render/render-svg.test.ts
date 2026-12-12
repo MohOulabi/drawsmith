@@ -65,9 +65,9 @@ describe('the SVG string', () => {
   });
 
   it('can leave the background out', () => {
-    expect(svg).toContain('class="drawsmith-background"');
+    expect(svg).toContain('data-drawsmith-part="background"');
     expect(renderSvg(scene, { background: false })).not.toContain(
-      'class="drawsmith-background"'
+      'data-drawsmith-part="background"'
     );
   });
 

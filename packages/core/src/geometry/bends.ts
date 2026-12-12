@@ -17,7 +17,7 @@ import { isSide } from '../model/constants';
 import { endOf } from '../model/ends';
 import type { DiagramEdge, Id, Point, Side } from '../model/types';
 import { ROUTER_DEFAULTS } from '../router/types';
-import { centre, strictlyInside } from './rect';
+import { center, strictlyInside } from './rect';
 import type { Rect } from './types';
 
 /** Room kept round a moved box, in canvas units: the router's clearance
@@ -155,10 +155,10 @@ export function keptBends(
   const farB = b?.now ?? boxAt(e.to);
   // Without a box for the other end there is nothing to judge by.
   if (!farA || !farB) return wps;
-  const head = a ? prunedBends(wps, movedEnd(e, 'from', a), centre(farB)) : 0;
+  const head = a ? prunedBends(wps, movedEnd(e, 'from', a), center(farB)) : 0;
   const rest = wps.slice(head);
   const tail = b
-    ? prunedBends(rest.slice().reverse(), movedEnd(e, 'to', b), centre(farA))
+    ? prunedBends(rest.slice().reverse(), movedEnd(e, 'to', b), center(farA))
     : 0;
   if (head === 0 && tail === 0) return wps;
   return rest.slice(0, rest.length - tail);

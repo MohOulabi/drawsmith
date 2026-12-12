@@ -24,6 +24,7 @@ import { overlaps, union } from '../geometry/rect';
 import type { Rect } from '../geometry/types';
 import { layerSpacing } from '../layout/spacing';
 import { backdropIds } from '../model/backdrop';
+import { stackOf } from '../model/stack';
 import { isTreeDoc } from '../model/tree-doc';
 import type {
   DiagramDoc,
@@ -43,6 +44,7 @@ import {
   lookup,
   placesByPosition,
 } from './model';
+import { stackPlan } from './stack-members';
 import { treePlan } from './tree';
 import type { Command, CommandContext, CommandResult } from './types';
 
@@ -102,6 +104,9 @@ export interface ConnectedNodePlan {
   /** Ops run last: the rest of what is built with the node in a tree (a
    *  new stage's first card), a line that hangs under it now. */
   after?: Op[];
+  /** The node is a member of a stack, which places it: its `x` and `y`
+   *  only show where it lands, and the add writes neither. */
+  stacked?: true;
 }
 
 /** Whether `id` is `group` or inside it. */
@@ -215,6 +220,8 @@ export function connectedNodePlan(
   // A tree builds what it adds as its own nodes are built: a host's own
   // node, or one placed at a point, is added as asked.
   if (!plain || args.node || args.at) return plain;
+  // A member of a stack takes the next member of its stack.
+  if (stackOf(ctx.doc, plain.from)) return stackPlan(ctx, plain, args.side);
   if (!isTreeDoc(ctx.doc, plain.from, ctx)) return plain;
   return treePlan(ctx, plain, args.side, args.boxes);
 }
@@ -363,8 +370,10 @@ function clearAlong(
  * it builds as the tree's own nodes are built: a new stage or period
  * beside the node's root along the way the roots follow one another,
  * with its first card, and from any other side a child like the node's
- * children on a line like the tree's, next in a timeline's chain.
- * Nothing happens without one node to come from, when
+ * children on a line like the tree's. From a member of a stack (a
+ * timeline's event, a journey's task, a board's card) it adds the next
+ * member, like it and with no line, in the turn after it, or before it
+ * from the side that points back along the stack. Nothing happens without one node to come from, when
  * that node is locked or hidden, in sequence diagrams and mind maps, or
  * while the `connect` switch is off or `canConnect` refuses the line (asked
  * with the document holding the new node, under the id it would be given
@@ -373,7 +382,8 @@ function clearAlong(
 export const addConnectedNode: Command<AddConnectedNodeArgs> = (ctx, args) => {
   const plan = connectedNodePlan(ctx, args);
   if (!plan) return NOTHING;
-  const add: Op = { op: 'add', node: plan.node };
+  const { x: _x, y: _y, ...unplaced } = plan.node;
+  const add: Op = { op: 'add', node: plan.stacked ? unplaced : plan.node };
   if (plan.nodeAt !== undefined) add.at = plan.nodeAt;
   const ops: Op[] = [...(plan.before ?? []), add];
   if (plan.edge) {

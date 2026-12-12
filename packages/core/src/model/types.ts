@@ -11,20 +11,23 @@
 import type {
   ALIGNS,
   ARROW_HEADS,
+  BUILTIN_KINDS,
+  BUILTIN_LAYOUTS,
   BUILTIN_SHAPES,
   DASH_STYLES,
-  DIAGRAM_KINDS,
   DIRECTIONS,
+  EDGE_JUMPS,
   EDGE_VARIANTS,
   FONT_KEYS,
   FONT_WEIGHTS,
+  GRADIENT_DIRECTIONS,
   GROUP_LAYOUTS,
   ICON_PLACES,
-  LAYOUTS,
   LOOP_SIDES,
   MESSAGE_TYPES,
   NOTE_SIDES,
   PALETTE_KEYS,
+  RAIL_STYLES,
   ROUTINGS,
   SIDES,
   STACK_AXES,
@@ -32,15 +35,15 @@ import type {
 } from './constants';
 
 /** A built-in kind of diagram. */
-export type DiagramKind = (typeof DIAGRAM_KINDS)[number];
+export type BuiltinKind = (typeof BUILTIN_KINDS)[number];
 /** The kind a document names: built-in, or `custom:<name>` for one of the
  *  host's own, given as `kinds`. */
-export type KindName = DiagramKind | `custom:${string}`;
+export type KindName = BuiltinKind | `custom:${string}`;
 /** Flow axis and its sense: top to bottom, bottom to top, left to right,
  *  right to left. */
 export type Direction = (typeof DIRECTIONS)[number];
 /** A built-in layout algorithm. */
-export type BuiltinLayout = (typeof LAYOUTS)[number];
+export type BuiltinLayout = (typeof BUILTIN_LAYOUTS)[number];
 /** A layout algorithm: built-in, or `custom:<name>` for one of the host's
  *  own, given as `layouts`. */
 export type LayoutName = BuiltinLayout | `custom:${string}`;
@@ -175,9 +178,21 @@ export interface NodeStyle {
   color?: Color;
   /** Background fill, used as given. Absent: a soft tint of `color`. */
   fill?: Color;
+  /** A second fill colour the fill fades into across the box: a straight
+   *  blend from the fill as drawn at one side to this colour at the side
+   *  `gradientDirection` names, a palette colour as a solid fill and a hex
+   *  colour as given. A shape that fills nothing draws none. Absent: the
+   *  fill is one colour. */
+  gradient?: Color;
+  /** The side of the box the `gradient` colour reaches, the fill's own
+   *  colour being at the side across from it. A mirrored node mirrors it
+   *  with its shape. It changes nothing without `gradient`. Absent:
+   *  `bottom`. */
+  gradientDirection?: GradientDirection;
   /** Label text colour, used as given. Absent: the theme's ink colour; or,
    *  when `fill` is a hex colour (which does not follow the theme), a dark or
-   *  a light ink, whichever contrasts more with that fill. */
+   *  a light ink, whichever contrasts more with that fill; or, on a
+   *  gradient, the ink that reads on both its colours. */
   textColor?: Color;
   /** Outline thickness in canvas units; 0 draws no outline. Absent: 1.6. */
   strokeWidth?: number;
@@ -246,6 +261,16 @@ export type IconPlace = (typeof ICON_PLACES)[number];
 
 /** How a dashed line or outline is broken (`DASH_STYLES`). */
 export type DashStyle = (typeof DASH_STYLES)[number];
+
+/** How a stack's rail is drawn (`RAIL_STYLES`, `GroupStyle.rail`). */
+export type RailStyle = (typeof RAIL_STYLES)[number];
+
+/** The side of a box a fill's gradient runs to (`GRADIENT_DIRECTIONS`). */
+export type GradientDirection = (typeof GRADIENT_DIRECTIONS)[number];
+
+/** How a line is drawn where it crosses a line painted before it
+ *  (`EDGE_JUMPS`). */
+export type EdgeJumps = (typeof EDGE_JUMPS)[number];
 
 /** One path of an icon's glyph. */
 export interface IconPath {
@@ -340,8 +365,23 @@ export interface EdgeStyle {
    *  drawn, from 0 (not seen) to 1. A label's backing stays as it is, so
    *  the line never shows through the words. Absent: 1. */
   opacity?: number;
-  /** Colour of the edge's labels. Absent: the theme's ink colour. */
+  /** Colour of the edge's labels. Absent: the theme's ink colour, or on a
+   *  `labelFill` the ink that reads on it. */
   textColor?: Color;
+  /** The ground every label of the edge sits on, used as given as a
+   *  node's `fill` is, and drawn even where the theme draws no label
+   *  backing. Its size stays the theme's. Absent: the theme's label
+   *  backing, or the surface behind the label. */
+  labelFill?: Color;
+  /** How the line is drawn where it crosses a line painted before it,
+   *  away from corners, ends and labels, where both run straight across
+   *  each other at a right angle: `arc` over the other line, `gap` to
+   *  break its own line, `none` straight through. Only lines that are not
+   *  curved jump, and never a sequence diagram's messages. The size is
+   *  the theme's. It is a drawing matter only: the route is the same
+   *  either way. Absent: the theme's `edge.jumps`, which is `none` by
+   *  default. */
+  jumps?: EdgeJumps;
   /** Font of the edge's labels. Absent: `sans`. */
   font?: FontName;
   /** Font size of the edge's labels. Absent: the theme's edge label size. */
@@ -365,6 +405,12 @@ export interface GroupStyle {
   color?: Color;
   /** Frame background, used as given. Absent: a soft tint of `color`. */
   fill?: Color;
+  /** A second background colour the frame's background fades into, as a
+   *  node's `gradient` does. Absent: one colour. */
+  gradient?: Color;
+  /** The side of the frame the `gradient` colour reaches, as a node's
+   *  `gradientDirection`. Absent: `bottom`. */
+  gradientDirection?: GradientDirection;
   /** Title text colour, used as given. Absent: `color`; or, when `fill` is a
    *  hex colour (which does not follow the theme), a dark or a light ink,
    *  whichever contrasts more with that fill. */
@@ -395,6 +441,24 @@ export interface GroupStyle {
   shadow?: string;
   /** Frame corner radius. Absent: 12. */
   radius?: number;
+  /** The frame drawn as a header alone: a band across its top that
+   *  holds its title, filled and outlined as the frame would be, and no
+   *  outline or background round what it holds, so its members stand on
+   *  the canvas under a coloured heading (a timeline's period, a user
+   *  journey's stage). The room inside is a frame's room. It changes
+   *  nothing for a group that is not drawn as a frame. Absent: false. */
+  header?: boolean;
+  /** A stack only: a line drawn along the way it stacks, beneath its
+   *  members, in the frame's colour, as one line, dashes or dots. It runs
+   *  through the middle of the members from the top of the room inside
+   *  (below the title) to the middle of the last member, as the line a
+   *  timeline's period hangs its events on. Where stacks it holds (at any
+   *  depth, through stacks with no rail) have rails of their own running
+   *  the other way, it runs instead the whole length of the stack, across
+   *  them where their rails begin, so the rails join, as a timeline's
+   *  line through its periods. Ignored for a group that does not stack.
+   *  Absent: none. */
+  rail?: RailStyle;
   /** Title font. Absent: `sans`. */
   font?: FontName;
   /** Title font size. Absent: the theme's frame title size. */
@@ -931,7 +995,7 @@ export interface DiagramDoc {
   /** Format version. Always `1`. Required; `coerceDoc` adds it to input that
    *  has none. */
   version: 1;
-  /** What kind of diagram this is: one of `DIAGRAM_KINDS`, or
+  /** What kind of diagram this is: one of `BUILTIN_KINDS`, or
    *  `custom:<name>` for a kind of the host's own, given as `kinds`. A
    *  built-in kind chooses the layout and the defaults of a document that
    *  names none. A host's kind is laid out and edited as the kind says,

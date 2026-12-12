@@ -1,8 +1,9 @@
 'use client';
 
+import type { IconSet } from '@drawsmith/core';
 import { coerceDoc, type DiagramDoc, type Point } from '@drawsmith/core';
 import type { DiagramStore } from '@drawsmith/core/edit';
-import type { IconSet, Theme } from '@drawsmith/core/svg';
+import type { Theme } from '@drawsmith/core/theme';
 import {
   type EditorSession,
   useAbilities,

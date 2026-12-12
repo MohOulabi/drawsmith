@@ -68,6 +68,10 @@ function mix(seed: number): void {
   let opened = START;
   const base = new Map<Id, Wrote>();
   const wroteLines = new Set<Id>();
+  /** The fields, as `id:field`, a person's step ever set: the merge skips
+   *  a field group a person changed even when they set it to what the
+   *  writing had. */
+  const personSet = new Set<string>();
   let made = 0;
   let mine = 0;
   const doc = () => store.getState().doc;
@@ -126,15 +130,28 @@ function mix(seed: number): void {
       const id = pick(ids) as Id;
       const n = nodeOf(id) as DiagramNode;
       const was = base.get(id) as Wrote;
-      if (kind === 2 && n.label === was.label) {
+      if (
+        kind === 2 &&
+        n.label === was.label &&
+        !personSet.has(`${id}:label`)
+      ) {
         const label = `${id}-${made++}`;
         ops.push({ op: 'update', id, set: { label } });
         was.label = label;
-      } else if (kind === 3 && n.x === was.x && n.x !== undefined) {
+      } else if (
+        kind === 3 &&
+        n.x === was.x &&
+        n.x !== undefined &&
+        !personSet.has(`${id}:x`)
+      ) {
         const x = (n.x ?? 0) + 10;
         ops.push({ op: 'update', id, set: { x } });
         was.x = x;
-      } else if (kind === 4 && n.style?.color === was.color) {
+      } else if (
+        kind === 4 &&
+        n.style?.color === was.color &&
+        !personSet.has(`${id}:color`)
+      ) {
         const color = pick(COLORS) as string;
         ops.push({ op: 'update', id, set: { style: { color } } });
         was.color = color;
@@ -151,7 +168,8 @@ function mix(seed: number): void {
       w = store.stream();
     }
     const out = w.apply(ops);
-    expect(out.ok).toBe(true);
+    if (!out.ok)
+      throw new Error(`batch refused: ${JSON.stringify({ ops, out })}`);
     // Places for written boxes that have none, as an editor writes them,
     // sometimes after the person did something in between.
     const unplaced = () =>
@@ -183,17 +201,20 @@ function mix(seed: number): void {
       store.apply([
         { op: 'add', node: { id: p, label: p, x: -400, y: mine * 80 } },
       ]);
-    } else if (r === 1)
+    } else if (r === 1) {
+      personSet.add(`${id}:x`);
       store.apply([
         { op: 'update', id, set: { x: (nodeOf(id)?.x ?? 0) + 7, y: 5 } },
       ]);
-    else if (r === 2)
+    } else if (r === 2) {
+      personSet.add(`${id}:label`);
       store.apply([{ op: 'update', id, set: { label: `mine ${mine++}` } }]);
-    else if (r === 3)
+    } else if (r === 3) {
+      personSet.add(`${id}:color`);
       store.apply([
         { op: 'update', id, set: { style: { color: pick(COLORS) } } },
       ]);
-    else if (r === 4) store.apply([{ op: 'remove', id }]);
+    } else if (r === 4) store.apply([{ op: 'remove', id }]);
     else if (r === 5) {
       const to = pick(all) as Id;
       if (to !== id)
@@ -202,6 +223,7 @@ function mix(seed: number): void {
     else if (r === 7) store.redo();
     else {
       // A drag, while a batch lands that skips what the drag holds.
+      personSet.add(`${id}:x`);
       const g = store.gesture();
       g.apply([{ op: 'move', ids: [id], by: { x: 3, y: 3 } }]);
       batch();
@@ -224,21 +246,26 @@ function mix(seed: number): void {
     .getState()
     .history.undo.findIndex(s => s.id === writing.id);
   expect(steps).toBeGreaterThanOrEqual(0);
-  for (let i = 0; i < steps; i++) expect(store.undo()).toBe(true);
+  for (let i = 0; i < steps; i++)
+    if (!store.undo()) throw new Error(`undo ${i + 1} of ${steps} refused`);
   let alone = opened;
   for (const ops of streamed) {
     const r = applyOps(alone, ops);
-    expect(r.ok).toBe(true);
-    if (r.ok) alone = r.doc;
+    if (!r.ok)
+      throw new Error(
+        `a batch refused with no person: ${JSON.stringify({ ops, r })}`
+      );
+    alone = r.doc;
   }
   expect(sorted(doc())).toBe(sorted(alone));
-  for (let i = 0; i < steps; i++) expect(store.redo()).toBe(true);
+  for (let i = 0; i < steps; i++)
+    if (!store.redo()) throw new Error(`redo ${i + 1} of ${steps} refused`);
   expect(JSON.stringify(doc())).toBe(full);
 }
 
 describe("a writing beneath a person's steps", () => {
-  it('holds over 1,000 seeded mixes of batches and steps', () => {
-    for (let seed = 1; seed <= 1000; seed++) {
+  it('holds over 3,000 seeded mixes of batches and steps', () => {
+    for (let seed = 1; seed <= 3000; seed++) {
       try {
         mix(seed);
       } catch (error) {

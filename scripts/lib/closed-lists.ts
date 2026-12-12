@@ -21,8 +21,9 @@ const PACKAGES_SEEN = PACKAGES.split(sep).join('/');
 /* Built entries that are not published for hosts to import: the readers
    Mermaid loads on demand (`./internal/mermaid/read/*`), the layouts and
    the layout keeper layout loads on demand (`./internal/layout/*`), the
-   content layer (`./internal/content`), the command line's executable and
-   ELK's worker. */
+   merge of text that arrives (`./internal/stream`), the content layer
+   (`./internal/content`), the command line's executable and ELK's
+   worker. */
 const NOT_PROMISED = [
   'core/src/mermaid/read/',
   'core/src/layout/arranged.ts',
@@ -31,6 +32,7 @@ const NOT_PROMISED = [
   'core/src/layout/radial/index.ts',
   'core/src/layout/tree/index.ts',
   'core/src/layout/elk-worker.ts',
+  'core/src/stream/',
   'react/src/content.ts',
   'cli/src/bin.ts',
 ];

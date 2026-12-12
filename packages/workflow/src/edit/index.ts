@@ -7,5 +7,5 @@
 export {
   DELETE_AND_JOIN,
   deleteAndJoin,
-  joinedDelete,
+  deleteAndJoinKindCommand,
 } from './delete-and-join';

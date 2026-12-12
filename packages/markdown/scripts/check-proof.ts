@@ -123,9 +123,9 @@ try {
         width: box.width,
         height: box.height,
         texts: svg.querySelectorAll('text').length,
-        background: fill(svg.querySelector('.drawsmith-background path')),
-        nodeFill: fill(svg.querySelector('.drawsmith-node path')),
-        textFill: fill(svg.querySelector('.drawsmith-node text')),
+        background: fill(svg.querySelector('[data-drawsmith-part=background] path')),
+        nodeFill: fill(svg.querySelector('[data-drawsmith-part=node] path')),
+        textFill: fill(svg.querySelector('[data-drawsmith-part=node] text')),
       };
     })`);
 

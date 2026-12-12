@@ -1,6 +1,6 @@
 import type { EdgePath, Geometry, Sizes } from '../geometry/types';
 import type { Kind } from '../kinds/kind';
-import type { DiagramDoc, DiagramKind, Id, LayoutName } from '../model/types';
+import type { BuiltinKind, DiagramDoc, Id, LayoutName } from '../model/types';
 import type { ShapeRegistry } from '../shapes/registry';
 import type { ShapeDefinition } from '../shapes/types';
 import {
@@ -142,7 +142,7 @@ export interface LayoutEngine {
  */
 export type DefaultLayout =
   | LayoutName
-  | { readonly [K in DiagramKind]?: LayoutName };
+  | { readonly [K in BuiltinKind]?: LayoutName };
 
 /**
  * What a host says about layout: its own layouts, the layout a document

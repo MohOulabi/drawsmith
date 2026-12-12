@@ -8,6 +8,7 @@ import {
   textOf,
 } from './code-links';
 import { linkFor } from './reference/names';
+import { pageNames } from './reference/page-names';
 import { pageOf } from './remark-code-links';
 
 /*
@@ -23,8 +24,10 @@ function isElement(node: HastNode): node is HastElement {
 
 /** Links the names in every coloured code block of a page. */
 export function rehypeCodeNames() {
-  return (tree: HastElement, file: { path?: string }) => {
+  return (tree: HastElement, file: { path?: string; value?: unknown }) => {
     const page = pageOf(file.path);
+    // A member named alone links only to an owner the page has in view.
+    const near = pageNames(String(file.value ?? ''));
     const walk = (node: HastNode): void => {
       if (!isElement(node)) return;
       if (node.tagName === 'pre') {
@@ -34,7 +37,7 @@ export function rehypeCodeNames() {
         if (!code) return;
         const text = linesOf(code).map(textOf).join('\n');
         const spots = linkSpots(text, name => {
-          const href = linkFor(name, page);
+          const href = linkFor(name, page, near);
           return href && href !== page ? href : undefined;
         });
         applyLinks(code, spots);

@@ -181,7 +181,7 @@ describe('Diagram on a large scene', () => {
         ref={ref}
         doc={big.doc}
         prepared={big.prepared}
-        mode='full-page'
+        viewportMode='full-page'
       />
     );
     // The first render is the server's picture: every item.
@@ -213,7 +213,7 @@ describe('Diagram on a large scene', () => {
         ref={ref}
         doc={big.doc}
         prepared={big.prepared}
-        mode='full-page'
+        viewportMode='full-page'
       />
     );
     await act(async () => {
@@ -269,7 +269,7 @@ describe('clicks', () => {
         ref={ref}
         doc={small.doc}
         prepared={small.prepared}
-        mode='full-page'
+        viewportMode='full-page'
         onEdgeClick={onEdgeClick}
       />
     );

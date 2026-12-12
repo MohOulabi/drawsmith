@@ -1,6 +1,7 @@
 ---
 title: Define the steps people can add
 description: Give your workflow builder a condition step, settings on every step, a card for each step, a settings panel, a button that adds the next step, and a delete that keeps the flow joined.
+hosts: [react]
 ---
 
 By the end of this page each [step](/docs/learn/glossary#step) in your workflow builder is a card with its settings on it. People add a step from the rail or from a button by the selected step, change its settings under the canvas, and delete a step without breaking the flow. The run follows what they set.
@@ -14,9 +15,11 @@ By the end of this page each [step](/docs/learn/glossary#step) in your workflow 
 
 This page starts from the files of [Run a workflow](/docs/guides/workflow-run). Take them from the example below if you have none yet.
 
+Using Next.js? The files are the same. [The same app in Next.js](/docs/learn/nextjs) says where they go.
+
 ## Install
 
-Three parts of the editor made for workflows. They are copied into `components/lineweight/workflow/`, beside the editor:
+Three parts of the editor made for workflows. They are copied into `src/components/lineweight/workflow/`, beside the editor:
 
 ```npm
 npx shadcn@latest add @lineweight/step-card @lineweight/step-inspector @lineweight/next-step
@@ -28,29 +31,35 @@ npx shadcn@latest add @lineweight/step-card @lineweight/step-inspector @lineweig
 
 <Example name='workflow-steps' />
 
-`app/workflow/step-parts.tsx` is new: the rail, the card and the settings panel. `app/workflow/workflow-editor.tsx` changes to use them and to delete in a way that keeps the flow joined. `workflow/step-types.ts` gains a condition and settings, `workflow/order-flow.json` gains a stock check, and `workflow/handlers.ts` gains a [handler](/docs/learn/glossary#handler) for the condition. The other files are as they were.
+`src/step-parts.tsx` is new: the rail, the card and the settings panel. `src/workflow-editor.tsx` changes to use them and to delete in a way that keeps the flow joined. `src/workflow/step-types.ts` gains a condition and settings, `src/workflow/order-flow.json` gains a stock check, and `src/workflow/handlers.ts` gains a [handler](/docs/learn/glossary#handler) for the condition. `src/App.tsx` and the other files are as they were.
 
 ## Steps
 
-**1. Add a step type with two outs.** A condition asks a question and leaves by yes or by no, in <Lines example='workflow-steps' file='workflow/step-types.ts' mark='condition' />. `at` places each out down the step's side, from 0 at the top to 1 at the bottom, so it sits beside its name on the card. `standIn: 'diamond'` writes a condition as a diamond in Mermaid.
+**1. Add a step type with two outs.** A condition asks a question and leaves by yes or by no, in <Lines example='workflow-steps' file='src/workflow/step-types.ts' mark='condition' />. `at` places each out down the step's side, from 0 at the top to 1 at the bottom, so it sits beside its name on the card. `standIn: 'diamond'` writes a condition as a diamond in Mermaid.
 
-**2. Give each step type its settings.** `settings` are what a new step of that type starts with, in <Lines example='workflow-steps' file='workflow/step-types.ts' mark='settings' />. A step keeps its own under `meta.settings` in the drawing, so they are saved with it. `stepTypes.settingsOf(step)` gives the step type's settings with the step's own over them. `data` is yours, and the package never reads it. Here it lists the fields the settings panel shows for each step type.
+**2. Give each step type its settings.** `settings` are what a new step of that type starts with, in <Lines example='workflow-steps' file='src/workflow/step-types.ts' mark='settings' />. A step keeps its own under `meta.settings` in the drawing, so they are saved with it. `stepTypes.settingsOf(step)` gives the step type's settings with the step's own over them. `data` is yours, and the package never reads it. Here it lists the fields the settings panel shows for each step type.
 
-**3. Let the run follow the settings.** The condition's handler leaves by yes or no as the step's `answer` says, in <Lines example='workflow-steps' file='workflow/handlers.ts' mark='condition' />. Yours would ask your stock service there. A handler's `settings` are typed by the step type's settings, so with `answer: 'yes'` among them, `settings.answer` is a string and needs no cast. The type is only a promise: a stored drawing can hold any value in its place, so check settings that come from outside.
+**3. Let the run follow the settings.** The condition's handler leaves by yes or no as the step's `answer` says, in <Lines example='workflow-steps' file='src/workflow/handlers.ts' mark='condition' />. Yours would ask your stock service there. A handler's `settings` are typed by the step type's settings, so with `answer: 'yes'` among them, `settings.answer` is a string and needs no cast. The type is only a promise: a stored drawing can hold any value in its place, so check settings that come from outside.
 
-**4. Draw each step as a card.** `renderNode` gives your own React content for a node's box, and the box stays the editor's: it is still what lines end on and what a click selects. In <Lines example='workflow-steps' file='app/workflow/step-parts.tsx' mark='card' />, every step is a `StepCard`, with its type's icon, its name, one line on what it is set to do, and the names of its outs beside them. Anything that is not a step is drawn as the editor draws it.
+**4. Draw each step as a card.** `renderNode` gives your own React content for a node's box, and the box stays the editor's: it is still what lines end on and what a click selects. In <Lines example='workflow-steps' file='src/step-parts.tsx' mark='card' />, every step is a `StepCard`, with its type's icon, its name, one line on what it is set to do, and the names of its outs beside them. Anything that is not a step is drawn as the editor draws it.
 
-**5. Offer every step type in the rail.** <Lines example='workflow-steps' file='app/workflow/step-parts.tsx' mark='rail' /> makes one `RailItem` for each step type in `STEP_TYPES`, named by `stepTypes.labelOf`. A new step type then shows in the rail with no other change.
+**5. Offer every step type in the rail.** <Lines example='workflow-steps' file='src/step-parts.tsx' mark='rail' /> makes one `RailItem` for each step type in `STEP_TYPES`, named by `stepTypes.labelOf`. A new step type then shows in the rail with no other change.
 
-**6. Show the selected step's settings.** `StepInspector` shows a step's name and its type's fields, and writes each change back into the step as one undo step. <Lines example='workflow-steps' file='app/workflow/step-parts.tsx' mark='settings' /> shows it when one step is selected. It sits under the canvas beside Run, in <Lines example='workflow-steps' file='app/workflow/workflow-editor.tsx' mark='footer' />, so it shows at any width. In an editor that fills the screen you can pass it as `panels` instead, and it is the column on the right. Below about 820 pixels of width the editor opens that column over the canvas only when asked, which is why this page keeps it under the canvas.
+**6. Show the selected step's settings.** `StepInspector` shows a step's name and its type's fields, and writes each change back into the step as one undo step. <Lines example='workflow-steps' file='src/step-parts.tsx' mark='settings' /> shows it when one step is selected. It sits under the canvas beside Run, in <Lines example='workflow-steps' file='src/workflow-editor.tsx' mark='footer' />, so it shows at any width. In an editor that fills the screen you can pass it as `panels` instead, and it is the column on the right. Below about 820 pixels of width the editor opens that column over the canvas only when asked, which is why this page keeps it under the canvas.
 
-**7. Add the next step from a button.** `NextStep` floats below the selected step. Its menu offers every step type a line may arrive at, and adds the chosen one beyond the step, joined from its first free out, as one undo step. `NameNewSteps` names each new step after its type, "Action", then "Action 2". Both are in <Lines example='workflow-steps' file='app/workflow/workflow-editor.tsx' mark='editor' />, inside the editor. With `connectedCopy` in `extensions`, a click on a step's connection point adds a step of the same step type there, joined to it.
+**7. Add the next step from a button.** `NextStep` floats below the selected step. Its menu offers every step type a line may arrive at, and adds the chosen one beyond the step, joined from its first free out, as one undo step. `NameNewSteps` names each new step after its type, "Action", then "Action 2". Both are in <Lines example='workflow-steps' file='src/workflow-editor.tsx' mark='editor' />, inside the editor. With `connectedCopy` in `extensions`, a click on a step's connection point adds a step of the same step type there, joined to it.
 
-**8. Delete without breaking the flow.** `deleteAndJoin` from `@drawsmith/workflow/edit` deletes a step and joins the line that came in to where the line going out led, when the step had one of each and the step types allow the joined line. Otherwise it deletes as the editor does. <Lines example='workflow-steps' file='app/workflow/workflow-editor.tsx' mark='delete' /> gives it to the editor as a command and points every key that deletes at it.
+**8. Delete without breaking the flow.** `deleteAndJoin` from `@drawsmith/workflow/edit` deletes a step and joins the line that came in to where the line going out led, when the step had one of each and the step types allow the joined line. Otherwise it deletes as the editor does. <Lines example='workflow-steps' file='src/workflow-editor.tsx' mark='delete' /> gives it to the editor as a command and points every key that deletes at it.
+
+## The names used
+
+<Signature of='StepType.settings' entry='@drawsmith/workflow' />
+
+<Signature of='StepOut.at' entry='@drawsmith/workflow' />
 
 ## Check it works
 
-1. Open `/workflow`. Each step is a card with an icon and one line on what it does. Stock check says "Is it in stock?", with yes and no beside its outs.
+1. Start your app with `npm run dev` and open the address it prints. Each step is a card with an icon and one line on what it does. Stock check says "Is it in stock?", with yes and no beside its outs.
 2. Click Stock check. Under the canvas, on the left, you see its Name, Question and Answer.
 3. Set Answer to no and press Run. The run goes from Stock check to Order cancelled, and Take payment and Order shipped are not run.
 4. Choose Action in the rail on the left, then click an empty part of the canvas. A step named Action appears. Click it, and a + button shows below it. Choose it, then End. An End step appears beyond it, joined to it.
@@ -62,7 +71,7 @@ npx shadcn@latest add @lineweight/step-card @lineweight/step-inspector @lineweig
 
 - **Every step is a grey box with its name in the middle.** The editor has no `renderNode`. Pass `renderNode={renderStep}`.
 - **Delete leaves Stock check and Order shipped apart.** The keys still run the editor's own delete. Pass `bindings` and `commands` as in the example.
-- **The page could not load, or the build stopped, with "useSelection was called outside an EditorRoot".** Under `npm run dev` the page says "This page couldn't load", and Next.js shows the message over it and in your terminal. `npm run build` stops with the same message. `NextStep` or `StepSettings` is outside the editor. Put it between `<Editor>` and `</Editor>`.
+- **The page is blank, and the browser's console says "useSelection was called outside an EditorRoot".** `NextStep` or `StepSettings` is outside the editor. Put it between `<Editor>` and `</Editor>`.
 
 ## Options
 
@@ -85,6 +94,12 @@ npx shadcn@latest add @lineweight/step-card @lineweight/step-inspector @lineweig
 - [`deleteAndJoin`](/docs/reference/workflow/edit#deleteAndJoin)
 - [`connectedCopy`](/docs/reference/react-edit/more#connectedCopy)
 - [The editor's props](/docs/reference/editor/editor#Editor), among them `renderNode`, `commands`, `bindings` and `extensions`
+
+## You now have
+
+- `src/step-parts.tsx`, a card for each step, a rail of every step type and a settings panel.
+- `src/workflow/step-types.ts`, with a condition and settings on every step type.
+- `src/workflow-editor.tsx`, which adds the next step from a button and deletes a step without breaking the flow.
 
 ## Next
 

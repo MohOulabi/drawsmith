@@ -25,8 +25,9 @@ import {
   type LayoutResult,
   layoutRegistry,
 } from '../parts/layouts';
+import { registryOf } from '../shapes/given';
 import type { ShapeRegistry } from '../shapes/registry';
-import { shapeRegistry } from '../shapes/registry';
+import type { ShapeDefinition } from '../shapes/types';
 import type { Arranged } from './arranged';
 import { layOutAround } from './backdrops';
 import type { LayoutSignal, LayoutWorkerFactory } from './elk-runner';
@@ -48,8 +49,11 @@ import type { RegionDrawing } from './regions';
 
 /** Options for `layoutDoc`. All optional. */
 export interface LayoutDocOptions {
-  /** Where node shapes are looked up. Absent: the built-ins. */
-  shapes?: ShapeRegistry;
+  /** Where node shapes are looked up: a registry from `shapeRegistry`, or
+   *  the host's list of definitions, made into one (once per array).
+   *  Absent: the built-ins. A list that cannot be used fails the layout
+   *  with a note naming each problem. */
+  shapes?: ShapeRegistry | readonly ShapeDefinition[] | undefined;
   /** The host's own layouts, which a document asks for with
    *  `layout: 'custom:<name>'`; see `DrawingOptions.layouts`. Absent:
    *  none, so a document asking for one is laid out layered, with a note.
@@ -132,7 +136,7 @@ export interface LayoutDocOptions {
    *  them in a column under it, each joined to a trunk, instead of in its
    *  children's row, which keeps wide org charts and work breakdowns
    *  narrow. Absent: leaves stay in the row. */
-  stackLeaves?: number;
+  stackLeavesOver?: number;
 }
 
 /** Who routes the edges of a freshly laid-out document, or `none` for a
@@ -291,7 +295,7 @@ export async function layoutDoc(
         options,
         notes,
         run,
-        (d, n, g, s) => routed(d, n, g, s, options.shapes ?? shapeRegistry()),
+        (d, n, g, s) => routed(d, n, g, s, registryOf(options.shapes)),
         stacks
       );
     } else out = await run(read, sizes, options, notes);
@@ -312,7 +316,7 @@ async function run(
   o: LayoutDocOptions,
   notes: LayoutNote[]
 ): Promise<LayoutDocResult> {
-  const shapes = o.shapes ?? shapeRegistry();
+  const shapes = registryOf(o.shapes);
   if (o.signal?.aborted) return aborted(notes);
   // A name a kind has goes to the kind first: the built-in layout it
   // names, or its own engine. So a region's rule goes from the rule to
@@ -731,7 +735,7 @@ export async function loadSequenceRegion(): Promise<SequenceRegionLayout> {
       doc,
       region,
       sizes,
-      options.shapes ?? shapeRegistry(),
+      registryOf(options.shapes),
       options.fresh === true,
       options.inner,
       options.kinds

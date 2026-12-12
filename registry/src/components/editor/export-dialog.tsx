@@ -1,32 +1,25 @@
 'use client';
 
-import {
-  type DiagramDoc,
-  type Geometry,
-  type Id,
-  type Kind,
-  kindLabel,
-  type Rect,
-  type ShapeDefinition,
-  writeKindText,
-} from '@drawsmith/core';
-import { collectElements } from '@drawsmith/core/edit';
-import type { DiagramFile } from '@drawsmith/core/file';
+import type { DiagramDoc, ShapeDefinition } from '@drawsmith/core';
 import type {
   MermaidWriteType,
   MermaidWriteWarning,
 } from '@drawsmith/core/mermaid/write';
-import type { Scene, Theme } from '@drawsmith/core/svg';
 import {
-  admitExport,
-  type EditorSession,
-  type Labels,
-  useDiagramStore,
-  useDoc,
-  useEditorSession,
+  DEFAULT_EXPORT_CHOICES,
+  EXPORT_SCALES,
+  type ExportChoiceOption,
+  type ExportChoices,
+  type Exporter,
+  type ExportInputRow,
+  type ExportInputValue,
+  type ExportMade,
+  type ExportOption,
+  type ExportScope,
+  pictureSize,
+  useExport,
   useLabels,
   useSelection,
-  useShapes,
 } from '@drawsmith/react/edit';
 import * as React from 'react';
 import { FieldProblem } from '@/components/editor/fields';
@@ -60,343 +53,31 @@ import {
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 
-/** The canvas as an export sees it: what it draws, and the selection the
- *  export is of (none for the whole diagram). The shape of the session's
- *  own methods, so an exporter written for the session reads it as is. */
-export interface ExportSession {
-  /** The whole picture: the canvas's scene with the marks it shows drawn
-   *  in, as the theme styles them, unless the live states are left out
-   *  (the session's `getMarkedScene`, or `getScene`). */
-  getScene(): Scene | null;
-  getGeometry(): Geometry | null;
-  /** The theme the canvas draws with, when it was given one. */
-  readonly theme?: Theme | undefined;
-  /** The font set the canvas measures and draws with, if any. */
-  readonly fontSet?: EditorSession['fontSet'];
-  readonly store: {
-    getState(): { readonly selection: readonly Id[] };
-  };
-}
-
-/** The value of one of an exporter's own inputs. */
-export type ExportInputValue = string | number | boolean;
-
-/** What an exporter's `create` is given. A choice the exporter does not take
- *  (see `Exporter.options`) comes as it was before the dialog had
- *  it: the ground kept, the canvas's colours, a scale of 1, live states
- *  drawn. */
-export interface ExportContext {
-  /** The document, or the part of it the selection takes. */
-  readonly doc: DiagramDoc;
-  /** The canvas, whose selection is what is exported (empty for the
-   *  whole diagram); null without a canvas. */
-  readonly session: ExportSession | null;
-  /** The picture to write, the one the dialog's preview and size are of:
-   *  the whole diagram, or the selection with the margin the selection
-   *  helper gives, with the live states drawn in or left out; null with
-   *  no canvas or nothing selected drawn. */
-  readonly scene: Scene | null;
-  /** The colours to draw in: the canvas's, or the light or dark chosen. */
-  readonly colorMode: 'light' | 'dark';
-  /** True keeps the diagram's ground; false leaves it out, transparent. */
-  readonly background: boolean;
-  /** Pixels per diagram unit, for an exporter that draws pixels. */
-  readonly scale: number;
-  /** The host's own shapes, as the editor draws with them, for an
-   *  exporter that writes each as the stand-in its definition names;
-   *  absent when there are none. */
-  readonly shapes?: readonly ShapeDefinition[] | undefined;
-  /** The value of each input the exporter declares itself (see
-   *  `Exporter.inputs`), by the input's id; empty when it declares
-   *  none. */
-  readonly inputs: Readonly<Record<string, ExportInputValue>>;
-  /** The file of pages the document is a page of, given only to an
-   *  exporter whose `pages` is `every`, and only when the whole diagram
-   *  is exported; absent when the editor shows one document. Such an
-   *  exporter writes every page of it, each drawn from its document. */
-  readonly file?: DiagramFile | undefined;
-}
-
-/** What of a file of pages an exporter writes: `every` page, from the
- *  context's `file`. An exporter that leaves it out writes the page
- *  shown. */
-export type ExportPages = 'every';
-
-/** One value a choice input offers, and the words it is shown as. */
-export interface ExportInputChoice {
-  readonly value: string;
-  readonly label: string;
-}
-
-/** An input that is one of a few named values, drawn as a row of choices,
- *  or as a list when there are many. */
-export interface ExportChoiceInput {
-  readonly type: 'choice';
-  /** Unique among the exporter's inputs: the key of its value in
-   *  `ExportContext.inputs`. */
-  readonly id: string;
-  /** The row's name. */
-  readonly label: string;
-  /** The values, in the order shown. */
-  readonly choices: readonly ExportInputChoice[];
-  /** The value it starts at, or a function that works it out from what is
-   *  exported (the context's `inputs` then hold the inputs before this
-   *  one). Absent, or not one of the choices: the first choice. */
-  readonly initial?:
-    | string
-    | ((context: ExportContext) => string | Promise<string>);
-}
-
-/** An input of an exporter's own, which the dialog draws as a row while
- *  the exporter is chosen and gives to `create` in the context. `choice`
- *  is the one kind today. Other kinds (a number, a line of text, a switch)
- *  may join later, so code that reads a list of inputs looks at `type`
- *  and passes over a kind it does not know. */
-export type ExportInput = ExportChoiceInput;
-
-/** What an exporter makes: text or a file, and what it could not keep. */
-export interface ExportResult {
-  readonly content: string | Blob;
-  readonly warnings?: readonly string[];
-}
-
-/** A choice the dialog offers a picture exporter that takes it: keep or
- *  leave out the ground, the colours, the scale in pixels, and whether
- *  the canvas's live states (its marks) are drawn. */
-export type ExportOption = 'background' | 'colors' | 'scale' | 'marks';
-
-/** The colours an export is drawn in: the canvas's, light or dark. */
-export type ExportColors = 'canvas' | 'light' | 'dark';
-
-/** The scales the dialog offers. */
-export const EXPORT_SCALES: readonly number[] = [1, 2, 3];
-
-/** The choices of the dialog, which it keeps for the editor's life. */
-export interface ExportChoices {
-  readonly background: boolean;
-  readonly colors: ExportColors;
-  readonly scale: number;
-  readonly marks: boolean;
-}
-
-/** Where the choices start: the ground kept, the canvas's colours, twice
- *  the size, live states drawn. */
-export const DEFAULT_EXPORT_CHOICES: ExportChoices = {
-  background: true,
-  colors: 'canvas',
-  scale: 2,
-  marks: true,
-};
-
-/**
- * How much of a diagram a format keeps. `whole` keeps everything: the
- * product's own JSON, and a picture, which is all that is drawn. `nearest`
- * has a fixed vocabulary, such as Mermaid's: it writes the nearest thing it
- * has and says what it could not carry, which the dialog lists before the
- * download. `own` is a format of the host's own, such as that of the
- * engine that runs a workflow.
- */
-export type ExportGrade = 'whole' | 'nearest' | 'own';
-
-/** One way to export. A host passes more (PNG and PDF, from the export
- *  package's `pngExporter` and `pdfExporter`, have this shape). */
-export interface Exporter {
-  /** Unique among the exporters. */
-  readonly id: string;
-  /** What the choice shows. */
-  readonly label: string;
-  /** The file name's extension, without the dot: `json`. */
-  readonly extension: string;
-  /** The file's media type; an `image/` type is shown as a picture.
-   *  Absent: `text/plain`. */
-  readonly type?: string;
-  /** The choices this exporter takes, which the dialog offers while it is
-   *  chosen and gives in the context. Absent: none. */
-  readonly options?: readonly ExportOption[];
-  /** Inputs of its own, beyond the picture's choices: each is a row in
-   *  the dialog, after the picture's, and its value comes in the context's
-   *  `inputs`. Absent: none. */
-  readonly inputs?: readonly ExportInput[];
-  /** How much of a diagram it keeps (see `ExportGrade`). The warnings of
-   *  one that is not whole are listed as what the format will not carry.
-   *  Absent: `whole`. */
-  readonly grade?: ExportGrade;
-  /** The most pixels a picture may have, for an exporter that takes
-   *  `scale`: the dialog says so before making a larger one, and names a
-   *  scale that fits. */
-  readonly maxPixels?: number;
-  /** The longest side a picture may have, in pixels, likewise. */
-  readonly maxSide?: number;
-  /** `every`: it writes every page of a file of pages, from the
-   *  context's `file`. An editor with pages then offers this page or
-   *  every page, and gives a file of one page too unless it was opened
-   *  from a plain document. Absent: it is given the page shown. */
-  readonly pages?: ExportPages;
-  /** Makes the text or the file. */
-  create(
-    context: ExportContext
-  ): string | Blob | ExportResult | Promise<string | Blob | ExportResult>;
-}
-
-/** The exporter of the kind `kind` names, among `kinds`, when it writes
- *  its own text: the kind's `write`, under the kind's name in words (in
- *  `labels`, else its own `label`), as a `.txt` file of the app's own
- *  grade. */
-export function kindExporters(
-  kind: string | undefined,
-  kinds: readonly Kind[] | undefined,
-  labels?: Labels
-): Exporter[] {
-  const own = kinds?.find(k => k.name === kind && k.write);
-  if (!own) return [];
-  return [
-    {
-      id: own.name,
-      label: labels?.kinds[own.name]?.label ?? kindLabel(own),
-      extension: 'txt',
-      grade: 'own',
-      create: ({ doc }) => {
-        const out = writeKindText(
-          { ...doc, kind: own.name as DiagramDoc['kind'] },
-          [own]
-        );
-        if (!out) throw new Error(`${own.name} could not write it`);
-        return out.text;
-      },
-    },
-  ];
-}
-
-/** What to export: the whole diagram, or the selection. */
-export type ExportScope = 'diagram' | 'selection';
-
-/** The part of `doc` a copy of `ids` takes: the elements, what their
- *  groups hold, the edges whose ends both come, and the icons of the
- *  document's own that the nodes draw. */
-export function selectionDoc(doc: DiagramDoc, ids: readonly Id[]): DiagramDoc {
-  const part = collectElements(doc, ids);
-  const kept = new Set<Id>([
-    ...part.nodes.map(n => n.id),
-    ...part.groups.map(g => g.id),
-  ]);
-  const { groups: _groups, icons: _icons, ...rest } = doc;
-  return {
-    ...rest,
-    // Only the icons of the document's own that these nodes draw.
-    ...(part.icons ? { icons: [...part.icons] } : {}),
-    nodes: part.nodes.map(n =>
-      n.group !== undefined && !kept.has(n.group)
-        ? (({ group: _group, ...node }) => node)(n)
-        : n
-    ),
-    edges: part.edges.filter(e => kept.has(e.from) && kept.has(e.to)),
-    ...(part.groups.length
-      ? {
-          groups: part.groups.map(g =>
-            g.group !== undefined && !kept.has(g.group)
-              ? (({ group: _group, ...group }) => group)(g)
-              : g
-          ),
-        }
-      : {}),
-  };
-}
-
-/** The choices as an exporter takes them: those it does not take as they
- *  were before the dialog had them, the live states drawn only when the
- *  canvas has any, and the colours made light or dark. */
-export function choicesFor(
-  exporter: Pick<Exporter, 'options'> | undefined,
-  chosen: ExportChoices,
-  canvas: 'light' | 'dark',
-  marked: boolean
-): {
-  background: boolean;
-  colorMode: 'light' | 'dark';
-  scale: number;
-  marks: boolean;
-} {
-  const takes = (o: ExportOption) => exporter?.options?.includes(o) === true;
-  return {
-    background: takes('background') ? chosen.background : true,
-    colorMode:
-      takes('colors') && chosen.colors !== 'canvas' ? chosen.colors : canvas,
-    scale: takes('scale') ? chosen.scale : 1,
-    marks: takes('marks') && marked ? chosen.marks : true,
-  };
-}
-
-/**
- * The values of an exporter's own inputs, as `create` is given them: what
- * was `chosen` for each input while it is still one of its choices, else
- * the input's initial value, else its first choice. `context` is what is
- * exported, for an initial value worked out from it.
- */
-export async function inputsFor(
-  exporter: Pick<Exporter, 'inputs'> | undefined,
-  context: Omit<ExportContext, 'inputs'>,
-  chosen: Readonly<Record<string, ExportInputValue>> = {}
-): Promise<Record<string, ExportInputValue>> {
-  const inputs: Record<string, ExportInputValue> = {};
-  for (const input of exporter?.inputs ?? []) {
-    // A kind of input this dialog does not know has no value.
-    if (input.type !== 'choice') continue;
-    const offered = (v: unknown): v is string =>
-      input.choices.some(c => c.value === v);
-    let value: string | undefined;
-    const kept = chosen[input.id];
-    if (offered(kept)) value = kept;
-    else {
-      const first =
-        typeof input.initial === 'function'
-          ? await input.initial({ ...context, inputs: { ...inputs } })
-          : input.initial;
-      value = offered(first) ? first : input.choices[0]?.value;
-    }
-    if (value !== undefined) inputs[input.id] = value;
-  }
-  return inputs;
-}
-
-/** A picture's size: in diagram units as an SVG of `box` says it, and in
- *  pixels at `scale` as a PNG of it comes out. */
-export function pictureSize(
-  box: Rect,
-  scale: number
-): { units: { w: number; h: number }; pixels: { w: number; h: number } } {
-  // To hundredths, as the SVG writes its width and height and as a PNG
-  // entry reads them back.
-  const w = Math.round(box.w * 100) / 100;
-  const h = Math.round(box.h * 100) / 100;
-  return {
-    units: { w, h },
-    pixels: { w: Math.ceil(w * scale), h: Math.ceil(h * scale) },
-  };
-}
-
-/** Whether a picture of `box` at `scale` is within an exporter's limits. */
-export function fitsLimits(
-  box: Rect,
-  scale: number,
-  exporter: Pick<Exporter, 'maxPixels' | 'maxSide'>
-): boolean {
-  const { w, h } = pictureSize(box, scale).pixels;
-  return (
-    (exporter.maxSide === undefined || Math.max(w, h) <= exporter.maxSide) &&
-    (exporter.maxPixels === undefined || w * h <= exporter.maxPixels)
-  );
-}
-
-/** The largest of the dialog's scales a picture of `box` fits at, or
- *  null when it fits at none. */
-export function largestFittingScale(
-  box: Rect,
-  exporter: Pick<Exporter, 'maxPixels' | 'maxSide'>
-): number | null {
-  for (const s of [...EXPORT_SCALES].sort((a, b) => b - a))
-    if (fitsLimits(box, s, exporter)) return s;
-  return null;
-}
+/* What an exporter is and what it is given are the editing package's, as
+   `useExport` reads them; they are named here too, so a host that copies
+   this dialog finds them beside it. */
+export type {
+  ExportChoiceInput,
+  ExportChoiceOption,
+  ExportChoices,
+  ExportColors,
+  ExportContext,
+  Exporter,
+  ExportGrade,
+  ExportInput,
+  ExportInputValue,
+  ExportOption,
+  ExportPages,
+  ExportResult,
+  ExportScope,
+  ExportSession,
+} from '@drawsmith/react/edit';
+export {
+  DEFAULT_EXPORT_CHOICES,
+  EXPORT_SCALES,
+  kindExporters,
+  pictureSize,
+} from '@drawsmith/react/edit';
 
 /** The most built-ins, and the most shapes, the line of what is drawn
  *  as plain shapes names before it gives only the counts. */
@@ -494,10 +175,107 @@ export const EXPORT_MERMAID_TYPES: readonly MermaidWriteType[] = [
   'kanban',
 ];
 
+/** One Mermaid type a document can be written as, and what of it that
+ *  type leaves out beyond what every type leaves out. */
+export interface MermaidTypeOffer {
+  readonly type: MermaidWriteType;
+  /** Elements it leaves out that another type keeps. */
+  readonly elements: number;
+  /** Kinds of field it leaves out that another type keeps. */
+  readonly fields: number;
+}
+
+/** The last document weighed, by its host shapes, so the choices and the
+ *  first choice of one export weigh it once. */
+const weighed = new WeakMap<
+  DiagramDoc,
+  {
+    shapes: readonly ShapeDefinition[] | undefined;
+    offers: Promise<{ types: MermaidTypeOffer[]; best: MermaidWriteType }>;
+  }
+>();
+
+/**
+ * The Mermaid types `doc` can be written as, each with what it leaves out,
+ * from the writer's own answer (`toMermaid`'s `leftOut`), and the best of
+ * them. What every type leaves out (places and sizes, which no Mermaid
+ * text holds) is said in the warnings and not counted against any. A type
+ * whose write fails, or which would hold none of the document's elements,
+ * is not offered. The best leaves out fewest elements, then fewest fields,
+ * then is the type the writer chooses unasked, then comes first in
+ * `EXPORT_MERMAID_TYPES`.
+ */
+export function mermaidTypeOffers(
+  doc: DiagramDoc,
+  shapes?: readonly ShapeDefinition[]
+): Promise<{ types: MermaidTypeOffer[]; best: MermaidWriteType }> {
+  const kept = weighed.get(doc);
+  if (kept && kept.shapes === shapes) return kept.offers;
+  const offers = weigh(doc, shapes);
+  weighed.set(doc, { shapes, offers });
+  return offers;
+}
+
+async function weigh(
+  doc: DiagramDoc,
+  shapes: readonly ShapeDefinition[] | undefined
+): Promise<{ types: MermaidTypeOffer[]; best: MermaidWriteType }> {
+  const { toMermaid } = await import('@drawsmith/core/mermaid/write');
+  const options = shapes ? { shapes } : {};
+  // The type written unasked is weighed as it is written unasked, which
+  // may be one region of the canvas alone.
+  const own = toMermaid(doc, options);
+  const count = doc.nodes.length + doc.edges.length + (doc.groups ?? []).length;
+  const writes = EXPORT_MERMAID_TYPES.map(type => ({
+    type,
+    out: type === own.type ? own : toMermaid(doc, { ...options, type }),
+  })).filter(
+    ({ out }) =>
+      !out.warnings.some(w => w.code === 'internal-error') &&
+      !(count > 0 && new Set(out.leftOut.elements).size >= count)
+  );
+  // What every type leaves out counts against none.
+  const everywhere = (
+    pick: (l: {
+      elements: readonly string[];
+      fields: readonly string[];
+    }) => readonly string[]
+  ) => {
+    const [first, ...rest] = writes.map(w => new Set(pick(w.out.leftOut)));
+    return new Set(
+      [...(first ?? [])].filter(x => rest.every(set => set.has(x)))
+    );
+  };
+  const commonElements = everywhere(l => l.elements);
+  const commonFields = everywhere(l => l.fields);
+  const types = writes.map(({ type, out }) => ({
+    type,
+    elements: new Set(
+      out.leftOut.elements.filter(id => !commonElements.has(id))
+    ).size,
+    fields: out.leftOut.fields.filter(f => !commonFields.has(f)).length,
+  }));
+  const order = (t: MermaidTypeOffer): number[] => [
+    t.elements,
+    t.fields,
+    t.type === own.type ? 0 : 1,
+    EXPORT_MERMAID_TYPES.indexOf(t.type),
+  ];
+  const best =
+    [...types].sort((a, b) => {
+      const x = order(a);
+      const y = order(b);
+      const i = x.findIndex((v, k) => v !== y[k]);
+      return i < 0 ? 0 : (x[i] as number) - (y[i] as number);
+    })[0]?.type ?? own.type;
+  return { types, best };
+}
+
 /** The exporters every editor has: Drawsmith JSON, Mermaid (its writer
  *  loaded only when chosen, each host shape written as its stand-in, the
- *  type an input of its own that starts at the type the writer would
- *  choose), draw.io (its writer loaded only when chosen, laid out as the
+ *  type an input of its own that offers each type the writer can write
+ *  the document as, saying what each leaves out, and starts at the one
+ *  that leaves out least), draw.io (its writer loaded only when chosen, laid out as the
  *  canvas is, each host shape written as its stand-in) and SVG of the
  *  dialog's picture, in the colours, with the ground and the
  *  live states chosen. `shapeName` gives a shape's name in the editor's
@@ -526,15 +304,19 @@ export function defaultExporters(
           type: 'choice',
           id: 'type',
           label: words.mermaidType,
-          choices: EXPORT_MERMAID_TYPES.map(value => ({
-            value,
-            label: words.mermaidTypes[value],
-          })),
-          // The type the writer chooses for what is exported.
-          initial: async ({ doc, shapes }) => {
-            const { toMermaid } = await import('@drawsmith/core/mermaid/write');
-            return toMermaid(doc, shapes ? { shapes } : {}).type;
-          },
+          // Each type the writer can write this as, with what it leaves
+          // out, starting at the one that leaves out least.
+          choices: async ({ doc, shapes }) =>
+            (await mermaidTypeOffers(doc, shapes)).types.map(t => ({
+              value: t.type,
+              label: words.mermaidTypes[t.type],
+              note:
+                t.elements + t.fields === 0
+                  ? words.mermaidTypeWhole
+                  : words.mermaidTypeLeaves(t.elements, t.fields),
+            })),
+          initial: async ({ doc, shapes }) =>
+            (await mermaidTypeOffers(doc, shapes)).best,
         },
       ],
       create: async ({ doc, shapes, inputs }) => {
@@ -599,22 +381,6 @@ export function defaultExporters(
   ];
 }
 
-/** The picture an export of `scope` is of: the canvas's scene, with or
- *  without its marks, cut to the selection when one is exported. */
-async function sceneOf(
-  session: EditorSession | null,
-  doc: DiagramDoc,
-  ids: readonly Id[],
-  marks: boolean
-): Promise<Scene | null> {
-  if (!session) return null;
-  const whole = marks ? session.getMarkedScene() : session.getScene();
-  if (!whole || ids.length === 0) return whole;
-  const { selectionScene } = await import('@drawsmith/core/svg/selection');
-  const geometry = session.getGeometry();
-  return selectionScene(whole, doc, ids, geometry ? { geometry } : {});
-}
-
 /** Saves `content` as a file named `name`, through a link the browser
  *  follows. */
 function download(content: string | Blob, name: string, type: string): void {
@@ -631,14 +397,25 @@ function download(content: string | Blob, name: string, type: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** What the dialog remembers between one opening and the next, for the
- *  editor's life: the exporter last chosen, the picture's choices, and
- *  what was chosen for each exporter's own inputs, by exporter id. */
-interface Remembered {
-  exporter?: string;
-  choices: ExportChoices;
-  inputs: Record<string, Record<string, ExportInputValue>>;
+/** What the export dialog remembers between one opening and the next: the
+ *  exporter last chosen, the picture's choices, and what was chosen for
+ *  each exporter's own inputs, by exporter id. Never written into the
+ *  document. */
+export interface ExportSettings {
+  /** The id of the exporter last chosen. Absent: the first. */
+  readonly exporter?: string;
+  readonly choices: ExportChoices;
+  readonly inputs: Readonly<
+    Record<string, Readonly<Record<string, ExportInputValue>>>
+  >;
 }
+
+/** Where the settings start: the first exporter, the default choices and
+ *  no input chosen. */
+export const DEFAULT_EXPORT_SETTINGS: ExportSettings = {
+  choices: DEFAULT_EXPORT_CHOICES,
+  inputs: {},
+};
 
 /** No inputs chosen: one object, so an exporter with none never looks
  *  changed. */
@@ -649,14 +426,12 @@ const MOST_CHOICES_ACROSS = 4;
 
 type Made =
   | { status: 'busy' }
+  | { status: 'ready'; made: ExportMade }
   | {
-      status: 'ready';
-      content: string | Blob;
-      warnings: readonly string[];
-      /** The picture's box, for a picture exporter. */
-      box?: Rect;
+      status: 'too-large';
+      box: { x: number; y: number; w: number; h: number };
+      fits: number | null;
     }
-  | { status: 'too-large'; box: Rect; fits: number | null }
   | { status: 'failed'; reason: string };
 
 /** A file name made safe to save: no path, no characters a file system
@@ -667,6 +442,24 @@ function safeName(name: string): string {
     .replace(/[\\/:*?"<>|\p{Cc}]+/gu, '-')
     .replace(/^\.+/, '');
   return clean || 'diagram';
+}
+
+/** A choice's words, with its note beside them when it has one. */
+function ChoiceWords({
+  choice,
+}: {
+  choice: ExportChoiceOption;
+}): React.JSX.Element {
+  return (
+    <>
+      {choice.label}
+      {choice.note ? (
+        <span data-slot='export-choice-note' className='ms-2 text-ink-soft'>
+          {choice.note}
+        </span>
+      ) : null}
+    </>
+  );
 }
 
 /** A row of choices: its name, then the choices across. */
@@ -683,7 +476,7 @@ function ChoiceRow<T extends string>({
   option: string;
   name: string;
   value: T;
-  choices: readonly { value: T; label: string }[];
+  choices: readonly { value: T; label: string; note?: string }[];
   onChange(next: T): void;
   describedBy?: string;
   /** The attribute each choice carries its value in. */
@@ -727,7 +520,7 @@ function ChoiceRow<T extends string>({
               {...{ [says]: c.value }}
             />
             <Label htmlFor={`${id}-${c.value}`} className='text-ui text-ink'>
-              {c.label}
+              <ChoiceWords choice={c} />
             </Label>
           </div>
         ))}
@@ -738,33 +531,36 @@ function ChoiceRow<T extends string>({
 
 /** A row with a list to choose from, for an input with many choices. */
 function ListRow({
-  input,
-  value,
+  row,
   onChange,
 }: {
-  input: ExportChoiceInput;
-  value: string;
+  row: ExportInputRow;
   onChange(next: string): void;
 }): React.JSX.Element {
   const id = React.useId();
   return (
     <div
       data-slot='export-input'
-      data-input={input.id}
-      data-value={value}
+      data-input={row.id}
+      data-value={row.value}
       className='grid gap-x-3 gap-y-1 sm:grid-cols-[7.5rem_minmax(0,1fr)] sm:items-center'
     >
       <span id={id} className='text-meta font-[650] text-ink'>
-        {input.label}
+        {row.label}
       </span>
-      <Select value={value} onValueChange={onChange}>
+      <Select value={row.value} onValueChange={onChange}>
         <SelectTrigger aria-labelledby={id}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {input.choices.map(c => (
-            <SelectItem key={c.value} value={c.value} data-choice={c.value}>
-              {c.label}
+          {row.choices.map(c => (
+            <SelectItem
+              key={c.value}
+              value={c.value}
+              data-choice={c.value}
+              {...(c.note ? { 'data-note': c.note } : {})}
+            >
+              <ChoiceWords choice={c} />
             </SelectItem>
           ))}
         </SelectContent>
@@ -788,7 +584,7 @@ function Preview({
 }): React.JSX.Element {
   // The last file made, which stays while the next is made, so the
   // dialog keeps its shape as a choice changes.
-  const ready = made.status === 'ready' ? made.content : null;
+  const ready = made.status === 'ready' ? made.made.content : null;
   const [content, setContent] = React.useState<string | Blob | null>(null);
   React.useEffect(() => {
     if (ready !== null) setContent(ready);
@@ -833,235 +629,157 @@ function Preview({
 function ExportBody({
   exporters: listed,
   fileName: initialName,
-  remembered,
+  settings,
+  onSettingsChange,
 }: {
   exporters: readonly Exporter[];
   fileName: string;
-  remembered: Remembered;
+  settings: ExportSettings;
+  onSettingsChange(next: ExportSettings): void;
 }): React.JSX.Element {
   const words = useEditorLabels();
-  const { doc } = useDoc();
-  const store = useDiagramStore();
-  // A kind of the app's own that writes its text is offered for a
-  // document of that kind, after the others.
-  const kinds = store.getState().kinds;
-  const engineWords = useLabels();
-  const exporters = React.useMemo(
-    () => [...listed, ...kindExporters(doc.kind, kinds, engineWords)],
-    [listed, doc.kind, kinds, engineWords]
-  );
-  const session = useEditorSession();
+  // The exporters in force, the kind's own among them, and the one way an
+  // export is made, which a host's own dialog uses too.
+  const exporting = useExport(listed);
+  const { exporters, run, exported } = exporting;
   const { ids } = useSelection();
   const pages = usePages();
   // Every page, or only the one shown, for a format that takes a file.
   const [every, setEvery] = React.useState(true);
   const id = React.useId();
-  // The host's own shapes, as the canvas draws them, for an exporter that
-  // writes each as its stand-in.
-  const all = useShapes();
-  const hostShapes = React.useMemo(() => {
-    const own = all
-      .filter(s => s.name.startsWith('custom:'))
-      .map(s => s.definition);
-    return own.length ? own : undefined;
-  }, [all]);
-  const [chosen, setChosen] = React.useState(
-    () =>
-      exporters.find(f => f.id === remembered.exporter)?.id ??
-      exporters[0]?.id ??
-      ''
-  );
+  const exporter =
+    exporters.find(f => f.id === settings.exporter) ?? exporters[0];
   const [scope, setScope] = React.useState<ExportScope>(
     ids.length > 0 ? 'selection' : 'diagram'
   );
-  const [choices, setChoices] = React.useState(remembered.choices);
+  const choices = settings.choices;
   const [name, setName] = React.useState(initialName);
   const [said, setSaid] = React.useState('');
-  const exporter = exporters.find(f => f.id === chosen) ?? exporters[0];
   const box = React.useRef<HTMLDivElement>(null);
-  const choose = (next: Partial<ExportChoices>) => {
-    const all = { ...choices, ...next };
-    setChoices(all);
-    remembered.choices = all;
+  // The latest settings, so a change made between renders builds on it.
+  const latest = React.useRef(settings);
+  latest.current = settings;
+  const change = (next: Partial<ExportSettings>) => {
+    const all = { ...latest.current, ...next };
+    latest.current = all;
+    onSettingsChange(all);
   };
-  // What was chosen for each exporter's own inputs, and the values the
-  // file shown was made with, which the rows show.
-  const [chosenInputs, setChosenInputs] = React.useState(remembered.inputs);
-  const ownInputs = (exporter && chosenInputs[exporter.id]) || NO_INPUTS;
-  const [given, setGiven] = React.useState<{
-    exporter: string;
-    inputs: Readonly<Record<string, ExportInputValue>>;
-  }>({ exporter: '', inputs: NO_INPUTS });
+  const choose = (next: Partial<ExportChoices>) =>
+    change({ choices: { ...latest.current.choices, ...next } });
+  // What was chosen for this exporter's own inputs, read by value, so
+  // settings a host passes as a new object each render make nothing again.
+  const chosenKey = JSON.stringify(
+    (exporter && settings.inputs[exporter.id]) || NO_INPUTS
+  );
+  const ownInputs = React.useMemo(
+    () => JSON.parse(chosenKey) as Readonly<Record<string, ExportInputValue>>,
+    [chosenKey]
+  );
   const chooseInput = (input: string, value: ExportInputValue) => {
     if (!exporter) return;
-    const all = {
-      ...chosenInputs,
-      [exporter.id]: { ...chosenInputs[exporter.id], [input]: value },
-    };
-    setChosenInputs(all);
-    remembered.inputs = all;
+    const inputs = latest.current.inputs;
+    change({
+      inputs: {
+        ...inputs,
+        [exporter.id]: { ...inputs[exporter.id], [input]: value },
+      },
+    });
   };
 
-  // The document, selection and marks as the dialog opened, so what is
-  // shown does not change while it is read.
-  const [opened] = React.useState(() => ({
-    doc,
-    ids,
-    marked: Object.keys(session?.marks.all() ?? {}).length > 0,
-    canvas: session?.getColorMode() ?? ('light' as const),
-  }));
-  const takes = (o: ExportOption) => exporter?.options?.includes(o) === true;
-  const picture = exporter?.type?.startsWith('image/') === true;
-  const { background, colorMode, scale, marks } = choicesFor(
-    exporter,
-    choices,
-    opened.canvas,
-    opened.marked
-  );
+  // The selection and marks as the dialog opened, so what is shown does
+  // not change while it is read.
+  const [opened] = React.useState(() => ({ ids }));
+  const takes = (o: ExportOption) => exporter?.options.includes(o) === true;
+  const picture = exporter?.picture === true;
+  const { background, scale, colors, marks } = choices;
 
   const [made, setMade] = React.useState<Made>({ status: 'busy' });
+  // The rows of the exporter's own inputs the file shown was made with.
+  const [rows, setRows] = React.useState<{
+    exporter: string;
+    rows: readonly ExportInputRow[];
+  }>({ exporter: '', rows: [] });
   React.useEffect(() => {
     if (!exporter) return;
     let live = true;
     setMade(was => (was.status === 'busy' ? was : { status: 'busy' }));
-    const selection = scope === 'selection' ? opened.ids : [];
     // The file, for a format that takes one, when the whole of it is
     // asked for: every page, or the one page of a file that was not read
     // from a plain document.
     const count = pages?.file.pages.length ?? 0;
     const whole =
       pages &&
-      exporter.pages === 'every' &&
-      selection.length === 0 &&
+      exporter.pages &&
+      scope === 'diagram' &&
       (count > 1 ? every : !pages.plainDocument)
-        ? pages.file
+        ? { file: pages.file, current: pages.current }
         : undefined;
-    (async (): Promise<Made> => {
-      const scene = await sceneOf(session, opened.doc, selection, marks);
-      const view: ExportSession | null = session
-        ? {
-            getScene: () =>
-              marks ? session.getMarkedScene() : session.getScene(),
-            getGeometry: () => session.getGeometry(),
-            theme: session.theme,
-            fontSet: session.fontSet,
-            store: {
-              getState: () => ({ ...session.store.getState(), selection }),
-            },
-          }
-        : null;
-      const sized =
-        scene && exporter.options?.includes('scale')
-          ? scene.viewBox
-          : undefined;
-      if (sized && !fitsLimits(sized, scale, exporter))
-        return {
-          status: 'too-large',
-          box: sized,
-          fits: largestFittingScale(sized, exporter),
-        };
-      // The app's `onExport` has its say on the document handed over; a
-      // picture is drawn from the canvas, which it does not change.
-      const leaving = admitExport(store.getState().policy, {
-        doc: selection.length
-          ? selectionDoc(opened.doc, selection)
-          : opened.doc,
-        format: exporter.id,
-      });
-      if (!leaving) return { status: 'failed', reason: words.exportRefused };
-      // Each page is handed over as the page shown is.
-      let file: DiagramFile | undefined;
-      if (whole) {
-        const policy = store.getState().policy;
-        const checked = whole.pages.map(p => {
-          const doc =
-            p.id === pages?.current
-              ? leaving
-              : admitExport(policy, { doc: p.doc, format: exporter.id });
-          return doc ? { ...p, doc } : null;
-        });
-        if (checked.some(p => p === null))
-          return { status: 'failed', reason: words.exportRefused };
-        file = { ...whole, pages: checked as DiagramFile['pages'] };
-      }
-      const context = {
-        ...(file ? { file } : {}),
-        doc: leaving,
-        session: view,
-        scene,
-        colorMode,
-        background,
-        scale,
-        ...(hostShapes ? { shapes: hostShapes } : {}),
-      };
-      const inputs = await inputsFor(exporter, context, ownInputs);
-      if (live) setGiven({ exporter: exporter.id, inputs });
-      const out = await exporter.create({ ...context, inputs });
-      const result =
-        typeof out === 'string' || out instanceof Blob ? { content: out } : out;
-      return {
-        status: 'ready',
-        content: result.content,
-        warnings: result.warnings ?? [],
-        ...(scene ? { box: scene.viewBox } : {}),
-      };
-    })().then(
-      next => {
-        if (live) setMade(next);
-      },
-      (error: unknown) => {
-        if (live)
-          setMade({
-            status: 'failed',
-            reason: error instanceof Error ? error.message : String(error),
-          });
-      }
-    );
+    run(exporter.id, {
+      scope,
+      choices: { background, colors, scale, marks },
+      inputs: ownInputs,
+      ...(whole ? { pages: whole } : {}),
+    }).then(out => {
+      if (!live) return;
+      if (out.status === 'made')
+        setRows({ exporter: out.exporter, rows: out.rows });
+      setMade(
+        out.status === 'made'
+          ? { status: 'ready', made: out }
+          : out.status === 'refused'
+            ? { status: 'failed', reason: words.exportRefused }
+            : out.status === 'too-large'
+              ? { status: 'too-large', box: out.box, fits: out.fits }
+              : { status: 'failed', reason: out.reason }
+      );
+    });
     return () => {
       live = false;
     };
   }, [
     exporter,
     scope,
-    opened,
-    session,
+    run,
     background,
-    colorMode,
+    colors,
     scale,
     marks,
-    hostShapes,
     ownInputs,
-    store,
     words,
     pages,
     every,
   ]);
 
-  const text =
-    made.status === 'ready' && typeof made.content === 'string'
-      ? made.content
-      : '';
+  const ready = made.status === 'ready' ? made.made : null;
+  const text = ready && typeof ready.content === 'string' ? ready.content : '';
 
   const copy = () => {
     const clip = (
       navigator as { clipboard?: { writeText(t: string): Promise<void> } }
     ).clipboard;
-    if (!clip) {
+    if (!clip || !ready) {
       setSaid(words.copyFailed);
       return;
     }
     clip.writeText(text).then(
-      () => setSaid(words.copied),
+      () => {
+        setSaid(words.copied);
+        exported(ready);
+      },
       () => setSaid(words.copyFailed)
     );
   };
 
   const factsBox =
-    made.status === 'ready' || made.status === 'too-large'
-      ? made.box
-      : undefined;
-  const size = factsBox ? pictureSize(factsBox, scale) : undefined;
+    made.status === 'ready'
+      ? made.made.box
+      : made.status === 'too-large'
+        ? made.box
+        : undefined;
+  const shownScale = takes('scale') ? scale : 1;
+  const size = factsBox ? pictureSize(factsBox, shownScale) : undefined;
   const file = `${safeName(name)}.${exporter?.extension ?? 'txt'}`;
+  const shownRows = rows.exporter === exporter?.id ? rows.rows : [];
   return (
     <div
       ref={box}
@@ -1076,8 +794,7 @@ function ExportBody({
         <RadioGroup
           value={exporter?.id ?? ''}
           onValueChange={next => {
-            setChosen(next);
-            remembered.exporter = next;
+            change({ exporter: next });
             setSaid('');
           }}
           className='grid-cols-2 gap-x-4 gap-y-2'
@@ -1097,10 +814,10 @@ function ExportBody({
         </RadioGroup>
       </fieldset>
       {opened.ids.length > 0 ||
-      (pages && exporter?.pages === 'every' && pages.file.pages.length > 1) ||
+      (pages && exporter?.pages && pages.file.pages.length > 1) ||
       takes('background') ||
       takes('colors') ||
-      exporter?.inputs?.length ? (
+      exporter?.inputs.length ? (
         <div className='grid gap-3'>
           {opened.ids.length > 0 ? (
             <div data-slot='export-scope' className='grid gap-1'>
@@ -1129,7 +846,7 @@ function ExportBody({
             </div>
           ) : null}
           {pages &&
-          exporter?.pages === 'every' &&
+          exporter?.pages &&
           scope === 'diagram' &&
           pages.file.pages.length > 1 ? (
             <ChoiceRow
@@ -1184,7 +901,7 @@ function ExportBody({
               onChange={v => choose({ scale: Number(v) })}
             />
           ) : null}
-          {takes('marks') && opened.marked ? (
+          {takes('marks') ? (
             <ChoiceRow
               option='marks'
               name={words.exportMarks}
@@ -1196,41 +913,33 @@ function ExportBody({
               onChange={v => choose({ marks: v === 'drawn' })}
             />
           ) : null}
-          {(exporter?.inputs ?? []).map(input => {
-            if (input.type !== 'choice') return null;
-            // The value the file shown was made with; none until the
-            // first is worked out.
-            const value =
-              given.exporter === exporter?.id
-                ? String(given.inputs[input.id] ?? '')
-                : '';
-            return input.choices.length > MOST_CHOICES_ACROSS ? (
+          {shownRows.map(row =>
+            row.choices.length > MOST_CHOICES_ACROSS ? (
               <ListRow
-                key={input.id}
-                input={input}
-                value={value}
-                onChange={v => chooseInput(input.id, v)}
+                key={row.id}
+                row={row}
+                onChange={v => chooseInput(row.id, v)}
               />
             ) : (
               <ChoiceRow
-                key={input.id}
+                key={row.id}
                 slot='input'
-                option={input.id}
-                name={input.label}
-                value={value}
-                choices={input.choices}
-                onChange={v => chooseInput(input.id, v)}
+                option={row.id}
+                name={row.label}
+                value={row.value}
+                choices={row.choices}
+                onChange={v => chooseInput(row.id, v)}
               />
-            );
-          })}
+            )
+          )}
         </div>
       ) : null}
       {picture && exporter ? (
         <div className='grid gap-1.5'>
           <Preview
             made={made}
-            type={exporter.type ?? 'image/png'}
-            clear={!background}
+            type={exporter.type}
+            clear={takes('background') && !background}
             alt={words.exportPreview}
           />
           <p
@@ -1285,8 +994,8 @@ function ExportBody({
           id={`${id}-failed`}
           text={words.exportFailed(made.reason)}
         />
-      ) : picture || made.status === 'too-large' ? null : made.status ===
-          'ready' && typeof made.content !== 'string' ? (
+      ) : picture || made.status === 'too-large' ? null : ready &&
+        typeof ready.content !== 'string' ? (
         <p className='text-meta text-ink-soft'>{words.exportFile}</p>
       ) : (
         <div className='grid gap-1'>
@@ -1307,7 +1016,7 @@ function ExportBody({
           />
         </div>
       )}
-      {made.status === 'ready' && made.warnings.length > 0 ? (
+      {ready && ready.warnings.length > 0 ? (
         <div
           className='grid gap-1'
           data-slot='export-warnings'
@@ -1319,7 +1028,7 @@ function ExportBody({
               : words.exportWarnings}
           </h3>
           <ul className='m-0 grid list-none gap-1 p-0 text-meta text-ink'>
-            {made.warnings.map((w, i) => (
+            {ready.warnings.map((w, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: warnings may repeat and never move
               <li key={i}>
                 <FieldProblem id={`${id}-w-${i}`} text={w} />
@@ -1346,10 +1055,11 @@ function ExportBody({
         </Button>
         <Button
           data-action='export-download'
-          disabled={made.status !== 'ready' || !exporter}
+          disabled={!ready || !exporter}
           onClick={() => {
-            if (made.status !== 'ready' || !exporter) return;
-            download(made.content, file, exporter.type ?? 'text/plain');
+            if (!ready || !exporter) return;
+            download(ready.content, file, exporter.type);
+            exported(ready);
           }}
         >
           <ExportIcon />
@@ -1371,6 +1081,14 @@ export interface ExportDialogProps {
     | ((defaults: readonly Exporter[]) => readonly Exporter[]);
   /** The file name without its extension. Default `diagram`. */
   fileName?: string;
+  /** What the dialog remembers, held by the host: the exporter chosen,
+   *  the picture's choices and each exporter's inputs. Each change is
+   *  reported through `onSettingsChange`. Absent: the dialog keeps them
+   *  itself for as long as it is mounted, which in the editor is the
+   *  editor's life. */
+  settings?: ExportSettings;
+  /** Called with the settings each time a choice changes. */
+  onSettingsChange?: (settings: ExportSettings) => void;
   /** Classes for the dialog, after its own. */
   className?: string;
 }
@@ -1381,17 +1099,20 @@ export interface ExportDialogProps {
  * picture the ground, the colours, the size and the live states, and
  * whatever inputs the exporter declares for itself; see a
  * small preview of the very file, its size, and what the exporter cannot
- * keep; then download it or copy its text. The choices, and what was
- * chosen for each exporter's inputs, are kept while the dialog stays
- * mounted, so a second export starts from the first.
- * Mermaid's writer is loaded only when Mermaid is chosen, and draw.io's
- * only when draw.io is.
+ * keep; then download it or copy its text, which the root's `onExported`
+ * is told. Files are made by `useExport`, through the root's `onExport`.
+ * The choices, and what was chosen for each exporter's inputs, are kept
+ * while the dialog stays mounted, or by the host through `settings`, so a
+ * second export starts from the first. Mermaid's writer is loaded only
+ * when Mermaid is chosen, and draw.io's only when draw.io is.
  */
 export function ExportDialog({
   open,
   onOpenChange,
   exporters: given,
   fileName = 'diagram',
+  settings: held,
+  onSettingsChange,
   className,
 }: ExportDialogProps): React.JSX.Element {
   const words = useEditorLabels();
@@ -1402,12 +1123,16 @@ export function ExportDialog({
     return typeof given === 'function' ? given(defaults) : given;
   }, [words, labels, given]);
   const focusBack = useFocusBack();
-  // Kept for the dialog's life, which is the editor's: never in the
-  // document, never in the browser's storage.
-  const remembered = React.useRef<Remembered>({
-    choices: DEFAULT_EXPORT_CHOICES,
-    inputs: {},
-  });
+  // Kept for the dialog's life, which is the editor's, unless the host
+  // holds them: never in the document, never in the browser's storage.
+  const [own, setOwn] = React.useState(DEFAULT_EXPORT_SETTINGS);
+  const settings = held ?? own;
+  const latestChange = React.useRef(onSettingsChange);
+  latestChange.current = onSettingsChange;
+  const change = React.useCallback((next: ExportSettings) => {
+    setOwn(next);
+    latestChange.current?.(next);
+  }, []);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -1427,7 +1152,8 @@ export function ExportDialog({
           <ExportBody
             exporters={exporters}
             fileName={fileName}
-            remembered={remembered.current}
+            settings={settings}
+            onSettingsChange={change}
           />
         ) : null}
       </DialogContent>

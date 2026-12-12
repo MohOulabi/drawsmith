@@ -74,8 +74,25 @@ function replay(text: string, seed: number): boolean {
     else if (r === 3)
       store.apply([{ op: 'update', id, set: { style: { fill: '#336699' } } }]);
     else if (r === 4) store.apply([{ op: 'remove', id }]);
-    else if (r === 5) store.undo();
-    else store.redo();
+    else if (r === 5 ? store.undo() : store.redo()) {
+      // The editor merges again after an undo or a redo that changed what
+      // was written, with the text it has.
+      if (w?.live) merge(last);
+    }
+  }
+
+  function merge(arriving: DiagramDoc): void {
+    const r = mergeArriving(doc(), arriving, base, {
+      held: new Set(),
+      named: w?.named() ?? new Set(),
+    });
+    base = r.base;
+    if (r.ops.length === 0) return;
+    if (!w) {
+      opened = doc();
+      w = store.stream();
+    }
+    expect(w.apply(r.ops).ok).toBe(true);
   }
 
   const lines = text.split('\n');
@@ -83,19 +100,7 @@ function replay(text: string, seed: number): boolean {
     const read = fromMermaid(lines.slice(0, i).join('\n'), { streaming: true });
     if (read.status === 'ok') {
       last = read.doc;
-      const r = mergeArriving(doc(), read.doc, base, {
-        held: new Set(),
-        named: w?.named() ?? new Set(),
-      });
-      base = r.base;
-      if (r.ops.length > 0) {
-        if (!w) {
-          opened = doc();
-          w = store.stream();
-        }
-        const out = w.apply(r.ops);
-        expect(out.ok).toBe(true);
-      }
+      merge(read.doc);
     }
     if (rand() < 0.4) person();
   }
@@ -125,16 +130,16 @@ function replay(text: string, seed: number): boolean {
 
 describe('corpus flowcharts written in while a person edits', () => {
   for (const file of FILES)
-    it(`holds for ${file} over 40 seeded runs`, () => {
+    it(`holds for ${file} over 200 seeded runs`, () => {
       const text = readFileSync(join(CORPUS, file), 'utf8');
       let checked = 0;
-      for (let seed = 1; seed <= 40; seed++) {
+      for (let seed = 1; seed <= 200; seed++) {
         try {
           if (replay(text, seed)) checked++;
         } catch (error) {
           throw new Error(`seed ${seed}: ${(error as Error).message}`);
         }
       }
-      expect(checked).toBeGreaterThan(30);
+      expect(checked).toBeGreaterThan(150);
     });
 });

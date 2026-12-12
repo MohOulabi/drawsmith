@@ -1,6 +1,7 @@
 import type * as PageTree from 'fumadocs-core/page-tree';
 import { GALLERY, GROUPS } from '../gallery/entries';
 import { PLANNED_PAGES } from './coming-soon';
+import { isHidden } from './hidden';
 import { source } from './source';
 
 /*
@@ -131,6 +132,8 @@ export function docsNav(): NavArea[] {
   }
   areas.push(examplesArea());
   for (const planned of PLANNED_PAGES) {
+    // A planned page leads to the roadmap: none is listed while it is hidden.
+    if (isHidden('/docs/roadmap')) break;
     const area = areas.find(a => a.id === planned.area);
     const section =
       area?.sections.find(s => s.title === planned.group) ?? area?.sections[0];

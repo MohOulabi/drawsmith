@@ -4,8 +4,14 @@
 // transformed group as the diagram; sizes that must stay the same on
 // screen are given in pixels with the zoom to divide them by.
 
-import type { Id, KindHandleGlyph, Point, Rect, Side } from '@drawsmith/core';
-import type { RowRef } from '@drawsmith/core/edit';
+import type {
+  Id,
+  KindHandleGlyph,
+  Point,
+  Rect,
+  RowRef,
+  Side,
+} from '@drawsmith/core';
 import { childrenOf, lookup } from '@drawsmith/core/edit';
 import { rotatedBounds } from '@drawsmith/core/svg';
 import type { SnapGuide, SnapHandle } from '../snap';

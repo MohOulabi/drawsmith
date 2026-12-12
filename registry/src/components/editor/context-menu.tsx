@@ -1,6 +1,7 @@
 'use client';
 
 import type { DiagramDoc, PaletteKey } from '@drawsmith/core';
+import { stackOf } from '@drawsmith/core/document';
 import { lanesOf } from '@drawsmith/core/edit';
 import {
   ariaKeys,
@@ -30,7 +31,9 @@ import {
   ARRANGING,
   FLIP_CALLS,
   FRAME_CALLS,
+  type NamedCall,
   ORDER_CALLS,
+  STACK_CALLS,
   TREE_CALLS,
   useArrangeRefusal,
   useFitToContents,
@@ -73,10 +76,11 @@ function CommandRow({
   call?: string;
 }): React.JSX.Element {
   const value = useCommand(command, args);
-  const refusal = useArrangeRefusal();
+  const refusal = useArrangeRefusal(!command.endsWith('Selection'));
   const whyId = React.useId();
-  // A rearranging row turned off because nothing is placed by hand says
-  // so, as a template that cannot go beside the diagram does.
+  // A rearranging row turned off because nothing is placed by hand, or
+  // because it would take swimlanes apart, says so, as a template that
+  // cannot go beside the diagram does.
   const why = !value.enabled && ARRANGING.has(command) ? refusal : null;
   return (
     <ContextMenuItem
@@ -369,14 +373,54 @@ function FlipRows(): React.JSX.Element | null {
   );
 }
 
+/** Which rows of `STACK_CALLS` the one element selected takes: a
+ *  member of a stack the next one and the moves, a stack held by a stack
+ *  also a member inside it; none for anything else. */
+function stackCalls(
+  doc: DiagramDoc,
+  selection: readonly string[]
+): readonly NamedCall[] {
+  const id = selection.length === 1 ? selection[0] : undefined;
+  if (id === undefined || !stackOf(doc, id)) return [];
+  const group = (doc.groups ?? []).find(g => g.id === id);
+  if (group?.layout?.name === 'stack') return STACK_CALLS;
+  if (group) return [];
+  return STACK_CALLS.filter(c => c.name !== 'addChild');
+}
+
 /** For one topic of a tree (a mind map, or a document laid out as a
  *  tree): adding a child or a sibling, moving it in the tree and folding
- *  its branch. Shown only where adding a child does something. */
-function TreeRows(): React.JSX.Element | null {
+ *  its branch. Shown only where adding a child does something. On a
+ *  member of a stack, or a stack held by one, the same commands are
+ *  worded for a stack (`STACK_CALLS`). */
+function TreeRows({
+  selection,
+}: {
+  selection: readonly string[];
+}): React.JSX.Element | null {
   const words = useEditorLabels();
+  const { doc } = useDoc();
   const registered = new Set(useCommands().map(c => c.name));
   const add = useCommand('addChild');
   if (!registered.has('addChild') || !add.enabled) return null;
+  const stacked = stackCalls(doc, selection);
+  if (stacked.length > 0)
+    return (
+      <>
+        {stacked
+          .filter(c => registered.has(c.name))
+          .map(c => (
+            <CommandRow
+              key={c.id}
+              call={c.id}
+              command={c.name}
+              args={c.args}
+              label={words[c.word]}
+            />
+          ))}
+        <ContextMenuSeparator />
+      </>
+    );
   const row = (name: string) =>
     registered.has(name) ? <CommandRow command={name} /> : null;
   return (
@@ -699,7 +743,7 @@ function Rows({ request }: { request: ContextMenuRequest }): React.JSX.Element {
   return (
     <>
       <KindRows selection={request.selection} />
-      <TreeRows />
+      <TreeRows selection={request.selection} />
       <LaneRows selection={request.selection} />
       <ClipboardRows />
       {row('duplicate')}

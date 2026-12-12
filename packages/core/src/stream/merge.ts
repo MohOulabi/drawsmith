@@ -19,7 +19,10 @@
    last element of its list that comes before it in the text, so the
    lists keep the text's order; what is already on the canvas is never
    moved in its list, and one a person moved ahead of others is passed
-   over, since time runs in list order in a sequence diagram.
+   over, since time runs in list order in a sequence diagram. The one
+   exception is a box or frame of the writing's that an undo put back: the
+   undo placed it by its old neighbour, so it goes to its place in the text
+   again.
 
    A box's rows are one group, but where a person changed them the text's
    changes since are carried onto theirs row by row, part by part
@@ -81,6 +84,11 @@ export interface StreamBase {
   /** Whether the canvas was empty when the writing began, so the document's
    *  own fields are the writing's to set. */
   readonly ownsDoc: boolean;
+  /** Boxes and frames the writing wrote that were not on the canvas at
+   *  the last merge, by the id on the canvas: one that is back was put
+   *  back by an undo, and goes to its place in the text again. Absent:
+   *  none. */
+  readonly away?: ReadonlySet<Id> | undefined;
 }
 
 /**
@@ -95,6 +103,12 @@ export interface MergeContext {
    *  never given to an element the writing adds, and never taken back,
    *  since Undo or Redo could still reach them. */
   readonly named: ReadonlySet<Id>;
+  /** Of `named`, the elements those steps act on themselves, without the
+   *  ones they only refer to (`OpenStep.named(false)`). A box the text
+   *  opens as a frame that a step only refers to becomes the frame, under
+   *  the same id, so what that step puts back still finds it. Absent:
+   *  `named`. */
+  readonly actedOn?: ReadonlySet<Id> | undefined;
   /** The elements that would lack something they need once `ops` were
    *  applied to the canvas, and lack nothing now, where a kind of the
    *  host's own says what its things need (`Kind.editing.needs`): an
@@ -356,9 +370,14 @@ export function mergeArriving(
   }
   const done = (r: MergeResult): MergeResult =>
     turned
-      ? { ...r, ops: [...turned.ops, ...r.ops], beside: turned.beside }
+      ? {
+          ...r,
+          ops: [...turned.ops, ...r.ops],
+          ...(turned.beside.length > 0 ? { beside: turned.beside } : {}),
+        }
       : r;
-  let out = mergeLeaving(canvas, arriving, base, context, new Set());
+  const again = turned?.again ?? new Map<Id, Id>();
+  let out = mergeLeaving(canvas, arriving, base, context, new Set(), again);
   if (!lacking) return done(out);
   const left = new Set<Id>();
   for (;;) {
@@ -371,8 +390,16 @@ export function mergeArriving(
       const textId = out.base.written.get(id)?.textId;
       if (textId !== undefined) left.add(textId);
     }
-    out = mergeLeaving(canvas, arriving, base, context, left);
+    out = mergeLeaving(canvas, arriving, base, context, left, again);
   }
+}
+
+/** Whether `doc` holds a node or a group `id`. */
+function elementOn(doc: DiagramDoc, id: Id): boolean {
+  return (
+    doc.nodes.some(n => n.id === id) ||
+    (doc.groups ?? []).some(g => g.id === id)
+  );
 }
 
 /** Whether the canvas still holds what the writing wrote of `id`. */
@@ -398,14 +425,39 @@ function turnedOver(
   canvas: DiagramDoc,
   arriving: DiagramDoc,
   base: StreamBase,
-  { held, named }: MergeContext
+  { held, named, actedOn = named }: MergeContext
 ):
-  | { canvas: DiagramDoc; base: StreamBase; ops: Op[]; beside: Id[] }
+  | {
+      canvas: DiagramDoc;
+      base: StreamBase;
+      ops: Op[];
+      beside: Id[];
+      again: ReadonlyMap<Id, Id>;
+    }
   | undefined {
   const framed = new Set((arriving.groups ?? []).map(g => g.id));
-  const free = (id: Id) =>
-    !held.has(id) && !named.has(id) && lockedBy(canvas, id) === undefined;
+  const unlocked = (id: Id) =>
+    !held.has(id) && lockedBy(canvas, id) === undefined;
+  const free = (id: Id) => unlocked(id) && !actedOn.has(id);
+  const said = new Map(arriving.edges.map(e => [e.id, e]));
+  /** Whether the line `id`, which the writing wrote as `w`, comes back in
+   *  this merge under its own id: the text still says it, and its other
+   *  end is on the canvas. */
+  const returns = (id: Id, w: WrittenElement, box: Id): boolean => {
+    const e = said.get(w.textId);
+    if (!e) return false;
+    const other = e.from === box ? e.to : e.from;
+    const at = base.ids.get(other);
+    return (
+      e.from !== e.to &&
+      at !== undefined &&
+      at !== id &&
+      elementOn(canvas, at) &&
+      !framed.has(other)
+    );
+  };
   const gone = new Set<Id>();
+  const again = new Map<Id, Id>();
   const beside: Id[] = [];
   for (const [id, w] of base.written) {
     if (w.kind !== 'node' || !framed.has(w.textId)) continue;
@@ -415,19 +467,31 @@ function turnedOver(
       continue;
     const lines = canvas.edges.filter(e => e.from === id || e.to === id);
     if (held.has(id) || lines.some(e => held.has(e.id))) continue;
+    // A line a step above names may go with the box only when it comes
+    // straight back under its own id, as one the writing never took.
     if (
       !free(id) ||
       !untouched(w, node as unknown as Rec) ||
       !lines.every(e => {
         const le = base.written.get(e.id);
-        return le && free(e.id) && untouched(le, e as unknown as Rec);
+        return (
+          le &&
+          unlocked(e.id) &&
+          untouched(le, e as unknown as Rec) &&
+          (!actedOn.has(e.id) || returns(e.id, le, w.textId))
+        );
       })
     ) {
       if (base.ids.get(w.textId) === id) beside.push(id);
       continue;
     }
     gone.add(id);
-    for (const e of lines) gone.add(e.id);
+    if (named.has(id)) again.set(w.textId, id);
+    for (const e of lines) {
+      gone.add(e.id);
+      const le = base.written.get(e.id) as WrittenElement;
+      if (named.has(e.id)) again.set(le.textId, e.id);
+    }
   }
   if (gone.size === 0 && beside.length === 0) return undefined;
   const ids = new Map(base.ids);
@@ -449,17 +513,22 @@ function turnedOver(
       .filter(n => gone.has(n.id))
       .map(n => ({ op: 'remove', id: n.id }) as Op),
     beside,
+    again,
   };
 }
 
 /* The merge, with the elements whose text ids are in `left` left out as
-   if the text had not reached them yet. */
+   if the text had not reached them yet. `again` holds what was taken away
+   with a box the text opened as a frame (the box, as the frame, and its
+   lines) that comes back under its own id though a step above names it,
+   by the text's id. */
 function mergeLeaving(
   canvas: DiagramDoc,
   arriving: DiagramDoc,
   base: StreamBase,
   context: MergeContext,
-  left: ReadonlySet<Id>
+  left: ReadonlySet<Id>,
+  again: ReadonlyMap<Id, Id>
 ): MergeResult {
   const { held, named, lacking } = context;
   const ops: Op[] = [];
@@ -580,6 +649,11 @@ function mergeLeaving(
 
   /** The canvas id for a new element the text calls `textId`. */
   function idFor(kind: ElementKind, textId: Id): Id {
+    const back = again.get(textId);
+    if (back !== undefined && !used.has(back)) {
+      used.add(back);
+      return back;
+    }
     // Free only when nothing on the canvas, no step above and nothing this
     // writing gave out has it.
     if (used.has(textId) || named.has(textId)) return fresh(kind);
@@ -636,6 +710,40 @@ function mergeLeaving(
       ...((el.branches as { at?: number }[] | undefined) ?? []).map(b => b.at),
     ].some(p => typeof p === 'number' && p >= messages);
 
+  /** Where in its list an element the text has at `at` goes: after the
+   *  last element of the list that comes before it in the text, written
+   *  or referred to, wherever a person moved that one, else before the
+   *  nearest after it, else at the end. */
+  function textPlace(kind: ElementKind, at: number): number {
+    const list = order[kind];
+    const texts = lists[kind];
+    for (let k = list.length - 1; k >= 0; k--)
+      // Undefined, for an element the text did not write, is never less.
+      if ((textAt.get(textOf.get(list[k] as Id) as Id) as number) < at)
+        return k + 1;
+    for (let k = at + 1; k < texts.length; k++) {
+      const c = ids.get(texts[k]?.id as Id);
+      if (c !== undefined) {
+        const place = list.indexOf(c);
+        if (place >= 0) return place;
+      }
+    }
+    return list.length;
+  }
+
+  /** Puts `id`, back on the canvas from an undo, at its place in the
+   *  text again, for a box or a frame nobody holds. */
+  function replace(kind: ElementKind, id: Id, at: number): void {
+    if (kind === 'edge' || !base.away?.has(id) || held.has(id)) return;
+    const list = order[kind];
+    const from = list.indexOf(id);
+    if (from < 0) return;
+    list.splice(from, 1);
+    const to = textPlace(kind, at);
+    list.splice(to, 0, id);
+    if (to !== from) ops.push({ op: 'reorder', id, to } as Op);
+  }
+
   function write(kind: ElementKind, el: Rec, at: number): void {
     const textId = el.id as Id;
     const known = ids.get(textId);
@@ -669,21 +777,8 @@ function mergeLeaving(
       for (const g of groupsOf(kind, content))
         groups.set(g, { value: groupValue(content, g), by: 'text' });
       written.set(id, { kind, textId, groups });
-      // After the last element of the list that comes before it in the
-      // text, written or referred to, wherever a person moved that one,
-      // else before the nearest after it, else at the end.
       const list = order[kind];
-      const texts = lists[kind];
-      let place = -1;
-      for (let k = list.length - 1; k >= 0 && place < 0; k--)
-        // Undefined, for an element the text did not write, is never less.
-        if ((textAt.get(textOf.get(list[k] as Id) as Id) as number) < at)
-          place = k + 1;
-      for (let k = at + 1; k < texts.length && place < 0; k++) {
-        const c = ids.get(texts[k]?.id as Id);
-        if (c !== undefined) place = list.indexOf(c);
-      }
-      if (place < 0) place = list.length;
+      const place = textPlace(kind, at);
       list.splice(place, 0, id);
       // What names messages by their place is written once the messages
       // of the batch are in, so their adding renumbers none of it.
@@ -709,6 +804,7 @@ function mergeLeaving(
     const w = written.get(known);
     if (!w) return;
     if (lockedBy(canvas, known) !== undefined) return;
+    replace(kind, known, at);
     const content = mapped(
       kind,
       { ...el, id: known },
@@ -815,9 +911,19 @@ function mergeLeaving(
   // Taken back last, once the lines the text points elsewhere have moved.
   ops.push(...takenBack);
 
+  const away = new Set<Id>();
+  for (const [id, w] of written)
+    if (w.kind !== 'edge' && !onCanvas.has(id) && !adding.has(id)) away.add(id);
+
   return {
     ops,
-    base: { ids, written, doc, ownsDoc: base.ownsDoc },
+    base: {
+      ids,
+      written,
+      doc,
+      ownsDoc: base.ownsDoc,
+      ...(away.size > 0 ? { away } : {}),
+    },
     waiting,
     added,
   };

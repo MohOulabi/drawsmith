@@ -24,6 +24,7 @@ import {
   face,
   headingOf,
   lat,
+  lengthOf,
   outlineHit,
   overlaps,
   segBox,
@@ -155,6 +156,46 @@ const DRAG_GREED = 1.1;
  *  can take the whole diagram: a few hundred of them take seconds. */
 const FRESH_REPAIRS = 32;
 
+/** The most rounds of mending squeezed lines. Each round that keeps a
+ *  route leaves the diagram strictly better, so the rounds end by
+ *  themselves; this only bounds the time a diagram can take. Over the
+ *  random diagrams of the tests, no diagram needs more than six
+ *  rounds, the last keeping nothing. */
+const REPAIR_ROUNDS = 12;
+
+/** How a diagram stands for the repair of squeezed lines, worst first:
+ *  pairs of lines a sixteenth of the spacing apart or closer, a quarter
+ *  or closer, a half or closer, then pairs of lines closer than the
+ *  spacing with pairs of ends closer than it on one side of a box, then
+ *  crossings, then total length. Pairs of lines are counted once, at
+ *  their closest. */
+type Standing = [number, number, number, number, number, number];
+
+/** Whether `a` stands better than `b`: lower at the first place they
+ *  differ. */
+function better(a: Standing, b: Standing): boolean {
+  for (let i = 0; i < a.length; i++)
+    if (a[i] !== b[i]) return (a[i] as number) < (b[i] as number);
+  return false;
+}
+
+/** A settled stretch of an edge, as the repair looks through them. */
+interface Stretch {
+  /** The edge's place among those looked through, and its number. */
+  at: number;
+  n: number;
+  /** Whether the edge is one of those that may change. */
+  mine: boolean;
+  /** The stretch's place in its route. */
+  k: number;
+  /** The kin the stretch moves with, if any. */
+  kin: string | undefined;
+  h: boolean;
+  c: number;
+  lo: number;
+  hi: number;
+}
+
 /** On a fresh route, the most lines searched again because a line that
  *  crosses them could not go round. */
 const CROSS_PAIRS = 32;
@@ -204,7 +245,9 @@ class Engine implements Router {
   private items: Item[] = [];
   private byId = new Map<string, number>();
   private frames: number[] = [];
-  private edges: Ed[] = [];
+  /** Read by `squeezedOf` too, as are `o`, `free`, `retry`, `beside`,
+   *  `tight` and `still`. */
+  edges: Ed[] = [];
   private endsAt = new Map<number, number[]>();
   private index = new Buckets();
   private segs = new Buckets();
@@ -219,13 +262,13 @@ class Engine implements Router {
   private later = new Set<number>();
   private searcher: Searcher;
   private ctx: SettleContext;
-  private o: Required<RouterOptions>;
+  o: Required<RouterOptions>;
   /** Whether the diagram runs in rows (its edges mostly join boxes side by
    *  side) rather than in columns. */
   private rows = true;
   /** Edges changed since the last `commit`: they may be rerouted, slid
    *  and settled. The ends of every other edge hold their places. */
-  private free = new Set<number>();
+  free = new Set<number>();
   /** Something changed since the last `settle`. */
   private unsettled = false;
   /** Items moved since the last `commit`. */
@@ -238,6 +281,9 @@ class Engine implements Router {
   /** While one edge is searched, the clearance kept from obstacles a
    *  fixed end's short run comes near (see `cutRun`). */
   private squeeze = new Map<number, number>();
+  /** For each end of the edge being searched, whether a run on a side it
+   *  asks for was offered cut short before a neighbour. */
+  private cutSide: [boolean, boolean] = [false, false];
   /** How many ends name each bus. */
   private riders = new Map<string, number>();
 
@@ -403,74 +449,189 @@ class Engine implements Router {
     return n;
   }
 
-  /** Settles the edges this edit changed round the edges that stay. One
-   *  left lying along another edge, with no room between them in the
-   *  corridor, is searched again keeping out of that stretch and settled
-   *  again, twice at most. Routing afresh does the same unless more than
-   *  `FRESH_REPAIRS` edges are left so. */
+  /** Settles the edges this edit changed round the edges that stay, then
+   *  mends lines left squeezed. Each line of `list` closer than the
+   *  spacing beside another is searched again (`retry`), and the new
+   *  route is kept only when it leaves the diagram better (`better`);
+   *  where no line alone does, all of them are searched again together,
+   *  kept on the same terms. Rounds go on until one keeps nothing,
+   *  `REPAIR_ROUNDS` at most. Routing afresh does none of it when more
+   *  than `FRESH_REPAIRS` lines are squeezed. */
   private settleFree(list: Ed[]): void {
-    // When every edge is free, none stays to settle round.
     const fresh = list.length === this.edges.length;
-    const kept = (l: Ed[]): Ed[] =>
-      l.length === this.edges.length ? [] : this.still(l);
-    this.settleEdges(list, kept(list));
-    // Edges that found no way round in one round are not searched again
-    // in the next: such a search covers the whole diagram.
-    const stuck = new Set<number>();
-    for (let round = 0; round < 2; round++) {
-      const now = this.edges.filter(e => this.free.has(e.n));
-      const tight = this.tight(now);
-      for (const e of [...tight.keys()]) if (stuck.has(e.n)) tight.delete(e);
+    this.settleEdges(list, this.kept(list));
+    for (let round = 0; round < REPAIR_ROUNDS; round++) {
+      const tight = this.tight(list);
       if (!tight.size || (fresh && tight.size > FRESH_REPAIRS)) return;
-      const keys = new Set<number>();
-      for (const [e, boxes] of tight) {
-        this.avoid = boxes;
-        const was = this.copy(e);
-        this.routeBase(e, undefined);
-        // An edge with no way round the stretch keeps the route it had.
-        if (e.failed && !was.failed) {
-          this.putBack(e, was);
-          stuck.add(e.n);
-        }
-        for (const end of [0, 1])
-          if ((e.sides[end] as number) >= 0)
-            keys.add((e.ends[end] as number) * 4 + (e.sides[end] as number));
-      }
-      const slid = new Set([...tight.keys()].map(e => e.n));
-      const sorted = [...keys].sort((x, y) => x - y);
-      for (const k of [...sorted, ...sorted])
-        for (const n of this.spread(k)) slid.add(n);
-      for (const n of [...slid].sort((x, y) => x - y))
-        this.applySlides(this.edges[n] as Ed);
-      this.avoid = [];
-      const all = this.edges.filter(e => this.free.has(e.n));
-      this.settleEdges(all, kept(all));
+      let kept = false;
+      // A line with no way round now may find one once another has moved,
+      // so each round tries every squeezed line.
+      for (const [e, boxes] of tight)
+        if (this.retry(e, boxes, list, true)) kept = true;
+      // Where no line alone does better, all of them together may.
+      if (!kept && tight.size > 1 && this.attempt(tight, list, true))
+        kept = true;
+      if (!kept) return;
     }
   }
 
-  /** Edges of `list` with a stretch closer than the spacing to a stretch
-   *  of another edge, running the same way beside it, with the boxes round
-   *  those other stretches; of two in `list`, the later one. Stretches are
-   *  compared in order across their lines, so that a whole diagram is
-   *  looked through quickly, and the edges and boxes come out in the order
-   *  of the edges and stretches they were found from. */
-  private tight(list: Ed[]): Map<Ed, Box[]> {
-    const gap = this.o.spacing - 0.5;
-    const mine = new Set(list.map(e => e.n));
-    const all = [...list, ...this.still(list)];
-    interface S {
-      /** The edge's place in `all`, and the stretch's in its route. */
-      at: number;
-      k: number;
-      /** The kin the stretch moves with, if any. */
-      kin: string | undefined;
-      h: boolean;
-      c: number;
-      lo: number;
-      hi: number;
+  /** `e` searched again keeping out of `boxes`, the stretches beside it,
+   *  and where that does no better, searched again as it was first, now
+   *  that every other line is known (see `attempt`). */
+  retry(e: Ed, boxes: Box[], list: Ed[], keep: boolean): boolean | undefined {
+    const kept = this.attempt(new Map([[e, boxes]]), list, keep);
+    if (kept) return true;
+    const plain = this.attempt(new Map([[e, []]]), list, keep);
+    return plain || (kept === undefined ? plain : false);
+  }
+
+  /** The edges that stay, for settling `list` round them: none when every
+   *  edge is in it. */
+  private kept(list: Ed[]): Ed[] {
+    return list.length === this.edges.length ? [] : this.still(list);
+  }
+
+  /** Every edge as it is now, and the ends on each side: a function that
+   *  puts them back so. */
+  private snapshot(): () => void {
+    const saved = this.edges.map(x => ({ ...this.copy(x), boxes: x.boxes }));
+    const groups = [...this.groups].map(([k, v]) => [k, [...v]] as const);
+    return () => {
+      for (const x of this.edges) {
+        const c = saved[x.n] as Ed;
+        if (x.raw !== c.raw) this.setRaw(x, c.raw);
+        Object.assign(x, { ...c, boxes: x.boxes });
+        if (!c.slots) delete x.slots;
+      }
+      this.groups.clear();
+      for (const [k, v] of groups) this.groups.set(k, [...v]);
+    };
+  }
+
+  /** Searches each of `lines`, edges of `list`, again in turn, each
+   *  keeping out of its boxes, spreads the sides they leave and enter by,
+   *  and settles again the edges of `list` that share a corridor with
+   *  what changed or with the old routes, those that share one with them
+   *  in turn, and so on, round every other edge. Whether that left the
+   *  edges it moved standing better than before (`better` over
+   *  `standing`): when it did and `keep` is set the result stays, and
+   *  otherwise every edge is put back as it was. Undefined when a search
+   *  found no route. */
+  private attempt(
+    lines: ReadonlyMap<Ed, Box[]>,
+    list: Ed[],
+    keep: boolean
+  ): boolean | undefined {
+    const back = this.snapshot();
+    const keys = new Set<number>();
+    const sides = (): void => {
+      for (const e of lines.keys())
+        for (const end of [0, 1])
+          if ((e.sides[end] as number) >= 0)
+            keys.add((e.ends[end] as number) * 4 + (e.sides[end] as number));
+    };
+    sides();
+    const before = new Map(list.map(x => [x.n, x.out]));
+    const ids = new Set([...lines.keys()].map(e => e.n));
+    const beside = this.around(ids).map(x => x.n);
+    for (const [e, boxes] of lines) {
+      this.avoid = boxes;
+      this.routeBase(e, undefined);
+      if (e.failed) {
+        this.avoid = [];
+        back();
+        return undefined;
+      }
     }
-    const segs: S[] = [];
+    sides();
+    const slid = new Set(ids);
+    const sorted = [...keys].sort((x, y) => x - y);
+    for (const k of [...sorted, ...sorted])
+      for (const n of this.spread(k)) slid.add(n);
+    for (const n of [...slid].sort((x, y) => x - y))
+      this.applySlides(this.edges[n] as Ed);
+    this.avoid = [];
+    const free = new Set(list.map(x => x.n));
+    const reach = new Set([...slid, ...beside].filter(n => free.has(n)));
+    for (let ring = new Set(reach); ring.size; ) {
+      const next = new Set<number>();
+      for (const x of this.around(ring))
+        if (free.has(x.n) && !reach.has(x.n)) next.add(x.n);
+      for (const n of next) reach.add(n);
+      ring = next;
+    }
+    const part = list.filter(x => reach.has(x.n));
+    this.settleEdges(
+      part,
+      part.length === this.edges.length
+        ? []
+        : this.edges.filter(x => !reach.has(x.n))
+    );
+    // Only the edges whose settled route changed can stand differently.
+    const moved = list.filter(
+      x => slid.has(x.n) || !samePoints(x.out, before.get(x.n) as Point[])
+    );
+    const got = this.standing(moved, keys);
+    const ahead = this.snapshot();
+    back();
+    const was = this.standing(moved, keys);
+    if (!better(got, was)) return false;
+    if (keep) ahead();
+    return true;
+  }
+
+  /** How `list` stands among every edge (see `Standing`): its pairs with
+   *  any edge, its crossings, the ends on its sides and on the sides
+   *  `keys` names, and its length. Comparing two states of `list` with
+   *  every other edge the same compares the whole diagram. */
+  private standing(list: Ed[], keys: Set<number>): Standing {
+    const sep = this.o.spacing;
+    const m = this.edges.length;
+    const mine = new Set(list.map(e => e.n));
+    const closest = new Map<number, number>();
+    const others = this.edges.filter(x => !mine.has(x.n));
+    for (const [s, t] of this.beside(list, others)) {
+      const key = Math.min(s.n, t.n) * m + Math.max(s.n, t.n);
+      const gap = t.c - s.c;
+      const was = closest.get(key);
+      if (was === undefined || gap < was) closest.set(key, gap);
+    }
+    const out: Standing = [0, 0, 0, 0, 0, 0];
+    for (const gap of closest.values()) {
+      if (gap <= sep / 16) out[0]++;
+      if (gap <= sep / 4) out[1]++;
+      if (gap <= sep / 2) out[2]++;
+    }
+    out[3] = closest.size + this.crowded(list, keys);
+    const live = this.edges.filter(e => !e.failed && e.out.length > 1);
+    const box = new Map(live.map(e => [e.n, boxOf(e.out)]));
+    for (const e of list) {
+      if (e.failed || e.out.length < 2) continue;
+      const be = box.get(e.n) as Box;
+      for (const f of live)
+        if (
+          f !== e &&
+          !(mine.has(f.n) && f.n < e.n) &&
+          overlaps(be, box.get(f.n) as Box)
+        )
+          out[4] += crossCount(e.out, f.out);
+      out[5] += lengthOf(e.out);
+    }
+    return out;
+  }
+
+  /** Pairs of settled stretches closer than the spacing, running the same
+   *  way beside each other and overlapping along it, one of an edge of
+   *  `list` and the other of an edge of `list` or `others`, the stretch
+   *  further up or left first. Kin on their shared run are one line, not
+   *  two squeezed together. Stretches are compared in order across their
+   *  lines, so that a whole diagram is looked through quickly. */
+  beside(list: Ed[], others: Ed[]): [Stretch, Stretch][] {
+    const gap = this.o.spacing - 0.5;
+    const all = [...list, ...others];
+    const segs: Stretch[] = [];
     all.forEach((e, at) => {
+      if (e.failed) return;
       const kin = this.kinOf(e, e.out);
       for (let k = 1; k < e.out.length; k++) {
         const a = e.out[k - 1] as Point;
@@ -479,6 +640,8 @@ class Engine implements Router {
         if (h ? a.x === b.x : a.y === b.y) continue;
         segs.push({
           at,
+          n: e.n,
+          mine: at < list.length,
           k,
           kin: kin?.[k - 1],
           h,
@@ -492,31 +655,35 @@ class Engine implements Router {
       (s, t) =>
         Number(s.h) - Number(t.h) || s.c - t.c || s.at - t.at || s.k - t.k
     );
-    // Each pair found: the stretch the box is round, and the edge of
-    // `list` beside it with its stretch.
-    const found: [S, S][] = [];
+    const out: [Stretch, Stretch][] = [];
     for (let i = 0; i < segs.length; i++) {
-      const s = segs[i] as S;
+      const s = segs[i] as Stretch;
       for (let j = i + 1; j < segs.length; j++) {
-        const t = segs[j] as S;
+        const t = segs[j] as Stretch;
         if (t.h !== s.h || t.c - s.c >= gap) break;
-        if (s.at === t.at) continue;
+        if (s.at === t.at || !(s.mine || t.mine)) continue;
         if (Math.min(s.hi, t.hi) - Math.max(s.lo, t.lo) <= 1) continue;
-        // Kin on their shared run are one line, not two squeezed together.
         if (s.kin !== undefined && s.kin === t.kin) continue;
-        for (const [f, e] of [
-          [s, t],
-          [t, s],
-        ] as const) {
-          // The edge that moves is one of `list`, the later of two.
-          if (e.at >= list.length) continue;
-          const fe = all[f.at] as Ed;
-          const ee = all[e.at] as Ed;
-          if (mine.has(fe.n) && ee.n < fe.n) continue;
-          found.push([f, e]);
-        }
+        out.push([s, t]);
       }
     }
+    return out;
+  }
+
+  /** Edges of `list` with a stretch closer than the spacing to a stretch
+   *  of another edge, running the same way beside it, with the boxes round
+   *  those other stretches; both lines of a pair when both are in `list`.
+   *  The edges and boxes come out in the order of the edges and stretches
+   *  they were found from. */
+  tight(list: Ed[]): Map<Ed, Box[]> {
+    const gap = this.o.spacing - 0.5;
+    const found: [Stretch, Stretch][] = [];
+    for (const [s, t] of this.beside(list, this.still(list)))
+      for (const [f, e] of [
+        [s, t],
+        [t, s],
+      ] as const)
+        if (e.mine) found.push([f, e]);
     found.sort(
       ([f, e], [g, d]) => f.at - g.at || f.k - g.k || e.at - d.at || e.k - d.k
     );
@@ -525,12 +692,49 @@ class Engine implements Router {
       const box = f.h
         ? { x: f.lo, y: f.c - gap, w: f.hi - f.lo, h: 2 * gap }
         : { x: f.c - gap, y: f.lo, w: 2 * gap, h: f.hi - f.lo };
-      const edge = all[e.at] as Ed;
+      const edge = this.edges[e.n] as Ed;
       const boxes = out.get(edge);
       if (boxes) boxes.push(box);
       else out.set(edge, [box]);
     }
     return out;
+  }
+
+  /** How many ends of two different edges lie closer than the spacing on
+   *  a side that an edge of `list` leaves or enters by, or one `also`
+   *  names, each pair of
+   *  neighbours along the side once: not two ends of one bus, which share
+   *  a place, nor two exact ports, which are drawn where they are given. */
+  private crowded(list: Ed[], also: Set<number>): number {
+    const near = this.o.spacing - 0.5;
+    const keys = new Set<number>(also);
+    for (const e of list)
+      for (const end of [0, 1])
+        if ((e.sides[end] as number) >= 0 && !e.failed)
+          keys.add((e.ends[end] as number) * 4 + (e.sides[end] as number));
+    let n = 0;
+    for (const key of keys) {
+      const side = key & 3;
+      const at: [number, Ed, number][] = [];
+      for (const ref of this.groups.get(key) ?? []) {
+        const e = this.edges[ref >> 1] as Ed;
+        const end = ref & 1;
+        if (e.failed || e.out.length < 2) continue;
+        const p = (end ? e.out[e.out.length - 1] : e.out[0]) as Point;
+        at.push([lat(p, side), e, end]);
+      }
+      at.sort((a, b) => a[0] - b[0] || a[1].n - b[1].n || a[2] - b[2]);
+      for (let i = 1; i < at.length; i++) {
+        const [t0, e0, end0] = at[i - 1] as [number, Ed, number];
+        const [t1, e1, end1] = at[i] as [number, Ed, number];
+        if (t1 - t0 >= near || e0 === e1) continue;
+        const bus = this.busOf(e0, end0);
+        if (bus !== undefined && bus === this.busOf(e1, end1)) continue;
+        if (this.exact(e0, end0) && this.exact(e1, end1)) continue;
+        n++;
+      }
+    }
+    return n;
   }
 
   /** Takes the route an edge is drawn with as its own, when it gives one:
@@ -573,7 +777,7 @@ class Engine implements Router {
 
   /** The edges that run beside `list` and have not changed, to settle it
    *  round. */
-  private still(list: Ed[]): Ed[] {
+  still(list: Ed[]): Ed[] {
     return this.around(new Set(list.map(e => e.n))).filter(
       e => !this.free.has(e.n)
     );
@@ -748,6 +952,19 @@ class Engine implements Router {
         const term = this.terminal(e, end, s, t, L(s));
         if (was >= 0 && s !== was) term.extra += this.o.bendCost;
         if (this.stubFree(term.stub, e)) out.push(term);
+        // On a side the edge asks for, a run that would reach into a
+        // neighbour's clearance is cut short too, as a fixed end's is, so
+        // the end still finds its way out.
+        if (!r.sides?.length || loop || x.frame) continue;
+        const from = face(x, s, Math.min(hi, Math.max(lo, t)));
+        const short = this.cutAt(e, s, from, L(s));
+        if (short === undefined) continue;
+        const cut = this.terminal(e, end, s, t, short);
+        cut.extra = term.extra + this.o.bendCost;
+        if (this.stubFree(cut.stub, e)) {
+          out.push(cut);
+          this.cutSide[end] = true;
+        }
       }
     }
     return out;
@@ -790,8 +1007,15 @@ class Engine implements Router {
   private cutRun(e: Ed, end: number, L: number): number | undefined {
     const r = end ? e.req.to : e.req.from;
     if (!r.port) return undefined;
+    return this.cutAt(e, this.portSide(e, end), r.port, L);
+  }
+
+  /** For a run of `L` out of side `s` from `p`, the shorter run that keeps
+   *  clear of the nearest other obstacle, as `cutRun` gives it; undefined
+   *  when the run has room. */
+  private cutAt(e: Ed, s: number, p: Point, L: number): number | undefined {
     const m = this.o.margin;
-    const { room, item } = this.roomOut(e, this.portSide(e, end), r.port);
+    const { room, item } = this.roomOut(e, s, p);
     if (item < 0 || room >= L + m) return undefined;
     const short = Math.max(1, Math.min(L, room - m));
     // Closer than a run and its clearance: the neighbour keeps what is
@@ -893,6 +1117,7 @@ class Engine implements Router {
       }
     }
     this.squeeze.clear();
+    this.cutSide = [false, false];
     // A fixed end whose run is cut short keeps its clearance inside it.
     const cA = this.cutRun(e, 0, LA);
     const cB = this.cutRun(e, 1, LB);
@@ -974,9 +1199,9 @@ class Engine implements Router {
         return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
       };
       // So is one that ends at a bend set nearer the side than the run.
-      if ((cA !== undefined || wps.length > 0) && n > 1)
+      if ((cA !== undefined || this.cutSide[0] || wps.length > 0) && n > 1)
         runs[0] = Math.min(runs[0], first(0, 1));
-      if ((cB !== undefined || wps.length > 0) && n > 1)
+      if ((cB !== undefined || this.cutSide[1] || wps.length > 0) && n > 1)
         runs[1] = Math.min(runs[1], first(n - 1, n - 2));
       return { points: out, runs, crossings, cost };
     }
@@ -2109,6 +2334,18 @@ class Engine implements Router {
   }
 }
 
+/** Whether two routes are the same points. */
+function samePoints(a: Point[], b: Point[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const p = a[i] as Point;
+    const q = b[i] as Point;
+    if (p.x !== q.x || p.y !== q.y) return false;
+  }
+  return true;
+}
+
 /** Where side `s` of the item is straight and on its box: all of it for a
  *  box, the flat part of an outline that touches the side, or undefined
  *  when the outline only touches it at a point. An end can slide along
@@ -2159,6 +2396,64 @@ function boxOf(pts: Point[]): Box {
 
 function grow(b: Box, d: number): Box {
   return { x: b.x - d, y: b.y - d, w: b.w + 2 * d, h: b.h + 2 * d };
+}
+
+/** A pair of lines a fresh route leaves a quarter of the spacing apart or
+ *  closer, at its closest, and what the repair found for it: `better`
+ *  when searching one of them again, every other line as it is, would
+ *  leave the diagram better, which the repair should have done; `no
+ *  better` when a route was found for one and none was better; `no route`
+ *  when neither line found one, or neither may move; `too many` when the
+ *  diagram had too many squeezed lines to repair. For tests. */
+export interface SqueezedPair {
+  a: string;
+  b: string;
+  gap: number;
+  why: 'better' | 'no better' | 'no route' | 'too many';
+}
+
+/** Routes `input` afresh and gives the pairs it leaves squeezed, as
+ *  `SqueezedPair` says. For tests. */
+export function squeezedPairs(
+  input: RouteInput,
+  options?: RouterOptions
+): SqueezedPair[] {
+  return squeezedOf(new Engine(input, options));
+}
+
+/** The pairs of free lines `r` leaves a quarter of the spacing apart or
+ *  closer, each with what searching either line again as the repair does,
+ *  every other line as it is, would give (see `SqueezedPair`). Outside
+ *  the router's class, so that no page ships it. */
+function squeezedOf(r: Engine): SqueezedPair[] {
+  const list = r.edges.filter(e => r.free.has(e.n));
+  const sep = r.o.spacing;
+  const tight = r.tight(list);
+  const capped = list.length === r.edges.length && tight.size > FRESH_REPAIRS;
+  const closest = new Map<string, [Ed, Ed, number]>();
+  for (const [s, t] of r.beside(list, r.still(list))) {
+    const gap = t.c - s.c;
+    if (gap > sep / 4) continue;
+    const [a, b] = [r.edges[s.n] as Ed, r.edges[t.n] as Ed].sort(
+      (x, y) => x.n - y.n
+    ) as [Ed, Ed];
+    const key = `${a.n} ${b.n}`;
+    const was = closest.get(key);
+    if (!was || gap < was[2]) closest.set(key, [a, b, gap]);
+  }
+  const out: SqueezedPair[] = [];
+  for (const [a, b, gap] of closest.values()) {
+    let why: SqueezedPair['why'] = capped ? 'too many' : 'no route';
+    for (const e of capped ? [] : [a, b]) {
+      const boxes = tight.get(e);
+      if (!boxes) continue;
+      const got = r.retry(e, boxes, list, false);
+      if (got) why = 'better';
+      else if (got === false && why === 'no route') why = 'no better';
+    }
+    out.push({ a: a.req.id, b: b.req.id, gap, why });
+  }
+  return out;
 }
 
 /** A router over `input` that has routed and settled every edge. */

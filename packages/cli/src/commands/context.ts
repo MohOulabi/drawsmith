@@ -1,7 +1,6 @@
 /* What every command is handed. */
 
-import type { Rule } from '@drawsmith/core';
-import type { DrawingOptions, MarkOptions } from '@drawsmith/core/svg';
+import type { DrawingOptions, MarkOptions, Rule } from '@drawsmith/core';
 import type { CliIo, Input } from '../files';
 import type { Printer } from '../printer';
 

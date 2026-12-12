@@ -64,6 +64,9 @@ export interface ClipboardContext extends LayoutContext {
  *  repair `coerceDoc` made. */
 export interface ClipboardWarning {
   readonly code: string;
+  /** `warning` when something is lost or guessed; `info` when nothing
+   *  drawn changes. The reader's own severity. */
+  readonly severity: 'warning' | 'info';
   readonly message: string;
 }
 
@@ -73,7 +76,8 @@ export interface ClipboardResult {
   /** `ok`; `unsupported`, a Mermaid type that cannot be drawn yet;
    *  `too-large`, text over `MAX_PASTE_CHARS`; `error`, the import or its
    *  layout gave nothing; `refused`, the store's `onImport` or `onExport`
-   *  said no. Nothing changed unless it is `ok`. */
+   *  said no, or its `canChange` refused the paste or the cut (which then
+   *  writes nothing). Nothing changed unless it is `ok`. */
   readonly status: 'ok' | 'unsupported' | 'too-large' | 'error' | 'refused';
   /** What the clipboard held: our own form, a document or fragment as JSON
    *  text, Mermaid, a draw.io diagram, PlantUML, text a kind given read
@@ -211,17 +215,23 @@ export function attachClipboard(
       report(result(operation, 'refused', 'drawsmith'));
       return;
     }
+    let counted: Counted = sizes(fragment);
+    if (operation === 'cut') {
+      // A cut whose delete the store's `canChange` refuses writes nothing.
+      const out = store.run(deleteElements, {});
+      if (out.ok && out.refusal) {
+        event.preventDefault();
+        report(result(operation, 'refused', 'drawsmith'));
+        return;
+      }
+      counted = addedCounts(doc, store.getState().doc);
+    }
     const text = JSON.stringify(fragment);
     data.setData(CLIPBOARD_TYPE, text);
     data.setData('text/plain', text);
     event.preventDefault();
     copied = { text, elements: fragment };
     last = null;
-    let counted: Counted = sizes(fragment);
-    if (operation === 'cut') {
-      store.run(deleteElements, {});
-      counted = addedCounts(doc, store.getState().doc);
-    }
     report(result(operation, 'ok', 'drawsmith', counted));
   }
 
@@ -244,7 +254,11 @@ export function attachClipboard(
     }
     const elements = doc === coming ? given : elementsOf(doc, given);
     const before = store.getState().doc;
-    store.run(paste, { elements, offset, keepIds: true });
+    const out = store.run(paste, { elements, offset, keepIds: true });
+    if (out.ok && out.refusal) {
+      report(result('paste', 'refused', source));
+      return;
+    }
     report(
       result(
         'paste',

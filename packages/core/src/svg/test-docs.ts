@@ -1218,6 +1218,236 @@ export function dashes(): Sample {
   };
 }
 
+/**
+ * Lines whose labels sit on a ground of their own (`style.labelFill`): a
+ * palette colour whose words take its ink, a dark hex colour whose words
+ * turn light, a light one, a translucent one mixed over the frame behind
+ * it, a faded line whose backing stays whole, and a line with labels at
+ * both ends. One line keeps the theme's backing to show the two side by
+ * side.
+ */
+export function labelFills(): Sample {
+  return {
+    name: 'label-fills',
+    doc: {
+      version: 1,
+      kind: 'flowchart',
+      direction: 'LR',
+      groups: [
+        {
+          id: 'zone',
+          label: 'Under a frame',
+          style: { color: 'sky' },
+        },
+      ],
+      nodes: [
+        { id: 'a', label: 'Order' },
+        { id: 'b', label: 'Pay' },
+        { id: 'c', label: 'Pack' },
+        { id: 'd', label: 'Ship', group: 'zone' },
+        { id: 'e', label: 'Track', group: 'zone' },
+      ],
+      edges: [
+        {
+          id: 'own',
+          from: 'a',
+          to: 'b',
+          label: 'card',
+          style: { labelFill: 'amber' },
+        },
+        {
+          id: 'dark',
+          from: 'b',
+          to: 'c',
+          label: 'paid',
+          style: { labelFill: '#1e293b' },
+        },
+        {
+          id: 'light',
+          from: 'a',
+          to: 'c',
+          label: 'cash',
+          style: { labelFill: '#fde68a', opacity: 0.5 },
+        },
+        {
+          id: 'through',
+          from: 'd',
+          to: 'e',
+          label: 'scanned',
+          style: { labelFill: '#1e3a8acc' },
+        },
+        {
+          id: 'ends',
+          from: 'c',
+          to: 'd',
+          fromLabel: 'one',
+          toLabel: 'many',
+          label: 'boxes',
+          style: { labelFill: 'violet' },
+        },
+        { id: 'theme', from: 'b', to: 'e', label: 'plain' },
+      ],
+    },
+  };
+}
+
+/**
+ * Fills that fade from one colour to another (`style.gradient`): palette
+ * colours both ways, a node with no fill of its own fading from its soft
+ * tint, light and dark hex colours whose words take the ink that reads on
+ * both, one from light to dark, a mirrored node whose gradient mirrors
+ * with it, a turned one, a frame fading across with a line's label over
+ * it, and a node with a gradient and a text colour of its own.
+ */
+export function gradients(): Sample {
+  return {
+    name: 'gradients',
+    doc: {
+      version: 1,
+      kind: 'flowchart',
+      direction: 'LR',
+      groups: [
+        {
+          id: 'zone',
+          label: 'Fading frame',
+          style: {
+            fill: 'amber',
+            gradient: 'rose',
+            gradientDirection: 'right',
+          },
+        },
+      ],
+      nodes: [
+        {
+          id: 'sky',
+          label: 'Sky to violet',
+          style: { fill: 'sky', gradient: 'violet' },
+        },
+        {
+          id: 'tint',
+          label: 'From its tint',
+          shape: 'round',
+          style: {
+            color: 'emerald',
+            gradient: 'teal',
+            gradientDirection: 'top',
+          },
+        },
+        {
+          id: 'night',
+          label: 'Night',
+          style: {
+            fill: '#1e293b',
+            gradient: '#0f172a',
+            gradientDirection: 'left',
+          },
+        },
+        {
+          id: 'dusk',
+          label: 'Light to dark',
+          shape: 'diamond',
+          style: { fill: '#fde68a', gradient: '#1e293b' },
+        },
+        {
+          id: 'mirror',
+          label: 'Mirrored',
+          shape: 'delay',
+          flipX: true,
+          style: {
+            fill: 'indigo',
+            gradient: 'sky',
+            gradientDirection: 'right',
+          },
+        },
+        {
+          id: 'turned',
+          label: 'Turned',
+          angle: 30,
+          style: {
+            fill: 'rose',
+            gradient: 'amber',
+            gradientDirection: 'right',
+          },
+        },
+        { id: 'in', label: 'Inside', group: 'zone' },
+        { id: 'out', label: 'Across', group: 'zone' },
+        {
+          id: 'own',
+          label: 'Own ink',
+          style: { fill: 'teal', gradient: 'emerald', textColor: '#ffffff' },
+        },
+      ],
+      edges: [
+        { id: 'e1', from: 'sky', to: 'tint' },
+        { id: 'e2', from: 'tint', to: 'night' },
+        { id: 'e3', from: 'night', to: 'dusk' },
+        { id: 'e4', from: 'dusk', to: 'mirror' },
+        { id: 'e5', from: 'mirror', to: 'turned' },
+        { id: 'e6', from: 'in', to: 'out', label: 'over the fade' },
+        { id: 'e7', from: 'turned', to: 'in' },
+        { id: 'e8', from: 'out', to: 'own' },
+      ],
+    },
+  };
+}
+
+/**
+ * Lines that jump the lines painted before them (`style.jumps`): an arc,
+ * a gap, one arc over two lines close together, and a line painted first
+ * that asks for arcs, which the line crossing it later does not draw. The
+ * theme draws no jumps, so a line that says nothing crosses straight.
+ */
+export function lineJumps(): Sample {
+  const box = (id: string, x: number, y: number, h = 40): DiagramNode => ({
+    id,
+    ...(h === 40 && { label: id.toUpperCase() }),
+    x,
+    y,
+    w: 80,
+    h,
+  });
+  const at = (dx: number, id: string): DiagramNode[] => [
+    box(`${id}w`, dx, 100),
+    box(`${id}e`, dx + 300, 100),
+    box(`${id}n`, dx + 150, 0),
+    box(`${id}s`, dx + 150, 240),
+  ];
+  return {
+    name: 'line-jumps',
+    doc: {
+      version: 1,
+      kind: 'flowchart',
+      nodes: [
+        ...at(0, 'a'),
+        ...at(420, 'g'),
+        box('tw', 840, 93, 14),
+        box('bw', 840, 108, 14),
+        box('te', 1140, 93, 14),
+        box('be', 1140, 108, 14),
+        box('mn', 990, 0),
+        box('ms', 990, 240),
+        ...at(1260, 'f'),
+      ],
+      edges: [
+        { id: 'a1', from: 'aw', to: 'ae' },
+        { id: 'a2', from: 'an', to: 'as', style: { jumps: 'arc' } },
+        { id: 'g1', from: 'gw', to: 'ge' },
+        {
+          id: 'g2',
+          from: 'gn',
+          to: 'gs',
+          style: { jumps: 'gap', color: 'teal' },
+        },
+        { id: 'm1', from: 'tw', to: 'te', toHead: 'none' },
+        { id: 'm2', from: 'bw', to: 'be', toHead: 'none' },
+        { id: 'm3', from: 'mn', to: 'ms', style: { jumps: 'arc' } },
+        { id: 'f1', from: 'fw', to: 'fe', style: { jumps: 'arc' } },
+        { id: 'f2', from: 'fn', to: 'fs' },
+      ],
+    },
+  };
+}
+
 export function samples(): Sample[] {
   return [
     shapes(),
@@ -1238,5 +1468,8 @@ export function samples(): Sample[] {
     sequenceFree(),
     richText(),
     dashes(),
+    labelFills(),
+    gradients(),
+    lineJumps(),
   ];
 }

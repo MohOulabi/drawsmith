@@ -2,8 +2,8 @@
 
 import './page-answers-saves';
 import { coerceDoc } from '@drawsmith/core';
-import { OrderEditor } from './export/app/edit/order-editor';
-import doc from './export/app/order-flow.json';
+import { OrderEditor } from './export/src/order-editor';
+import doc from './export/src/order-flow.json';
 
 const initialDoc = coerceDoc(doc).doc;
 

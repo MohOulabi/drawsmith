@@ -6,14 +6,10 @@
 // selected row (`StoreState.row`). Its cells are typed in by the text
 // gesture (`gestures/text.ts`).
 
-import type { Id, Point, Rect } from '@drawsmith/core';
-import {
-  type Ability,
-  type DiagramStore,
-  lookup,
-  type RowRef,
-} from '@drawsmith/core/edit';
-import { lockedBy, type RowBox, rowAtPoint } from '@drawsmith/core/svg';
+import type { Id, Point, Rect, RowRef } from '@drawsmith/core';
+import { lockedBy } from '@drawsmith/core/document';
+import { type Ability, type DiagramStore, lookup } from '@drawsmith/core/edit';
+import { type RowBox, rowAtPoint } from '@drawsmith/core/svg';
 import type { Picture } from './picture';
 import type { WalkMove } from './walk';
 

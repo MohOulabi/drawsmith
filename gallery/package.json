@@ -1,0 +1,41 @@
+{
+  "name": "@drawsmith/example-lineweight",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The Lineweight gallery: every primitive of the registry in every state, the icons, the tokens, and a diagram drawn in the system's theme (port 3144).",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "type-check": "tsc --noEmit && tsc --noEmit -p scripts",
+    "check": "run-checks check.ts check-pages.ts check-editor.ts check-panels.ts check-slots.ts check-export.ts check-export-hook.ts check-input.ts check-host.ts check-find.ts check-floating.ts check-text-bar.ts check-icons.ts check-locks.ts check-templates.ts check-bar.ts check-more-click.ts check-merge.ts check-copies.ts check-mind-map.ts check-kinds.ts check-sequence-buttons.ts check-rows.ts check-column.ts check-swatches.ts check-flip.ts check-shortcuts.ts check-phone.ts",
+    "check:webkit": "run-checks check.ts check-pages.ts check-editor.ts check-panels.ts check-slots.ts check-export.ts check-export-hook.ts check-input.ts check-host.ts check-find.ts check-floating.ts check-text-bar.ts check-icons.ts check-locks.ts check-templates.ts check-bar.ts check-more-click.ts check-merge.ts check-copies.ts check-mind-map.ts check-kinds.ts check-sequence-buttons.ts check-rows.ts check-column.ts check-swatches.ts check-flip.ts check-shortcuts.ts check-phone.ts --engine webkit"
+  },
+  "dependencies": {
+    "@drawsmith/core": "workspace:*",
+    "@drawsmith/export": "workspace:*",
+    "@drawsmith/icons": "workspace:*",
+    "@drawsmith/react": "workspace:*",
+    "@drawsmith/registry": "workspace:*",
+    "@fontsource-variable/fustat": "^5.3.0",
+    "@fontsource/cascadia-mono": "^5.3.0",
+    "@fontsource/source-serif-4": "5",
+    "harfbuzzjs": "1.6.4",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7"
+  },
+  "devDependencies": {
+    "@drawsmith/checks": "workspace:*",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/bun": "^1.4.4",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "axe-core": "^4.14.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.8"
+  }
+}

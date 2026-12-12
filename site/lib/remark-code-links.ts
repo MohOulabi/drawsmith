@@ -1,5 +1,6 @@
 import { relative } from 'node:path';
 import { linkFor } from './reference/names';
+import { pageNames } from './reference/page-names';
 
 /*
  * A code name in a page's prose (`Diagram`, `renderNode`, `useDiagramScene`)
@@ -28,8 +29,10 @@ export function pageOf(path: string | undefined): string | undefined {
 
 /** Links inline code to its reference entry. */
 export function remarkCodeLinks() {
-  return (tree: Node, file: { path?: string }) => {
+  return (tree: Node, file: { path?: string; value?: unknown }) => {
     const page = pageOf(file.path);
+    // A member named alone links only to an owner the page has in view.
+    const near = pageNames(String(file.value ?? ''));
     const walk = (node: Node): void => {
       if (
         node.type === 'link' ||
@@ -43,7 +46,7 @@ export function remarkCodeLinks() {
         const child = children[i];
         if (!child) continue;
         if (child.type === 'inlineCode' && child.value) {
-          const href = linkFor(child.value, page);
+          const href = linkFor(child.value, page, near);
           if (href && href !== page)
             children[i] = { type: 'link', url: href, children: [child] };
           continue;

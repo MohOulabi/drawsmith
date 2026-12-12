@@ -60,10 +60,14 @@ export const DRAWIO_WARNING_CODES = [
   /** A cell whose parent is itself or one of its own children, read as a
    *  top-level cell. */
   'parent-cycle',
-  /** A link that is not http, https, mailto or relative, left out. A
-   *  link to another page of the file is kept only when the file is read
-   *  whole, by `fromDrawioFile`. */
+  /** A link that is not http, https, mailto or relative, left out, on a
+   *  cell or in its label. A link to another page of the file is kept
+   *  only when the file is read whole, by `fromDrawioFile`. */
   'unsafe-link',
+  /** A cell with more than one link, its own or in its label's HTML: the
+   *  first is the node's link and the others stay only on the words they
+   *  are on. */
+  'extra-links',
   /** Something draw.io has that the document cannot express: tooltips,
    *  placeholders, links on lines. */
   'unsupported-feature',
@@ -104,7 +108,7 @@ export interface DrawioWarning {
    *  arrowhead or routing. Absent when it draws its default. */
   drawnAs?: string;
   /** How many: pages for `other-pages`, layers for `layers-flattened`,
-   *  labels for `labels-joined`, and warnings not listed for
+   *  labels for `labels-joined`, links for `extra-links`, and warnings not listed for
    *  `too-many-warnings`. */
   count?: number;
   /** The page it is about, by name, for `other-pages` (the page read),

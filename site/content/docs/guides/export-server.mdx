@@ -1,20 +1,23 @@
 ---
 title: Export PNG on a server or at the edge
 description: A PNG route in Node with a fallback font for text the bundled fonts lack, and the same PNG in a worker or at the edge through resvg compiled to WebAssembly.
+hosts: [server, react, next]
 ---
 
 By the end of this page `/api/shipping/png` gives a PNG of a flow with Japanese labels, drawn on your server, and a worker draws the same PNG where no native code can run.
 
+The PNG is made with no browser at all, so this page leads with your server's code: a function from a web `Request` to a `Response`, which any server that hands you a web request runs as it is. A page that shows the PNG is under [In a Vite app](#in-a-vite-app), and the route file and the settings for Next.js are under [In Next.js](#in-nextjs).
+
 ## Is this the one you want?
 
 - **Use this** for a PNG at an address: for an email, a chat message, a social card, or anything that cannot run your page.
-- **The first PNG route, with nothing more?** [Export a picture](/docs/learn/export) builds one in a few lines. This page adds fonts, choices in the address, and the edge.
+- **The first PNG route, with nothing more?** [Export a picture](/docs/learn/export) builds one in a few lines. This page adds fonts, choices in the address, and the edge. An edge host runs your code close to each visitor, in a worker with no Node.js, so native code cannot load there.
 - **An SVG made on the server?** [Draw on the server](/docs/guides/server). An SVG needs nothing from this page.
 - **A picture made in the person's own browser?** [Export SVG and PNG in the browser](/docs/guides/export-browser).
 
 ## What you need
 
-- A Next.js app with `@drawsmith/core` installed, as in [Show a diagram](/docs/learn/show-a-diagram).
+- A server that runs on Node.js or Bun and answers requests under `/api`, such as the one from [Save it to your server](/docs/learn/save-to-your-server).
 - A font file for the text the bundled fonts lack. The bundled fonts draw Latin, Arabic and emoji. Chinese, Japanese and Korean need a font of their own. The example uses Noto Sans JP, a free font under the SIL Open Font License, saved as `fonts/NotoSansJP-Regular.ttf` in your project.
 
 ## Install
@@ -33,24 +36,22 @@ npm install @resvg/resvg-wasm@2.6.2
 
 <Example name='png-on-your-server' />
 
-`app/api/shipping/png/route.ts` is the route, and `lib/shipping-flow.ts` the diagram it draws. `worker/png-worker.ts` and `lib/png-in-a-worker.ts` are the same picture in a worker. In your `next.config.ts`, add the marked line and keep the rest.
+`server/shipping-png.ts` answers `GET /api/shipping/png`, and `server/shipping-flow.ts` holds the diagram it draws. `worker/png-worker.ts` and `worker/png-in-a-worker.ts` make the same picture in a worker.
 
 ## Steps
 
-**1. Point at the font for what the bundled fonts lack.** The labels in <Lines example='png-on-your-server' file='lib/shipping-flow.ts' mark='text' /> mix Japanese and English. The route names a font file in your project, in <Lines example='png-on-your-server' file='app/api/shipping/png/route.ts' mark='font' />. Without it, every Japanese character is drawn as an empty box.
+**1. Point at the font for what the bundled fonts lack.** The labels in <Lines example='png-on-your-server' file='server/shipping-flow.ts' mark='text' /> mix Japanese and English. The function names a font file in your project, in <Lines example='png-on-your-server' file='server/shipping-png.ts' mark='font' />. Without it, every Japanese character is drawn as an empty box.
 
-**2. Draw the PNG in the route.** `renderDiagramPng` from `@drawsmith/export/node` reads the text, lays it out and draws it with resvg, in <Lines example='png-on-your-server' file='app/api/shipping/png/route.ts' mark='route' />. `fallbackFonts` comes after the bundled fonts, so English stays in the bundled font and each character it lacks is drawn from the next file that has it, in <Lines example='png-on-your-server' file='app/api/shipping/png/route.ts' mark='fallback' />. The address chooses the colours and the ground. It never throws: a result that is not `ok` says why.
+**2. Draw the PNG in the function.** `renderDiagramPng` from `@drawsmith/export/node` reads the text, lays it out and draws it with resvg, in <Lines example='png-on-your-server' file='server/shipping-png.ts' mark='route' />. `fallbackFonts` comes after the bundled fonts, so English stays in the bundled font and each character it lacks is drawn from the next file that has it, in <Lines example='png-on-your-server' file='server/shipping-png.ts' mark='fallback' />. The address chooses the colours and the ground. It never throws: a result that is not `ok` says why.
 
-**3. Tell Next.js to leave resvg alone.** resvg on Node is native code, which Next.js cannot bundle. Next.js leaves out by itself only the native packages on a list of its own, such as `sharp`, and resvg is not on it, so the line in <Lines example='png-on-your-server' file='next.config.ts' mark='config' /> has Next.js load it from `node_modules` as it is. With `next build --webpack`, Next.js does that only for a package your app itself can load. npm puts resvg where it can. With pnpm, which does not, also run `pnpm add @resvg/resvg-js@2.6.2`.
+**3. Draw it where native code cannot run.** Edge runtimes and workers cannot load native code and have no files. `@drawsmith/export/wasm` draws with resvg compiled to WebAssembly and reads no files: the worker is handed resvg's wasm file and every font as bytes, in <Lines example='png-on-your-server' file='worker/png-worker.ts' mark='wasm' />. It lays the diagram out with `renderDiagram` first, as the server does, in <Lines example='png-on-your-server' file='worker/png-worker.ts' mark='worker' />.
 
-**4. Draw it where native code cannot run.** Edge runtimes and workers cannot load native code and have no files. `@drawsmith/export/wasm` draws with resvg compiled to WebAssembly and reads no files: the worker is handed resvg's wasm file and every font as bytes, in <Lines example='png-on-your-server' file='worker/png-worker.ts' mark='wasm' />. It lays the diagram out with `renderDiagram` first, as the server does, in <Lines example='png-on-your-server' file='worker/png-worker.ts' mark='worker' />.
-
-**5. Hand the worker its files.** The fonts go in this order: the bundled ones first, from `node_modules/@drawsmith/export/dist/fonts`, then your own. Serve those files and `node_modules/@resvg/resvg-wasm/index_bg.wasm` from your host, and `pngInAWorker` fetches them and starts the worker, in <Lines example='png-on-your-server' file='lib/png-in-a-worker.ts' mark='ask' />. The bundled files are the four `Fustat-*.ttf`, the four `InterArabicFallback-*.ttf` and the `NotoEmoji-*.ttf`.
+**4. Hand the worker its files.** The fonts go in this order: the bundled ones first, from `node_modules/@drawsmith/export/dist/fonts`, then your own. Serve those files and `node_modules/@resvg/resvg-wasm/index_bg.wasm` from your host, and `pngInAWorker` fetches them and starts the worker, in <Lines example='png-on-your-server' file='worker/png-in-a-worker.ts' mark='ask' />. The bundled files are the four `Fustat-*.ttf`, the four `InterArabicFallback-*.ttf` and the `NotoEmoji-*.ttf`.
 
 ## Check it works
 
 1. Put `NotoSansJP-Regular.ttf` in `fonts/` at the root of your project.
-2. Run `npm run build`, then `npm start`.
+2. Start your server, with `GET` from `server/shipping-png.ts` answering `/api/shipping/png`.
 3. Open `/api/shipping/png`. You see the flow with its Japanese and English labels, twice the size on screen.
 4. Open `/api/shipping/png?colors=dark&background=none`. The same flow, in dark colours on a see-through ground.
 
@@ -58,8 +59,8 @@ The worker gives the same picture. It was run as a Web Worker under Bun, with th
 
 ## If it does not work
 
-- **The build stops with "non-ecmascript placeable asset" and names a `resvgjs` `.node` file.** Next.js tried to bundle resvg, which is native code. Add the line in step 3. With `next build --webpack` the same mistake reads "Module parse failed: Unexpected character".
-- **The Japanese labels are empty boxes.** No font given has those characters, and the result's `warnings` hold `glyph-missing` naming them. Most often the route did not find `fonts/NotoSansJP-Regular.ttf`: a `fallbackFonts` path that is missing is left out and the PNG is drawn without it, and the result's `warnings` hold `font-unreadable` naming the path. Check the file is there, beside `package.json`. A server PNG draws only with the bundled fonts and the files you give. It never uses the fonts installed on the machine unless you pass `systemFonts: true`.
+- **In Next.js, the build stops with "non-ecmascript placeable asset" and names a `resvgjs` `.node` file.** Next.js tried to bundle resvg, which is native code. Add the `serverExternalPackages` line under [In Next.js](#in-nextjs). With `next build --webpack` the same mistake reads "Module parse failed: Unexpected character".
+- **The Japanese labels are empty boxes.** No font given has those characters, and the result's `warnings` hold `glyph-missing` naming them. Most often the function did not find `fonts/NotoSansJP-Regular.ttf`: a `fallbackFonts` path that is missing is left out and the PNG is drawn without it, and the result's `warnings` hold `font-unreadable` naming the path. Check the file is there, beside `package.json`. A server PNG draws only with the bundled fonts and the files you give. It never uses the fonts installed on the machine unless you pass `systemFonts: true`.
 - **The worker rejects with "pass the font files as `fonts`".** The font list was empty. The worker has no fonts of its own.
 
 ## Options
@@ -73,15 +74,37 @@ The worker gives the same picture. It was run as a Web Worker under Bun, with th
 - **A larger limit.** `maxPixels` is 40 million by default. No side may pass 16,384 pixels.
 - **The bundled font files.** `bundledFontFiles()` from `@drawsmith/export/node` gives their paths.
 - **The wasm module once.** `initPng(wasm)` starts resvg's wasm module, and later drawings reuse it. In Node, Bun and Deno it finds the installed module by itself. Elsewhere give its bytes, a `Response`, its URL or a compiled module.
-- **Your route in a deployment.** A file your route reads by path must ship with it. On a host that copies only traced files, list `fonts/` in `outputFileTracingIncludes` in `next.config.ts`.
+- **Your function in a deployment.** A file your server reads by path must ship with it. Copy `fonts/` with your server's code. Next.js needs a line for it, under [In Next.js](#in-nextjs).
 
 ## What this does not do
 
-- `@drawsmith/export/node` needs Node or Bun. At the edge or in a worker, use `@drawsmith/export/wasm` as in step 4.
-- It does not cache. The same text always gives the same bytes, so put a cache in front of the route.
-- It does not check who may see the picture. Add your own check to the route.
+- `@drawsmith/export/node` needs Node or Bun. At the edge or in a worker, use `@drawsmith/export/wasm` as in step 3.
+- It does not cache. The same text always gives the same bytes, so put a cache in front of the function.
+- It does not check who may see the picture. Add your own check to the function.
 - It draws no React content from `renderNode` and no rule from a page's stylesheet. [What a PNG keeps](/docs/guides/export-browser#what-a-png-keeps) lists what a picture carries.
 - Nothing here needs a service of ours. Every picture is drawn by your own server or worker.
+
+## In a Vite app
+
+A page shows the picture with a plain `<img>`, since the address names the colours and the ground, in <Lines example='png-on-your-server-vite' file='src/App.tsx' mark='addresses' />. Your server draws the PNG, and the page only shows it. In development the proxy in your `vite.config.ts` passes `/api` on to your server, as in [Save it to your server](/docs/learn/save-to-your-server).
+
+<Example name='png-on-your-server-vite' />
+
+## In Next.js
+
+The same function answers from a route file at `/api/shipping/png`. Two keys in `next.config.ts` let it build and run.
+
+- `serverExternalPackages`, in <Lines example='png-on-your-server-next' file='next.config.ts' mark='config' />. resvg on Node is native code, which Next.js cannot bundle. Next.js leaves out by itself only the native packages on a list of its own, such as `sharp`, and resvg is not on it, so this line has Next.js load it from `node_modules` as it is. With `next build --webpack`, Next.js does that only for a package your app itself can load. npm puts resvg where it can. With pnpm, which does not, also run `pnpm add @resvg/resvg-js@2.6.2`.
+- `outputFileTracingIncludes`, in <Lines example='png-on-your-server-next' file='next.config.ts' mark='trace' />. Next.js ships with a route only the files its code imports. The Japanese font is read by path, so a host that copies traced files alone would leave `fonts/` behind, and the PNG would show empty boxes.
+
+<Example name='png-on-your-server-next' />
+
+`server/shipping-png.ts` and `server/shipping-flow.ts` stay as they are.
+
+## You now have
+
+- `server/shipping-png.ts`, a PNG at an address, with a font for the letters the bundled fonts lack.
+- `worker/png-worker.ts` and `worker/png-in-a-worker.ts`, the same PNG where native code cannot run.
 
 ## Reference used
 

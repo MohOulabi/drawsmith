@@ -3,7 +3,7 @@
 
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import type { Marks } from '@drawsmith/core/svg';
+import type { Marks } from '@drawsmith/core';
 import { UsageError } from './args';
 
 /** One to eight words of letters, digits and hyphens: what a mark is. */

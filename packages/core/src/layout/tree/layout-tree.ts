@@ -22,7 +22,7 @@
 
    A group that holds exactly one subtree gets a frame of its own: the
    subtree's contour becomes the frame's rectangle, so nothing else comes
-   into it, and the rows leave room for its title. With `stackLeaves`, the
+   into it, and the rows leave room for its title. With `stackLeavesOver`, the
    leaf children of a parent that has more of them than that stand in a
    column, set in from a trunk that runs down from the parent, which keeps
    wide org charts and work breakdowns narrow.
@@ -102,7 +102,7 @@ export interface TreeOptions {
   /** The drawing on screen, for a diagram that grows. */
   previous?: Geometry | undefined;
   /** Stack the leaf children of a parent that has more than this many. */
-  stackLeaves?: number | undefined;
+  stackLeavesOver?: number | undefined;
 }
 
 /** A child of a parent as it is packed: one node, or a stack of leaves. */
@@ -281,8 +281,8 @@ export function placeTree(
   }
 
   /* The units under each parent: its children, with the leaves stacked
-     when there are more of them than `stackLeaves`. */
-  const n = o.stackLeaves;
+     when there are more of them than `stackLeavesOver`. */
+  const n = o.stackLeavesOver;
   const units = new Map<Id, Unit[]>();
   const stacked = new Set<Id>();
   for (const id of order) {

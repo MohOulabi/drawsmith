@@ -6,6 +6,8 @@
  * reads through `loadMermaid` in `@drawsmith/core/mermaid/load` instead,
  * which loads one type's reader at a time.
  */
+
+export { MERMAID_WARNING_CODES } from './codes';
 export type {
   FromMermaidOptions,
   FromMermaidResult,
@@ -15,9 +17,4 @@ export type {
   MermaidUnsupported,
 } from './from-mermaid';
 export { fromMermaid } from './from-mermaid';
-export type {
-  ImportWarningCode,
-  MermaidWarning,
-  MermaidWarningCode,
-} from './warnings';
-export { IMPORT_WARNING_CODES } from './warnings';
+export type { MermaidWarning, MermaidWarningCode } from './warnings';

@@ -1,4 +1,4 @@
-import { createTheme, DEFAULT_THEME, type Theme } from '@drawsmith/core/svg';
+import { createTheme, DEFAULT_THEME, type Theme } from '@drawsmith/core/theme';
 
 /*
  * Lineweight's theme for the engine. The engine's default theme is

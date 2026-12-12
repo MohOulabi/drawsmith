@@ -10,22 +10,25 @@
 import {
   ALIGNS,
   ARROW_HEADS,
+  BUILTIN_KINDS,
+  BUILTIN_LAYOUTS,
   BUILTIN_SHAPES,
   DASH_STYLES,
-  DIAGRAM_KINDS,
   DIRECTIONS,
+  EDGE_JUMPS,
   EDGE_VARIANTS,
   FONT_KEYS,
   FONT_WEIGHTS,
+  GRADIENT_DIRECTIONS,
   GROUP_LAYOUTS,
   ICON_PLACES,
   isSide,
-  LAYOUTS,
   LIMITS,
   LOOP_SIDES,
   MESSAGE_TYPES,
   NOTE_SIDES,
   PALETTE_KEYS,
+  RAIL_STYLES,
   ROUTINGS,
   STACK_AXES,
   VALIGNS,
@@ -42,7 +45,7 @@ import {
   SHADOW_RE,
 } from '../schema/patterns';
 import type { JsonCopy } from './json';
-import { toJson } from './json';
+import { jsonCopy, toJson } from './json';
 import { isUsableLink } from './link';
 import type { CoerceCode } from './notes';
 import { describe, note } from './notes';
@@ -393,6 +396,25 @@ function object(
 }
 
 /**
+ * True when `value`, written as `meta` would hold it, still has something
+ * `item` does not know. What only a JavaScript caller can pass (`undefined`,
+ * a class instance) is not written, so a list whose only unknowns are such
+ * values is not kept: kept, it would be put back by the next read.
+ */
+function keepsUnknown(value: unknown[], item: Coercer, f: Field): boolean {
+  const copy = jsonCopy({ list: [], more: 0 });
+  const json = toJson(value, f.rel.length + 1, [], copy);
+  if (!Array.isArray(json)) return false;
+  let lost = false;
+  const keep = (): void => {
+    lost = true;
+  };
+  for (let i = 0; i < json.length && !lost; i++)
+    item(json[i], { copy, path: [i], rel: [], keep });
+  return lost;
+}
+
+/**
  * A list of `item`; entries that cannot be repaired are left out. When an
  * entry holds a field or a value this release does not know, the whole list
  * is kept as written under the element's reserved `meta` key, once, beside
@@ -412,7 +434,7 @@ function list(item: Coercer): Coercer {
       const v = item(value[i], { ...f, path: [...f.path, i], rel: [], keep });
       if (v !== undefined) out.push(v);
     }
-    if (lost) f.keep(f.rel, value, f.path);
+    if (lost && keepsUnknown(value, item, f)) f.keep(f.rel, value, f.path);
     return out;
   };
   read.list = true;
@@ -466,6 +488,8 @@ padding.spec = PADDING;
 export const NODE_STYLE: Spec = {
   color,
   fill: color,
+  gradient: color,
+  gradientDirection: oneOf(GRADIENT_DIRECTIONS),
   textColor: color,
   strokeWidth: num(0, LIMITS.strokeWidth),
   dash: bool,
@@ -494,6 +518,8 @@ export const EDGE_STYLE: Spec = {
   strokeWidth: num(0, LIMITS.strokeWidth, EXCLUSIVE),
   opacity: fraction,
   textColor: color,
+  labelFill: color,
+  jumps: oneOf(EDGE_JUMPS),
   font,
   fontSize,
   fontWeight,
@@ -506,6 +532,8 @@ export const EDGE_STYLE: Spec = {
 export const GROUP_STYLE: Spec = {
   color,
   fill: color,
+  gradient: color,
+  gradientDirection: oneOf(GRADIENT_DIRECTIONS),
   textColor: color,
   strokeWidth: num(0, LIMITS.strokeWidth),
   dash: bool,
@@ -514,6 +542,8 @@ export const GROUP_STYLE: Spec = {
   radius: inset,
   opacity: fraction,
   shadow,
+  header: bool,
+  rail: oneOf(RAIL_STYLES),
   font,
   fontSize,
   fontWeight,
@@ -873,10 +903,10 @@ export const NOTATION: Spec = {
 export const DOC: Spec = {
   $schema: pattern(/^/, LIMITS.linkLength),
   version: v => v,
-  kind: named(DIAGRAM_KINDS),
+  kind: named(BUILTIN_KINDS),
   notation: object(NOTATION, undefined, needs('name')),
   direction: oneOf(DIRECTIONS, { TD: 'TB' }),
-  layout: named(LAYOUTS),
+  layout: named(BUILTIN_LAYOUTS),
   oneSided: bool,
   background: color,
   nodes: v => v,

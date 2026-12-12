@@ -57,7 +57,7 @@ import type {
 } from '../model/types';
 import type { BusRun } from './bus';
 import { titleCorners } from './frames';
-import { labelCentre } from './label-place';
+import { labelCenter } from './label-place';
 
 /** What labels must keep clear of. */
 export interface LabelObstacles {
@@ -625,7 +625,7 @@ export function placeLabels(
     if (e.labelAt !== undefined) {
       const path = paths.get(e.id);
       if (!path) continue;
-      const c = labelCentre(
+      const c = labelCenter(
         path.points,
         plan.routingOf?.(e) ?? e.routing ?? 'orthogonal',
         { at: e.labelAt, ...(e.labelOffset ? { offset: e.labelOffset } : {}) },

@@ -6,7 +6,7 @@ packages: ['@drawsmith/core']
 
 A Drawsmith document is plain JSON, and its types are `DiagramDoc`, `DiagramNode`, `DiagramEdge` and `DiagramGroup` from `@drawsmith/core`. The smallest valid document is `{ "version": 1, "nodes": [], "edges": [] }`.
 
-The same rules are published as JSON Schema in `@drawsmith/core/schema.json`. `validateDoc` from `@drawsmith/core/validate` checks a document against it strictly, and `coerceDoc` repairs any JSON into a valid document and says what it changed ([Warnings](/docs/reference/warnings) lists both sets of codes). [What can you rely on before 1.0?](/docs/learn/stability) says which lists may grow.
+The same rules are published as JSON Schema in `@drawsmith/core/schema.json`. `validateDoc` from `@drawsmith/core/validate` checks a document against it strictly, and `coerceDoc` repairs any JSON into a valid document and says what it changed ([Warnings](/docs/reference/warnings) lists both sets of codes).
 
 ## A group's own layout
 
@@ -60,6 +60,56 @@ A frame written with `"style": { "dash": true, "padding": 24 }` is dashed and ke
 
 Mermaid reads and writes `stroke-dasharray` on a node or a subgraph as `dash`, and draw.io reads and writes `dashed=1`. A `stroke-dasharray` of short dashes, such as `1 4`, is read as `dotted` and dots are written as `1.5 3`, on a flowchart line in its `linkStyle`. Mermaid's dotted link `-.->` is still read as a dashed line, because Mermaid draws it in dashes. Mermaid's other types have no word for a dotted line, so it is written dashed with a `dropped` warning. draw.io's own dotted patterns, a `dashPattern` of `1 1`, `1 2` or `1 4` on a dashed cell, are read as `dotted`, and dots are written as `1 2`. Mermaid has no word for a frame's padding, so writing one there gives a `dropped` warning. A draw.io file holds the frame where it is drawn, padding and all.
 
+## A line's label background
+
+A line's `style` takes `labelFill`, the colour every label of the line sits on: its middle label and the labels at its ends. It takes a palette name or a hex colour, as a node's `fill` does. Left out, the theme gives the background, so a document that never names it draws as it always has.
+
+| `labelFill` | How the labels are drawn |
+| --- | --- |
+| Absent | On the theme's label background, or on the ground behind the label when the theme gives none |
+| A palette name, such as `amber` | On the palette colour, with the words in its `-on` ink |
+| A hex colour, such as `#1e293b` | On that colour, with the dark or light ink that reads on it |
+| A hex colour with alpha, such as `#1e3a8acc` | On that colour mixed over what is behind the label |
+
+The background keeps the size the theme gives it, and it is drawn even when the theme's `edge.labelBacking` is false. A line's `textColor` still wins over the ink. On a faded line the words fade and the background stays whole, so the line never shows through them. An SVG, a PNG and a PDF draw it the same way.
+
+draw.io reads and writes it as `labelBackgroundColor`. A translucent one is written solid with an `approximate` warning, since draw.io has no opacity for it. Mermaid has no word for it, so writing one gives a `dropped` warning that names `labelFill`.
+
+## A fill that fades
+
+A node's `style` and a group's `style` take `gradient`, a second colour the fill fades into, and `gradientDirection`, the side of the box that colour reaches. `gradient` takes a palette name or a hex colour, as `fill` does. `gradientDirection` is `bottom`, `right`, `top` or `left`, and it is `bottom` when left out. Without `gradient` the fill is one colour, so a document that never names it draws as it always has.
+
+The fade is a straight blend across the box, from the fill at the side across from `gradientDirection` to the `gradient` colour at that side. It starts from the fill as it is drawn without a gradient. That is the node's own `fill`, or the soft tint of its `color` when it gives none, and for a frame its own fill or the tint it is drawn in. A palette name as the second colour is drawn as the full palette colour.
+
+| `style` | How the fill is drawn |
+| --- | --- |
+| `{ "fill": "sky", "gradient": "violet" }` | Sky at the top, violet at the bottom |
+| `{ "gradient": "teal", "gradientDirection": "top" }` | The node's soft tint at the bottom, teal at the top |
+| `{ "fill": "#1e293b", "gradient": "#0f172a", "gradientDirection": "left" }` | The two hex colours as written, the second at the left |
+
+Words on a gradient take the ink that reads on both of its colours, unless the node gives `textColor`. When both colours are palette names whose inks agree, the words follow the theme as words on a palette fill do. A frame's title and a line's label over a gradient sit on the colour beneath them. A mirrored node mirrors its gradient with its shape, and a turned node turns it. A shape that fills nothing, such as a text element or an actor, draws no gradient. Palette names in a gradient still follow your brand and the mode through the theme's variables.
+
+An SVG, a PNG, a PDF and the viewer draw it the same way. Seen from far away, the canvas paints a node's gradient as its first colour. A PDF paints a gradient at the opacity of its first colour.
+
+draw.io reads and writes it as `gradientColor` and `gradientDirection`, where `south`, `east`, `north` and `west` are the bottom, the right, the top and the left. draw.io has one opacity for the fill and its second colour, so a second colour of another opacity is written at the fill's with an `approximate` warning. A radial gradient from draw.io is drawn from top to bottom with a `style-dropped` warning. Mermaid has no word for it, so writing one gives a `dropped` warning that names `gradient`, and the fill is written alone.
+
+## Line jumps
+
+Where two lines cross, the line drawn later can jump the one drawn before it with a small arc, as draw.io and Visio do, so a reader sees that the two do not meet. Lines are drawn in the order of `edges`. A line's `style` takes `jumps`, and the theme's `edge.jumps` gives it to every line that says nothing. The default theme's is `none`, so a document and a host that never name it draw as they always have.
+
+| `jumps` | Where the line crosses a line drawn before it |
+| --- | --- |
+| Absent | What the theme's `edge.jumps` says |
+| `arc` | A small arc over the other line, above it across a line that runs side to side and to its left beside one that runs up and down |
+| `gap` | A break in this line, the other line running through |
+| `none` | Straight across, even when the theme asks for jumps |
+
+A jump is drawn only where an upright stretch meets a level one, away from the corners and the ends of both lines, and never over a label. Two crossings closer than one jump's width are drawn as one wider jump. A curved line and a sequence diagram's message never jump. The theme's `edge.jumpSize` is a jump's width along the line, 10 in the default theme, and an arc rises half of it.
+
+A line written as `{ "id": "e2", "from": "c", "to": "d", "style": { "jumps": "arc" } }` jumps every line before it that it crosses. To have every line jump, give the theme `createTheme({ edge: { jumps: 'arc' } })`.
+
+Jumps are worked out from the lines as drawn and are never saved. A line's route is the same with them and without them, and moving a line redraws the jumps of the lines it crosses. An SVG, a PNG and a PDF draw them the same way. draw.io reads and writes them as `jumpStyle`, and its own `jumpSize` with them ([Reading draw.io files](/docs/reference/format-drawio-read)). Mermaid has no word for them, so writing one gives a `dropped` warning that names `jumps`.
+
 ## Mirrored nodes
 
 A node's `flipX` mirrors it left to right and `flipY` mirrors it top to bottom, both about the middle of its box. The box stays where it is. What is mirrored is the outline, the lines and paths a shape of your own draws, its named ports, and the sides and places a line names, so a line that names `left` on a node mirrored left to right leaves by the right of its box. The words and the icon are never mirrored and read as ever. The label is laid out in its own room mirrored, so a shape whose label sits in its right half has it in its left half. A word a shape of your own draws keeps reading upright, hung from its point mirrored, and on a node mirrored top to bottom it moves by about the height of its letters.
@@ -93,7 +143,7 @@ Write new tables with tabs. An empty cell keeps its place, so the columns after 
 
 In an entity document (`"kind": "er"`) the cells of a table row are the key, the name, the type and the comment, in that order. Empty cells at the end of a row may be left off. Keys are `PK`, `FK` and `UK`, alone or with commas, such as `PK, FK`. A first column of keys is drawn muted and bold.
 
-`readRows` and `writeRows` in `@drawsmith/core/svg` read a part's rows as cells and write cells back as rows, by these rules. `readMember` and `writeMember` read the visibility mark at the start of a class member, such as `+` or `-`, and keep the rest as written.
+`readRows` and `writeRows` in `@drawsmith/core/document` read a part's rows as cells and write cells back as rows, by these rules. `readMember` and `writeMember` read the visibility mark at the start of a class member, such as `+` or `-`, and keep the rest as written.
 
 <Example name='read-rows' />
 

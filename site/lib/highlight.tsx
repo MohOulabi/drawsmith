@@ -3,7 +3,12 @@ import type { ReactNode } from 'react';
 import type { ShikiTransformer } from 'shiki';
 import { CodeBlock } from '~/components/code-block';
 import { NoteMarker } from '~/components/code-notes';
-import { LANGUAGE_ALIASES, MARK_LANGUAGE } from './code-highlight';
+import {
+  CODE_LANGUAGES,
+  HIGHLIGHT_OPTIONS,
+  LANGUAGE_ALIASES,
+  MARK_LANGUAGE,
+} from './code-highlight';
 import {
   applyLinks,
   type HastElement,
@@ -18,7 +23,7 @@ import {
   type ReadNotation,
   readFile,
 } from './code-notation';
-import { CODE_THEMES, GALLEY_CODE, LAMPBLACK_CODE } from './code-theme';
+import { GALLEY_CODE, LAMPBLACK_CODE } from './code-theme';
 import type { FileTagName } from './example-files';
 import { MERMAID_GRAMMAR } from './mermaid-grammar';
 import { linkFor } from './reference/names';
@@ -108,11 +113,14 @@ function fileTransformer(
   };
 }
 
+/** Every language and theme the site colours with, in the shared
+ *  highlighter before a block is coloured, so no block waits on a grammar of
+ *  its own. Asked before every block, since the highlighter Fumadocs shares
+ *  may be made anew in a process; only what it lacks is loaded. The site's
+ *  Mermaid grammar goes in first, before Shiki's own could be loaded. */
 async function ready(): Promise<void> {
-  // The shared highlighter takes the site's Mermaid grammar before Shiki's
-  // own could be loaded for a block.
   await getHighlighter('js', {
-    langs: [MERMAID_GRAMMAR],
+    langs: [MERMAID_GRAMMAR, ...CODE_LANGUAGES],
     themes: [GALLEY_CODE, LAMPBLACK_CODE],
   });
 }
@@ -137,9 +145,8 @@ export async function highlightCode(
   const fold = options.noFold ? undefined : importFold(read);
   const names = namesOf(linkSpots(read.code, name => linkFor(name)));
   return highlight(read.code, {
+    ...HIGHLIGHT_OPTIONS,
     lang: LANGUAGE_ALIASES[lang] ?? lang,
-    themes: CODE_THEMES,
-    defaultColor: false,
     // The notation is read out already, so Shiki's own notation passes
     // have nothing to do here.
     transformers: [MARK_LANGUAGE, fileTransformer(read, fold)],

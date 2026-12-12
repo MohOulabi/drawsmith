@@ -1,6 +1,6 @@
 'use client';
 
-import type { IconSet } from '@drawsmith/core/svg';
+import type { IconSet } from '@drawsmith/core';
 import { builtinIconSet } from '@drawsmith/icons/all';
 import type * as React from 'react';
 import type { ColorPickerProps } from '@/components/editor/colour-field';

@@ -1,8 +1,7 @@
 {
   "name": "@drawsmith/workflow",
-  "version": "0.0.0",
-  "private": true,
-  "description": "Steps for a drawn workflow: step types with typed ports, which lines may connect them, rules a flow must meet, a small runner that calls a handler for each step, the marks that show a run, and a delete that keeps the flow joined.",
+  "version": "0.4.3",
+  "description": "Build and run workflows drawn as Drawsmith diagrams: step types, connection rules, checks and a runner.",
   "license": "MIT",
   "author": "Mohammed AlOulabi",
   "repository": {

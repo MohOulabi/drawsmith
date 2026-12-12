@@ -1,0 +1,35 @@
+{
+  "name": "@drawsmith/playground",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The test bed: Mermaid beside its diagram, editors built from the hooks and with no framework, stream replays, the looks, and the editing checks (port 3142).",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "type-check": "tsc --noEmit && tsc --noEmit -p scripts",
+    "check": "run-checks check.ts check-edit.ts check-custom.ts check-looks.ts check-marks.ts",
+    "check:webkit": "run-checks check.ts check-edit.ts check-custom.ts check-looks.ts check-marks.ts --engine webkit"
+  },
+  "dependencies": {
+    "@drawsmith/core": "workspace:*",
+    "@drawsmith/dom": "workspace:*",
+    "@drawsmith/export": "workspace:*",
+    "@drawsmith/icons": "workspace:*",
+    "@drawsmith/react": "workspace:*",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7"
+  },
+  "devDependencies": {
+    "@drawsmith/checks": "workspace:*",
+    "@types/bun": "^1.4.4",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "axe-core": "^4.14.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.8"
+  }
+}

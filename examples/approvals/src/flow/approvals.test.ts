@@ -1,6 +1,5 @@
-import type { DiagramDoc } from '@drawsmith/core';
+import type { DiagramDoc, Marks } from '@drawsmith/core';
 import { runRules } from '@drawsmith/core';
-import type { Marks } from '@drawsmith/core/svg';
 import type { MarkStore } from '@drawsmith/react';
 import { describe, expect, it } from 'vitest';
 import type { Runner } from '@/components/workflow/run-panel';

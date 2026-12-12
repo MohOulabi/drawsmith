@@ -6,7 +6,7 @@ import {
   PALETTE_KEYS,
 } from '@drawsmith/core';
 import { createDiagramStore } from '@drawsmith/core/edit';
-import { createTheme, DEFAULT_THEME } from '@drawsmith/core/svg';
+import { createTheme, DEFAULT_THEME } from '@drawsmith/core/theme';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { doc, withStore } from './test-root';

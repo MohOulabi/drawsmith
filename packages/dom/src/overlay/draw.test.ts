@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { defaultLooks } from '@drawsmith/dom/looks';
+import { defaultLooks } from '@drawsmith/dom/overlay';
 import { describe, expect, it } from 'vitest';
 import { EMPTY_OVERLAY, type Overlay } from '../session/overlay';
 import { drawOverlays } from './draw';

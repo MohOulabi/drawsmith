@@ -11,12 +11,12 @@ import type {
   JsonValue,
   Kind,
   NodeStyle,
+  Pack,
   Rule,
   RuleReport,
   ShapeDefinition,
 } from '@drawsmith/core';
 import type { CanConnect } from '@drawsmith/core/edit';
-import type { Pack } from '@drawsmith/core/svg';
 
 /** A JSON value as code writes it, lists and objects read-only as
  *  `as const` makes them: a type's default settings. */
@@ -153,7 +153,7 @@ export interface StepPorts {
 }
 
 /** Why the connection rule refuses a line. */
-export type ConnectRefusal =
+export type StepConnectRefusal =
   | 'itself'
   | 'into-start'
   | 'out-of-final'
@@ -185,7 +185,9 @@ export interface FindingAbout {
 /** Every word the package says, in one dictionary a host can replace. */
 export interface WorkflowLabels {
   /** A sentence for each refusal. */
-  refusals: Readonly<Record<ConnectRefusal, (about: RefusalAbout) => string>>;
+  refusals: Readonly<
+    Record<StepConnectRefusal, (about: RefusalAbout) => string>
+  >;
   /** A sentence for each finding. */
   findings: Readonly<Record<StepFindingCode, (about: FindingAbout) => string>>;
   /** Each step type's name, by type. Absent: the type's own name. */

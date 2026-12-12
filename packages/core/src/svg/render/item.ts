@@ -29,9 +29,9 @@ export type ItemTags = Pick<SceneItem, 'kind' | 'part'> & {
 
 /**
  * The attributes of an item's group, by their SVG names, in the order
- * they are written: the part as a class, the kind, the id when there is
- * one, then the opacity when the item has one, then its shadow's name
- * when it has a shadow. The shadow itself is drawn among the item's
+ * they are written: the part, the kind, the id when there is one, then
+ * the opacity when the item has one, then its shadow's name when it has
+ * a shadow. The shadow itself is drawn among the item's
  * elements, as every writer draws them.
  * @internal
  */
@@ -39,7 +39,7 @@ export function itemAttributes(
   item: ItemTags
 ): [name: string, value: string][] {
   const out: [string, string][] = [
-    ['class', `drawsmith-${item.part}`],
+    ['data-drawsmith-part', item.part],
     ['data-drawsmith-kind', item.kind],
   ];
   if (item.id !== undefined) out.push(['data-drawsmith-id', item.id]);
@@ -118,4 +118,33 @@ export function linkParts(
       : inside
     ).push(el);
   return [inside, outside];
+}
+
+/** What a gradient's id may hold. */
+const GRADIENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** What a paint that names a gradient looks like: the reference, then the
+ *  colour painted without it. */
+const GRADIENT_PAINT = /^url\(#([A-Za-z0-9_-]{1,64})\)/;
+
+/**
+ * A gradient's id as a writer writes it, with `scope`, its drawing's own
+ * prefix, before the scene's id; undefined for an id a gradient may not
+ * have, which the writer then leaves out with its gradient.
+ * @internal
+ */
+export function gradientId(id: string, scope: string): string | undefined {
+  return GRADIENT_ID.test(id) ? `${scope}${id}` : undefined;
+}
+
+/**
+ * A `fill` or `stroke` as a writer writes it: a reference to a gradient
+ * given `scope` before its id, as `gradientId` gives the gradient, and any
+ * other paint as it is.
+ * @internal
+ */
+export function scopedPaint(paint: string, scope: string): string {
+  return scope === ''
+    ? paint
+    : paint.replace(GRADIENT_PAINT, `url(#${scope}$1)`);
 }

@@ -4,7 +4,7 @@
 
 Please do not report a security problem in a public issue or pull request.
 
-Write instead to **[contact address to be filled in by the owner]**, or use GitHub's private vulnerability reporting on the repository's Security tab once it is turned on. Say which package and version you used, what you did, what happened, and what an attacker could gain. A small document, Mermaid text or command that shows the problem helps most.
+Use GitHub's private vulnerability reporting instead: open the repository's Security tab and choose Report a vulnerability. Say which package and version you used, what you did, what happened, and what an attacker could gain. A small document, Mermaid text or command that shows the problem helps most.
 
 The maintainers aim to answer within a week. Once the problem is understood, a fix is made and released, and you are credited in the release notes unless you ask not to be.
 

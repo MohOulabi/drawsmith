@@ -222,3 +222,13 @@ export const CODE_THEMES: {
   light: ThemeRegistrationRaw;
   dark: ThemeRegistrationRaw;
 } = { light: GALLEY_CODE, dark: LAMPBLACK_CODE };
+
+/*
+ * Shiki stops reading a line that takes longer than its time limit (half a
+ * second by default) and leaves the rest of it plain. The first line a
+ * grammar reads in a build process is slow, since its patterns are compiled
+ * then, and slower on a busy machine, so with a limit the same code came
+ * out coloured in one build and plain in the next. Every highlighter of the
+ * site reads with none.
+ */
+export const CODE_TIME_LIMIT = 0;

@@ -39,6 +39,19 @@ import {
   type DiagramIndex,
 } from '@drawsmith/core/diagram-index';
 import {
+  anglesOf,
+  editingOf,
+  flipsOf,
+  hasSeatingRegions,
+  isSeated,
+  kindWithin,
+  lockedBy,
+  regionLines,
+  regionOf,
+  seatsMembers,
+  stackOf,
+} from '@drawsmith/core/document';
+import {
   type AutoLayoutArgs,
   addChild,
   addConnectedNode,
@@ -57,7 +70,6 @@ import {
   contextFor,
   type DiagramStore,
   type EditPolicy,
-  editingOf,
   editingReader,
   editorGrid,
   elementStyle,
@@ -104,35 +116,22 @@ import {
   routingOf,
 } from '@drawsmith/core/routing/edit';
 import {
-  anglesOf,
-  type BuildSceneOptions,
-  DEFAULT_THEME,
   type Flips,
   flipFields,
-  flipsOf,
-  fontSetTheme,
-  hasSeatingRegions,
-  isSeated,
   kindLookOf,
-  kindWithin,
-  lockedBy,
   type Measured,
   type MeasureOptions,
   markScene,
   measure,
-  regionLines,
-  regionOf,
   round2,
   type Scene,
   type SceneItem,
   type SceneTransform,
   sameBox,
   sameFlips,
-  seatsMembers,
-  stackOf,
-  type Theme,
   visibility,
 } from '@drawsmith/core/svg';
+import { DEFAULT_THEME, fontSetTheme, type Theme } from '@drawsmith/core/theme';
 import {
   createMarks,
   createViewport,
@@ -172,6 +171,7 @@ import type {
   ExtensionContext,
   ShownPicture,
 } from './extension';
+import { extensionHost } from './extensions';
 import { type Feel, type FeelOptions, resolveFeel, sameFeel } from './feel';
 import type { FieldEvent, FieldReply } from './field';
 import {
@@ -227,6 +227,7 @@ import {
   itemShift,
   type MeasureNode,
   Picture,
+  type SceneOptions,
 } from './picture';
 import { createRearrange } from './rearrange';
 import { boxesBox, pointsBox } from './rects';
@@ -259,7 +260,7 @@ import { boxesOf, type WalkMove, walkSelection } from './walk';
  *  (see `EditorBaseOptions`; `theme`, `fontSet`, `transformScene` and the definitions
  *  in `SessionDefinitions` can be changed later, in place), what a person may
  *  do, where things may move and what may come in and go out (see
- *  `EditPolicy`, `onMove`, `onResize`, `onImport` and `onExport` among it: given here, it is written into the store, which
+ *  `EditPolicy`, `onMove`, `onResize`, `onImport`, `onExport` and `canChange` among it: given here, it is written into the store, which
  *  holds it; absent, the store's stands), and the session's own. */
 export interface EditorOptions extends EditorBaseOptions, EditPolicy {
   /** The document and its history. */
@@ -1059,6 +1060,22 @@ function onlyHeldMoved(
  *  still be drawn at once. */
 const GROWTH_WHILE_MOVING_MS = 8;
 
+/**
+ * The size an editor's element is drawn at on a side its host gives no
+ * size: as wide as the box it is in and 480 pixels tall, the size a React
+ * `Canvas` given none has. Written as the svg's own `width` and `height`,
+ * which any size the host's style sheets or style give win over.
+ */
+const UNSIZED = { width: '100%', height: '480' } as const;
+
+/** The sides of `element` its host gives no size in its attributes or its
+ *  own style, which a browser would draw at 300 by 150 pixels. */
+function unsizedSides(element: SVGSVGElement): ('width' | 'height')[] {
+  return (['width', 'height'] as const).filter(
+    side => !element.hasAttribute(side) && !element.style[side]
+  );
+}
+
 function inputOf(e: PointerEvent | MouseEvent, at: Point): PointerInput {
   return {
     at,
@@ -1072,6 +1089,10 @@ function inputOf(e: PointerEvent | MouseEvent, at: Point): PointerInput {
 /**
  * Starts editing `store`'s document on `element`, the `<svg>` a binding
  * draws the scene into (inside one group, transformed by the viewport).
+ * An element whose attributes and own style give it no width or no height
+ * is given `width="100%"` or `height="480"`, which `destroy` takes off
+ * again, so it is the size a `Canvas` given none is, not a browser's 300
+ * by 150; a size from the host's style sheets wins over them.
  *
  * A document that arrives without positions (Mermaid's) is laid out once,
  * and the positions are written into it in a batch that is part of the
@@ -1152,7 +1173,8 @@ export function createEditor(
     options.onImport !== undefined ||
     options.onExport !== undefined ||
     options.onMove !== undefined ||
-    options.onResize !== undefined
+    options.onResize !== undefined ||
+    options.canChange !== undefined
   )
     store.setPolicy({
       abilities: options.abilities,
@@ -1162,6 +1184,7 @@ export function createEditor(
       onExport: options.onExport,
       onMove: options.onMove,
       onResize: options.onResize,
+      canChange: options.canChange,
     });
   // What the host says about layout, and its own shapes, are the store's
   // too, where commands read them; given here, they are written there.
@@ -1195,7 +1218,7 @@ export function createEditor(
   /** What every picture builds its scene with; `setTheme` and
    *  `setSceneTransform` change it in place, so pictures already made
    *  build with it too. */
-  const sceneOptions: BuildSceneOptions = {
+  const sceneOptions: SceneOptions = {
     shapes,
     ...(theme ? { theme } : {}),
     ...(given.defaultLayout ? { defaultLayout: given.defaultLayout } : {}),
@@ -1555,6 +1578,8 @@ export function createEditor(
   for (const k of TOUCH_STYLE) element.style.setProperty(k, 'none');
   const addedTabIndex = !element.hasAttribute('tabindex');
   if (addedTabIndex) element.setAttribute('tabindex', '0');
+  const addedSize = unsizedSides(element);
+  for (const side of addedSize) element.setAttribute(side, UNSIZED[side]);
 
   const viewport = createViewport(element, {
     mode: 'full-page',
@@ -1873,8 +1898,8 @@ export function createEditor(
       shapes,
       routeLimit: limit,
       ...(options.worker !== undefined ? { worker: options.worker } : {}),
-      ...(options.stackLeaves !== undefined
-        ? { stackLeaves: options.stackLeaves }
+      ...(options.stackLeavesOver !== undefined
+        ? { stackLeavesOver: options.stackLeavesOver }
         : {}),
       ...(given.layouts ? { layouts: given.layouts } : {}),
       ...(given.defaultLayout ? { defaultLayout: given.defaultLayout } : {}),
@@ -2090,8 +2115,8 @@ export function createEditor(
       ...(given.layouts ? { layouts: given.layouts } : {}),
       ...(given.defaultLayout ? { defaultLayout: given.defaultLayout } : {}),
       ...(given.kinds ? { kinds: given.kinds } : {}),
-      ...(options.stackLeaves !== undefined
-        ? { stackLeaves: options.stackLeaves }
+      ...(options.stackLeavesOver !== undefined
+        ? { stackLeavesOver: options.stackLeavesOver }
         : {}),
       ...(readsRtl() ? { reading: 'rtl' as const } : {}),
       signal: layoutAbort.signal,
@@ -3168,13 +3193,19 @@ export function createEditor(
         const stepped = regionStepped;
         regionStepped = false;
         settleMoves();
+        // A commit changes the document only when the store's `canChange`
+        // refuses the gesture and takes it back: the picture goes back
+        // with it, as on a cancel.
+        const was = store.getState();
         gesture.commit();
-        if (regrouped || stepped) redraw();
+        const now = store.getState();
+        if (now.version !== was.version && now.history === was.history)
+          putBack();
+        else if (regrouped || stepped) redraw();
       },
       cancel() {
         if (current !== edit) return;
         current = null;
-        waiting = false;
         regionStepped = false;
         restoring = true;
         try {
@@ -3182,18 +3213,24 @@ export function createEditor(
         } finally {
           restoring = false;
         }
-        before.doc = store.getState().doc;
-        picture = before;
-        movedSince.clear();
-        router = null;
-        routerFor = null;
-        dirty.clear();
-        refreshOverlay();
-        notify();
-        warmUp();
-        idleLater();
+        putBack();
       },
     };
+    /** Shows the picture from before the edit again, the document being
+     *  back where it was. */
+    function putBack(): void {
+      waiting = false;
+      before.doc = store.getState().doc;
+      picture = before;
+      movedSince.clear();
+      router = null;
+      routerFor = null;
+      dirty.clear();
+      refreshOverlay();
+      notify();
+      warmUp();
+      idleLater();
+    }
     current = edit;
     return edit;
   }
@@ -4035,6 +4072,7 @@ export function createEditor(
 
   const extensionContext: ExtensionContext = {
     toCanvas: (x, y) => viewport.toCanvas(x, y),
+    toClient: (x, y) => viewport.toClient(x, y),
     visibleRect: () => viewport.visibleRect(),
     perform,
     geometry: () => picture?.geometry ?? null,
@@ -4061,34 +4099,19 @@ export function createEditor(
         shownListeners.delete(listener);
       };
     },
+    onView(listener) {
+      const stop = viewport.subscribe(listener);
+      if (!destroyed) listener(viewport.get());
+      return stop;
+    },
+    addPolicy: layer => store.addPolicy(layer),
   };
-  /** The extensions attached, in the order given, each with what takes
-   *  it off. */
-  let attached: { extension: EditorExtension; off: () => void }[] = [];
-  /** Attaches the extensions of `next` not attached yet and takes off
-   *  those it no longer holds, matched by identity. */
-  function attachExtensions(next: readonly EditorExtension[]): void {
-    const left = [...attached];
-    const kept: typeof attached = [];
-    for (const extension of next) {
-      const i = left.findIndex(a => a.extension === extension);
-      if (i >= 0) {
-        kept.push(left[i] as (typeof attached)[number]);
-        left.splice(i, 1);
-      } else
-        kept.push({
-          extension,
-          off: extension(element, store, extensionContext),
-        });
-    }
-    for (const a of left.reverse()) a.off();
-    attached = kept;
-  }
+  const extensions = extensionHost(element, store, extensionContext);
   /** The extensions the session attaches itself, after the host's: the
    *  clipboard, unless the host turned it off. */
   const ownExtensions: readonly EditorExtension[] =
     options.clipboard === false ? [] : [clipboard(options.onClipboard)];
-  attachExtensions([...(given.extensions ?? []), ...ownExtensions]);
+  extensions.set([...(given.extensions ?? []), ...ownExtensions]);
 
   /** Measures and draws again in the theme and font set in hand,
    *  keeping the selection, the history and the view. */
@@ -4142,7 +4165,7 @@ export function createEditor(
     field: event => keys.field(event),
     destroy() {
       if (destroyed) return;
-      attachExtensions([]);
+      extensions.set([]);
       // A drag still going is taken back; a run of nudges is kept.
       if (current) perform({ type: 'escape' });
       commitNudge();
@@ -4166,6 +4189,7 @@ export function createEditor(
       offSelection();
       viewport.destroy();
       if (addedTabIndex) element.removeAttribute('tabindex');
+      for (const side of addedSize) element.removeAttribute(side);
       element.style.cursor = '';
       listeners.clear();
       router = null;
@@ -4265,7 +4289,7 @@ export function createEditor(
         });
       }
       if (extensionsChanged)
-        attachExtensions([...(merged.extensions ?? []), ...ownExtensions]);
+        extensions.set([...(merged.extensions ?? []), ...ownExtensions]);
       if (redraw) retheme();
       else if (changed) notify();
     },

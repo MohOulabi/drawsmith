@@ -58,6 +58,7 @@ import type {
   Point,
   Rect,
 } from '@drawsmith/core';
+import { backdropIds, lockedBy } from '@drawsmith/core/document';
 import {
   ancestors,
   askOnMove,
@@ -70,7 +71,7 @@ import {
   setGroup,
 } from '@drawsmith/core/edit';
 import { frameMinWidth } from '@drawsmith/core/routing/edit';
-import { backdropIds, lockedBy, visibility } from '@drawsmith/core/svg';
+import { visibility } from '@drawsmith/core/svg';
 import { createSnap, type SnapGuide, type Snapper } from '../../snap';
 import { bentLineEnds } from '../boxes';
 import type { Outline } from '../overlay';

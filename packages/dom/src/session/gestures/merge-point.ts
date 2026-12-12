@@ -13,14 +13,14 @@ import type {
   Point,
   ShapeRegistry,
 } from '@drawsmith/core';
-import { editingOf, isSide, lookup } from '@drawsmith/core/edit';
+import { editingOf, lockedBy, regionLines } from '@drawsmith/core/document';
+import { isSide, lookup } from '@drawsmith/core/edit';
 import {
   busesOf,
   fixedEndNear,
   type MergeRefusal,
   unlikeEnds,
 } from '@drawsmith/core/routing/edit';
-import { lockedBy, regionLines } from '@drawsmith/core/svg';
 import { endFields } from '../ends';
 import type { Picture } from '../picture';
 

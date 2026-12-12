@@ -7,9 +7,9 @@ import { cleanDist, stripInternal } from '../../bunup.shared';
    a page that views and edits holds one copy of it. Making room below a
    node that grew (`./make-room`) is a third, so an editor that does not
    turn it on never loads it, and a writing of text that arrives
-   (`./stream`) a fourth. The overlay's looks as records (`./looks`) are a
+   (`./stream`) a fourth. The overlay's looks as records (`./overlay`) are a
    fifth, which every binding loads, and the overlay drawn with no framework
-   (`./overlay`) a sixth, which only a page with no framework loads. */
+   (`./overlay/draw`) a sixth, which only a page with no framework loads. */
 const shared = {
   format: ['esm', 'cjs'] as ('esm' | 'cjs')[],
   /* For browsers as well as Node. Bun's `node` target, together with bunup's
@@ -57,8 +57,8 @@ export default defineConfig([
   {
     /* The library's look of the overlay as drawing records, with no DOM:
        what every binding draws the overlay from. */
-    name: 'looks',
-    entry: 'src/looks.ts',
+    name: 'overlay',
+    entry: 'src/overlay.ts',
     ...shared,
     clean: false,
     plugins: [stripInternal],
@@ -66,10 +66,16 @@ export default defineConfig([
   {
     /* The overlay drawn with no framework: only a page that draws it
        without one loads it, and it reaches the looks by name. */
-    name: 'overlay',
-    entry: 'src/overlay.ts',
+    name: 'overlay-draw',
+    entry: 'src/overlay/draw.ts',
     ...shared,
-    external: ['@drawsmith/dom', '@drawsmith/dom/edit', '@drawsmith/dom/looks'],
+    /* Written to dist/overlay/draw, its path under src/. */
+    sourceBase: './src',
+    external: [
+      '@drawsmith/dom',
+      '@drawsmith/dom/edit',
+      '@drawsmith/dom/overlay',
+    ],
     clean: false,
     plugins: [stripInternal],
   },

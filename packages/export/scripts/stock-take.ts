@@ -5,7 +5,7 @@
 // @resvg/resvg-js 2.6.2) draws wrongly.
 //
 //   bun scripts/stock-take.ts
-import type { Colors } from '@drawsmith/core/svg';
+import type { Colors } from '@drawsmith/core/theme';
 import { parseStylesheet } from '../src/flatten/css.ts';
 import { svgOf } from '../src/flatten/test-corpus.ts';
 import { parseXml, type XmlElement } from '../src/flatten/xml.ts';

@@ -12,7 +12,9 @@
    - a folder never imports the packages its rule forbids (no React in
      @drawsmith/dom, no @drawsmith/react in core);
    - an entry point never reaches, through its imports, what its rule keeps
-     out of it (no editing code and no zod behind core's main entry);
+     out of it (no editing code and no zod behind core's main entry),
+     counting only the imports that bring code, so a type-only import or
+     re-export reaches nothing;
    - a folder outside the packages (the registry) reaches them only by the
      entry names they publish.
    - a folder outside the packages (the examples' sources and scripts, the

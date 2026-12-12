@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DiagramDoc, Point } from '@drawsmith/core';
 import { prepareRender } from '@drawsmith/core/render';
-import { labelCentre } from '@drawsmith/core/routing/edit';
+import { labelCenter } from '@drawsmith/core/routing/edit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CliIo } from './files';
 import { run } from './index';
@@ -54,7 +54,7 @@ function world(dir: string): CliIo {
 function labelsOfSvg(svg: string): Map<string, Point> {
   const out = new Map<string, Point>();
   const re =
-    /<g class="drawsmith-edge-label"[^>]*data-drawsmith-id="([^"]+)"[^>]*>\s*<path d="M(-?[\d.]+),(-?[\d.]+) H(-?[\d.]+)[^V]*V(-?[\d.]+)[^V]*V(-?[\d.]+)/g;
+    /<g data-drawsmith-part="edge-label"[^>]*data-drawsmith-id="([^"]+)"[^>]*>\s*<path d="M(-?[\d.]+),(-?[\d.]+) H(-?[\d.]+)[^V]*V(-?[\d.]+)[^V]*V(-?[\d.]+)/g;
   for (const m of svg.matchAll(re))
     out.set(m[1] as string, {
       x: (Number(m[2]) + Number(m[4])) / 2,
@@ -82,7 +82,7 @@ describe('render with labels set by hand', () => {
     for (const e of DOC.edges) {
       const path = laid.geometry.edges.find(p => p.id === e.id);
       if (!path?.label || e.labelAt === undefined) throw new Error(e.id);
-      const want = labelCentre(
+      const want = labelCenter(
         path.points,
         e.routing ?? 'orthogonal',
         { at: e.labelAt, offset: e.labelOffset ?? 0 },

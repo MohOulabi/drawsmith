@@ -1,6 +1,7 @@
 ---
 title: Icons on nodes
 description: Draw icons in the order flow's stages, from the sixty built in and from SVG files of your own, and offer the same icons in the ready-made editor's picker.
+hosts: [react]
 ---
 
 By the end of this page the order flow draws an icon in four of its stages, two of them your own, and the ready-made editor offers your icons beside the built-in ones.
@@ -13,8 +14,9 @@ By the end of this page the order flow draws an icon in four of its stages, two 
 
 ## What you need
 
-- The app from [Use a document](/docs/learn/use-a-document), with `app/order-flow.tsx` and `app/order-flow.json`.
-- For the editor part, the editor from [Add the ready-made editor to your app](/docs/guides/ready-made-editor), with `app/editor/diagram-editor.tsx`. Leave that file out if you do not use it.
+- The app from [Use a document](/docs/learn/use-a-document): a React app made with Vite, with `src/order-flow.tsx` and `src/order-flow.json`.
+- For the editor part, the editor from [Add the ready-made editor to your app](/docs/guides/ready-made-editor), whose `src/App.tsx` holds `Editor`. Leave that file out if you do not use it.
+- No server. Icons are drawn in the browser, and an icon set is plain data, so the same set works on a server too.
 
 ## Install
 
@@ -28,29 +30,29 @@ npm install @drawsmith/icons
 
 <Example name='icons' />
 
-Make `app/icons.ts`. Change `app/order-flow.json` to name the icons. In `app/order-flow.tsx` and `app/editor/diagram-editor.tsx`, add the marked lines.
+Make `src/icons.ts`. Change `src/order-flow.json` to name the icons. In `src/order-flow.tsx`, the diagram, and in `src/App.tsx`, the ready-made editor, add the marked lines.
 
 ## Steps
 
-**1. Name an icon on a node.** A node's `icon` is the name of an icon, such as `cart` or `mail`. In `app/order-flow.json` four stages name one. The engine draws no icon by itself: the name is looked up in an icon set you give it, so a document stays the same wherever it is drawn. A node of shape `icon`, as Order placed is, is the icon alone with its label under it.
+**1. Name an icon on a node.** A node's `icon` is the name of an icon, such as `cart` or `mail`. In `src/order-flow.json` four stages name one. The engine draws no icon by itself: the name is looked up in an icon set you give it, so a document stays the same wherever it is drawn. A node of shape `icon`, as Order placed is, is the icon alone with its label under it.
 
-**2. Make a set from your own SVG files.** `svgIconSet` turns SVG text into a set, in <Lines example='icons' file='app/icons.ts' mark='own' />. Each icon is named with the set's prefix, so `till` becomes `acme:till`. The prefix is lower-case letters, digits and dashes. The SVG text is in the file in <Lines example='icons' file='app/icons.ts' mark='files' />. Paste it from your files, or read the files on your server and pass the text down.
+**2. Make a set from your own SVG files.** `svgIconSet` turns SVG text into a set, in <Lines example='icons' file='src/icons.ts' mark='own' />. Each icon is named with the set's prefix, so `till` becomes `acme:till`. The prefix is lower-case letters, digits and dashes. The SVG text is in the file in <Lines example='icons' file='src/icons.ts' mark='files' />. Paste it from your files, or read the files on your server and pass the text down.
 
-**3. Join it to the built-in set.** `combineIcons` makes several sets one, in <Lines example='icons' file='app/icons.ts' mark='combine' />. When two sets have the same name, the first one wins. `builtinIconSet` is all sixty built-in icons. The set is made once, at the top of the file, so every render of the diagram gets the same set and nothing is drawn again for no reason.
+**3. Join it to the built-in set.** `combineIcons` makes several sets one, in <Lines example='icons' file='src/icons.ts' mark='combine' />. When two sets have the same name, the first one wins. `builtinIconSet` is all sixty built-in icons. The set is made once, at the top of the file, so every render of the diagram gets the same set and nothing is drawn again for no reason.
 
-**4. Give the set to the diagram.** `icons` on `Diagram`, in <Lines example='icons' file='app/order-flow.tsx' mark='diagram' />. Each icon is drawn above the stage's label, in the stage's colour.
+**4. Give the set to the diagram.** `icons` on `Diagram`, in <Lines example='icons' file='src/order-flow.tsx' mark='diagram' />. Each icon is drawn above the stage's label, in the stage's colour.
 
-**5. Give the same set to the ready-made editor.** `icons` on `Editor`, in <Lines example='icons' file='app/editor/diagram-editor.tsx' mark='editor' />. Its inspector has an **Icon** field with a picker: a search, then one choice for each set under its label, Acme and Built-in, then **Custom**. The editor draws with the built-in set on its own. Once you pass `icons`, it uses only what you pass, which is why step 3 keeps the built-in set in.
+**5. Give the same set to the ready-made editor.** `icons` on `Editor`, in <Lines example='icons' file='src/App.tsx' mark='editor' />. Its inspector has an **Icon** field with a picker: a search, then one choice for each set under its label, Acme and Built-in, then **Custom**. The editor draws with the built-in set on its own. Once you pass `icons`, it uses only what you pass, which is why step 3 keeps the built-in set in.
 
 ## Check it works
 
-1. Start your app with `npm run dev` and open `/`.
+1. Start your app with `npm run dev` and open the address it prints. Show `OrderFlow` from `src/order-flow.tsx` for the diagram, as [Use a document](/docs/learn/use-a-document) does.
 2. Cart shows a cart, Card payment a till, Send an invoice a letter, and Order placed is a parcel with its label under it. Pay now? has no icon.
-3. Open `/editor` and select Card payment. It has no icon yet: the editor opens the diagram your store holds, and this page changed only `app/order-flow.json`. Open the **Icon** field in the inspector.
+3. Show the editor from `src/App.tsx`. It opens `src/order-flow.json`, so the same four stages have their icons. Select Pay now?, which has none, and open the **Icon** field in the inspector.
 4. The picker shows Acme with 2 icons, Built-in with 60, and Custom.
-5. Under Acme, choose the till. Card payment draws it, the field says `acme:till`, and the bar says Saved.
+5. Under Acme, choose the till. Pay now? draws it, the field says `acme:till`, and the bar says Saved.
 
-The steps at `/editor` are for the editor at full size in your app. In a box narrower than 720 pixels, as the preview on this page is, the bar shows "Saved" under the file's name, and the lists and the inspector open over the canvas from the last button of the rail and of the bar.
+These steps are for the editor at full size in your app. In a box narrower than 720 pixels, as the preview on this page is, the bar shows "Saved" under the file's name, and the lists and the inspector open over the canvas from the last button of the rail and of the bar.
 
 ## If it does not work
 
@@ -79,9 +81,9 @@ The ready-made editor offers the first three under the Icon field, as Icon size,
 
 ### Icons from Iconify
 
-Iconify publishes many open icon sets as npm packages, each a JSON file. Install one, for example `npm install @iconify-json/tabler`, import its `icons.json`, and pass it to `iconifySet` from `@drawsmith/icons/iconify`. Put the set in the list in step 3, and name its icons as `tabler:server`.
+Iconify publishes many open icon sets as npm packages, each a JSON file. Install one, for example `npm install @iconify-json/tabler`, import its `icons.json`, and pass it to `iconifyIconSet` from `@drawsmith/icons/iconify`. Put the set in the list in step 3, and name its icons as `tabler:server`.
 
-`iconifySet` checks the set's licence first. A set must state it, and it must be one of MIT, ISC, Apache-2.0, CC0-1.0, OFL-1.1, BSD-2-Clause, BSD-3-Clause or Unlicense. Any other licence, or none, throws an `IconLicenseError` that says why, such as `The Iconify set "brand" is licensed GPL-3.0-only, which is not on the allowed list`. After you have checked a set's terms yourself, pass `licenses` with its licence to allow it. CC-BY-4.0 asks for visible credit, so it is never allowed until you pass it.
+`iconifyIconSet` checks the set's licence first. A set must state it, and it must be one of MIT, ISC, Apache-2.0, CC0-1.0, OFL-1.1, BSD-2-Clause, BSD-3-Clause or Unlicense. Any other licence, or none, throws an `IconLicenseError` that says why, such as `The Iconify set "brand" is licensed GPL-3.0-only, which is not on the allowed list`. After you have checked a set's terms yourself, pass `licenses` with its licence to allow it. CC-BY-4.0 asks for visible credit, so it is never allowed until you pass it.
 
 ### The cloud providers' icons
 
@@ -114,10 +116,15 @@ Pass `icons={null}` to the ready-made editor to offer no set. The picker then of
 - A pasted SVG keeps only what draws: paths, basic shapes and their colours. Scripts, links, images and text are refused, and clips, masks and filters are dropped.
 - Mermaid has no place for an icon the document carries. Written as Mermaid, the node keeps its icon's name, and the icon is not drawn when that text is read back.
 
+## You now have
+
+- `src/icons.ts`, one icon set: the sixty built in and two of your own.
+- The order flow drawing its icons, and the ready-made editor offering the same set in its picker.
+
 ## Reference used
 
 - [`svgIconSet`](/docs/reference/icons/sets#svgIconSet), from `@drawsmith/icons/svg`, [`builtinIconSet`](/docs/reference/icons/sets#builtinIconSet), from `@drawsmith/icons/all`, and [`createIconSet`](/docs/reference/icons/sets#createIconSet), from `@drawsmith/icons`
-- [`iconifySet`](/docs/reference/icons/sets#iconifySet) and [`cloudIconSet`](/docs/reference/icons/sets#cloudIconSet)
+- [`iconifyIconSet`](/docs/reference/icons/sets#iconifyIconSet) and [`cloudIconSet`](/docs/reference/icons/sets#cloudIconSet)
 - [`combineIcons`](/docs/reference/core/shapes#combineIcons), from `@drawsmith/core/svg`
 - [Built-in icons](/docs/reference/icons/built-in), every one drawn with its name
 - [The editor's props](/docs/reference/editor/editor#EditorProps), among them `icons`

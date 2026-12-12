@@ -1,6 +1,8 @@
 ---
 title: Give the editor pages
 description: Keep several diagrams in one file, each on a page of its own with its own undo, show them as tabs under the ready-made editor's canvas, link one page to another, and keep pages in an editor of your own.
+layer: editor
+hosts: [react, next]
 ---
 
 By the end of this page your ready-made editor opens a file of two pages, Order and Payment, as tabs under its canvas. Each page keeps its own undo and its own view. A shape on one page links to the other, and the whole file is saved to your server as one piece of JSON.
@@ -13,13 +15,19 @@ By the end of this page your ready-made editor opens a file of two pages, Order 
 
 ## What you need
 
-- The ready-made editor in your app, from [Add the ready-made editor to your app](/docs/guides/ready-made-editor). This page changes its page, its route, its editor component and its store, and adds the file it starts with.
+- The ready-made editor in your React app made with Vite, from [Add the ready-made editor to your app](/docs/guides/ready-made-editor). This page changes its `src/App.tsx` and the two files on your server, and adds the file it starts with.
+
+Using Next.js? The page and route file change too, and [In Next.js](#in-nextjs) shows them.
+
+## Install
+
+Nothing new.
 
 ## The example
 
 <Example name='editor-pages-guide' />
 
-`lib/order-pages.json` and `app/own/paged-editor.tsx` are new. The other files are the ones the ready-made editor guide made, changed to hold a file.
+`src/App.tsx` replaces the one the ready-made editor guide made, changed to hold a file. `src/order-pages.json` is new, and so is `src/own/paged-editor.tsx`, which [Pages in an editor of your own](#pages-in-an-editor-of-your-own) explains.
 
 ## What a file is
 
@@ -27,26 +35,42 @@ A file is a list of pages around documents: `{ version: 1, pages }`, each page a
 
 ## Steps
 
-**1. Start from a file.** `lib/order-pages.json` holds two pages. The Payment node on the Order page has the link `#page=payment`, and the last node on the Payment page links back with `#page=order&element=done`.
+**1. Start from a file.** `src/order-pages.json` holds two pages, read once when the app loads and made a valid file with `coerceFile`, in <Lines example='editor-pages-guide' file='src/App.tsx' mark='open' />. The Payment node on the Order page has the link `#page=payment`, and the last node on the Payment page links back with `#page=order&element=done`.
 
-**2. Read and write the file.** The store reads with `coerceFile` and writes the file whole, in <Lines example='editor-pages-guide' file='lib/diagram-store.ts' mark='read' />. A diagram saved before pages comes back as a file of one page, so nothing needs moving. The route repairs what arrives the same way, in <Lines example='editor-pages-guide' file='app/api/diagram/route.ts' mark='route' />.
+**2. Give the editor the file.** `defaultFile` in place of `defaultDoc` turns the pages on, in <Lines example='editor-pages-guide' file='src/App.tsx' mark='file' />. `onFileChange` is called once at the end of each step with the whole file, never on every frame of a drag, so `save` sends one request after a burst of edits, in <Lines example='editor-pages-guide' file='src/App.tsx' mark='save' />. The request is a `PUT` to `/api/diagram`, as on the ready-made editor guide, now with every page in it. [On a server](#on-a-server) shows the end that stores it.
 
-**3. Give the editor the file.** `defaultFile` in place of `defaultDoc` turns the pages on, in <Lines example='editor-pages-guide' file='app/editor/diagram-editor.tsx' mark='file' />. `onFileChange` is called once at the end of each step with the whole file, never on every frame of a drag, so `save` sends one request after a burst of edits, in <Lines example='editor-pages-guide' file='app/editor/diagram-editor.tsx' mark='save' />.
-
-**4. Link one page to another.** A node's `link` of `#page=<id>` names a page of the file. In the inspector the link field offers the file's pages by name, and Go to Payment shows the page linked. With the hover card on, its link shows the page too. In a read-only editor a click on the node follows it. `#page=<id>&element=<id>` also selects that element and brings it to the middle of the view. `pageLink(id)` writes such a link and `readPageLink(href)` reads one.
+**3. Link one page to another.** A node's `link` of `#page=<id>` names a page of the file. In the inspector the link field offers the file's pages by name, and Go to Payment shows the page linked. With the hover card on, its link shows the page too. In a read-only editor a click on the node follows it. `#page=<id>&element=<id>` also selects that element and brings it to the middle of the view. `pageLink(id)` writes such a link and `readPageLink(href)` reads one.
 
 ## Pages in an editor of your own
 
-An editor you built from `EditorRoot` and `Canvas` keeps pages with the helpers alone, in `app/own/paged-editor.tsx`. Each page gets a store of its own, made the first time the page is shown, in <Lines example='editor-pages-guide' file='app/own/paged-editor.tsx' mark='stores' />. Its listener writes the page back into the file with `setPageDoc` once a gesture ends. `addPage` gives back a new file with a page added, in <Lines example='editor-pages-guide' file='app/own/paged-editor.tsx' mark='add' />, and `renamePage`, `movePage`, `duplicatePage` and `removePage` work the same way. `EditorRoot` takes the page's store, keyed by the page, in <Lines example='editor-pages-guide' file='app/own/paged-editor.tsx' mark='root' />, and a button follows a selected node's page link, in <Lines example='editor-pages-guide' file='app/own/paged-editor.tsx' mark='follow' />.
+An editor you built from `EditorRoot` and `Canvas` keeps pages with the helpers alone, in `src/own/paged-editor.tsx`. Each page gets a store of its own, made the first time the page is shown, in <Lines example='editor-pages-guide' file='src/own/paged-editor.tsx' mark='stores' />. Its listener writes the page back into the file with `setPageDoc` once a gesture ends. `addPage` gives back a new file with a page added, in <Lines example='editor-pages-guide' file='src/own/paged-editor.tsx' mark='add' />, and `renamePage`, `movePage`, `duplicatePage` and `removePage` work the same way. `EditorRoot` takes the page's store, keyed by the page, in <Lines example='editor-pages-guide' file='src/own/paged-editor.tsx' mark='root' />, and a button follows a selected node's page link, in <Lines example='editor-pages-guide' file='src/own/paged-editor.tsx' mark='follow' />.
+
+## The names used
+
+- `coerceFile(input)` from `@drawsmith/core/file` reads anything into a valid file and gives back `{ file }`. [Files with pages](/docs/reference/files-with-pages) has it with the page helpers.
+- `defaultFile` on the editor is the file it opens with. After that the editor keeps its own copy.
+- `onFileChange(file)` on the editor is called with the whole file once at the end of each step. [The editor's props](/docs/reference/editor/editor#EditorProps) has both.
 
 ## Check it works
 
-1. Open `/editor`. Two tabs sit under the canvas, Order and Payment, and Order is shown.
+1. Start your server, then your app with `npm run dev`, and open the address it prints. Two tabs sit under the canvas, Order and Payment, and Order is shown.
 2. Drag Cart a little. Choose the Payment tab and drag Card payment. Go back to Order and press Undo: only Cart goes back. The Payment page keeps its change.
 3. Select Payment on the Order page and open the inspector. The link field names the Payment page. Choose Go to Payment and the Payment page is shown.
 4. Press the plus at the end of the strip. A new empty page is added after the one shown. Double-click its tab, type a name and press Enter.
 5. Choose the menu at the end of the strip, then Delete page. A line says the page was deleted, with Undo. Press Undo and the page is back where it was, with its own history.
 6. Reload. The file comes back with every page as you left it.
+
+## If it does not work
+
+- **The bar says "Not saved".** The save did not reach your server, or the server could not store the file. Check the proxy in `vite.config.ts` from the ready-made editor guide, then your server's log.
+- **The editor opens one page, with no tabs.** It was given `defaultDoc`, or a plain document, in place of a file. Hand it `defaultFile`, made with `coerceFile`.
+- **After a reload only the first page is there.** Your server still repairs what arrives with `coerceDoc`, which keeps one document. Use `coerceFile` in `PUT`, as in [On a server](#on-a-server).
+
+## On a server
+
+Your server keeps the whole file. `PUT` repairs what arrives with `coerceFile` and stores it, in <Lines example='editor-pages-guide-server' file='server/diagram.ts' mark='route' />, and `GET` answers with the saved file. Both take a web `Request` and give back a `Response`, as on the ready-made editor guide, so any server that hands you a web request runs them as they are. The store reads with `coerceFile` too, in <Lines example='editor-pages-guide-server' file='server/diagram-store.ts' mark='read' />. A diagram saved before pages comes back as a file of one page, so nothing needs moving. Replace the store with your database, and keep its two functions and what they take.
+
+<Example name='editor-pages-guide-server' />
 
 ## Options
 
@@ -59,8 +83,20 @@ An editor you built from `EditorRoot` and `Canvas` keeps pages with the helpers 
 
 ## What this does not do
 
-- Find, the element list and the minimap work on the page shown. They do not search other pages.
-- A file holds at most the number of pages `FILE_LIMITS.pages` says. The plus adds no more past it.
+- The ready-made editor's find, element list and minimap work on the page shown. They do not search other pages.
+- The library's file format holds at most the number of pages `FILE_LIMITS.pages` says, which is 1,000. The editor's plus adds no more past it.
+
+## In Next.js
+
+The same `src/App.tsx` runs in a Next.js app. The page reads the saved file on your server before the editor starts and hands it to `App` as `file`, in <Lines example='editor-pages-guide-next' file='src/app/editor/page.tsx' mark='load' />, so the editor opens with every page as it was last saved. `connection()` tells Next.js to read it again on every visit. The route file answers `/api/diagram` with the functions of [On a server](#on-a-server), so there is no proxy to set. The root layout is the one from the ready-made editor guide. `src/App.tsx` starts with `'use client'` because this page renders it from your server and it keeps state, which only a file that runs in the browser may do. Vite ignores the line.
+
+<Example name='editor-pages-guide-next' />
+
+## You now have
+
+- `src/order-pages.json`, a file of two pages, Order and Payment, that link to each other.
+- `src/App.tsx`, the ready-made editor showing the pages as tabs and saving the whole file after each step.
+- `server/diagram.ts` and `server/diagram-store.ts`, keeping the whole file on your server.
 
 ## Reference used
 

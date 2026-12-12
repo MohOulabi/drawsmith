@@ -12,10 +12,10 @@
 import type { Size, Sizes } from '../geometry/types';
 import { type Region, regionsOf } from './region';
 import type {
+  BuiltinKind,
   DiagramDoc,
   DiagramEdge,
   DiagramGroup,
-  DiagramKind,
   DiagramNode,
   GroupLayoutName,
   Id,
@@ -29,7 +29,7 @@ const INNER = new WeakMap<DiagramDoc, Map<Id | null, DiagramDoc>>();
  *  for any other rule a plain diagram. A rule naming a host's kind is
  *  asked as the built-in rule it draws as (`ruleDrawnAs` in
  *  `kinds/find.ts`, with the host's kinds), where the caller has them. */
-export function kindOfRule(rule: GroupLayoutName): DiagramKind {
+export function kindOfRule(rule: GroupLayoutName): BuiltinKind {
   return rule === 'radial'
     ? 'mindmap'
     : rule === 'sequence'

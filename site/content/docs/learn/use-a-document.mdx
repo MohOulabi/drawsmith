@@ -1,14 +1,18 @@
 ---
 title: Use a document
 description: Draw the same order flow from a JSON document, with a colour on each stage and a click that names it.
+layer: react
+hosts: [react]
 ---
 
-By the end of this page your home page draws the order flow from a JSON file, with its own colours, and says which stage someone clicked.
+By the end of this page your app draws the order flow from a JSON file, with its own colours, and says which stage someone clicked. It is step 2 of the path, and it builds on the app from step 1.
 
 ## What you need
 
-- The app from [Show a diagram](/docs/learn/show-a-diagram), with the two stylesheets in `app/layout.tsx`.
+- The app from [Show a diagram](/docs/learn/show-a-diagram), with the two stylesheets loaded in `src/main.tsx`.
 - Nothing new to install.
+
+Using Next.js? The files are the same. [The same app in Next.js](/docs/learn/nextjs) says where they go.
 
 ## What a document is
 
@@ -26,45 +30,48 @@ Why use one when Mermaid text works? Mermaid has no place for a colour from the 
 
 <Example name='use-a-document' />
 
-Make the two new files, then replace your `app/page.tsx` with the one above. `app/layout.tsx` stays as step 1 left it.
+Make the two new files, `src/order-flow.tsx` and `src/order-flow.json`, then replace your `src/App.tsx` with the one above. `src/main.tsx` and `vite.config.ts` stay as step 1 left them.
 
 ## Steps
 
-**1. Write the order flow as a document.** `app/order-flow.json` holds the same five stages and five lines as the Mermaid text in step 1. A stage that should look different says so in its own fields: `"shape": "diamond"` for the decision, `"style": { "color": "teal" }` for card payment. A colour is a name from the palette, so it suits light and dark pages alike. The line from the invoice has `"dash": true`, so it is drawn dashed.
+**1. Write the order flow as a document.** `src/order-flow.json` holds the same five stages and five lines as the Mermaid text in step 1. A stage that should look different says so in its own fields: `"shape": "diamond"` for the decision, `"style": { "color": "teal" }` for card payment. A colour is a name from the palette, so it suits light and dark pages alike. The line from the invoice has `"dash": true`, so it is drawn dashed.
 
-**2. Give the document to `Diagram`.** The file imports the JSON in <Lines example='use-a-document' file='app/order-flow.tsx' mark='import' /> and hands it to `Diagram` as `doc`, in <Lines example='use-a-document' file='app/order-flow.tsx' mark='doc' />, where step 1 gave `source`. `Diagram` repairs whatever it is given into a valid document before it draws, so a missing field never breaks the page.
+**2. Give the document to `Diagram`.** The file imports the JSON in <Lines example='use-a-document' file='src/order-flow.tsx' mark='import' />. Vite reads a JSON file as a plain object, so the document is there as soon as the app loads, with nothing to fetch. The file hands it to `Diagram` as [`doc`](/docs/reference/react/diagram#DiagramProps.doc), in <Lines example='use-a-document' file='src/order-flow.tsx' mark='doc' />, where step 1 gave `source`. `Diagram` repairs whatever it is given into a valid document before it draws, so a missing field never breaks the page.
 
-**3. Answer a click.** `onNodeClick` is called with the clicked node's `id` and the node itself, in <Lines example='use-a-document' file='app/order-flow.tsx' mark='click' />. Here it writes the stage's label under the diagram. A drag that moves the diagram is not a click, so moving around never names a stage.
+**3. Answer a click.** [`onNodeClick`](/docs/reference/react/diagram#DiagramProps.onNodeClick) is called with the clicked node's `id` and the node itself, in <Lines example='use-a-document' file='src/order-flow.tsx' mark='click' />. Here it keeps the stage's label in state and writes it under the diagram. A drag that moves the diagram is not a click, so moving around never names a stage.
 
-**4. Run the file in the browser.** `onNodeClick` is a function, and a function cannot travel from your server to the browser. So the file starts with `'use client'`, in <Lines example='use-a-document' file='app/order-flow.tsx' mark='client' />, and runs in the browser. The page stays a server component and renders `OrderFlow`, in <Lines example='use-a-document' file='app/page.tsx' mark='page' />.
+**4. Show it from `App`.** `App` renders `OrderFlow` in the box from step 1, in <Lines example='use-a-document' file='src/App.tsx' mark='app' />. The box keeps its full width, so the diagram still spans the column.
+
+`src/order-flow.tsx` starts with `'use client'`, in <Lines example='use-a-document' file='src/order-flow.tsx' mark='client' />. Vite does not read the line. It is there so the same file works in Next.js, where a file that keeps state or passes a function must say it runs in the browser.
+
+## The names used
+
+<Signature of='DiagramProps.doc' />
+
+<Signature of='DiagramProps.onNodeClick' />
 
 ## Check it works
 
-1. Start your app with `npm run dev` and open its home page.
+1. Start your app with `npm run dev` and open the address it prints.
 2. You see the order flow, with the decision outlined in amber and each way to pay in a colour of its own.
 3. The line from Send an invoice to Order placed is dashed.
 4. Click Card payment. The line under the diagram says "You picked Card payment."
 
 ## If it does not work
 
-- **The build stops with "Event handlers cannot be passed to Client Component props".** `onNodeClick` is passed from a file without `'use client'`. Keep the `Diagram` in `app/order-flow.tsx`, and keep that file's first line.
-- **A black box where the diagram should be.** `app/layout.tsx` lost the first stylesheet line from step 1, `theme.css`. Put it back.
+- **A black box where the diagram should be.** `src/main.tsx` lost the first stylesheet line from step 1, `theme.css`. Put it back.
+- **The diagram is small and does not reach the sides of the page.** `App` lost the `width: '100%'` on the box round `OrderFlow`. Put it back, as in step 1.
 
 [Troubleshooting](/docs/learn/troubleshooting) gathers what can go wrong on every step.
 
-## Reference used
-
-- [`Diagram`](/docs/reference/react/diagram) and its props, `doc` and `onNodeClick` among them
-- [The document format](/docs/reference/document-format), every field a document may hold
-
 ## You now have
 
-- `app/order-flow.json`, the order flow as a document.
-- `app/order-flow.tsx`, which draws it and answers a click.
-- `app/page.tsx`, which shows it on your home page.
+- `src/order-flow.json`, the order flow as a document.
+- `src/order-flow.tsx`, which draws it and answers a click.
+- `src/App.tsx`, which shows it.
 
 ## Next
 
-- **Want people to change the diagram?** Choose your editor on [Your own editor, or the ready-made one](/docs/learn/ready-made-editor).
+- **Next step:** the path splits here. [Your own editor, or the ready-made one](/docs/learn/ready-made-editor) helps you choose how people will change the diagram.
 - **Only showing diagrams?** [Show a diagram in React](/docs/guides/diagram) shows how to size it, choose its colours and answer clicks on lines.
-- **Using Vite?** [Show a diagram in a Vite app](/docs/learn/vite) has the one difference.
+- **Want to know every field a document may hold?** [The document format](/docs/reference/document-format) lists them.

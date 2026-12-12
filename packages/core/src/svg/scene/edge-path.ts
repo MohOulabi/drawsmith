@@ -2,6 +2,10 @@ import { curvePieces } from '../../geometry/curve';
 import type { Point, Routing } from '../../model/types';
 import { fmtPoint } from '../format';
 
+/** Path data a line draws on its stretch from point `seg` to the next,
+ *  before running on to that point: its jumps. */
+export type Between = (seg: number) => string;
+
 /*
  * Edge lines through the points layout gives. Only square roots and
  * arithmetic are used (no trigonometry), so every engine computes the same
@@ -92,18 +96,26 @@ export function insetEnds(
 }
 
 /** A polyline with sharp corners. */
-function polyline(points: readonly Point[]): string {
+function polyline(points: readonly Point[], between?: Between): string {
   return points
-    .map((p, i) => `${i === 0 ? 'M' : 'L'}${fmtPoint(p.x, p.y)}`)
+    .map(
+      (p, i) =>
+        `${i === 0 ? 'M' : `${between?.(i - 1) ?? ''} L`.trimStart()}${fmtPoint(p.x, p.y)}`
+    )
     .join(' ');
 }
 
 /** A polyline whose corners are rounded with a quadratic curve of up to
  *  `radius`, never more than half of either segment at the corner. */
-function rounded(points: readonly Point[], radius: number): string {
+function rounded(
+  points: readonly Point[],
+  radius: number,
+  between?: Between
+): string {
   const first = points[0] as Point;
   let d = `M${fmtPoint(first.x, first.y)}`;
   for (let i = 1; i < points.length - 1; i++) {
+    d += between?.(i - 1) ?? '';
     const a = points[i - 1] as Point;
     const p = points[i] as Point;
     const b = points[i + 1] as Point;
@@ -119,7 +131,7 @@ function rounded(points: readonly Point[], radius: number): string {
       ` Q${fmtPoint(p.x, p.y)} ${fmtPoint(p.x + ub.x * r, p.y + ub.y * r)}`;
   }
   const last = points[points.length - 1] as Point;
-  return `${d} L${fmtPoint(last.x, last.y)}`;
+  return `${d}${between?.(points.length - 2) ?? ''} L${fmtPoint(last.x, last.y)}`;
 }
 
 /** A smooth curve through every point: a Catmull-Rom spline as cubic
@@ -134,15 +146,17 @@ function curve(points: readonly Point[]): string {
 }
 
 /** Path data for an edge through `points` (at least two) drawn the way its
- *  routing says. */
+ *  routing says, with what `between` adds on each stretch (never on a
+ *  curve). */
 export function edgePathData(
   points: readonly Point[],
   routing: Routing,
-  cornerRadius: number
+  cornerRadius: number,
+  between?: Between
 ): string {
   if (routing === 'curved') return curve(points);
-  if (routing === 'orthogonal') return rounded(points, cornerRadius);
-  return polyline(points);
+  if (routing === 'orthogonal') return rounded(points, cornerRadius, between);
+  return polyline(points, between);
 }
 
 /* Five-point Gauss-Legendre nodes on [0, 1] and their weights: enough

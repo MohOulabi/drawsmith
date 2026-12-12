@@ -74,7 +74,7 @@ describe('the theme', () => {
         ])
           expect(isHexColor(vars.get(name) ?? '')).toBe(true);
       for (const name of [
-        '--drawsmith-bg',
+        '--drawsmith-background',
         '--drawsmith-surface',
         '--drawsmith-ink',
         '--drawsmith-muted',

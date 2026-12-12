@@ -1,6 +1,7 @@
 ---
 title: Mind maps
 description: Draw a tree of topics round its central one from a few lines of text, with each branch in its own colour, and let people grow it in an editor.
+hosts: [react]
 ---
 
 By the end of this page your app shows a launch plan as a mind map: one central topic, three branches, each in its own colour.
@@ -14,7 +15,9 @@ A mind map is a tree of topics drawn round its central one. Use it to lay out id
 
 ## What you need
 
-The app from [Show a diagram](/docs/learn/show-a-diagram): `@drawsmith/react` and `@drawsmith/core` installed, and the two stylesheets in your root layout.
+The app from [Show a diagram](/docs/learn/show-a-diagram): a React app made with Vite, with `@drawsmith/react` and `@drawsmith/core` installed and the two stylesheets loaded in `src/main.tsx`.
+
+Using Next.js? The files are the same. [The same app in Next.js](/docs/learn/nextjs) says where they go.
 
 ## Install
 
@@ -24,15 +27,15 @@ Nothing new.
 
 <Example name='type-mind-map' />
 
-Replace your `app/page.tsx` with the one above, or put the same lines in any page of yours.
+Replace your `src/App.tsx` with the one above.
 
 ## Steps
 
-**1. Write the map as text.** The map is the text in <Lines example='type-mind-map' file='app/page.tsx' mark='text' />. The first line, `mindmap`, says what kind of diagram follows. After it, indentation is everything. A topic belongs to the nearest topic above it that is indented less. So `Docs` and `Pricing page` sit under `Product`, and `Product`, `Marketing` and `Support` sit under the centre.
+**1. Write the map as text.** The map is the text in <Lines example='type-mind-map' file='src/App.tsx' mark='text' />. The first line, `mindmap`, says what kind of diagram follows. After it, indentation is everything. A topic belongs to the nearest topic above it that is indented less. So `Docs` and `Pricing page` sit under `Product`, and `Product`, `Marketing` and `Support` sit under the centre.
 
 `root((Launch))` is the central topic. `root` is its id, and the double round brackets draw it as a circle. A topic in bare text, such as `Product`, takes the mind map's own look. `[Status page]` in square brackets keeps a box. Each branch from the centre takes the next colour of the palette, and every topic under it shares that colour.
 
-**2. Hand the text to `Diagram`.** In <Lines example='type-mind-map' file='app/page.tsx' mark='diagram' />, `Diagram` reads the text and lays the topics out round the centre for you. You never give a topic a place. The branches are thick near the centre and thin towards the leaves. A first level topic is a filled pill, and a leaf is its words on a line with no box.
+**2. Hand the text to `Diagram`.** In <Lines example='type-mind-map' file='src/App.tsx' mark='diagram' />, `Diagram` reads the text and lays the topics out round the centre for you. You never give a topic a place. The branches are thick near the centre and thin towards the leaves. A first level topic is a filled pill, and a leaf is its words on a line with no box.
 
 ## Make it editable
 
@@ -40,13 +43,13 @@ Below, the same map opens in an editor with a toolbar of its own: add a subtopic
 
 <Example name='type-mind-map-edit' />
 
-Two new files: an edit page at `app/edit/page.tsx`, and the editor it shows.
+Two files: `src/App.tsx`, which reads the text, and the editor it shows, `src/launch-plan-editor.tsx`.
 
-**1. Read the text on your server.** An editor changes a document, the JSON a diagram is made of, never Mermaid text. So the edit page reads the same text with `fromMermaid` from `@drawsmith/core/mermaid`, in <Lines example='type-mind-map-edit' file='app/edit/page.tsx' mark='read' />, and passes the document on when its `status` is `'ok'`. The document is plain JSON, so it travels from your server to the editor as a prop.
+**1. Read the text into a document.** An editor changes a document, the JSON a diagram is made of, never Mermaid text. So `App` reads the same text with `fromMermaid` from `@drawsmith/core/mermaid`, in <Lines example='type-mind-map-edit' file='src/App.tsx' mark='read' />, and hands the document to the editor when its `status` is `'ok'`.
 
-**2. Give the document to an editor.** `EditorRoot` holds the document and the undo history, and `Canvas` draws it and takes every gesture, in <Lines example='type-mind-map-edit' file='app/edit/launch-plan-editor.tsx' mark='editor' />. `defaultDoc` is what it opens with. Give the canvas a height, or it is 480 pixels tall. `pressToPan` leaves the mouse wheel to your page until someone presses the canvas, and an editor that fills the page leaves it out. The toolbar sits inside `EditorRoot`, since the hooks it calls read the editor from above them.
+**2. Give the document to an editor.** `EditorRoot` holds the document and the undo history, and `Canvas` draws it and takes every gesture, in <Lines example='type-mind-map-edit' file='src/launch-plan-editor.tsx' mark='editor' />. `defaultDoc` is what it opens with. Give the canvas a height, or it is 480 pixels tall. `pressToPan` leaves the mouse wheel to your page until someone presses the canvas, and an editor that fills the page leaves it out. The toolbar sits inside `EditorRoot`, since the hooks it calls read the editor from above them.
 
-**3. Add a subtopic and fold a branch.** `useCommand` gives one of the library's commands by name, with whether it can run now, in <Lines example='type-mind-map-edit' file='app/edit/launch-plan-editor.tsx' mark='commands' />. `addChild` adds a topic under the selected one and selects it, joined and coloured like its siblings. `setCollapsed` folds the selected branch away, or opens it again. Each button is turned off while its command cannot run, in <Lines example='type-mind-map-edit' file='app/edit/launch-plan-editor.tsx' mark='buttons' />, so with nothing selected only Undo works. The line beside them counts the topics, so each press shows what it did.
+**3. Add a subtopic and fold a branch.** `useCommand` gives one of the library's commands by name, with whether it can run now, in <Lines example='type-mind-map-edit' file='src/launch-plan-editor.tsx' mark='commands' />. `addChild` adds a topic under the selected one and selects it, joined and coloured like its siblings. `setCollapsed` folds the selected branch away, or opens it again. Each button is turned off while its command cannot run, in <Lines example='type-mind-map-edit' file='src/launch-plan-editor.tsx' mark='buttons' />, so with nothing selected only Undo works. The line beside them counts the topics, so each press shows what it did.
 
 This is [Build your own editor](/docs/guides/own-editor) cut down to one diagram. [Add the ready-made editor to your app](/docs/guides/ready-made-editor) gives a whole editor in one go. In the ready-made editor people can also paste the text into **Import**.
 
@@ -64,16 +67,22 @@ Each change is one undo step. The same edits are commands in `@drawsmith/core/ed
 
 The layout places every topic, so a topic cannot be dragged to a place of its own, and the inspector shows no position or size for it. In the editor the map sits on a free canvas, so loose shapes, text and lines can go beside it.
 
+## The names used
+
+<Signature of='AddChildArgs' entry='@drawsmith/core/edit' />
+
+<Signature of='SetCollapsedArgs.collapsed' entry='@drawsmith/core/edit' />
+
 ## Check it works
 
-1. Start your app with `npm run dev` and open the page.
+1. Start your app with `npm run dev` and open the address it prints.
 2. You see Launch in a circle in the middle, with Product, Marketing and Support round it, each branch in its own colour.
 3. Under Support, Help centre is words on a line and Status page is a box.
-4. Open `/edit`. Click **Product**, then **Add a subtopic**. A New topic joins Docs and Pricing page, and the count goes from 10 to 11 topics. Click **Marketing**, then **Fold or unfold**, and its two subtopics are hidden. **Undo** opens it again, and a second **Undo** takes the new topic away.
+4. In the editor, click **Product**, then **Add a subtopic**. A New topic joins Docs and Pricing page, and the count goes from 10 to 11 topics. Click **Marketing**, then **Fold or unfold**, and its two subtopics are hidden. **Undo** opens it again, and a second **Undo** takes the new topic away.
 
 ## If it does not work
 
-Each cause below comes with a warning that names its line. To read them, call `fromMermaid(text)` on your server and look at its `warnings`, or pass `onStateChange` to `Diagram` from a client file.
+Each cause below comes with a warning that names its line. To read them, call `fromMermaid(text)` and look at its `warnings`, or pass `onStateChange` to `Diagram`.
 
 - **A topic you meant as a branch stands apart as a second map.** It is indented as far as the central topic, or less. A mind map has one centre. Indent the topic under it. The warning is `second-root`.
 - **A topic hangs under the wrong parent.** Its indentation is one step off. Count the spaces against the topic you want above it. Tabs and spaces both work, as long as each line uses the same.
@@ -94,7 +103,7 @@ Each cause below comes with a warning that names its line. To read them, call `f
 
 - **One side.** `oneSided: true` on the document grows every branch to the right of the centre, or to the left with `direction: 'RL'`.
 - **Down the page.** `layout: 'tree'` draws the map downwards. Topics keep their branch colours, but the thinning branches, pills and leaves on a line are the round layout's only.
-- **A plainer look.** The look comes from the theme's `mindmap` section. `createTheme({ mindmap: { taper: false, underline: false, pills: false } })` from `@drawsmith/core/svg` turns off the thinning branches, the leaves on a line and the pills.
+- **A plainer look.** The look comes from the theme's `mindmap` section. `createTheme({ mindmap: { taper: false, underline: false, pills: false } })` from `@drawsmith/core/theme` turns off the thinning branches, the leaves on a line and the pills.
 
 ## Reference used
 

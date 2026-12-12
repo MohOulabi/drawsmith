@@ -246,6 +246,7 @@ describe('the dagre layout of the docs', () => {
       })
     ).toEqual({
       byPosition: true,
+      bySize: true,
       model: 'custom:dagre',
       drawnAs: null,
       bends: true,
@@ -350,6 +351,7 @@ describe('the d3-hierarchy layout of the docs', () => {
     expect(out.notes).toEqual([
       {
         code: 'custom-layout-note',
+        severity: 'warning',
         message:
           'This document is not a tree. Lines that are no branch of it, left to the router: 2 of 8.',
       },
@@ -407,6 +409,7 @@ describe('the d3-hierarchy layout of the docs', () => {
       })
     ).toEqual({
       byPosition: false,
+      bySize: false,
       model: 'custom:tidy-tree',
       drawnAs: null,
       bends: false,
@@ -507,6 +510,7 @@ describe('the ELK layout of the docs', () => {
       })
     ).toEqual({
       byPosition: true,
+      bySize: true,
       model: 'custom:elk',
       drawnAs: null,
       bends: true,
@@ -584,6 +588,7 @@ describe('the d3-force layout of the docs', () => {
       })
     ).toEqual({
       byPosition: true,
+      bySize: true,
       model: 'custom:force',
       drawnAs: null,
       bends: true,

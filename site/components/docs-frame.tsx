@@ -162,10 +162,7 @@ export function BetaNote({ words = FRAME_WORDS }: { words?: FrameWords }) {
   return (
     <aside className='beta-note' aria-label={words.betaLabel}>
       <b>{words.betaLead}</b>
-      <span>
-        {words.betaRest}{' '}
-        <Link href='/docs/learn/stability'>{words.stable}</Link>
-      </span>
+      <span>{words.betaRest}</span>
     </aside>
   );
 }

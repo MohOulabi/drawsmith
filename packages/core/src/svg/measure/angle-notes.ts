@@ -32,6 +32,7 @@ export function angleNotes(
     return [
       {
         code: 'angle-not-drawn',
+        severity: 'warning',
         message: `This diagram places its own nodes, so they are drawn unturned (${idList(ids)}).`,
         id: ids[0] as Id,
       },
@@ -41,6 +42,7 @@ export function angleNotes(
     .filter(n => n.shape === 'bar')
     .map(n => ({
       code: 'angle-not-drawn',
+      severity: 'warning',
       message: `A fork or join bar is drawn unturned, so the angle on ${n.id} is not drawn.`,
       id: n.id,
     }));
@@ -67,6 +69,7 @@ export function flipNotes(
     return [
       {
         code: 'flip-not-drawn',
+        severity: 'warning',
         message: `This diagram places its own nodes, so they are drawn unmirrored (${idList(ids)}).`,
         id: ids[0] as Id,
       },
@@ -78,6 +81,7 @@ export function flipNotes(
     if (n.shape === 'bar')
       out.push({
         code: 'flip-not-drawn',
+        severity: 'warning',
         message: `A fork or join bar is drawn unmirrored, so the flip on ${n.id} is not drawn.`,
         id: n.id,
       });
@@ -86,6 +90,7 @@ export function flipNotes(
     else if (mayTurn(doc, n) && flipOf(doc, n, undefined, shapes) === undefined)
       out.push({
         code: 'flip-not-drawn',
+        severity: 'warning',
         message: `A mirror would show nothing of ${n.id}, so its flip is not drawn.`,
         id: n.id,
       });

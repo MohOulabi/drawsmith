@@ -1,0 +1,130 @@
+/* The editor's look. Every rule starts with .kit-uisdk, the class on
+   the editor's root, so nothing else in the app changes. Change any of
+   it: UI SDK brings behaviour and no look. */
+.kit-uisdk {
+  --kit-ink: CanvasText;
+  --kit-ground: Canvas;
+  --kit-rule: color-mix(in srgb, CanvasText 20%, transparent);
+  --kit-wash: color-mix(in srgb, CanvasText 8%, transparent);
+  --kit-focus: #2563eb;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--kit-ink);
+  font:
+    14px / 1.4 system-ui,
+    sans-serif;
+}
+
+.kit-uisdk .kit-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.kit-uisdk .kit-button {
+  padding: 4px 10px;
+  border: 1px solid var(--kit-rule);
+  border-radius: 6px;
+  background: var(--kit-ground);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.kit-uisdk .kit-button:hover:not([aria-disabled='true'], :disabled) {
+  background: var(--kit-wash);
+}
+.kit-uisdk .kit-button:is([aria-disabled='true'], :disabled) {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.kit-uisdk :focus-visible {
+  outline: 2px solid var(--kit-focus);
+  outline-offset: 2px;
+}
+
+.kit-uisdk .kit-canvas {
+  border: 1px solid var(--kit-rule);
+  border-radius: 8px;
+}
+
+.kit-uisdk .kit-inspector {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 16px;
+}
+.kit-uisdk .kit-field {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+}
+.kit-uisdk .kit-field label {
+  display: grid;
+  gap: 4px;
+}
+.kit-uisdk .kit-input {
+  padding: 4px 8px;
+  border: 1px solid var(--kit-rule);
+  border-radius: 6px;
+  background: var(--kit-ground);
+  color: inherit;
+  font: inherit;
+}
+.kit-uisdk .kit-hint {
+  margin: 0;
+  opacity: 0.7;
+}
+
+.kit-uisdk .kit-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.kit-uisdk .kit-swatch {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--kit-rule);
+  border-radius: 6px;
+  background: var(--kit-ground);
+  cursor: pointer;
+}
+.kit-uisdk .kit-swatch[aria-checked='true'] {
+  border-color: var(--kit-ink);
+  background: var(--kit-wash);
+}
+.kit-uisdk .kit-swatch span {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+
+.kit-uisdk .kit-menu {
+  /* A menu is drawn in the browser's top layer, and the browser gives it a
+     border, padding and ground of its own. These replace them. Its
+     display is left to the browser, which hides it while it is closed. */
+  margin: 0;
+  min-width: 128px;
+  padding: 4px;
+  border: 1px solid var(--kit-rule);
+  border-radius: 8px;
+  background: var(--kit-ground);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.15);
+}
+.kit-uisdk .kit-menu-item {
+  display: block;
+  padding: 4px 8px;
+  border-radius: 4px;
+  color: var(--kit-ink);
+  cursor: default;
+  outline: none;
+}
+.kit-uisdk .kit-menu-item[data-highlighted] {
+  background: var(--kit-wash);
+}
+.kit-uisdk .kit-menu-item[data-disabled] {
+  opacity: 0.45;
+}

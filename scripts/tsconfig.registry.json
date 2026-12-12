@@ -26,6 +26,7 @@
     "registry-editor.test.ts",
     "registry-frames.test.ts",
     "registry-icon-picker.test.tsx",
+    "registry-pages.test.ts",
     "registry-swatches.test.tsx",
     "registry-system-colors.test.tsx",
     "registry-templates.test.ts",

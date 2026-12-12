@@ -9,12 +9,19 @@ import { DRAWIO_WARNING_CODES } from '@drawsmith/core/drawio';
 import { DRAWIO_WRITE_WARNING_CODES } from '@drawsmith/core/drawio/write';
 import { BUILTIN_COMMANDS, OP_CODES } from '@drawsmith/core/edit';
 import { LAYOUT_CODES } from '@drawsmith/core/layout';
-import { IMPORT_WARNING_CODES } from '@drawsmith/core/mermaid';
-import { WRITE_WARNING_CODES } from '@drawsmith/core/mermaid/write';
+import { MERMAID_WRITE_WARNING_CODES } from '@drawsmith/core/mermaid/write';
 import { PLANTUML_WARNING_CODES } from '@drawsmith/core/plantuml';
 import { ISSUE_CODES } from '@drawsmith/core/validate';
 import * as viewer from '@drawsmith/react';
 import * as editing from '@drawsmith/react/edit';
+import { isHidden } from '../lib/hidden.ts';
+import {
+  NEXT_HEADING,
+  NEXT_SECTION_PAGES,
+  type PageHost,
+  SERVER_LEADS,
+  VITE_HEADING,
+} from '../lib/hosts.ts';
 import { CODE_LISTS, readCodes } from '../lib/reference/codes.ts';
 import { referenceData } from '../lib/reference/data.ts';
 import { refId } from '../lib/reference/ids.ts';
@@ -230,10 +237,9 @@ export function referenceGaps(pages: Map<string, string>): ReferenceGap[] {
   });
 
   // Warnings: every code of every list, from the arrays the packages
-  // export, and the parser's from where it is declared.
+  // export, and Mermaid's two lists from where each is declared.
   const exported: Record<string, readonly string[]> = {
-    'mermaid-import': IMPORT_WARNING_CODES,
-    'mermaid-write': WRITE_WARNING_CODES,
+    'mermaid-write': MERMAID_WRITE_WARNING_CODES,
     plantuml: PLANTUML_WARNING_CODES,
     drawio: DRAWIO_WARNING_CODES,
     'drawio-write': DRAWIO_WRITE_WARNING_CODES,
@@ -319,6 +325,8 @@ export function structureProblems(pages: Map<string, string>): {
         found.push(`${tab}'s list links the old address ${href}`);
     }
   for (const [path] of docs) {
+    // A hidden page is in no list, by design.
+    if (isHidden(path)) continue;
     const times = homes.get(path) ?? 0;
     if (times !== 1)
       found.push(`${path} is listed ${times} times in the areas' lists`);
@@ -327,6 +335,7 @@ export function structureProblems(pages: Map<string, string>): {
   const areaOf = (path: string) =>
     [...lists].find(([, list]) => list.includes(path))?.[0];
   for (const [path, html] of docs) {
+    if (isHidden(path)) continue;
     const tab = areaOf(path);
     if (!tab) continue;
     const list = lists.get(tab) ?? [];
@@ -423,10 +432,21 @@ export function machinePaths(pages: Map<string, string>): string[] {
 
 /* --------------------------------------------- code in the new areas */
 
+/** The folder an example's files are in: its own, or for a code-only
+ *  entry (`<name>-next`, `<name>-server`, `<name>-tanstack`, with `in:
+ *  '<name>'`) the folder
+ *  of the example it belongs to. */
+function folderIn(examples: string, name: string): string {
+  if (existsSync(join(examples, name))) return name;
+  const owner = name.replace(/-(next|server|tanstack|vite)$/, '');
+  return existsSync(join(examples, owner)) ? owner : name;
+}
+
 /** The pages written to the rule for code on a page, by their files
  *  under `content/docs`: every example is a real file of `site/examples`,
  *  and a fence is only a few kinds of thing. A page joins this list when
- *  it is written again in the pattern of these. */
+ *  it is written again in the pattern of these. A page not yet written
+ *  may be listed, and is held once it is there. */
 export const CODE_RULE_PAGES: readonly string[] = [
   'index.mdx',
   'learn/docs-for-assistants.mdx',
@@ -436,7 +456,6 @@ export const CODE_RULE_PAGES: readonly string[] = [
   'learn/ready-made-editor.mdx',
   'learn/edit.mdx',
   'learn/export.mdx',
-  'learn/vite.mdx',
   'learn/how-it-works.mdx',
   'learn/document.mdx',
   'learn/editing-model.mdx',
@@ -445,6 +464,12 @@ export const CODE_RULE_PAGES: readonly string[] = [
   'learn/glossary.mdx',
   'learn/troubleshooting.mdx',
   'guides/ready-made-editor.mdx',
+  'guides/pages.mdx',
+  // Written by their builders, held to the rule from their first commit.
+  'learn/nextjs.mdx',
+  'guides/editor-shadcn.mdx',
+  'guides/editor-ariakit.mdx',
+  'guides/editor-uisdk.mdx',
   'guides/mind-maps.mdx',
   'guides/sequence-diagrams.mdx',
   'guides/requirement-diagrams.mdx',
@@ -576,6 +601,8 @@ export function fenceProblem(
 export function codeRuleProblems(content: string): string[] {
   const found: string[] = [];
   for (const file of CODE_RULE_PAGES.map(page => join(content, page))) {
+    // A page listed before it is written is held once it is there.
+    if (!existsSync(file)) continue;
     const name = relative(HERE, file);
     const lines = readFileSync(file, 'utf8').split('\n');
     for (let i = 0; i < lines.length; i++) {
@@ -693,7 +720,7 @@ export function linesProblems(
         problems.push(`${where} needs example, file and mark`);
         continue;
       }
-      const folder = join(examples, example);
+      const folder = join(examples, folderIn(examples, example));
       const path =
         existsSync(folder) && statSync(folder).isDirectory()
           ? join(folder, shown)
@@ -709,6 +736,125 @@ export function linesProblems(
       if (!marks.get(mark)?.length)
         problems.push(`${where}: ${shown} has no mark ${mark}`);
     }
+  }
+  return { count, problems };
+}
+
+/* ----------------------------------------- which app a page's code is for */
+
+/** The `hosts` a page's front matter gives, if any. */
+function hostsOf(mdx: string): PageHost[] | undefined {
+  const head = /^---\n([\s\S]*?)\n---/.exec(mdx)?.[1] ?? '';
+  const list = /^hosts:\s*\[([^\]]*)\]\s*$/m.exec(head)?.[1];
+  if (list === undefined) return undefined;
+  return list
+    .split(',')
+    .map(h => h.trim().replace(/^['"]|['"]$/g, ''))
+    .filter(Boolean) as PageHost[];
+}
+
+/** Whether a path of an example's file belongs to a server or to Next.js:
+ *  an App Router path, a route, or Next.js's own configuration. */
+function isServerPath(path: string): boolean {
+  return (
+    /^(src\/)?app\//.test(path) ||
+    /(^|\/)route\.tsx?$/.test(path) ||
+    /^next\.config\./.test(path) ||
+    /^mdx-components\./.test(path)
+  );
+}
+
+/**
+ * The pages that say which app their code is for (`hosts` in their front
+ * matter, `lib/hosts.ts`), held to it on the built site: a page leads
+ * with a React app made with Vite unless it is one of `SERVER_LEADS`, a
+ * lead example holds no App Router path, route or Next.js configuration,
+ * the pages of `NEXT_SECTION_PAGES` and no others show their Next.js
+ * files under In Next.js, and a server-led page with a Vite app shows it
+ * under In a Vite app. Pages with no `hosts` are not yet written for a
+ * Vite app and are left alone.
+ */
+export function hostProblems(
+  content: string,
+  pages: Map<string, string>
+): { count: number; problems: string[] } {
+  const problems: string[] = [];
+  let count = 0;
+  const files = readdirSync(content, { recursive: true })
+    .map(String)
+    .filter(f => f.endsWith('.mdx'));
+  for (const file of files) {
+    const hosts = hostsOf(readFileSync(join(content, file), 'utf8'));
+    if (!hosts) continue;
+    count++;
+    const address =
+      `/docs/${file.replace(/\.mdx$/, '').replace(/(^|\/)index$/, '')}`.replace(
+        /\/$/,
+        ''
+      );
+    const html = pages.get(address);
+    if (!html) {
+      problems.push(`${file}: no built page at ${address}`);
+      continue;
+    }
+    const serverLed = file in SERVER_LEADS;
+    if (serverLed !== (hosts[0] === 'server'))
+      problems.push(
+        serverLed
+          ? `${file}: is one of SERVER_LEADS, and its hosts do not start with server`
+          : `${file}: its hosts start with server, and it is not one of SERVER_LEADS`
+      );
+    const withNext = NEXT_SECTION_PAGES.includes(file);
+    if (withNext !== hosts.includes('next'))
+      problems.push(
+        withNext
+          ? `${file}: is one of NEXT_SECTION_PAGES, and its hosts leave out next`
+          : `${file}: its hosts name next, and it is not one of NEXT_SECTION_PAGES`
+      );
+    const heading = (words: string) =>
+      [...html.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/g)].find(
+        m => (m[1] ?? '').replace(/<[^>]+>/g, '').trim() === words
+      )?.index;
+    const nextAt = heading(NEXT_HEADING);
+    if (hosts.includes('next') && nextAt === undefined)
+      problems.push(`${file}: has no section headed ${NEXT_HEADING}`);
+    if (
+      hosts[0] === 'server' &&
+      hosts.includes('react') &&
+      heading(VITE_HEADING) === undefined
+    )
+      problems.push(`${file}: has no section headed ${VITE_HEADING}`);
+    const sections = [...html.matchAll(/<section class="example[^"]*"[^>]*>/g)];
+    sections.forEach((m, i) => {
+      const tag = m[0];
+      const name = /data-example="([^"]+)"/.exec(tag)?.[1];
+      if (!name) return;
+      const end = sections[i + 1]?.index ?? html.length;
+      const tabs = [
+        ...html.slice(m.index, end).matchAll(/data-tab="([^"]+)"/g),
+      ].map(t => t[1] ?? '');
+      if (/data-folder="/.test(tag)) {
+        if (!/data-host="next"/.test(tag)) return;
+        if (nextAt === undefined || m.index < nextAt)
+          problems.push(
+            `${file}: ${name}, the Next.js files, is not under ${NEXT_HEADING}`
+          );
+        return;
+      }
+      if (serverLed || !/^<section class="example"/.test(tag)) return;
+      const server = tabs.filter(isServerPath);
+      if (server.length)
+        problems.push(
+          `${file}: the example ${name} leads with ${server.join(', ')}, which belong to a server or to Next.js`
+        );
+      if (
+        tabs.some(t => t.includes('/')) &&
+        !/data-host="(vite|plain)"/.test(tag)
+      )
+        problems.push(
+          `${file}: the folder example ${name} is not written as a Vite app (host: 'vite')`
+        );
+    });
   }
   return { count, problems };
 }

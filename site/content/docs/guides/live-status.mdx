@@ -1,6 +1,8 @@
 ---
 title: Show live status on a diagram
 description: Colour the steps of a diagram as your app runs, such as running, passed or failed, without changing the document or laying anything out again.
+layer: react
+hosts: [react]
 ---
 
 By the end of this page a deploy diagram in your app shows each step as it runs: blue and dashed while it works, green when it passes, red when it fails.
@@ -13,7 +15,8 @@ By the end of this page a deploy diagram in your app shows each step as it runs:
 
 ## What you need
 
-The app from [Show a diagram](/docs/learn/show-a-diagram). `lib/deploy-events.ts` stands in for your server: it sends one event each time a step changes, the way a real run reports itself.
+- A React app made with Vite, with React 19, as [Show a diagram](/docs/learn/show-a-diagram) sets up.
+- Events from your server. `src/lib/deploy-events.ts` stands in for it: it sends one event each time a step changes, the way a real run reports itself.
 
 ## Install
 
@@ -23,23 +26,23 @@ Nothing new.
 
 <Example name='live-status' />
 
-Three files. `app/deploy-status.tsx` is new, `app/page.tsx` replaces your home page, and `lib/deploy-events.ts` stands in for your server's events.
+Three files. `src/App.tsx` replaces the one you have, `src/deploy-status.tsx` is new, and `src/lib/deploy-events.ts` stands in for your server's events.
 
 ## Steps
 
-**1. Give each word a look.** A mark is a status you put on a node or a line while your app runs, such as `running`. It draws nothing until the theme gives its word a look, in <Lines example='live-status' file='app/deploy-status.tsx' mark='looks' />. A look uses the words a node's own style uses: `color`, `fill`, `textColor`, `strokeWidth` and `dash`. `createTheme` makes the theme, which holds every other colour and size as before.
+**1. Give each word a look.** A mark is a status you put on a node or a line while your app runs, such as `running`. It draws nothing until the theme gives its word a look, in <Lines example='live-status' file='src/deploy-status.tsx' mark='looks' />. A look uses the words a node's own style uses: `color`, `fill`, `textColor`, `strokeWidth` and `dash`. `createTheme` makes the theme, which holds every other colour and size as before.
 
-**2. Make a store of marks, once.** `createMarks` makes a store that holds the marks outside React, in <Lines example='live-status' file='app/deploy-status.tsx' mark='store' />. `useState` with a function makes it once for the life of the component. Changing a mark in it renders nothing in React.
+**2. Make a store of marks, once.** `createMarks` makes a store that holds the marks outside React, in <Lines example='live-status' file='src/deploy-status.tsx' mark='store' />. `useState` with a function makes it once for the life of the component. Changing a mark in it renders nothing in React.
 
-**3. Hand the store and the theme to `Diagram`.** <Lines example='live-status' file='app/deploy-status.tsx' mark='diagram' /> gives the diagram both. The diagram finds each mark by the id of its element, so `build`, `test`, `migrate` and `deploy` are the ids in the Mermaid text.
+**3. Hand the store and the theme to `Diagram`.** <Lines example='live-status' file='src/deploy-status.tsx' mark='diagram' /> gives the diagram both. The diagram finds each mark by the id of its element, so `build`, `test`, `migrate` and `deploy` are the ids in the Mermaid text.
 
-**4. Change the marks as events arrive.** `startDeploy`, in <Lines example='live-status' file='app/deploy-status.tsx' mark='run' />, reads each event, calls `marks.update` with the step and its status, and writes the event in the line under the diagram. `update` changes the marks it names and leaves the rest. `set` replaces them all, as the first line does to start clean. Only the step that changed is drawn again. Nothing is laid out, and no other part of the page renders.
+**4. Change the marks as events arrive.** `startDeploy`, in <Lines example='live-status' file='src/deploy-status.tsx' mark='run' />, reads each event, calls `marks.update` with the step and its status, and writes the event in the line under the diagram. `update` changes the marks it names and leaves the rest. `set` replaces them all, as the first line does to start clean. Only the step that changed is drawn again. Nothing is laid out, and no other part of the page renders.
 
-**5. Swap in your server's events.** `deployEvents`, in <Lines example='live-status' file='lib/deploy-events.ts' mark='events' />, gives back events in order. Replace it with what your server sends, such as server sent events or a WebSocket, and keep calling `marks.update` for each.
+**5. Swap in your server's events.** `deployEvents`, in <Lines example='live-status' file='src/lib/deploy-events.ts' mark='events' />, gives back events in order. Replace it with what your server sends, such as server sent events or a WebSocket, and keep calling `marks.update` for each.
 
 ## Check it works
 
-1. Start your app with `npm run dev` and open its home page.
+1. Start your app with `npm run dev` and open the address it prints.
 2. Press **Start a deploy**. Build turns blue with a dashed outline, then green.
 3. Test does the same. Then Migrate the database turns blue, and then red and filled.
 4. Deploy stays as it was, since nothing marked it. The line under the diagram says `migrate: failed`, the last event.
@@ -65,6 +68,11 @@ Three files. `app/deploy-status.tsx` is new, `app/page.tsx` replaces your home p
 - Marks are never part of the document. Saving the document saves no marks, and loading one shows none. Keep the state where it lives, in your app or your server, and set the marks from it.
 - A word the theme gives no look draws nothing in a picture. In a live page, your own CSS can still style it by `data-drawsmith-mark`.
 - A picture draws the still look, never your CSS animation.
+
+## You now have
+
+- `src/deploy-status.tsx`, a deploy diagram whose steps turn blue while they run, then green, or red when they fail, with nothing laid out again.
+- `src/lib/deploy-events.ts`, the one file to swap for your server's events.
 
 ## Reference used
 

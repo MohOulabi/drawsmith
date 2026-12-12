@@ -2,7 +2,8 @@ import type { Metadata } from 'next';
 import { SITE } from '~/lib/site';
 import { COPY, type Lang } from './copy';
 
-/** The address of the home page in each language. */
+/** The address of the home page in each language. The site is published
+ *  in English only for now, so nothing links to the Arabic address. */
 export const HOME_PATHS: Record<Lang, string> = { en: '/', ar: '/ar' };
 
 /** What the home page in `lang` says to search engines and share cards:
@@ -16,7 +17,6 @@ export function homeMetadata(lang: Lang): Metadata {
     description: t.description,
     alternates: {
       canonical: HOME_PATHS[lang],
-      languages: { en: HOME_PATHS.en, ar: HOME_PATHS.ar },
     },
     openGraph: {
       type: 'website',
@@ -56,7 +56,6 @@ export function editorMetadata(lang: Lang): Metadata {
     description,
     alternates: {
       canonical: EDITOR_PATHS[lang],
-      languages: { en: EDITOR_PATHS.en, ar: EDITOR_PATHS.ar },
     },
     openGraph: {
       type: 'website',

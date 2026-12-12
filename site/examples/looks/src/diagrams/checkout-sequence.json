@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "kind": "sequence",
+  "direction": "LR",
+  "nodes": [
+    {
+      "id": "customer",
+      "label": "Customer",
+      "shape": "lifeline",
+      "style": { "color": "slate" }
+    },
+    {
+      "id": "shop",
+      "label": "Shop",
+      "shape": "lifeline",
+      "style": { "color": "teal" }
+    },
+    {
+      "id": "payments",
+      "label": "Payments",
+      "shape": "lifeline",
+      "style": { "color": "amber" }
+    },
+    {
+      "id": "warehouse",
+      "label": "Warehouse",
+      "shape": "lifeline",
+      "style": { "color": "indigo" }
+    },
+    {
+      "id": "shop-busy",
+      "label": "",
+      "shape": "rect",
+      "w": 12,
+      "lifeline": "shop",
+      "messageRange": { "from": 0, "to": 5 },
+      "style": { "color": "teal" }
+    }
+  ],
+  "edges": [
+    {
+      "id": "order",
+      "from": "customer",
+      "to": "shop",
+      "label": "Place order",
+      "variant": "message",
+      "messageType": "sync"
+    },
+    {
+      "id": "charge",
+      "from": "shop",
+      "to": "payments",
+      "label": "Charge card",
+      "variant": "message",
+      "messageType": "sync"
+    },
+    {
+      "id": "approved",
+      "from": "payments",
+      "to": "shop",
+      "label": "Approved",
+      "variant": "message",
+      "messageType": "return"
+    },
+    {
+      "id": "reserve",
+      "from": "shop",
+      "to": "warehouse",
+      "label": "Reserve items",
+      "variant": "message",
+      "messageType": "async"
+    },
+    {
+      "id": "reserved",
+      "from": "warehouse",
+      "to": "shop",
+      "label": "Reserved",
+      "variant": "message",
+      "messageType": "return"
+    },
+    {
+      "id": "confirmed",
+      "from": "shop",
+      "to": "customer",
+      "label": "Order confirmed",
+      "variant": "message",
+      "messageType": "return"
+    }
+  ]
+}

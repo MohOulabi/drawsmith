@@ -6,7 +6,7 @@ import { renderDiagram } from '@drawsmith/core/render';
  *  the plugin draws it, light or dark with the computer. */
 export async function MarkdownInNextShown() {
   const page = readFileSync(
-    join(process.cwd(), 'examples/markdown-in-next/app/guide/page.mdx'),
+    join(process.cwd(), 'examples/markdown-in-next/src/guide.mdx'),
     'utf8'
   );
   const fence = /```mermaid title="([^"]*)"\n([\s\S]*?)```/.exec(page);

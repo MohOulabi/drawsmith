@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DiagramDoc } from '@drawsmith/core';
+import type { FontSet } from '@drawsmith/core/font-set';
 import { renderDiagram } from '@drawsmith/core/render';
 import type {
   SceneElement,
@@ -277,6 +278,52 @@ describe('renderPng on a server', () => {
     expect(
       (await renderPng(textSvg('مرحبا αβγ 👍🏽 👩‍💻 ❤️'))).warnings
     ).toEqual([]);
+  });
+});
+
+describe('a font set face given as several files', () => {
+  // One face of one family in two files, as a font split by script is
+  // given: Fustat, which has no Ĉ, and Inter Arabic in full, which has.
+  const named = (file: string) =>
+    renameFont(new Uint8Array(readFileSync(file)), 'Split Brand');
+  const latin = named(join(bundledFontDir(), 'Fustat-Regular.ttf'));
+  const wide = named(
+    new URL('../../../core/fonts/InterArabic-Regular.ttf', import.meta.url)
+      .pathname
+  );
+  const set = (files: Uint8Array[]): FontSet => ({
+    families: [
+      {
+        name: 'Split Brand',
+        faces: [{ weight: 400, italic: false, tables: [], files }],
+      },
+    ],
+    keys: {},
+    id: 'split',
+  });
+  const svg = textSvg('ĈĈ', "'Split Brand'");
+
+  it('says which file is drawn and which characters it lacks', async () => {
+    const both = await renderPng(svg, { fontSet: set([latin, wide]) });
+    expect(both.warnings).toEqual([
+      {
+        from: 'png',
+        code: 'glyph-missing',
+        severity: 'warning',
+        message:
+          "The font set's Split Brand 400 is given as several files, and a PNG is drawn from one file per face: file 1 of the font set's Split Brand 400, which lacks the character Ĉ (U+0108); it is drawn as an empty box. Give the face as one file that holds every script it is used for.",
+      },
+    ]);
+    // drawn from the first file alone: the second is never reached
+    const first = await renderPng(svg, { fontSet: set([latin]) });
+    expect(Buffer.compare(both.png, first.png)).toBe(0);
+  });
+
+  it('says nothing when the file drawn has every character', async () => {
+    const wideFirst = await renderPng(svg, { fontSet: set([wide, latin]) });
+    expect(wideFirst.warnings).toEqual([]);
+    const alone = await renderPng(svg, { fontSet: set([wide]) });
+    expect(Buffer.compare(wideFirst.png, alone.png)).toBe(0);
   });
 });
 

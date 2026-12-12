@@ -1,5 +1,5 @@
 import { coerceDoc } from '@drawsmith/core';
-import { readRows, writeRows } from '@drawsmith/core/svg';
+import { readRows, writeRows } from '@drawsmith/core/document';
 import { StaticDiagram } from '@drawsmith/react/server';
 
 // An entity's rows as a document stores them: a tab between cells, and a

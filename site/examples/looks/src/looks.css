@@ -1,0 +1,101 @@
+/* What every look shares: the switch, the sheet and its grid. Each look's
+   own stylesheet in src/looks/ dresses the sheet around its diagrams. */
+.looks {
+  display: grid;
+  gap: 14px;
+}
+
+.looks-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.looks-switch legend {
+  float: left;
+  margin-inline-end: 6px;
+  font-size: 14px;
+}
+
+.looks-switch button {
+  font: inherit;
+  font-size: 14px;
+  padding: 6px 14px;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.looks-switch button[aria-pressed='true'] {
+  background: #1c1b1a;
+  border-color: #1c1b1a;
+  color: #ffffff;
+}
+
+.dark .looks-switch button[aria-pressed='true'] {
+  background: #f1efea;
+  border-color: #f1efea;
+  color: #1c1b1a;
+}
+
+.looks-sheet {
+  padding: 28px;
+  animation: looks-in 280ms ease-out;
+}
+
+.looks-head h2 {
+  margin: 0;
+}
+
+.looks-head p {
+  margin: 6px 0 0;
+  max-width: 60ch;
+}
+
+.looks-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 24px;
+  margin-top: 22px;
+  align-items: start;
+}
+
+.looks-architecture {
+  grid-column: 1 / -1;
+}
+
+.looks-figure {
+  margin: 0;
+  min-width: 0;
+}
+
+.looks-figure figcaption {
+  margin-bottom: 8px;
+}
+
+@media (max-width: 760px) {
+  .looks-sheet {
+    padding: 18px;
+  }
+  .looks-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@keyframes looks-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .looks-sheet {
+    animation: none;
+  }
+}

@@ -1,6 +1,8 @@
 ---
 title: Large diagrams
 description: Show a diagram of thousands of nodes that still moves and zooms smoothly, what the view does at each zoom, and the one thing that makes it open at once.
+layer: react
+hosts: [react, next]
 ---
 
 By the end of this page your app shows a map of 2,000 services that opens at once and stays smooth as people move and zoom, and a line above it says what the view draws at each zoom.
@@ -12,7 +14,10 @@ By the end of this page your app shows a map of 2,000 services that opens at onc
 
 ## What you need
 
-The app from [Show a diagram](/docs/learn/show-a-diagram). `lib/service-map.ts` stands in for your data: it makes up 2,000 services in 20 areas, each with its place already saved.
+- A React app made with Vite, with React 19, as [Show a diagram](/docs/learn/show-a-diagram) sets up, with the two lines in `vite.config.ts` that keep the layout's worker where it belongs.
+- Your large diagram. `src/lib/service-map.ts` stands in for it: it makes up 2,000 services in 20 areas, each with its place already saved.
+
+Using Next.js? The page can read the map on your server, and [In Next.js](#in-nextjs) shows how.
 
 ## Install
 
@@ -22,17 +27,25 @@ Nothing new.
 
 <Example name='large-service-map' />
 
-Three files. `app/service-map.tsx` is new, `app/page.tsx` replaces your home page, and `lib/service-map.ts` stands in for your data.
+Three files. `src/App.tsx` replaces the one you have, `src/service-map.tsx` is new, and `src/lib/service-map.ts` stands in for your data.
 
 ## Steps
 
-**1. Use the same component.** A large diagram is drawn by the same `Diagram` as a small one, in <Lines example='large-service-map' file='app/service-map.tsx' mark='diagram' />. It keeps itself smooth on its own: it lays out in a Web Worker, a script that runs beside the page, keeps in the page only what is near the view, and draws less of what is too small to see. You write nothing for any of it. Give it a height, so people move round the map inside a box of a size you choose.
+**1. Use the same component.** A large diagram is drawn by the same `Diagram` as a small one, in <Lines example='large-service-map' file='src/service-map.tsx' mark='diagram' />. It keeps itself smooth on its own: it lays out in a Web Worker, a script that runs beside the page, keeps in the page only what is near the view, and draws less of what is too small to see. You write nothing for any of it. Give it a height, so people move round the map inside a box of a size you choose.
 
-**2. Save the places, so it opens as people left it.** A document whose every node has its place is drawn from those places, with no layout at all, in <Lines example='large-service-map' file='lib/service-map.ts' mark='placed' />. The map then opens with every area where people put it. A map with many crossing lines can take a second or more to lay out in the browser, and saved places skip that wait. Save them once, from an editor or from a first layout.
+**2. Save the places, so it opens as people left it.** A document whose every node has its place is drawn from those places, with no layout at all, in <Lines example='large-service-map' file='src/lib/service-map.ts' mark='placed' />. The map then opens with every area where people put it. A map with many crossing lines can take a second or more to lay out in the browser, and saved places skip that wait. Save them once, from an editor or from a first layout.
 
-**3. Read it on your server.** The page reads the map on every visit and hands it to the client file, in <Lines example='large-service-map' file='app/page.tsx' mark='load' />, as any page that reads your data does.
+**3. Read it once and wait for it.** `App` asks for the map once, when the app loads, in <Lines example='large-service-map' file='src/App.tsx' mark='load' />. `use` gives the document once it arrives, in <Lines example='large-service-map' file='src/App.tsx' mark='use' />, and `Suspense` says "Loading the map…" until then. The promise is made outside the component, so a render never asks again. In your app, `getServiceMap` is a `fetch` to your API.
 
-**4. Watch what the view draws, if you want to.** `onViewportChange` is called at most once a frame while the view moves, in <Lines example='large-service-map' file='app/service-map.tsx' mark='watch' />. Here it reads the zoom, and two things from the drawn `<svg>`: the level of drawing in `data-drawsmith-far`, and how many nodes are in the page. You need none of this for the map to work. It shows what happens at each zoom, which the buttons in <Lines example='large-service-map' file='app/service-map.tsx' mark='buttons' /> take you to.
+**4. Watch what the view draws, if you want to.** `onViewportChange` is called at most once a frame while the view moves, in <Lines example='large-service-map' file='src/service-map.tsx' mark='watch' />. Here it reads the zoom, and two things from the drawn `<svg>`: the level of drawing in `data-drawsmith-far`, and how many nodes are in the page. You need none of this for the map to work. It shows what happens at each zoom, which the buttons in <Lines example='large-service-map' file='src/service-map.tsx' mark='buttons' /> take you to.
+
+## The names used
+
+<Signature of='DiagramProps.onViewportChange' />
+
+<Signature of='DiagramHandle.zoomTo' />
+
+<Signature of='DiagramHandle.fit' />
 
 ## What happens at each zoom
 
@@ -44,15 +57,16 @@ Each level is taken a little past its point and given up a little before it on t
 
 ## Check it works
 
-1. Start your app with `npm run dev` and open its home page.
-2. The map of 20 areas appears, each area where `lib/service-map.ts` placed it.
+1. Start your app with `npm run dev` and open the address it prints.
+2. The map of 20 areas appears, each area where `src/lib/service-map.ts` placed it.
 3. Press **Near**. The line says zoom 100% and every node with its text, with about a hundred of the 2,000 nodes in the page.
 4. Press **Further out**. The words go and the line says text hidden.
 5. Press **The whole map**. The line says a few merged paths. Zoom back in with Ctrl and the wheel, and everything returns.
 
 ## If it does not work
 
-- **The areas are not where you saved them.** The nodes have no `x` and `y`, so the library lays the whole map out afresh. A node that has them keeps them. Save every node's place, as `lib/service-map.ts` does.
+- **The areas are not where you saved them.** The nodes have no `x` and `y`, so the library lays the whole map out afresh. A node that has them keeps them. Save every node's place, as `src/lib/service-map.ts` does.
+- **The page stays on "Loading the map…" and asks for the map again and again.** The promise is made inside a component, so every render makes a new one. Make it once, outside, as `mapRead` is.
 
 ## Options
 
@@ -65,9 +79,21 @@ Each level is taken a little past its point and given up a little before it on t
 ## What this does not do
 
 - The zoom points are not options. They sit where a browser starts to struggle, and are the same for every diagram.
-- A very large drawing can still miss a frame now and then while zooming, in the browser's own painting. The [roadmap](/docs/roadmap) tracks it.
+- A very large drawing can still miss a frame now and then while zooming, in the browser's own painting.
 - A picture has no view to leave things out of, so the markup from your server, an SVG string, a PNG and an editor's minimap draw the whole diagram.
 - Above 300 lines, layout keeps simpler routes for the lines, and above 2,000 lines, parallel lines are packed closer, so a very large diagram laid out afresh looks a little plainer.
+
+## In Next.js
+
+In a Next.js app the page can read the map on your server on every visit and hand the document to `ServiceMap`, in <Lines example='large-service-map-next' file='src/app/page.tsx' mark='load' />. `src/service-map.tsx` and `src/lib/service-map.ts` stay as they are. `ServiceMap` starts with `'use client'`, since its buttons and `onViewportChange` are functions that run in the browser. The page needs no such line: what it hands over is the document, plain JSON. `connection()` tells Next.js to read the map again on every visit rather than once when the app is built, and the read sits inside `Suspense`, as on [Build a diagram from your own data](/docs/guides/from-your-data#in-nextjs). The root layout loads the two stylesheets, as [The same app in Next.js](/docs/learn/nextjs#the-stylesheets-go-in-the-root-layout) shows.
+
+<Example name='large-service-map-next' />
+
+## You now have
+
+- `src/lib/service-map.ts`, a map of 2,000 services with every place saved, so it opens with no layout.
+- `src/App.tsx`, reading the map once and waiting for it with `use` and `Suspense`.
+- `src/service-map.tsx`, the map in a box 460 pixels tall, with a line that says what the view draws at each zoom.
 
 ## Reference used
 

@@ -1,6 +1,6 @@
 import type { DiagramDoc, Point } from '@drawsmith/core';
 import { prepareRender, renderDiagram } from '@drawsmith/core/render';
-import { labelCentre } from '@drawsmith/core/routing/edit';
+import { labelCenter } from '@drawsmith/core/routing/edit';
 import { describe, expect, it } from 'vitest';
 import { preparePng } from '../png/prepare';
 import { renderDiagramPng } from './index';
@@ -47,7 +47,7 @@ describe('a label set by hand in the PNG entry', () => {
     const path = laid.geometry.edges[0];
     const e = DOC.edges[0];
     if (!path?.label || !e) throw new Error('no label');
-    const want = labelCentre(
+    const want = labelCenter(
       path.points,
       'orthogonal',
       { at: e.labelAt ?? 0, offset: e.labelOffset ?? 0 },

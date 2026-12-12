@@ -8,7 +8,7 @@
 // included.
 
 import type { OverlayName } from '@drawsmith/dom/edit';
-import type * as Looks from '@drawsmith/dom/looks';
+import type * as Looks from '@drawsmith/dom/overlay';
 import {
   type Context,
   createContext,
@@ -26,7 +26,7 @@ export interface OverlayItem extends Looks.OverlayItem {
   default: ReactElement;
 }
 
-/** An item of `@drawsmith/dom/looks` with the library's look as an
+/** An item of `@drawsmith/dom/overlay` with the library's look as an
  *  element. */
 type WithDefault<T> = T & { default: ReactElement };
 

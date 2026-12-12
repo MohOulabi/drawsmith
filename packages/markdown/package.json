@@ -1,8 +1,7 @@
 {
   "name": "@drawsmith/markdown",
-  "version": "0.0.0",
-  "private": true,
-  "description": "A remark and rehype plugin that renders mermaid and drawsmith code blocks to SVG at build time.",
+  "version": "0.4.3",
+  "description": "Draw Mermaid and Drawsmith code blocks in Markdown as SVG at build time, with remark or rehype.",
   "license": "MIT",
   "author": "Mohammed AlOulabi",
   "repository": {

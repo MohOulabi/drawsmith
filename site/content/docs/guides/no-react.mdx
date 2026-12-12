@@ -1,6 +1,7 @@
 ---
 title: An editor without React
 description: Start an editing session on one svg element in a page with no framework, draw what it hands out, wire your own buttons to it, and stop it.
+hosts: [plain]
 ---
 
 By the end of this page a plain Vite page, with no framework, has an editor. People select, drag, delete and undo on an `<svg>` element, and your own Undo and Redo buttons work beside it.
@@ -15,6 +16,8 @@ By the end of this page a plain Vite page, with no framework, has an editor. Peo
 - A Vite app with TypeScript and no framework, such as one made by `npm create vite@latest` with the `vanilla-ts` template.
 - `"resolveJsonModule": true` in its `tsconfig.json`, so the diagram's JSON can be imported.
 
+This page has no React and no Next.js section. Its whole point is a page with no framework.
+
 ## Install
 
 ```npm
@@ -25,7 +28,7 @@ npm install @drawsmith/dom @drawsmith/core
 
 <Example name='no-react' />
 
-`src/editor.ts` and `src/order-flow.json` are new. `src/main.ts`, `index.html` and `vite.config.ts` take the place of what the template wrote.
+`index.html` is the page, with the `<svg>` and the two buttons. `src/main.ts`, which the page loads, starts the editor and wires the buttons. `src/editor.ts` is the editor itself, and `src/order-flow.json` the diagram. `index.html`, `src/main.ts` and `vite.config.ts` take the place of what the template wrote. `src/editor.ts` and `src/order-flow.json` are new.
 
 ## Steps
 
@@ -35,13 +38,17 @@ npm install @drawsmith/dom @drawsmith/core
 
 **3. Draw the picture.** `session.getScene()` is the picture as plain records, a new object only when something in it changed. `renderSvg` writes it as SVG, in <Lines example='no-react' file='src/editor.ts' mark='paint' />. Writing the whole picture again on each change is fine for a small diagram.
 
-**4. Draw what goes over it.** `drawOverlays` from `@drawsmith/dom/overlay` draws the outlines of what is selected, the handles, the connection points, the rectangle a drag draws and the rest into the same group, in <Lines example='no-react' file='src/editor.ts' mark='overlay' />. It draws what the React canvas draws, keeps it in step with the session, and changes only the elements that changed. Their sizes are divided by the zoom, so they look the same at every zoom.
+**4. Draw what goes over it.** `drawOverlays` from `@drawsmith/dom/overlay/draw` draws the outlines of what is selected, the handles, the connection points, the rectangle a drag draws and the rest into the same group, in <Lines example='no-react' file='src/editor.ts' mark='overlay' />. It draws what the React canvas draws, keeps it in step with the session, and changes only the elements that changed. Their sizes are divided by the zoom, so they look the same at every zoom.
 
 **5. Draw again on each change, and stop.** `session.subscribe(paint)` calls `paint` whenever the scene changes, in <Lines example='no-react' file='src/editor.ts' mark='stop' />. `stop` releases every listener, takes the overlay away and ends the session with `session.destroy()`. Call it when the element leaves the page.
 
 **6. Wire your own buttons.** `src/main.ts` starts the editor on the page's `<svg>`, in <Lines example='no-react' file='src/main.ts' mark='start' />. The store has `undo` and `redo`, and `store.subscribe` says when to turn the buttons on or off, in <Lines example='no-react' file='src/main.ts' mark='buttons' />.
 
 **7. Tell Vite's dev server about the layout.** The engine lays a diagram out in a web worker, so the page stays responsive while it works. The two lines in <Lines example='no-react' file='vite.config.ts' mark='optimize' /> let the dev server load that worker. Without them the worker fails to load and the layout quietly runs on the page's own thread instead. The diagram is still drawn, so nothing on the page tells you. A production build needs nothing: it loads the worker either way.
+
+## The names used
+
+<Signature of='EditorOptions.pressToPan' entry='@drawsmith/dom/edit' />
 
 ## Check it works
 
@@ -50,6 +57,11 @@ npm install @drawsmith/dom @drawsmith/core
 3. Click Card payment. An outline and handles are drawn round it.
 4. Drag it. It moves, and Undo turns on. Press Undo. It goes back.
 5. Click it and press Delete on your keyboard. It goes.
+
+## If it does not work
+
+- **Nothing is drawn, and the browser's console shows an error about `null`.** `src/main.ts` finds the `<svg>` and the buttons by their ids, `editor`, `undo` and `redo`. Give them those ids in `index.html`, or change the names in `src/main.ts` to match yours.
+- **The diagram is drawn but the keys do nothing.** The keys reach the editor only while the `<svg>` has focus. Click the diagram first.
 
 ## Options
 
@@ -74,6 +86,12 @@ npm install @drawsmith/dom @drawsmith/core
 - [The session](/docs/reference/dom/session): `createEditor` and every method
 - [The overlay](/docs/reference/dom/overlay#Overlay), every field to draw
 - [The store](/docs/reference/core/store)
+
+## You now have
+
+- `index.html`, a page with an `<svg>` and your own Undo and Redo buttons.
+- `src/editor.ts`, an editor on that element that draws the diagram and what goes over it, and stops when you ask.
+- `src/main.ts`, which starts it and keeps the buttons in step.
 
 ## Next
 

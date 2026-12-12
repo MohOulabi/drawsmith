@@ -53,7 +53,19 @@ export const REFERENCE_DATA: string = join(
   '.reference/reference.json'
 );
 
+/** The index of names alone, written beside the data. The MDX plugins
+ *  read only this: they run in a pool of processes while the site is
+ *  compiled, and each would otherwise hold the whole reference area. */
+export const REFERENCE_NAMES: string = join(
+  process.cwd(),
+  '.reference/names.json'
+);
+
+/** What the index of names file holds: the data's `names` and `fields`. */
+export type ReferenceNames = Pick<ReferenceData, 'names' | 'fields'>;
+
 let data: ReferenceData | undefined;
+let names: ReferenceNames | undefined;
 
 /** The reference data, read once. */
 export function referenceData(): ReferenceData {
@@ -64,6 +76,16 @@ export function referenceData(): ReferenceData {
     );
   data = JSON.parse(readFileSync(REFERENCE_DATA, 'utf8')) as ReferenceData;
   return data;
+}
+
+/** The index of names, read once: from the data when it is read already,
+ *  else from its own smaller file. */
+export function referenceNames(): ReferenceNames {
+  if (data) return data;
+  if (names) return names;
+  if (!existsSync(REFERENCE_NAMES)) return referenceData();
+  names = JSON.parse(readFileSync(REFERENCE_NAMES, 'utf8')) as ReferenceNames;
+  return names;
 }
 
 /** The reference area, from the data. */

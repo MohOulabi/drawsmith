@@ -20,11 +20,7 @@ export type {
   MermaidTree,
   MermaidUnsupported,
 } from './from-mermaid';
-export type {
-  ImportWarningCode,
-  MermaidWarning,
-  MermaidWarningCode,
-} from './warnings';
+export type { MermaidWarning, MermaidWarningCode } from './warnings';
 
 /* Each import names the reader's source file; built, it names the
    published entry, `@drawsmith/core/internal/mermaid/read/<type>` (see

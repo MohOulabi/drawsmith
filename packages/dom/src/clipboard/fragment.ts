@@ -12,11 +12,11 @@ import {
   type Rect,
   type Size,
 } from '@drawsmith/core';
+import { editingOf } from '@drawsmith/core/document';
 import {
   collectElements,
   type EditPolicy,
   type Elements,
-  editingOf,
   lookup,
 } from '@drawsmith/core/edit';
 import { admitExport } from './admit';

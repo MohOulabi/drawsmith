@@ -28,6 +28,7 @@ import {
 import { buildModel } from '../lib/reference/build-model.ts';
 import {
   REFERENCE_DATA,
+  REFERENCE_NAMES,
   type ReferenceData,
   recordKey,
 } from '../lib/reference/data.ts';
@@ -178,7 +179,8 @@ export async function makeReferenceData(
 
 /** The hash the data file was made with, or none. */
 export function madeWith(): string | undefined {
-  if (!existsSync(REFERENCE_DATA)) return undefined;
+  if (!existsSync(REFERENCE_DATA) || !existsSync(REFERENCE_NAMES))
+    return undefined;
   // The hash is the file's last key, so it is read without parsing the
   // whole file.
   const text = readFileSync(REFERENCE_DATA, 'utf8');
@@ -195,6 +197,10 @@ if (import.meta.main) {
   } else {
     const data = await makeReferenceData(hash);
     mkdirSync(dirname(REFERENCE_DATA), { recursive: true });
+    // The index of names on its own, for the MDX plugins, written first:
+    // the data's hash, written last, says both are made.
+    const { names, fields } = data;
+    writeFileSync(REFERENCE_NAMES, `${JSON.stringify({ names, fields })}\n`);
     writeFileSync(REFERENCE_DATA, `${JSON.stringify(data)}\n`);
     const items = data.model.packages.flatMap(p =>
       p.pages.flatMap(page => page.groups.flatMap(g => g.items))

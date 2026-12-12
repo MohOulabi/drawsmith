@@ -246,6 +246,33 @@ describe('a card put back by undo', () => {
     w.end();
   });
 
+  it('goes back to its place in the text when the writing put something next to its neighbour meanwhile', () => {
+    const MORNING =
+      'timeline\n  title Day\n  08:00 : Doors\n  section Morning\n    10:30 : Talk\n    11:45 : Lunch\n';
+    const DAY = `${MORNING}  section Afternoon\n    13:30 : Stories\n`;
+    const w = writingStore();
+    w.write(MORNING);
+    const { store } = w;
+    const ids = () => {
+      const { doc } = store.getState();
+      return [...(doc.groups ?? []), ...doc.nodes].map(n => n.id);
+    };
+    // The person deletes the first period of the morning.
+    store.run(C.deleteElements, { ids: ['period:1'] });
+    // The text lists the new section straight after the first.
+    w.write(DAY);
+    expect(ids().indexOf('section:1')).toBe(ids().indexOf('section:0') + 1);
+    // Undo puts the period back after the section it followed, and the
+    // writing, merged again, takes it to its place in the text.
+    expect(store.undo()).toBe(true);
+    w.write(DAY);
+    const whole = read(DAY);
+    expect(ids()).toEqual(
+      [...(whole.groups ?? []), ...whole.nodes].map(n => n.id)
+    );
+    w.end();
+  });
+
   it('goes to its old place when its neighbour is gone, else at the end', () => {
     const w = writingStore();
     w.write(BOARD);

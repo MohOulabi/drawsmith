@@ -11,7 +11,12 @@ import { pageLink } from '../file/links';
 import { normalAngle } from '../geometry/angle';
 import { coerceDoc, isUsableLink, LIMITS } from '../index';
 import { isDotPattern } from '../model/dash-pattern';
-import { refitRuns, wholeRunsToStyle } from '../model/runs';
+import {
+  hasRunStyle,
+  normalRuns,
+  refitRuns,
+  wholeRunsToStyle,
+} from '../model/runs';
 import type {
   ArrowHead,
   Color,
@@ -22,6 +27,7 @@ import type {
   DiagramNode,
   EdgeStyle,
   FontWeight,
+  GradientDirection,
   GroupStyle,
   HexColor,
   NodeStyle,
@@ -41,6 +47,8 @@ import {
   withOpacity,
 } from './style';
 import {
+  DRAWIO_JUMP_SIZE,
+  DRAWIO_JUMPS,
   type DrawioShapeRow,
   headRow,
   isShapeName,
@@ -130,6 +138,8 @@ class PageReader {
   readonly stacks = new Map<Cell, boolean>();
   formatting = false;
   clamped = false;
+  /** Cells whose label links have been mapped. */
+  readonly linksRead = new Set<Cell>();
   readonly w: WarningList;
   /** The fonts the page names, filled as cells are read. */
   readonly fonts: DrawioFont[];
@@ -535,7 +545,7 @@ export function readPage(
   for (const c of r.cells) {
     if (c.role === 'node' || c.role === 'box') {
       const node = readNode(r, c);
-      withRuns(node, c);
+      withRuns(r, node, c);
       wholeRunsToStyle(node);
       const g = groupOf(c);
       if (g !== undefined) node.group = g;
@@ -546,7 +556,7 @@ export function readPage(
       boxes.set(c.id, r.boxOf(c));
     } else if (c.role === 'group') {
       const group = readGroup(r, c);
-      withRuns(group, c);
+      withRuns(r, group, c);
       wholeRunsToStyle(group);
       const g = groupOf(c);
       if (g !== undefined) group.group = g;
@@ -710,8 +720,10 @@ function droppedStyle(c: Cell, kind: 'node' | 'group' | 'edge'): string[] {
   if (kind === 'edge' && isOn(s, 'shadow')) out.push('shadow');
   if (isOn(s, 'glass')) out.push('glass');
   if (isOn(s, 'sketch')) out.push('the sketched look');
+  // A node's and a plain container's gradient is read (`fadeOf`).
   const gradient = readColor(s.values.get('gradientColor'));
-  if (gradient && gradient !== 'none') out.push('the gradient');
+  if (kind === 'edge' && gradient && gradient !== 'none')
+    out.push('the gradient');
   if (kind !== 'edge') {
     // A node keeps its rotation as its angle (`angleOf`) and its flips as
     // its own (`flipOf`); a group can neither turn nor flip.
@@ -752,10 +764,12 @@ const DROPPED_KEYS: Readonly<Record<string, string>> = {
   'the title running down the side': 'horizontal',
   'the title band fill': 'fillColor',
   'the hidden line': 'strokeColor',
+  'the background of one of its labels': 'labelBackgroundColor',
 };
 
 function droppedKey(what: string): string {
   if (what.startsWith('direction=')) return 'direction';
+  if (what.startsWith('gradientDirection=')) return 'gradientDirection';
   if (what.startsWith('shape=')) return 'shape';
   if (what.startsWith('the font ')) return 'fontFamily';
   return DROPPED_KEYS[what] ?? what;
@@ -916,6 +930,33 @@ function askedFor(r: PageReader, c: Cell, family: string): void {
   if (known.source === undefined && source !== undefined) known.source = source;
 }
 
+/** The side draw.io's `gradientDirection` names, as the document's. */
+const GRADIENT_SIDES: Readonly<Record<string, GradientDirection>> = {
+  south: 'bottom',
+  east: 'right',
+  north: 'top',
+  west: 'left',
+};
+
+/** A fill that fades into `gradientColor`, at the fill's opacity, to the
+ *  side `gradientDirection` names; a radial one is drawn from top to
+ *  bottom and named in `style-dropped`. None where nothing is filled. */
+function fadeOf(
+  r: PageReader,
+  c: Cell,
+  style: NodeStyle | GroupStyle,
+  dropped: string[]
+): void {
+  const to = color(r, c, 'gradientColor');
+  if (!to || to === 'none' || to === 'invalid' || style.fill === '#ffffff00')
+    return;
+  style.gradient = withOpacity(to, opacityOf(c.style, 'fillOpacity'));
+  const way = c.style.values.get('gradientDirection') ?? 'south';
+  const side = GRADIENT_SIDES[way];
+  if (!side) dropped.push(`gradientDirection=${way.slice(0, 30)}`);
+  else if (side !== 'bottom') style.gradientDirection = side;
+}
+
 /** The style of a node's box: fill, outline, text. */
 function boxStyle(
   r: PageReader,
@@ -937,6 +978,7 @@ function boxStyle(
   else if (fill && fill !== 'invalid')
     style.fill = withOpacity(fill, fillOpacity);
   else if (fillOpacity < 100 && !text) dropped.push('the fill opacity');
+  fadeOf(r, c, style, dropped);
   if (stroke === 'none') style.strokeWidth = 0;
   else if (stroke && stroke !== 'invalid')
     style.color = withOpacity(stroke, strokeOpacity);
@@ -986,18 +1028,24 @@ function setBox(
  *  page's id. */
 const DRAWIO_PAGE_LINK = 'data:page/id,';
 
-function readLink(r: PageReader, c: Cell): string | undefined {
-  const link = c.wrapper?.attrs.get('link');
-  if (link === undefined || link === '') return undefined;
+/** A link as the document holds it, by the rules for a cell's link: a
+ *  link to another page is `#page=<id>` in a file read whole, and any
+ *  other link must be one a document keeps. A link that cannot be kept is
+ *  left out with a warning; `where` says whose link it was. */
+function mapLink(
+  r: PageReader,
+  c: Cell,
+  link: string,
+  where: string
+): string | undefined {
   if (link.startsWith(DRAWIO_PAGE_LINK)) {
-    // A link to another page is `#page=<id>` in a file read whole.
     const page = r.pages?.get(link.slice(DRAWIO_PAGE_LINK.length));
     if (page !== undefined) return pageLink(page);
     r.w.add(
       'unsafe-link',
       r.pages
-        ? `${named(c)}: the link names a page the file does not have, so it was left out.`
-        : `${named(c)}: the link goes to another page of the file, which reading one page cannot keep, so it was left out. Read the file whole with fromDrawioFile to keep it.`,
+        ? `${named(c)}: ${where} names a page the file does not have, so it was left out.`
+        : `${named(c)}: ${where} goes to another page of the file, which reading one page cannot keep, so it was left out. Read the file whole with fromDrawioFile to keep it.`,
       c.raw
     );
     return undefined;
@@ -1005,10 +1053,81 @@ function readLink(r: PageReader, c: Cell): string | undefined {
   if (link.length <= LIMITS.linkLength && isUsableLink(link)) return link;
   r.w.add(
     'unsafe-link',
-    `${named(c)}: the link ${link.slice(0, 40)} is not http, https, mailto or relative, so it was left out.`,
+    `${named(c)}: ${where} ${link.slice(0, 40)} is not http, https, mailto or relative, so it was left out.`,
     c.raw
   );
   return undefined;
+}
+
+function readLink(r: PageReader, c: Cell): string | undefined {
+  const link = c.wrapper?.attrs.get('link');
+  if (link === undefined || link === '') return undefined;
+  return mapLink(r, c, link, 'the link');
+}
+
+/** The cell's label runs with their links mapped as a cell's link is, once
+ *  per cell; a link that cannot be kept is taken off its words. Returns the
+ *  links kept, each once, in the order the label has them. */
+function labelLinks(r: PageReader, c: Cell): string[] {
+  if (!c.runs) return [];
+  const found: string[] = [];
+  if (!r.linksRead.has(c)) {
+    r.linksRead.add(c);
+    const mapped = new Map<string, string | undefined>();
+    const runs = c.runs.map(run => {
+      if (run.link === undefined) return run;
+      if (!mapped.has(run.link))
+        mapped.set(run.link, mapLink(r, c, run.link, 'a link in its label'));
+      const link = mapped.get(run.link);
+      const out = { ...run };
+      if (link === undefined) delete out.link;
+      else out.link = link;
+      return out;
+    });
+    c.runs = tidyRuns(runs);
+  }
+  for (const run of c.runs ?? [])
+    if (run.link !== undefined && !found.includes(run.link))
+      found.push(run.link);
+  return found;
+}
+
+/** Runs in their one form, or none when no run looks other than the
+ *  label. */
+function tidyRuns(runs: TextRun[]): TextRun[] | undefined {
+  const out = normalRuns(runs);
+  return out.some(hasRunStyle) ? out : undefined;
+}
+
+/** A node's link: its own, else the one link its label holds. A label's
+ *  link that becomes the node's is taken off its words, since the node's
+ *  link covers them. Where there are more links than one, the first is the
+ *  node's and the rest stay only on the words they were written on. */
+function nodeLink(r: PageReader, c: Cell, node: DiagramNode): void {
+  const own = readLink(r, c);
+  const links = labelLinks(r, c);
+  const all =
+    own === undefined ? links : [own, ...links.filter(l => l !== own)];
+  const first = all[0];
+  if (first === undefined) return;
+  node.link = first;
+  if (c.runs?.some(run => run.link === first))
+    c.runs = tidyRuns(
+      c.runs.map(run => {
+        if (run.link !== first) return run;
+        const out = { ...run };
+        delete out.link;
+        return out;
+      })
+    );
+  if (all.length > 1)
+    r.w.add(
+      'extra-links',
+      `${named(c)}: it has ${all.length} links${own === undefined ? ' in its label' : ', its own and in its label'}. The first is the node's link, and the others open only from the words they are on.`,
+      c.raw,
+      'info',
+      { count: all.length }
+    );
 }
 
 /** What a wrapper carries that the document cannot. */
@@ -1045,11 +1164,14 @@ function readFlips(c: Cell, node: DiagramNode): void {
 }
 
 /** The runs of a cell's label on its element, fitted to the label the
- *  element was given (cut, or joined with others, it may differ). */
+ *  element was given (cut, or joined with others, it may differ), with
+ *  their links mapped. */
 function withRuns(
+  r: PageReader,
   el: { label?: string; labelRuns?: TextRun[] },
   c: Cell
 ): void {
+  labelLinks(r, c);
   if (!c.runs || el.label === undefined) return;
   const runs = refitRuns(c.runs, el.label);
   if (runs) el.labelRuns = runs;
@@ -1077,8 +1199,7 @@ function readNode(r: PageReader, c: Cell): DiagramNode {
     if (Object.keys(style).length > 0) node.style = style;
     reportDropped(r, c, dropped);
     wrapperFeatures(r, c);
-    const link = readLink(r, c);
-    if (link) node.link = link;
+    nodeLink(r, c, node);
     return node;
   }
   const { name, row } = shapeOf(c.style);
@@ -1139,8 +1260,7 @@ function readNode(r: PageReader, c: Cell): DiagramNode {
   if (Object.keys(style).length > 0) node.style = style;
   reportDropped(r, c, dropped);
   wrapperFeatures(r, c);
-  const link = readLink(r, c);
-  if (link) node.link = link;
+  nodeLink(r, c, node);
   return node;
 }
 
@@ -1230,10 +1350,14 @@ function readGroup(r: PageReader, c: Cell): DiagramGroup {
     if (hex(stroke) && hex(fill) && fill !== '#ffffff')
       dropped.push('the title band fill');
     if (hex(body)) style.fill = body;
+    // draw.io fades the title band, which the document does not fill.
+    const fade = readColor(c.style.values.get('gradientColor'));
+    if (fade && fade !== 'none') dropped.push('the gradient');
   } else {
     if (hex(stroke)) style.color = stroke;
     if (hex(fill)) style.fill = fill;
     else if (fill === 'none') style.fill = '#ffffff00';
+    fadeOf(r, c, style, dropped);
   }
   if (stroke === 'none') style.strokeWidth = 0;
   else {
@@ -1391,6 +1515,7 @@ function edgeLabels(
     // One label keeps its runs. Labels joined keep the line's own, fitted
     // to the joined text, and the others' looks are left out.
     const kept = list.length === 1 ? list[0] : list.find(k => k === c);
+    if (kept) labelLinks(r, kept);
     if (kept?.runs) {
       const runs = refitRuns(kept.runs, text);
       if (runs) out.runs[key] = runs;
@@ -1398,6 +1523,28 @@ function edgeLabels(
     if (list.some(k => k !== kept && k.runs)) r.formatting = true;
   }
   return out;
+}
+
+/** The ground a line's labels sit on (`labelBackgroundColor`): the line's
+ *  own, else the first its label cells give. `none` and draw.io's
+ *  `default` leave the theme's backing. The document holds one ground for
+ *  all of a line's labels, so a label cell that asks for another is
+ *  named in a `style-dropped` warning. */
+function labelGround(
+  r: PageReader,
+  c: Cell,
+  labelCells: Cell[]
+): HexColor | undefined {
+  const read = (cell: Cell): HexColor | undefined => {
+    const v = color(r, cell, 'labelBackgroundColor');
+    return v && v !== 'none' && v !== 'invalid' ? v : undefined;
+  };
+  const own = read(c);
+  const given = labelCells.map(read).filter(v => v !== undefined);
+  const ground = own ?? given[0];
+  if (ground && given.some(v => v !== ground))
+    reportDropped(r, c, ['the background of one of its labels']);
+  return ground;
 }
 
 function readEdge(
@@ -1510,6 +1657,17 @@ function readEdge(
   if (width !== undefined && width > 0)
     style.strokeWidth = Math.min(LIMITS.strokeWidth, width);
   textStyle(r, c, style, dropped);
+  const ground = labelGround(r, c, labelCells);
+  if (ground) style.labelFill = ground;
+  const jump = s.values.get('jumpStyle');
+  if (jump) {
+    const row = DRAWIO_JUMPS.find(j => j.drawio === jump);
+    if (row?.jumps !== 'none') style.jumps = row?.jumps ?? 'arc';
+    if (row?.fit !== 'exact') dropped.push('jumpStyle');
+    const size = readNumber(s.values.get('jumpSize'));
+    if (style.jumps && size !== undefined && size !== DRAWIO_JUMP_SIZE)
+      dropped.push('jumpSize');
+  }
   looks(s, style, false);
   if (Object.keys(style).length > 0) edge.style = style;
   reportDropped(r, c, dropped);

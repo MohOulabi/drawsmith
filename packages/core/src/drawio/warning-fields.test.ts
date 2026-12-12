@@ -39,11 +39,16 @@ describe('draw.io warnings', () => {
 
   it('carry the style keys left out, each once', async () => {
     const list = await warnings(
-      file(box('a', 'fontStyle=6;gradientColor=#ffffff;glass=1;'))
+      file(
+        box(
+          'a',
+          'fontStyle=6;gradientColor=#ffffff;gradientDirection=radial;glass=1;'
+        )
+      )
     );
     expect(list.find(w => w.code === 'style-dropped')).toMatchObject({
       id: 'a',
-      given: 'glass, gradientColor',
+      given: 'glass, gradientDirection',
     });
   });
 

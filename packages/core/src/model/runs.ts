@@ -96,6 +96,44 @@ export function normalRuns(runs: readonly TextRun[]): TextRun[] {
   return out;
 }
 
+/** Each character's run of `runs` with its text taken off, a character
+ *  that clings to the one before taking that one's. Every field of the run
+ *  is held, those this release does not know too. */
+function looksByCharacter(runs: readonly TextRun[]): Record<string, unknown>[] {
+  const text = runsText(runs);
+  const out: Record<string, unknown>[] = [];
+  for (const run of runs) {
+    const { text: own, ...look } = run as TextRun & Record<string, unknown>;
+    for (let k = 0; k < own.length; k++) {
+      const at = out.length;
+      out.push(at > 0 && clings(text, at) ? (out[at - 1] as never) : look);
+    }
+  }
+  return out;
+}
+
+/**
+ * True when runs `a` spell what runs `b` spell and give each character
+ * every field of the look `b` gives it, with the same value (`a` may give
+ * more). `b` undefined gives every character no look. The runs are read
+ * character by character, so it holds whatever form each list is in:
+ * runs joined or cut apart, marks on their own run or on the one before.
+ */
+export function runsCover(
+  a: readonly TextRun[],
+  b: readonly TextRun[] | undefined,
+  text: string
+): boolean {
+  if (runsText(a) !== text || (b && runsText(b) !== text)) return false;
+  if (!b) return true;
+  const have = looksByCharacter(a);
+  const want = looksByCharacter(b);
+  return want.every((look, i) => {
+    const got = have[i] as Record<string, unknown>;
+    return Object.keys(look).every(k => got[k] === look[k]);
+  });
+}
+
 /** Whether runs are in their one form, as `normalRuns` gives it. */
 export function isNormalRuns(runs: readonly TextRun[]): boolean {
   const n = normalRuns(runs);

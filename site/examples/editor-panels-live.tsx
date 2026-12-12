@@ -1,11 +1,7 @@
 'use client';
 
 import './page-answers-saves';
-import { coerceDoc } from '@drawsmith/core';
-import { DiagramEditor } from './editor-panels-guide/app/editor/diagram-editor';
-import doc from './ready-made-editor/lib/order-flow.json';
-
-const initialDoc = coerceDoc(doc).doc;
+import App from './editor-panels-guide/src/App';
 
 /** The ready-made editor with panels of your own, with its saves answered
  *  in the page. The box is held under the width at which the editor docks
@@ -14,7 +10,7 @@ const initialDoc = coerceDoc(doc).doc;
 export function EditorPanelsLive() {
   return (
     <div style={{ maxWidth: 700, marginInline: 'auto' }}>
-      <DiagramEditor initialDoc={initialDoc} />
+      <App />
     </div>
   );
 }

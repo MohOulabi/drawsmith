@@ -36,8 +36,8 @@ const select = async (id: string) => {
 };
 const START = 'event:1,event:2,event:3,event:4,event:5';
 
-const NODES = `[...document.querySelectorAll('#editor g.drawsmith-node[data-drawsmith-kind=node]')]`;
-const LINES = `document.querySelectorAll('#editor g.drawsmith-edge[data-drawsmith-kind=edge]').length`;
+const NODES = `[...document.querySelectorAll('#editor g[data-drawsmith-part=node][data-drawsmith-kind=node]')]`;
+const LINES = `document.querySelectorAll('#editor g[data-drawsmith-part=edge][data-drawsmith-kind=edge]').length`;
 /** Whether every event is drawn inside the editor's own box on screen. */
 const IN_VIEW = `(() => {
   const view = document.querySelector('#editor').getBoundingClientRect();

@@ -3,7 +3,12 @@ import type { DiagramFile } from '../file/types';
 import type { DiagramDoc } from '../model/types';
 import { here, readText } from '../schema/test-files';
 import { DRAWIO_WARNING_CODES, fromDrawio, fromDrawioFile } from '.';
-import { headsTable, routingsTable, shapesTable } from './docs-tables';
+import {
+  headsTable,
+  jumpsTable,
+  routingsTable,
+  shapesTable,
+} from './docs-tables';
 import { fixture } from './test-helpers';
 
 /** The docs site's reference page site/content/docs/reference/format-drawio-read.mdx. */
@@ -78,6 +83,7 @@ describe('the page on reading draw.io files', () => {
     expect(PAGE).toContain(shapesTable());
     expect(PAGE).toContain(headsTable());
     expect(PAGE).toContain(routingsTable());
+    expect(PAGE).toContain(jumpsTable());
   });
 
   it('lists every warning code, and no other', () => {

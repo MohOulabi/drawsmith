@@ -10,8 +10,9 @@
 // and said when the drag ends.
 
 import type { DiagramDoc, Id, Point, Rect } from '@drawsmith/core';
+import { turnRefusal } from '@drawsmith/core/document';
 import { lookup, rotate } from '@drawsmith/core/edit';
-import { normalAngle, toOwn, toPage, turnRefusal } from '@drawsmith/core/svg';
+import { normalAngle, toOwn, toPage } from '@drawsmith/core/svg';
 import { bentLineEnds } from '../boxes';
 import { DEFAULT_FEEL } from '../feel';
 import type { GestureOverlay, RotateHandle } from '../overlay';

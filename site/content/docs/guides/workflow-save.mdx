@@ -1,9 +1,12 @@
 ---
 title: Save a workflow to your server
 description: Keep every change to a workflow and its step settings on your own server, and open the saved workflow on every visit.
+hosts: [server, react]
 ---
 
-By the end of this page every change people make to the workflow, its steps' settings included, is saved to your server, and `/workflow` opens the saved workflow after a reload.
+By the end of this page every change people make to the workflow, its steps' settings included, is saved to your server, and your app opens the saved workflow after a reload.
+
+Saving needs your server, so this page leads with a Next.js app and the files that run on its server. The server's part is one small file of functions from a web `Request` to a `Response`, which any server that hands you a web request runs as it is. The same app made with Vite, which asks your server for the workflow from the browser, is under [In a Vite app](#in-a-vite-app).
 
 ## Is this the one you want?
 
@@ -12,7 +15,7 @@ By the end of this page every change people make to the workflow, its steps' set
 
 ## What you need
 
-This page starts from the files of [Show a run as it happens](/docs/guides/workflow-live). Take them from the example below if you have none yet.
+This page starts from the files of [Show a run as it happens](/docs/guides/workflow-live). Take them from the example below if you have none yet. In a Next.js app they sit as [The same app in Next.js](/docs/learn/nextjs) says, with `@drawsmith/workflow/run.css` imported in your root layout.
 
 ## Install
 
@@ -22,23 +25,27 @@ Nothing new.
 
 <Example name='workflow-save' />
 
-`app/api/workflow/route.ts` is new: it stores what the editor sends. `app/workflow/workflow-editor.tsx` sends each change, and `app/workflow/page.tsx` reads the saved workflow. `lib/workflow-store.ts` stands in for your database. The other files are as they were.
+`server/workflow.ts` is new: it answers the editor's requests and stores what it sends. `src/app/api/workflow/route.ts` is new: the route file that gives it the address `/api/workflow`. `src/workflow-editor.tsx` sends each change, and `src/app/page.tsx` reads the saved workflow. `server/workflow-store.ts` stands in for your database. The other files are as they were.
 
 ## Steps
 
-**1. Decide where the workflow lives.** Your server keeps one copy, and the page reads that copy. Here it is a JSON file, `.data/workflow.json`, read by <Lines example='workflow-save' file='lib/workflow-store.ts' mark='read' /> and written by <Lines example='workflow-save' file='lib/workflow-store.ts' mark='write' />. A workflow is plain JSON, steps' settings included, so your database can keep it as it is. Until anything is saved, `readWorkflow` gives back the order flow you started with.
+**1. Decide where the workflow lives.** Your server keeps one copy, and the page reads that copy. Here it is a JSON file, `.data/workflow.json`, read by <Lines example='workflow-save' file='server/workflow-store.ts' mark='read' /> and written by <Lines example='workflow-save' file='server/workflow-store.ts' mark='write' />. A workflow is plain JSON, steps' settings included, so your database can keep it as it is. Until anything is saved, `readWorkflow` gives back the order flow you started with.
 
-**2. Give the browser a door to it.** The editor runs in the browser, so it sends the workflow to a route, in <Lines example='workflow-save' file='app/api/workflow/route.ts' mark='route' />. Anything can arrive at a route, so `coerceDoc` repairs what came into a valid diagram before it is stored. It keeps each step's `meta.settings` as they are. A body that is not JSON gets a 400.
+**2. Give the browser a door to it.** The editor runs in the browser, so it sends the workflow to your server, in <Lines example='workflow-save' file='server/workflow.ts' mark='put' />. Anything can arrive there, so `coerceDoc` repairs what came into a valid diagram before it is stored. It keeps each step's `meta.settings` as they are. A body that is not JSON gets a 400. `GET`, in <Lines example='workflow-save' file='server/workflow.ts' mark='get' />, answers with the saved workflow, for an app that asks for it from the browser. The route file in <Lines example='workflow-save' file='src/app/api/workflow/route.ts' mark='route' /> answers `/api/workflow` with both.
 
-**3. Save when the workflow changes.** `onChange` is called after every change, undo and redo, in <Lines example='workflow-save' file='app/workflow/workflow-editor.tsx' mark='change' />. A change of settings in the panel is a change too. `save` waits half a second after the last change and sends the workflow once, in <Lines example='workflow-save' file='app/workflow/workflow-editor.tsx' mark='save' />. `fileState` shows "Saving", "Saved" or "Not saved" in the editor's top bar. `importButton={false}` leaves out the bar's Import, which would open any diagram over the workflow, and gives the bar room for those words.
+**3. Save when the workflow changes.** `onChange` is called after every change, undo and redo, in <Lines example='workflow-save' file='src/workflow-editor.tsx' mark='change' />. A change of settings in the panel is a change too. `save` waits half a second after the last change and sends the workflow once, in <Lines example='workflow-save' file='src/workflow-editor.tsx' mark='save' />. `fileState` shows "Saving", "Saved" or "Not saved" in the editor's top bar. `importButton={false}` leaves out the bar's Import, which would open any diagram over the workflow, and gives the bar room for those words.
 
-`onChange` also tells you when the editor places steps that have no places yet, as the order flow has none the first time. That is not an edit, so the handler skips it with `if (source !== 'layout')`. Opening `/workflow` then writes nothing. A run changes only marks, which are not part of the workflow, so a run saves nothing either.
+`onChange` also tells you when the editor places steps that have no places yet, as the order flow has none the first time. That is not an edit, so the handler skips it with `if (source !== 'layout')`. Opening the page then writes nothing. A run changes only marks, which are not part of the workflow, so a run saves nothing either.
 
-**4. Read the saved workflow on every visit.** The page reads it on your server and hands it to the editor, in <Lines example='workflow-save' file='app/workflow/page.tsx' mark='load' />. `connection()` tells Next.js to read it again on every visit, not once when the app is built. `Suspense` shows "Opening the workflow…" for the moment the read takes.
+**4. Read the saved workflow on every visit.** The page reads it on your server and hands it to the editor, in <Lines example='workflow-save' file='src/app/page.tsx' mark='load' />. `connection()` tells Next.js to read it again on every visit, not once when the app is built. `Suspense` shows "Opening the workflow…" for the moment the read takes. This page takes the place of `src/App.tsx`, which a Next.js app no longer renders.
+
+## The names used
+
+<Signature of='EditorRootProps.onChange' />
 
 ## Check it works
 
-1. Open `/workflow`. The bar at the top says "Saved".
+1. Start your app with `npm run dev` and open the address it prints. The bar at the top says "Saved".
 2. Click Take payment and change its Task under the canvas to "Charge the gift card", then press Enter. The bar says "Saving", then "Saved", and the card shows the new task.
 3. Reload the page. Take payment still says "Charge the gift card".
 4. Open `.data/workflow.json` in your app's folder. Take payment's node holds `"task": "Charge the gift card"` under `meta.settings`.
@@ -46,19 +53,37 @@ Nothing new.
 
 ## If it does not work
 
-- **The bar says "Not saved".** Your route could not store the workflow. Look at your server's log. On a host with no disk of its own, such as a serverless platform, replace `lib/workflow-store.ts` with your database.
+- **The bar says "Not saved".** Your server could not store the workflow. Look at your server's log. On a host with no disk of its own, such as a serverless platform, replace `server/workflow-store.ts` with your database.
 
 ## Options
 
-- **Check before you store.** Run `runStepRules(doc, RULES)` in the route, and answer with a 422 and the problems when there are any.
-- **Hand it to your engine.** Call `toEngine(doc)` from `workflow/to-engine.ts` in the route, and send the result to your engine beside storing the drawing. [Run a workflow](/docs/guides/workflow-run#hand-it-to-your-own-engine) explains it.
-- **Many workflows.** Put an id in the route's address and in each call to the store.
+- **Check before you store.** Run `runStepRules(doc, RULES)` in `PUT`, and answer with a 422 and the problems when there are any.
+- **Hand it to your engine.** Call `toEngine(doc)` from `src/workflow/to-engine.ts` in `PUT`, and send the result to your engine beside storing the drawing. [Run a workflow](/docs/guides/workflow-run#hand-it-to-your-own-engine) explains it.
+- **Many workflows.** Put an id in the address and in each call to the store.
 
 ## What this does not do
 
 - It does not handle two people editing one workflow at once. The last save wins.
-- It does not check who may save. Add your own check to the route before `writeWorkflow`.
+- It does not check who may save. Add your own check to `PUT` before `writeWorkflow`.
 - It saves no run. A run's marks are not part of the workflow.
+
+## In a Vite app
+
+The editor's files are the same in a React app made with Vite. Read this if your app is made with Vite and a server of yours answers its `/api` requests.
+
+- `src/App.tsx` asks your server for the saved workflow once, when the app loads, in <Lines example='workflow-save-vite' file='src/App.tsx' mark='read' />. React's `use()` waits for the answer inside `Suspense`, in <Lines example='workflow-save-vite' file='src/App.tsx' mark='load' />, so no effect is needed. A server that cannot answer stops the app, so a failed read is never saved over.
+- `src/main.tsx` is the one from [Show a run as it happens](/docs/guides/workflow-live), with the stylesheet that moves a flowing line.
+- `server/workflow.ts` and `server/workflow-store.ts` run as they are on your server. Answer `/api/workflow` with `GET` and `PUT` from `server/workflow.ts`. The route file and `src/app/page.tsx` are for Next.js alone.
+- While you develop, Vite's dev server passes `/api` on to your server, as [Add the ready-made editor to your app](/docs/guides/ready-made-editor) sets up in its `vite.config.ts`.
+
+<Example name='workflow-save-vite' />
+
+## You now have
+
+- `server/workflow.ts`, which answers `/api/workflow` with the saved workflow and stores what the editor sends.
+- `server/workflow-store.ts`, a stand-in for your database that keeps the workflow as JSON.
+- `src/workflow-editor.tsx`, an editor that saves each change and says so in its bar.
+- `src/app/page.tsx` in Next.js, or `src/App.tsx` in Vite, which opens the saved workflow.
 
 ## Reference used
 

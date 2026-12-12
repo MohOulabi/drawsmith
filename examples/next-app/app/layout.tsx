@@ -22,6 +22,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             <strong>Drawsmith</strong>
             <Link href='/'>On the server</Link>
             <Link href='/client'>In the browser</Link>
+            <Link href='/edit'>Edited</Link>
             <Link href='/static'>No script</Link>
           </nav>
           <ThemeSwitch />

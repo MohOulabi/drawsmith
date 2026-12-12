@@ -9,7 +9,7 @@ export * from './commands';
  *  @internal */
 export {
   boundsOf,
-  centre,
+  center,
   contains,
   grow,
   holds,
@@ -37,28 +37,11 @@ export {
 } from './model/as-region';
 /** Whether a port names one of the four sides. @internal */
 export { isSide } from './model/constants';
-/** How a document is edited: whether places count, which diagram's own
- *  commands and keys apply, whether bends can be set, whether a person
- *  places any node, and which directions it is drawn in. */
 /** How many elements are edited at once: each region read once, and the
  *  model that applies to a selection. @internal */
-export {
-  type DocDirections,
-  type DocEditing,
-  directionsOf,
-  type EditingModel,
-  editingOf,
-  editingReader,
-  modelOf,
-  placesByHand,
-} from './model/editing';
-/** The layout a document is laid out with: its own, the host's default
- *  for it, or the engine's choice. A layout picker shows this. */
+export { editingReader, modelOf } from './model/editing';
 /** Whether two default layouts say the same. @internal */
-export { layoutOf, sameDefaultLayout } from './model/layout-of';
-/** A row of a node, or one cell of it: what the store's `row` holds and
- *  the row commands act on. */
-export type { RowRef } from './model/rows';
+export { sameDefaultLayout } from './model/layout-of';
 /** Runs fitted to a new text of their label, as an update that sets only
  *  the label fits them: the looks stay on the text the two share. */
 export { refitRuns } from './model/runs';

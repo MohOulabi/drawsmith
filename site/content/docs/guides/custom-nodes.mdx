@@ -1,6 +1,8 @@
 ---
 title: Put your own React content in nodes
 description: Draw some nodes as cards, avatars or controls of your own with renderNode, size them for layout with nodeSize, and leave the rest to the library.
+layer: react
+hosts: [react]
 ---
 
 By the end of this page your diagram draws each service as a card with its owner and a Restart button, the person on call as an avatar, and every other node as the library draws it.
@@ -13,7 +15,7 @@ By the end of this page your diagram draws each service as a card with its owner
 
 ## What you need
 
-The app from [Show a diagram](/docs/learn/show-a-diagram).
+- A React app made with Vite, with React 19, as [Show a diagram](/docs/learn/show-a-diagram) sets up.
 
 ## Install
 
@@ -23,23 +25,31 @@ Nothing new.
 
 <Example name='cards-in-nodes' />
 
-Four files. `app/service-map.tsx`, its stylesheet and `app/services.json` are new. `app/page.tsx` replaces your home page.
+Five files. `src/App.tsx` replaces the one you have. `src/service-map.tsx`, its stylesheet `src/service-map.css` and `src/services.json` are new. In `src/main.tsx` you add the marked line, which loads the stylesheet with the diagram's own two.
 
 ## Steps
 
-**1. Keep your own data on the nodes.** The document's nodes carry what the cards show under `meta`, a place in each node for your own data, which the library keeps and never reads. `serviceOf` reads it back with a type, in <Lines example='cards-in-nodes' file='app/service-map.tsx' mark='meta' />. A node is one entry in the document, the JSON the diagram is made of. [What is a document?](/docs/learn/document) explains it.
+**1. Keep your own data on the nodes.** The document's nodes carry what the cards show under `meta`, a place in each node for your own data, which the library keeps and never reads. `serviceOf` reads it back with a type, in <Lines example='cards-in-nodes' file='src/service-map.tsx' mark='meta' />. A node is one entry in the document, the JSON the diagram is made of. [What is a document?](/docs/learn/document) explains it.
 
-**2. Return content for the nodes you want to change.** `renderNode` is given each node and returns what to draw in its box, in <Lines example='cards-in-nodes' file='app/service-map.tsx' mark='render' />. It chooses by anything the node holds: a service in `meta` gets a card, a `circle` gets an avatar. It returns `undefined` for the diamond and the store, so the library draws them as usual. The shape is still drawn under your content, so lines end on its edge and a click still reaches the node. `renderNode` is written outside the component, so it is the same function on every render. A new function on each render would draw every node again.
+**2. Return content for the nodes you want to change.** `renderNode` is given each node and returns what to draw in its box, in <Lines example='cards-in-nodes' file='src/service-map.tsx' mark='render' />. It chooses by anything the node holds: a service in `meta` gets a card, a `circle` gets an avatar. It returns `undefined` for the diamond and the store, so the library draws them as usual. The shape is still drawn under your content, so lines end on its edge and a click still reaches the node. `renderNode` is written outside the component, so it is the same function on every render. A new function on each render would draw every node again.
 
-**3. Tell layout how large each card is.** Layout places every node before anything is on the page, so it cannot measure your card. `nodeSize` gives the size instead, in <Lines example='cards-in-nodes' file='app/service-map.tsx' mark='size' />. A node it returns nothing for is sized by its words. Make the content fit the size you give, since the box does not grow to fit it.
+**3. Tell layout how large each card is.** Layout places every node before anything is on the page, so it cannot measure your card. `nodeSize` gives the size instead, in <Lines example='cards-in-nodes' file='src/service-map.tsx' mark='size' />. A node it returns nothing for is sized by its words. Make the content fit the size you give, since the box does not grow to fit it.
 
-**4. Let a control take its own clicks.** A press on your content goes to the node beneath it, so the view moves and a click reaches `onNodeClick`. A button must keep its clicks, so it carries `data-drawsmith-own-input`, in <Lines example='cards-in-nodes' file='app/service-map.tsx' mark='control' />. `Restart` is an ordinary component with state of its own. `renderNode` only returns it, so the component may use hooks.
+**4. Let a control take its own clicks.** A press on your content goes to the node beneath it, so the view moves and a click reaches `onNodeClick`. A button must keep its clicks, so it carries `data-drawsmith-own-input`, in <Lines example='cards-in-nodes' file='src/service-map.tsx' mark='control' />. `Restart` is an ordinary component with state of its own. `renderNode` only returns it, so the component may use hooks.
 
-**5. Hand both functions to `Diagram`.** <Lines example='cards-in-nodes' file='app/service-map.tsx' mark='props' /> gives the diagram your renderer and your sizes. The file starts with `'use client'`, since both are functions, which run in the browser.
+**5. Hand both functions to `Diagram`.** <Lines example='cards-in-nodes' file='src/service-map.tsx' mark='props' /> gives the diagram your renderer and your sizes. Both are functions, which run in the browser. The file starts with `'use client'` for Next.js, which reads it as a file that runs there. Vite ignores the line.
+
+**6. Load the cards' stylesheet with the others.** The cards take their look from `src/service-map.css`, loaded in <Lines example='cards-in-nodes' file='src/main.tsx' mark='styles' />. Stylesheets load from `src/main.tsx` only, so `App` and the files it imports stay the same in any app. Its classes, `.service-card` and `.person`, style nothing outside the diagram.
+
+## The names used
+
+<Signature of='DiagramProps.renderNode' />
+
+<Signature of='DiagramProps.nodeSize' />
 
 ## Check it works
 
-1. Start your app with `npm run dev` and open its home page.
+1. Start your app with `npm run dev` and open the address it prints.
 2. Checkout and Stock are cards with their owner. Sara is a circle with her role under her name. The diamond and the store look as they always do.
 3. Press **Restart** on the Stock card. It says "Restarting Stock", and the view does not move.
 4. Drag the diagram by a card. The view moves, as it does from anywhere else.
@@ -48,6 +58,7 @@ Four files. `app/service-map.tsx`, its stylesheet and `app/services.json` are ne
 ## If it does not work
 
 - **The cards are squeezed, and Restart presses against the bottom edge of its card.** `nodeSize` is not given to `Diagram`, so each node is as large as its words. Pass `nodeSize`, and return a size for every node you draw.
+- **The cards are plain words with no padding, and Restart is a grey browser button.** `src/service-map.css` is not loaded. Add the marked line to `src/main.tsx`.
 - **Pressing Restart does nothing.** The button lacks `data-drawsmith-own-input`, so the press goes to the node beneath it and the button never hears it. Add the attribute.
 
 ## Options
@@ -65,6 +76,12 @@ Four files. `app/service-map.tsx`, its stylesheet and `app/services.json` are ne
 - Your content runs only in the browser. `ServerDiagram`, `StaticDiagram`, an SVG from `renderDiagram` and every PNG export draw such nodes as their plain shape and words, in the boxes `nodeSize` gives. For a look that must be in every picture, draw it with [your own shapes](/docs/guides/custom-shapes).
 - A backdrop, a node drawn beneath the lines, is never given content, since your content lies above the whole drawing and would hide the lines.
 - From far away, when nodes are a few pixels across, content is hidden and the plain shape is drawn, as [Large diagrams](/docs/guides/large-diagrams) explains.
+
+## You now have
+
+- `src/services.json`, a document whose nodes carry your own data under `meta`.
+- `src/service-map.tsx`, a diagram that draws services as cards with a working Restart button, the person on call as an avatar, and the rest as the library draws them.
+- `src/service-map.css`, loaded from `src/main.tsx`, which colours the cards from the diagram's own variables.
 
 ## Reference used
 

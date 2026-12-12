@@ -1,6 +1,7 @@
 ---
 title: Control which steps can connect
 description: Refuse lines your workflow does not allow, with the reason shown, by typing what each step gives and takes, and list the problems in a drawing before a run starts.
+hosts: [react]
 ---
 
 By the end of this page your workflow builder refuses a line that makes no sense, and says why under it. It lists what is wrong with the drawing under the canvas, and will not run until it is fixed.
@@ -14,6 +15,8 @@ By the end of this page your workflow builder refuses a line that makes no sense
 
 This page starts from the files of [Define the steps people can add](/docs/guides/workflow-steps). Take them from the example below if you have none yet.
 
+Using Next.js? The files are the same. [The same app in Next.js](/docs/learn/nextjs) says where they go.
+
 ## Install
 
 Nothing new.
@@ -22,21 +25,29 @@ Nothing new.
 
 <Example name='workflow-connections' />
 
-`workflow/step-types.ts` changes: some ports say what they give and take, the condition's outs are required, and the rules are listed. `app/workflow/problems.tsx` is new: the list under the canvas. `app/workflow/run-controls.tsx` refuses to run while there are problems, and `app/workflow/workflow-editor.tsx` puts the list in. The other files are as they were.
+`src/workflow/step-types.ts` changes: some ports say what they give and take, the condition's outs are required, and the rules are listed. `src/problems.tsx` is new: the list under the canvas. `src/run-controls.tsx` refuses to run while there are problems, and `src/workflow-editor.tsx` puts the list in. `src/App.tsx` and the other files are as they were.
 
 ## Steps
 
 **1. Know what the step types refuse already.** The step types' rule, `stepTypes.canConnect`, which the editor has had since the first page, answers for every line while it is drawn. In this order, it refuses a line from a [step](/docs/learn/glossary#step) to itself, a line into a step with no [ins](/docs/learn/glossary#ins-and-outs), a line out of a step with no outs, a line that goes from an in or to an out, and a line into or out of a port that holds its `maxEdges` lines. Each refusal is drawn under the line, in words. The editor asks the same rule when an end of a line is moved and for every command that joins two steps, so a button of yours that joins them is off when the line would be refused.
 
-**2. Type what each port gives and takes.** A type is a word you choose. An out's `type` is what it gives, and an in's `accepts` is what it takes. In <Lines example='workflow-connections' file='workflow/step-types.ts' mark='condition' />, a stock check accepts an `order`, which a trigger gives. An action gives `paid`, so a paid order cannot go back into a stock check. A port with neither fits anything.
+**2. Type what each port gives and takes.** A type is a word you choose. An out's `type` is what it gives, and an in's `accepts` is what it takes. In <Lines example='workflow-connections' file='src/workflow/step-types.ts' mark='condition' />, a stock check accepts an `order`, which a trigger gives. An action gives `paid`, so a paid order cannot go back into a stock check. A port with neither fits anything.
 
 **3. Say what must be there.** `required: true` on an out means a line must leave by it. The condition's yes and no are both required, so a stock check with a branch missing is found before a run.
 
-**4. List the rules.** A **rule** reads the whole drawing and reports what is wrong, and never changes it. The step types bring two in `stepTypes.pack.rules`: a step no start reaches, and a required port with no line. `hasStart(stepTypes)` adds a third: a workflow with no trigger. They are listed in <Lines example='workflow-connections' file='workflow/step-types.ts' mark='rules' />.
+**4. List the rules.** A **rule** reads the whole drawing and reports what is wrong, and never changes it. The step types bring two in `stepTypes.pack.rules`: a step no start reaches, and a required port with no line. `hasStart(stepTypes)` adds a third: a workflow with no trigger. They are listed in <Lines example='workflow-connections' file='src/workflow/step-types.ts' mark='rules' />.
 
-**5. Show the problems.** `runStepRules` runs the rules and gives one problem each, with its sentence and the step it is about. In <Lines example='workflow-connections' file='app/workflow/problems.tsx' mark='find' /> it runs again on every change, since `useDoc` gives the drawing as it is now. Each problem is a button that selects its step, in <Lines example='workflow-connections' file='app/workflow/problems.tsx' mark='list' />.
+**5. Show the problems.** `runStepRules` runs the rules and gives one problem each, with its sentence and the step it is about. In <Lines example='workflow-connections' file='src/problems.tsx' mark='find' /> it runs again on every change, since `useDoc` gives the drawing as it is now. Each problem is a button that selects its step, in <Lines example='workflow-connections' file='src/problems.tsx' mark='list' />.
 
-**6. Refuse to run a broken workflow.** The runner checks no rule itself. So the Run button runs the rules first and stops when there are problems, in <Lines example='workflow-connections' file='app/workflow/run-controls.tsx' mark='refuse' />.
+**6. Refuse to run a broken workflow.** The runner checks no rule itself. So the Run button runs the rules first and stops when there are problems, in <Lines example='workflow-connections' file='src/run-controls.tsx' mark='refuse' />.
+
+## The names used
+
+<Signature of='StepOut.type' entry='@drawsmith/workflow' />
+
+<Signature of='StepIn.accepts' entry='@drawsmith/workflow' />
+
+<Signature of='StepOut.required' entry='@drawsmith/workflow' />
 
 ## The reasons
 
@@ -56,7 +67,7 @@ Give your own sentences in `labels.refusals` on `defineSteps`, and your own word
 
 ## Check it works
 
-1. Open `/workflow`. Under the canvas it says "No problems found."
+1. Start your app with `npm run dev` and open the address it prints. Under the canvas it says "No problems found."
 2. Hover Take payment, and drag from the point on its right to Stock check. The line is drawn dashed in red, with "in on Stock check does not take what done gives." under it. Let go, and no line is made.
 3. Click the line from Stock check to Order cancelled and press Delete. Under the canvas it now says "Stock check has no line at no." and "Nothing reaches Order cancelled."
 4. Press Run. The line beside it says "Fix the problems below before you run it."
@@ -74,7 +85,7 @@ Give your own sentences in `labels.refusals` on `defineSteps`, and your own word
 - **No loops at all.** Pass `loops: 'none'` to `defineSteps`, and a line that would close a loop is refused with `loop`.
 - **A rule of your own on lines.** Ask `stepTypes.canConnect` first, then your own question. `findLoop(doc, from, to, { passes })` from `@drawsmith/workflow` gives the steps a new line would close a loop through, so you can allow only a loop that passes a wait step.
 - **A rule of your own on the drawing.** A `StepRule` is a `custom:` name and a `check` that returns problems, each with a `path`, a `code`, a `message` and the `step` it is about. Add it to `RULES`.
-- **The same rules on your server.** The step types and rules need no page. Run `runStepRules` in your route before you store or run a workflow. The command line's `check` takes them too.
+- **The same rules on your server.** The step types and rules need no page. Run `runStepRules` on your server before you store or run a workflow. The command line's `check` takes them too.
 
 ## What this does not do
 
@@ -88,6 +99,12 @@ Give your own sentences in `labels.refusals` on `defineSteps`, and your own word
 - [`runStepRules` and `hasStart`](/docs/reference/workflow/steps#runStepRules)
 - [`findLoop`](/docs/reference/workflow/steps#findLoop)
 - [`useDoc`](/docs/reference/react-edit/hooks#useDoc)
+
+## You now have
+
+- `src/workflow/step-types.ts`, with ports that say what they give and take, and the rules of the workflow.
+- `src/problems.tsx`, the list of problems under the canvas, each one a button that selects its step.
+- `src/run-controls.tsx`, a Run button that refuses while there are problems.
 
 ## Next
 

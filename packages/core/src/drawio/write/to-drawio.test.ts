@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ARROW_HEADS, BUILTIN_SHAPES } from '../../model/constants';
 import type { DiagramDoc, DiagramNode } from '../../model/types';
-import { createTheme, DEFAULT_THEME, type IconSet } from '../../svg';
+import type { IconSet } from '../../svg/icons';
+import { createTheme, DEFAULT_THEME } from '../../theme';
 import { type DrawioImported, fromDrawio } from '..';
 import { DRAWIO_HEADS, writeHead, writeShape } from '../tables';
 import { DRAWIO_FIXTURES, fixture } from '../test-helpers';
@@ -879,5 +880,94 @@ describe('what is said to be lost', () => {
         said.some(m => m.includes(what)),
         what
       ).toBe(true);
+  });
+});
+
+describe('a fill that fades into a second colour', () => {
+  const doc: DiagramDoc = {
+    version: 1,
+    groups: [
+      {
+        id: 'zone',
+        label: 'Zone',
+        style: {
+          fill: '#fef3c7',
+          gradient: '#fecaca',
+          gradientDirection: 'right',
+        },
+      },
+    ],
+    nodes: [
+      {
+        id: 'down',
+        group: 'zone',
+        style: { fill: '#dae8fc', gradient: '#7ea6e0' },
+      },
+      {
+        id: 'up',
+        style: { fill: 'sky', gradient: 'violet', gradientDirection: 'top' },
+      },
+      {
+        id: 'left',
+        style: {
+          fill: '#dae8fc',
+          gradient: '#7ea6e0',
+          gradientDirection: 'left',
+        },
+      },
+      {
+        id: 'clear',
+        style: { fill: '#dae8fc80', gradient: '#7ea6e0' },
+      },
+      { id: 'soft', style: { gradient: '#7ea6e0' } },
+    ],
+    edges: [],
+  };
+
+  it('writes gradientColor and the side it reaches', async () => {
+    const written = await toDrawio(doc);
+    const c = cells(written.text);
+    expect(styleOf(c.get('down')).get('gradientColor')).toBe('#7ea6e0');
+    expect(styleOf(c.get('down')).has('gradientDirection')).toBe(false);
+    expect(styleOf(c.get('up')).get('gradientDirection')).toBe('north');
+    expect(styleOf(c.get('up')).get('gradientColor')).toBe(
+      DEFAULT_THEME.light.palette.violet
+    );
+    expect(styleOf(c.get('left')).get('gradientDirection')).toBe('west');
+    expect(styleOf(c.get('zone')).get('gradientDirection')).toBe('east');
+    // A node with no fill of its own starts from the colour drawn.
+    expect(styleOf(c.get('soft')).get('fillColor')).toMatch(/^#[0-9a-f]{6}$/);
+    expect(styleOf(c.get('soft')).get('gradientColor')).toBe('#7ea6e0');
+    // One opacity for both colours, said once.
+    expect(
+      written.warnings.filter(
+        w => w.id === 'clear' && w.message.includes('second colour')
+      )
+    ).toHaveLength(1);
+  });
+
+  it('reads back as written', async () => {
+    const written = await toDrawio(doc, { themeColors: false });
+    const read = await fromDrawio(written.text);
+    if (read.status !== 'ok') throw new Error(read.status);
+    const style = (id: string) =>
+      read.doc.nodes.find(n => n.id === id)?.style ?? {};
+    expect(style('down')).toMatchObject({
+      fill: '#dae8fc',
+      gradient: '#7ea6e0',
+    });
+    expect(style('up')).toMatchObject({
+      gradient: DEFAULT_THEME.light.palette.violet,
+      gradientDirection: 'top',
+    });
+    expect(style('left').gradientDirection).toBe('left');
+    expect(style('clear')).toMatchObject({
+      fill: '#dae8fc80',
+      gradient: '#7ea6e080',
+    });
+    expect(read.doc.groups?.find(g => g.id === 'zone')?.style).toMatchObject({
+      gradient: '#fecaca',
+      gradientDirection: 'right',
+    });
   });
 });

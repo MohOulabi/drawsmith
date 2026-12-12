@@ -2,6 +2,7 @@
  * A document to Mermaid text.
  */
 
+import { isTimelineDoc } from '../../model/timeline';
 import type { DiagramDoc } from '../../model/types';
 import type { DrawingOptions } from '../../svg/drawing-options';
 import { fitsArchitecture, writeArchitecture } from './architecture';
@@ -18,7 +19,7 @@ import { writeMindmap } from './mindmap';
 import { writeRequirement } from './requirement';
 import { writeSequence } from './sequence';
 import { writeState } from './state';
-import { isTimelineDoc, writeTimeline } from './timeline';
+import { writeTimeline } from './timeline';
 
 /** The Mermaid types a document can be written as. */
 export const MERMAID_WRITE_TYPES = [
@@ -65,6 +66,23 @@ export interface ToMermaidResult {
    *  the answer's `node_3` is known as `node:3`. Absent when every id is
    *  written as it is. */
   names?: Record<string, string>;
+  /** What of the document the text leaves out, from the write itself: the
+   *  basis on which one type is weighed against another. A field that only
+   *  says how a diagram of this type is shown, which the type has no word
+   *  for (a board's reading direction), is warned of and not counted. */
+  leftOut: MermaidLeftOut;
+}
+
+/** What one write of `toMermaid` leaves out of the document. Nothing in
+ *  either list means the text holds the whole document as Mermaid can say
+ *  it. */
+export interface MermaidLeftOut {
+  /** The id of each element the text does not hold, in the order found. */
+  readonly elements: readonly string[];
+  /** Each kind of field the text does not hold, once, in the words its
+   *  `dropped` warning names it by (`A position`, `Host data (meta)`), in
+   *  the order found. */
+  readonly fields: readonly string[];
 }
 
 /** A writer: the document, its warnings, and the class carrying a host's
@@ -272,6 +290,31 @@ function namesOf(notes: Notes): Pick<ToMermaidResult, 'names'> {
   return notes.names.size > 0 ? { names: Object.fromEntries(notes.names) } : {};
 }
 
+/** The ids of every element of what was given as a document, read with
+ *  care, since it may not be one. */
+function idsOf(doc: DiagramDoc): string[] {
+  try {
+    return [...doc.nodes, ...(doc.edges ?? []), ...(doc.groups ?? [])].map(
+      e => e.id
+    );
+  } catch {
+    return [];
+  }
+}
+
+function leftOutOf(notes: Notes): MermaidLeftOut {
+  const elements: string[] = [];
+  const fields = new Set<string>();
+  // A field is lost under `dropped <what>`, or as a warning's own key.
+  for (const key of notes.lost) {
+    const [code, , message] = key.split('\u0000');
+    if (key.startsWith('dropped ')) fields.add(key.slice(8));
+    else if (code === 'dropped') fields.add(message as string);
+    else if (code !== 'internal-error') elements.push(key);
+  }
+  return { elements, fields: [...fields] };
+}
+
 /** Writes `doc` as `type`, or as the type chosen for it when none is
  *  given; `asked` says the caller named the type. */
 function write(
@@ -310,6 +353,7 @@ function write(
       text,
       warnings: notes.list,
       ...namesOf(notes),
+      leftOut: leftOutOf(notes),
       lost: notes.lost,
     };
   } catch (error) {
@@ -317,10 +361,12 @@ function write(
       'internal-error',
       `The writer failed: ${error instanceof Error ? error.message : String(error)}.`
     );
+    // A write that failed holds nothing of the document.
     return {
       type,
       text: `${type === 'flowchart' ? 'flowchart' : type}\n`,
       warnings: notes.list,
+      leftOut: { elements: idsOf(doc), fields: [] },
       lost: notes.lost,
     };
   }
@@ -378,9 +424,14 @@ export function toMermaid(
   if (scope) {
     const out = write(scope.doc, options, undefined, false);
     const first = scope.outside[0];
+    out.leftOut = {
+      elements: [...out.leftOut.elements, ...scope.outside],
+      fields: out.leftOut.fields,
+    };
     if (first !== undefined)
       out.warnings.push({
         code: 'skipped',
+        severity: 'warning',
         message: `Only the ${out.type === 'mindmap' ? 'mind map' : 'sequence diagram'} is written: ${scope.outside.length === 1 ? `"${first}", which lies outside it, is not written` : `${scope.outside.length} elements outside it, the first "${first}", are not written`}.`,
         id: first,
       });
@@ -395,6 +446,7 @@ export function toMermaid(
     else
       out.warnings.push({
         code: 'written-as',
+        severity: 'warning',
         message: `The document was read from a ${read} diagram and now holds what one cannot say; it is written as a ${out.type} diagram.`,
       });
   }

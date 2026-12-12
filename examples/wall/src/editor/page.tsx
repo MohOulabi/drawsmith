@@ -1,4 +1,4 @@
-import type { Theme } from '@drawsmith/core/svg';
+import type { Theme } from '@drawsmith/core/theme';
 import { pngExporter } from '@drawsmith/export/browser';
 import {
   PDF_PAPER_WORDS,

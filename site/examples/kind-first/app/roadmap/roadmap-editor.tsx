@@ -9,8 +9,8 @@ const KINDS = [roadmap];
 
 export function RoadmapEditor() {
   return (
-    <div style={{ height: 460 }}>
-      {/* [!mark editor:9] */}
+    <div style={{ height: 700 }}>
+      {/* [!mark editor:10] */}
       <Editor
         defaultDoc={plan}
         kinds={KINDS}
@@ -18,6 +18,7 @@ export function RoadmapEditor() {
         templates={null}
         lists={false}
         minimap={false}
+        compact // [!note compact keeps the lists and the inspector shut until their buttons open them, so the drawing has the column's width.]
         pressToPan // [!note Leaves the wheel to the page until someone presses the canvas. A full-page editor drops it.]
       />
     </div>

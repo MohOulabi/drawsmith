@@ -63,12 +63,12 @@ describe('a picture with backdrops', () => {
     const m = p.move(away);
     expect([...m.over]).toEqual(['ab']);
     p.redraw(new Set([...m.ids, ...m.over]));
-    expect(backing(p.scene.items)).toBe('var(--drawsmith-bg)');
+    expect(backing(p.scene.items)).toBe('var(--drawsmith-background)');
     // What a full build of the moved geometry gives.
     const full = buildScene(away, p.measured, p.geometry as Geometry, {
       shapes,
     });
-    expect(backing(full.items)).toBe('var(--drawsmith-bg)');
+    expect(backing(full.items)).toBe('var(--drawsmith-background)');
     const back = p.move(DOC);
     expect([...back.over]).toEqual(['ab']);
     p.redraw(new Set([...back.ids, ...back.over]));

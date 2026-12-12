@@ -9,8 +9,9 @@ import { addSibling, moveSibling } from './tree';
 
 const BOX = { w: 138, h: 56 };
 
-/** A user journey placed as the tree layout places one: three stages
- *  202 apart, each over one touchpoint card 100 below it. */
+/** A row of trees placed as the tree layout places one: three roots 202
+ *  apart, each over one card 100 below it, as a user journey was once
+ *  drawn. */
 function journey(rtl = false): DiagramDoc {
   const x = (c: number) => (rtl ? (2 - c) * 202 : c * 202);
   return doc({
@@ -43,51 +44,6 @@ function journey(rtl = false): DiagramDoc {
     })),
   });
 }
-
-/** A timeline: a title, then two periods, each with two events chained
- *  one under another on dashed lines with no heads. */
-const TIMELINE = doc({
-  kind: 'free',
-  layout: 'tree',
-  nodes: [
-    { id: 'title', label: 'Timeline', shape: 'text', x: -202, y: 0, ...BOX },
-    ...[0, 1].flatMap(p => [
-      {
-        id: `period:${p}`,
-        label: 'Period',
-        shape: 'rect',
-        x: p * 202,
-        y: 0,
-        ...BOX,
-      },
-      ...[0, 1].map(k => ({
-        id: `event:${p * 2 + k}`,
-        label: 'Event',
-        shape: 'round',
-        style: { color: 'teal' },
-        x: p * 202,
-        y: (k + 1) * 100,
-        ...BOX,
-      })),
-    ]),
-  ],
-  edges: [0, 1].flatMap(p => [
-    {
-      id: `l${p}a`,
-      from: `period:${p}`,
-      to: `event:${p * 2}`,
-      toHead: 'none',
-      dash: true,
-    },
-    {
-      id: `l${p}b`,
-      from: `event:${p * 2}`,
-      to: `event:${p * 2 + 1}`,
-      toHead: 'none',
-      dash: true,
-    },
-  ]),
-});
 
 /** An org chart from the top: a lead over two managers, one with two
  *  reports. */
@@ -186,59 +142,6 @@ describe('a new stage of a user journey', () => {
     expect(node(left.doc, 'n1')).toMatchObject({ x: 202 });
     expect(node(left.doc, 'section:1')).toMatchObject({ x: 404 });
     undoable(journey(), addConnectedNode, { id: 'task:1', side: 'right' }, []);
-  });
-});
-
-describe('the next event of a timeline', () => {
-  it('a point on the last event adds the next one under it, on a line like the others', () => {
-    const r = pure(TIMELINE, addConnectedNode, {
-      id: 'event:1',
-      side: 'bottom',
-    });
-    expect(node(r.doc, 'n1')).toEqual({
-      id: 'n1',
-      shape: 'round',
-      style: { color: 'teal' },
-      x: 0,
-      y: 300,
-    });
-    expect(r.doc.edges.find(e => e.to === 'n1')).toEqual({
-      id: 'e1',
-      from: 'event:1',
-      to: 'n1',
-      toHead: 'none',
-      dash: true,
-    });
-  });
-
-  it('a point on an event in the middle puts the new one next in the chain', () => {
-    const r = pure(TIMELINE, addConnectedNode, {
-      id: 'event:0',
-      side: 'bottom',
-    });
-    expect(kids(r.doc)['event:0']).toEqual(['n1']);
-    expect(kids(r.doc).n1).toEqual(['event:1']);
-    expect(node(r.doc, 'n1')).toMatchObject({ x: 0, y: 200 });
-    expect(node(r.doc, 'event:1')).toMatchObject({ x: 0, y: 300 });
-    undoable(TIMELINE, addConnectedNode, { id: 'event:0', side: 'bottom' }, []);
-  });
-
-  it('a point beside a period adds a period with its first event', () => {
-    const r = pure(TIMELINE, addConnectedNode, {
-      id: 'period:1',
-      side: 'right',
-    });
-    expect(node(r.doc, 'n1')).toMatchObject({ shape: 'rect', x: 404, y: 0 });
-    expect(node(r.doc, 'n2')).toMatchObject({
-      shape: 'round',
-      label: '',
-      x: 404,
-      y: 100,
-    });
-    expect(r.doc.edges.find(e => e.to === 'n2')).toMatchObject({
-      dash: true,
-      toHead: 'none',
-    });
   });
 });
 

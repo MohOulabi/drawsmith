@@ -1,6 +1,7 @@
 ---
 title: Arabic and right to left
 description: Draw the order flow in Arabic, laid out from the right, and put the ready-made editor in Arabic with its columns, menus and arrow keys reading from the right.
+hosts: [react]
 ---
 
 By the end of this page the order flow is in Arabic and runs from right to left, and the ready-made editor speaks Arabic, with its rail on the right and every word, menu and key following.
@@ -12,12 +13,12 @@ By the end of this page the order flow is in Arabic and runs from right to left,
 
 ## What you need
 
-- The app from [Use a document](/docs/learn/use-a-document), with `app/order-flow.tsx` and `app/order-flow.json`.
-- For the editor part, the editor from [Add the ready-made editor to your app](/docs/guides/ready-made-editor), with `app/editor/diagram-editor.tsx`. Leave that file out if you do not use it.
+- The app from [Use a document](/docs/learn/use-a-document): a React app made with Vite, with `src/order-flow.tsx` and `src/order-flow.json`.
+- For the editor part, the editor from [Add the ready-made editor to your app](/docs/guides/ready-made-editor), whose `src/App.tsx` holds `Editor`. Leave that file out if you do not use it.
 
 ## Install
 
-The diagram needs nothing new. `@drawsmith/core/fonts.css`, which your layout already loads, carries Arabic letters.
+The diagram needs nothing new. `@drawsmith/core/fonts.css`, which your `src/main.tsx` already loads, carries Arabic letters.
 
 The ready-made editor's Arabic words for its buttons, panels and templates came with it. The engine's own Arabic words are one more file, `editor-engine-labels-ar`, which `whole-editor` does not bring, so an editor in English copies none of them. Copy it in with the same command you used for the editor:
 
@@ -25,37 +26,37 @@ The ready-made editor's Arabic words for its buttons, panels and templates came 
 npx shadcn@latest add @lineweight/editor-engine-labels-ar
 ```
 
-It writes `components/lineweight/editor/engine-labels-ar.ts`.
+It writes `src/components/lineweight/editor/engine-labels-ar.ts`.
 
 ## The example
 
 <Example name='rtl' />
 
-Three files change. In your own `app/layout.tsx`, set `lang='ar'` and `dir='rtl'` on the `<html>` element, so the whole app reads from the right. The example does the same round the preview.
+Three files change. In your own `index.html`, set `lang="ar"` and `dir="rtl"` on the `<html>` element, so the whole app reads from the right. In Next.js, set them on `<html>` in your root layout. The example does the same round the preview.
 
 ## Steps
 
-**1. Write the labels in Arabic.** In `app/order-flow.json` every label is Arabic. Nothing else is needed for them. The engine measures each label in the font it is drawn in, Arabic letters included, so every box fits its words. It finds the direction of each line from its words, so a line that mixes Arabic with a number or a Latin name keeps the right order.
+**1. Write the labels in Arabic.** In `src/order-flow.json` every label is Arabic. Nothing else is needed for them. The engine measures each label in the font it is drawn in, Arabic letters included, so every box fits its words. It finds the direction of each line from its words, so a line that mixes Arabic with a number or a Latin name keeps the right order.
 
 **2. Lay the flow out from the right.** `"direction": "RL"` in the document puts the first stage on the right and runs the lines to the left. Other diagrams follow it too: a mind map's first branches grow to the left, and a sequence diagram puts its first lifeline on the right.
 
-**3. Say what the diagram is, in Arabic.** `title` on `Diagram` is what a screen reader says the diagram is, so it is Arabic too, in <Lines example='rtl' file='app/order-flow.tsx' mark='title' />.
+**3. Say what the diagram is, in Arabic.** `title` on `Diagram` is what a screen reader says the diagram is, so it is Arabic too, in <Lines example='rtl' file='src/order-flow.tsx' mark='title' />.
 
-**4. Turn the editor round.** `dir='rtl'` on `Editor`, in <Lines example='rtl' file='app/editor/diagram-editor.tsx' mark='editor' />. The rail and the lists move to the right, the inspector to the left, menus open the other way, and the arrow keys move the way the reader sees. The editor does not read the page's direction, so it needs `dir` even inside a page that is already right to left.
+**4. Turn the editor round.** `dir='rtl'` on `Editor`, in <Lines example='rtl' file='src/App.tsx' mark='editor' />. The rail and the lists move to the right, the inspector to the left, menus open the other way, and the arrow keys move the way the reader sees. The editor does not read the page's direction, so it needs `dir` even inside a page that is already right to left.
 
-**5. Give the editor its Arabic words.** The editor has two dictionaries, imported in <Lines example='rtl' file='app/editor/diagram-editor.tsx' mark='import' />. `editorLabels` takes the interface's words: buttons, panels and dialogs. `labels` takes the engine's words: what the canvas says to a screen reader, and the names of commands in the history and the command palette. `templates` takes the starting diagrams the template dialog offers, here the Arabic ones.
+**5. Give the editor its Arabic words.** The editor has two dictionaries, imported in <Lines example='rtl' file='src/App.tsx' mark='import' />. `editorLabels` takes the interface's words: buttons, panels and dialogs. `labels` takes the engine's words: what the canvas says to a screen reader, and the names of commands in the history and the command palette. `templates` takes the starting diagrams the template dialog offers, here the Arabic ones.
 
-**6. Put your own words in Arabic too.** The bar shows `fileName` and `fileState` as they are, so they are your words to translate, in <Lines example='rtl' file='app/editor/diagram-editor.tsx' mark='words' />.
+**6. Put your own words in Arabic too.** The bar shows `fileName` and `fileState` as they are, so they are your words to translate, in <Lines example='rtl' file='src/App.tsx' mark='words' />.
 
 ## Check it works
 
-1. Start your app with `npm run dev` and open `/`.
+1. Start your app with `npm run dev` and open the address it prints. Show `OrderFlow` from `src/order-flow.tsx` for the diagram, as [Use a document](/docs/learn/use-a-document) does.
 2. السلة is on the right and تم الطلب on the left. Every label fits its box.
-3. Open `/editor`. The rail is on the right, the inspector on the left, and the bar says مسار الطلب and تم الحفظ.
-4. Select Cart. The inspector on the left names it, and every field is labelled in Arabic. The stages keep their English names: the editor opens the diagram your store holds, and step 1 changed only `app/order-flow.json`.
-5. Press the left arrow key. Cart moves a step to the left on screen, and the history list says نقل Cart.
+3. Show the editor from `src/App.tsx`. The rail is on the right, the inspector on the left, and the bar says مسار الطلب and تم الحفظ.
+4. Select السلة. The inspector on the left names it, and every field is labelled in Arabic. The editor opens `src/order-flow.json`, so its stages are the Arabic ones of step 1.
+5. Press the left arrow key. السلة moves a step to the left on screen, and the history list says نقل السلة.
 
-The steps at `/editor` are for the editor at full size in your app. In a box narrower than 720 pixels, as the preview on this page is, the bar shows تم الحفظ under the file's name, and the lists and the inspector open over the canvas from the last button of the rail and of the bar.
+These steps are for the editor at full size in your app. In a box narrower than 720 pixels, as the preview on this page is, the bar shows تم الحفظ under the file's name, and the lists and the inspector open over the canvas from the last button of the rail and of the bar.
 
 ## If it does not work
 
@@ -75,6 +76,11 @@ The steps at `/editor` are for the editor at full size in your app. In a box nar
 - It does not turn a diagram round by itself. A document drawn left to right stays so in an Arabic app until its `direction` says `RL`.
 - It does not translate your labels. The engine draws the words the document holds.
 - The fonts carry Arabic and Latin letters, not Chinese, Japanese or Korean. Those draw in the reader's own fonts on screen, and need a font of yours in a PNG.
+
+## You now have
+
+- The order flow in Arabic, laid out from the right, with an Arabic title for screen readers.
+- The ready-made editor turned round, with its words and yours in Arabic.
 
 ## Reference used
 

@@ -11,39 +11,112 @@ it.
 
 ## An example's files
 
-A small example is one file, or a few, in `site/examples`, listed in
-`site/examples/index.ts` under the name a page gives `<Example>`. The
-files it imports from `site/examples` are shown after it on their own.
+A small example is one file, or a few, in `site/examples`, listed under
+the name a page gives `<Example>`. The files it imports from
+`site/examples` are shown after it on their own.
+
+Entries live in one file per part of the docs, so that people working on
+different parts never edit the same file: `learn-guides.ts`,
+`show-guides.ts`, `files-guides.ts`, `editor-guides.ts`, `kit-guides.ts`,
+`layout-guides.ts` and `kind-guides.ts`, each with its `*-guides-live.tsx`
+for the parts that run in the browser. `index.ts` spreads them in and
+holds the type and the few entries several parts share, and `live.tsx`
+does the same for the live parts.
+
+### The default app is a React app made with Vite
 
 An example a reader builds in their own app is a folder named as the
-example. Its files sit at the paths the reader has them at:
+example, written as a React app made with Vite, with its files at the
+paths a new Vite app has them at:
 
 ```
 site/examples/autosave/
-  app/diagram-editor.tsx
-  app/page.tsx
-  app/layout.tsx
-  lib/diagram-store.ts
-  lib/checkout.drawsmith.json
+  src/App.tsx
+  src/diagram-editor.tsx
+  src/order-flow.json
+  src/app/page.tsx        the same app in Next.js
+  src/app/layout.tsx
 ```
 
-Its entry says `folder: true` and lists every file in the folder, in the
-order its tabs show them. The build stops if a file is in the folder and
-not listed, or listed and not there.
+- `src/App.tsx` is the lead: the component the page runs and the first
+  tab. It and everything it imports work in any React app, so they hold
+  no `next/*` import, no `process.env` or `import.meta.env`, and no
+  import of Node. `src/App.tsx` starts with `'use client'` only when a
+  Next.js entry of the example imports it, and its page says why. Every
+  other file with hooks or handlers keeps the line at its top, so it is
+  the same file in Next.js.
+- Stylesheets are loaded only from `src/main.tsx`, never from `App` or the
+  files it imports. The site never runs `src/main.tsx`, so what `App`
+  needs is scoped under one class on its root. `src/main.tsx`,
+  `index.html` and `vite.config.ts` are shown only where they differ from
+  the ones on Show a diagram (`show-a-diagram`), which shows them whole.
+- Data comes without `useEffect`: a JSON import, `defaultDoc`, handlers,
+  or React's `use()` on a promise made outside render, inside `Suspense`.
+- Saving is a `fetch` to the reader's own address. The server end is a
+  function from a web `Request` to a `Response`, outside `src/` (such as
+  `server/diagram.ts`), shown under its own heading.
+- Its entry says `host: 'vite'`.
+
+Next.js comes second. The same folder holds its files under `src/app/`,
+where `page.tsx` and `layout.tsx` import `../App`, so the one folder runs
+both ways and nothing is copied. They are a second entry,
+`<name>-next`, with `host: 'next'` and `in: '<name>'`: code only, shown on
+the page under a section headed In Next.js, and only on the pages
+`NEXT_SECTION_PAGES` in `lib/hosts.ts` lists. Every other page leaves
+Next.js to the one page on it. Server files shown under On a server are a
+third entry with `host: 'server'` and `in: '<name>'`.
+
+A page whose feature needs a server leads with a Next.js app and its
+server files, and is one of `SERVER_LEADS` in `lib/hosts.ts`, with the
+reason. Its client files in a Vite app come under In a Vite app.
+
+A page says which apps its code is for in its front matter, the first
+being the one it leads with, and its Markdown says so in its first line:
+
+```yaml
+hosts: [react, next]
+```
+
+`[react]` a Vite app, `[react, next]` with In Next.js, `[server, react]` a
+server-led page with In a Vite app, `[server]` server or command line
+code with no page. The site's check holds every page with `hosts` to the
+lists, `scripts/check-vite-leads.ts` builds every `src/App.tsx` with Vite
+outside Next.js, and `tsconfig.vite-leads.json` type-checks them with
+Vite's types. `bun scripts/move-to-src.ts` from `site/` says which folder
+examples still written for Next.js can be moved as they are, and
+`bun scripts/move-to-src.ts <name>` moves one: its page to `src/App.tsx`,
+the rest under `src/`, and every path the site names.
+
+### Listing the files
+
+Every folder example lists every file in the folder, in the order its
+tabs show them. The files of the entries that share a folder are listed
+by one of them each. The build stops if a file is in the folder and not
+listed, listed twice, or listed and not there.
 
 ```ts
 autosave: {
   title: 'A document kept and saved by the page',
+  host: 'vite',
   live: true,
   folder: true,
   files: [
-    { path: 'app/diagram-editor.tsx', tag: 'new' },
-    { path: 'app/page.tsx', tag: 'changed' },
-    { path: 'app/layout.tsx', tag: 'add' },
-    { path: 'lib/diagram-store.ts', standIn: 'your database' },
-    'lib/checkout.drawsmith.json',
+    { path: 'src/App.tsx', tag: 'changed' },
+    { path: 'src/diagram-editor.tsx', tag: 'new' },
+    'src/order-flow.json',
   ],
   runs: 'in the browser',
+},
+'autosave-next': {
+  title: 'The same editor in Next.js',
+  host: 'next',
+  in: 'autosave',
+  folder: true,
+  files: [
+    { path: 'src/app/page.tsx', tag: 'changed' },
+    { path: 'src/app/layout.tsx', tag: 'add' },
+  ],
+  runs: 'on your server, then in the browser',
 },
 ```
 
@@ -53,16 +126,17 @@ autosave: {
 - `standIn: 'your database'` is a file that is there so the example runs,
   which the reader replaces. It is tagged "stand-in", says "Replace it
   with your database" under its name, and is always the last tab.
-- The live preview runs the component `site/examples/live.tsx` loads for
-  the name, such as `./autosave/app/diagram-editor`. Pages, layouts and
-  server files are type-checked and shown, not run.
+- The live preview runs the component the track's `*-guides-live.tsx`
+  loads for the name, such as `./autosave/src/App`. Next.js pages,
+  layouts and server files are type-checked and shown, not run.
 
 Inside a folder, import the example's own files by relative path
-(`'../lib/diagram-store'`). The `@/` alias means the copied editor
-(`@/components/editor/...`) here, as it does in a reader's app that has
-copied it, so an import of the example's own file through `@/` fails the
-type check. A folder may hold `app/layout.tsx` with `<html>` in it, and
-any number of examples may each have an `app/page.tsx`.
+(`'./diagram-editor'`). The `@/` alias means the copied editor
+(`@/components/lineweight/...`) here, as it does in a reader's app that
+has copied it, so an import of the example's own file through `@/` fails
+the type check. Examples not yet moved keep the paths of a Next.js app
+(`app/page.tsx`, `lib/`), and a folder of them may hold `app/layout.tsx`
+with `<html>` in it.
 
 ## Marking lines
 

@@ -1,6 +1,8 @@
 ---
 title: Translate the editor
 description: Give the editor its words in your language, from the names of its tools and commands to what it tells a screen reader, with plurals your language's way.
+layer: react
+hosts: [react]
 ---
 
 By the end of this page your editor speaks Spanish: its tools, its commands, what it says when the selection changes, and the names of the steps undo walks back through.
@@ -19,21 +21,21 @@ By the end of this page your editor speaks Spanish: its tools, its commands, wha
 
 <Example name='translate' />
 
-`app/edit/spanish.ts` is new. `app/edit/toolbar.tsx` and `app/edit/order-editor.tsx` change.
+`src/spanish.ts` is new. `src/toolbar.tsx` and `src/order-editor.tsx` change.
 
 ## Steps
 
-**1. Write the words you need.** The editor's dictionary is called `Labels`. You give any part of it, and every word you leave out stays English, in <Lines example='translate' file='app/edit/spanish.ts' mark='words' />. `tools` names the tools, `commands` names the commands, and `steps` names the undo steps each command makes.
+**1. Write the words you need.** The editor's dictionary is called `Labels`. You give any part of it, and every word you leave out stays English, in <Lines example='translate' file='src/spanish.ts' mark='words' />. `tools` names the tools, `commands` names the commands, and `steps` names the undo steps each command makes.
 
 **2. Count your language's way.** A word with a number in it, such as what the editor says when the selection changes, is a function that gets the counts. `Intl.PluralRules` picks the form for your language, so the same file works for a language with more than two plural forms.
 
-**3. Give the dictionary to the editor.** `labels` on `EditorRoot` takes it, in <Lines example='translate' file='app/edit/order-editor.tsx' mark='editor' />. Keep the value outside your components, so it is merged with the English once.
+**3. Give the dictionary to the editor.** `labels` on `EditorRoot` takes it, in <Lines example='translate' file='src/order-editor.tsx' mark='editor' />. Keep the value outside your components, so it is merged with the English once.
 
-**4. Use the same words in your controls.** Your buttons read the words from the dictionary in force. `useTool` gives each tool's `label`, in <Lines example='translate' file='app/edit/toolbar.tsx' mark='tools' />, and `useCommand` each command's, in <Lines example='translate' file='app/edit/toolbar.tsx' mark='commands' />. `useLabels` gives the whole dictionary, and `stepLabel` names an undo step with it, in <Lines example='translate' file='app/edit/toolbar.tsx' mark='last' />.
+**4. Use the same words in your controls.** Your buttons read the words from the dictionary in force. `useTool` gives each tool's `label`, in <Lines example='translate' file='src/toolbar.tsx' mark='tools' />, and `useCommand` each command's, in <Lines example='translate' file='src/toolbar.tsx' mark='commands' />. `useLabels` gives the whole dictionary, and `stepLabel` names an undo step with it, in <Lines example='translate' file='src/toolbar.tsx' mark='last' />.
 
 ## Check it works
 
-1. Open `/edit`. The tool buttons read Seleccionar, Mover la vista, Texto, Conectar and Conectar varios, and the commands Duplicar and Eliminar.
+1. Start your app with `npm run dev` and open the address it prints. The tool buttons read Seleccionar, Mover la vista, Texto, Conectar and Conectar varios, and the commands Duplicar and Eliminar.
 2. Drag a stage. The bar says "Último paso: Movido: " with the stage's name.
 3. With a screen reader on, select two stages. It says "Seleccionado: 2 etapas".
 

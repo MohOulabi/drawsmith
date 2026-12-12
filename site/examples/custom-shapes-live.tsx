@@ -1,13 +1,9 @@
 'use client';
 
 import './page-answers-saves';
-import { coerceDoc } from '@drawsmith/core';
 import { useState } from 'react';
-import { DiagramEditor } from './custom-shapes/app/editor/diagram-editor';
-import { OrderFlow } from './custom-shapes/app/order-flow';
-import doc from './ready-made-editor/lib/order-flow.json';
-
-const initialDoc = coerceDoc(doc).doc;
+import App from './custom-shapes/src/App';
+import { OrderFlow } from './custom-shapes/src/order-flow';
 
 /** The shapes page's two files that draw: the diagram, and the ready-made
  *  editor with its saves answered in the page, held under the width at
@@ -36,7 +32,7 @@ export function CustomShapesLive() {
         <OrderFlow />
       ) : (
         <div style={{ maxWidth: 700, marginInline: 'auto' }}>
-          <DiagramEditor initialDoc={initialDoc} />
+          <App />
         </div>
       )}
     </div>

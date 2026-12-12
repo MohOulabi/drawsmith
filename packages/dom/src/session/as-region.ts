@@ -4,7 +4,8 @@
 // the other, written in with the places on load so they are no undo step.
 
 import type { DiagramDoc, HostLayouts } from '@drawsmith/core';
-import { asRegion, editingOf, type Op } from '@drawsmith/core/edit';
+import { editingOf } from '@drawsmith/core/document';
+import { asRegion, type Op } from '@drawsmith/core/edit';
 
 /**
  * `doc` in the form the session edits it in: `doc` itself where its

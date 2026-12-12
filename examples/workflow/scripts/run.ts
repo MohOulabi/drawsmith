@@ -12,7 +12,7 @@
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { coerceDoc } from '@drawsmith/core';
-import { DEFAULT_THEME } from '@drawsmith/core/svg';
+import { DEFAULT_THEME } from '@drawsmith/core/theme';
 import type { LogLine } from '@/components/workflow/run-log';
 import { type Lang, WORDS } from '../src/words.ts';
 import { playLog } from '../src/workflow/play.ts';

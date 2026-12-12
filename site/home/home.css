@@ -586,8 +586,16 @@
     width: 100%;
     height: 100%;
   }
+  /* As tall as the drawing beside it at most: a long theme scrolls
+     inside, and the section keeps one height whichever is chosen. */
   .themes-code {
     font-size: 0.8125rem;
+    height: clamp(260px, 24vw, 330px);
+    overflow: auto;
+  }
+  .themes-code:focus-visible {
+    outline: 2px solid var(--lw-hand);
+    outline-offset: 2px;
   }
 
   /* --------------------------------------------------------------- kinds */
@@ -875,17 +883,23 @@
   @media (max-width: 760px) {
     .stage-grid {
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: auto 460px;
+      /* Both rows keep their height from the first paint: the reply
+         scrolls inside its pane as it arrives, so nothing below moves. */
+      grid-template-rows: 360px 460px;
       height: auto;
     }
-    .pane-code {
-      max-height: 230px;
+    .pane-note {
+      min-height: 4.6em;
     }
     .stage-pane {
       border-bottom: var(--lw-stroke-hair) solid var(--lw-rule);
     }
     .stage-bar {
       flex-wrap: wrap;
+      align-content: start;
+      /* Room for the status line and the buttons under it, before the
+         buttons arrive. */
+      min-height: 96px;
     }
     .stage-status {
       flex-basis: 100%;
@@ -1071,12 +1085,12 @@
   }
   /* The line a run is following: the theme's own dash, moved slowly along
      it. Still under reduced motion, where the dash alone says it. */
-  .drawsmith-edge[data-drawsmith-mark~='flowing']
+  [data-drawsmith-part='edge'][data-drawsmith-mark~='flowing']
     [data-drawsmith-piece~='line'] {
     animation: flow-along 1.2s linear infinite;
   }
   @media (prefers-reduced-motion: reduce) {
-    .drawsmith-edge[data-drawsmith-mark~='flowing']
+    [data-drawsmith-part='edge'][data-drawsmith-mark~='flowing']
       [data-drawsmith-piece~='line'] {
       animation: none;
     }
@@ -1229,4 +1243,97 @@
   to {
     stroke-dashoffset: -16;
   }
+}
+
+.landing {
+  /* ------------------------------------------------- the short facts */
+  & .points {
+    list-style: none;
+    margin: var(--lw-space-6) 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+    border-top: var(--lw-stroke-line) solid var(--lw-ink);
+  }
+  & .point {
+    display: grid;
+    align-content: start;
+    gap: var(--lw-space-2);
+    padding: var(--lw-space-5) var(--lw-space-5) var(--lw-space-6) 0;
+    border-bottom: var(--lw-stroke-hair) solid var(--lw-rule-strong);
+  }
+  & .point-n {
+    color: var(--lw-ink-soft);
+    font: 12px / 1.6 var(--lw-font-code);
+  }
+  & .point h3 {
+    font-family: var(--display);
+    font-weight: var(--display-weight);
+    font-size: 1.25rem;
+    line-height: 1.25;
+  }
+  & .point p {
+    max-width: 38ch;
+    color: var(--lw-ink-soft);
+  }
+
+  /* --------------------------------------------------- the whole apps */
+  & .apps {
+    list-style: none;
+    margin: var(--lw-space-6) 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+    gap: var(--lw-space-5);
+  }
+  & .app {
+    display: grid;
+    gap: var(--lw-space-2);
+    text-decoration: none;
+  }
+  & .app-shot {
+    display: block;
+    margin-bottom: var(--lw-space-2);
+    border: var(--lw-stroke-hair) solid var(--lw-rule-strong);
+    border-radius: var(--lw-radius-soft);
+    overflow: hidden;
+    transition: border-color var(--lw-duration-state) var(--lw-ease);
+  }
+  & .app:hover .app-shot {
+    border-color: var(--lw-hand);
+  }
+  & .app:focus-visible {
+    outline: 2px solid var(--lw-hand);
+    outline-offset: 4px;
+  }
+  /* The picture's room is kept before it loads, so nothing moves. */
+  & .app-shot img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+    object-position: top center;
+  }
+  & .app-shot .app-shot-dark {
+    display: none;
+  }
+  & .app-name {
+    font-family: var(--display);
+    font-weight: var(--display-weight);
+    font-size: 1.25rem;
+    line-height: 1.25;
+  }
+  & .app-about {
+    color: var(--lw-ink-soft);
+  }
+  & .apps-more {
+    margin-top: var(--lw-space-6);
+  }
+}
+:where(.dark, [data-theme='dark']) .landing .app-shot .app-shot-light {
+  display: none;
+}
+:where(.dark, [data-theme='dark']) .landing .app-shot .app-shot-dark {
+  display: block;
 }

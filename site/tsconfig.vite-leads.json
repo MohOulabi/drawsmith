@@ -1,0 +1,34 @@
+{
+  /* The examples written as a React app made with Vite, type-checked as a
+     reader's Vite app checks them: Vite's own types, no Next.js and no
+     `~/` alias. `@/` is the ready-made editor's files a reader copies in,
+     here the registry's source, as in `tsconfig.json`. The Next.js files
+     beside them (`src/app/`) are checked by `tsconfig.json`. The TanStack
+     Start route files (`src/routes/`) are checked by neither: their types
+     come from the route tree TanStack Start writes in the reader's app. */
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "allowJs": false,
+    "types": ["vite/client", "node", "mdx"],
+    "paths": {
+      "@/components/lineweight/lib/*": ["../registry/src/lib/*"],
+      "@/components/lineweight/*": ["../registry/src/components/*"],
+      "@/*": ["../registry/src/*"]
+    }
+  },
+  "include": [
+    "examples/*/src/**/*.ts",
+    "examples/*/src/**/*.tsx",
+    "examples/*/vite.config.ts"
+  ],
+  "exclude": ["examples/*/src/app/**", "examples/*/src/routes/**"]
+}

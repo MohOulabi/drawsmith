@@ -1,6 +1,6 @@
 'use client';
 
-import type { Colors } from '@drawsmith/core/svg';
+import type { Colors } from '@drawsmith/core/theme';
 import { Diagram } from '@drawsmith/react';
 import { useState } from 'react';
 

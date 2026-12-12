@@ -42,6 +42,8 @@ describe('elementStyle', () => {
       underline: null,
       strikethrough: null,
       fill: 'sky',
+      gradient: null,
+      gradientDirection: null,
       radius: 4,
       shadow: null,
       padding: null,

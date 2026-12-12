@@ -19,9 +19,9 @@ export function useBackdrops(
   useEffect(() => {
     if (!doc?.nodes.some(n => n.backdrop === true)) return;
     let alive = true;
-    import('@drawsmith/core/svg')
-      .then(svg => {
-        if (alive) setFound({ doc, ids: svg.backdropIds(doc) });
+    import('@drawsmith/core/document')
+      .then(document => {
+        if (alive) setFound({ doc, ids: document.backdropIds(doc) });
       })
       .catch(() => {
         // Without the engine nothing is drawn either.

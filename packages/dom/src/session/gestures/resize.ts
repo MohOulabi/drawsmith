@@ -32,8 +32,8 @@ import type {
   KindStart,
   Rect,
 } from '@drawsmith/core';
+import { editingOf, isSeated, lockedBy } from '@drawsmith/core/document';
 import {
-  editingOf,
   lookup,
   moveLifeline,
   type ResizeArgs,
@@ -41,7 +41,6 @@ import {
   sequenceOf,
 } from '@drawsmith/core/edit';
 import { placeLifeline, spacedStart } from '@drawsmith/core/kinds';
-import { isSeated, lockedBy } from '@drawsmith/core/svg';
 import { stepLabel } from '../../labels';
 import type { SnapHandle } from '../../snap';
 import { bentLineEnds } from '../boxes';

@@ -1,19 +1,38 @@
 # Lineweight
 
-Lineweight is Drawsmith's design system, kept as a [shadcn](https://ui.shadcn.com) registry: the tokens, the primitives (buttons, menus, dialogs, fields), the icons, and the complete diagram editor built from them. It is never published as a package. A host copies what it wants into its own project and owns that code from then on, as with any shadcn component.
+Lineweight is Drawsmith's design system and its ready-made diagram editor, kept as a [shadcn](https://ui.shadcn.com) registry: the tokens, the primitives (buttons, menus, dialogs, fields), the icons, and the complete editor built from them. It is not an npm package. You copy what you want into your own project with the shadcn command line and own that code from then on, as with any shadcn component. Like the packages, it is a beta before version 1.
 
-`examples/lineweight` shows every part in every state (`bun run --cwd examples/lineweight dev`, port 3144), with the editor on its own page (`/editor.html`), and `examples/workflow` is a small product built on the editor.
+The editor holds a document bar, a tool rail with the shape palette, an inspector, an element list, a history list, a context menu, a minimap, a zoom control, a command palette, a keyboard shortcuts panel, pages, templates, and import and export dialogs. Each part is usable alone, restyled through its `data-slot` and `data-*` attributes, or replaced.
 
-## Adding a part to a host
+## Adding the editor to your app
 
-The registry is described by `registry.json`. `bun run --cwd registry build:registry` writes each file as a host receives it, then one JSON file per item to `registry/dist/r` with the shadcn command line. Serve that folder wherever the host's team keeps it, then, in the host's project (a TypeScript project set up for shadcn with Tailwind 4, on either of shadcn's bases, Radix or Base UI):
+The registry is served beside the Drawsmith docs, one JSON file per item under `/r`. In a TypeScript project set up for shadcn with Tailwind 4, on either of shadcn's bases, Radix or Base UI:
 
 ```sh
 npx shadcn@latest add https://<where-it-is-served>/r/lineweight.json     # the tokens, first
 npx shadcn@latest add https://<where-it-is-served>/r/whole-editor.json   # the complete editor
 ```
 
-An item brings the items it needs (`registryDependencies`) and names the packages it imports (`dependencies`), so adding `whole-editor` brings every part of the editor, the primitives they are drawn with, `radix-ui`, `cmdk`, `@drawsmith/core` and `@drawsmith/react`. The host's page imports the engine's `theme.css` and `fonts.css` as any Drawsmith page does, and the stylesheet after Tailwind: `@import '../components/lineweight/lineweight.css';`.
+An item brings the items it needs and names the packages it imports, so adding `whole-editor` brings every part of the editor, the primitives they are drawn with, `radix-ui`, `cmdk`, `@drawsmith/core` and `@drawsmith/react`. Your page imports the engine's stylesheets and then, after Tailwind, the system's own:
+
+```css
+@import '@drawsmith/core/theme.css';
+@import '@drawsmith/core/fonts.css';
+@import '../components/lineweight/lineweight.css';
+```
+
+<!-- check: declare const doc: import('@drawsmith/core').DiagramDoc; declare function save(doc: import('@drawsmith/core').DiagramDoc): void; -->
+```tsx
+import { Editor } from '@/components/lineweight/editor/editor';
+
+export function App() {
+  return (
+    <div style={{ height: 600 }}>
+      <Editor defaultDoc={doc} onChange={save} />
+    </div>
+  );
+}
+```
 
 ### Where the files land
 
@@ -23,54 +42,59 @@ Each file is delivered as `registry:file`, which the shadcn command writes as it
 
 ### What the stylesheet styles
 
-`lineweight.css` sets its values (`--lw-*`) for the page, which changes nothing there. The system's look is drawn inside an element with the class `lineweight`, which `EditorShell` puts on its own root: inside it, and only there, the variables a stock shadcn component reads (`--background`, `--primary`, `--radius` and the rest), Tailwind's radius and font variables and the engine's `--drawsmith-*` colours take the system's values, and borders, the focus ring, selection and code take its look. The rest of the page keeps the host's own look, and the host's own `Button` looks as before. To give a whole page the system's look, put the class on its root element: `<html className="lineweight">`. The gallery, the workflow example and the site do.
+`lineweight.css` sets its values (`--lw-*`) for the page, which changes nothing there. The system's look is drawn inside an element with the class `lineweight`, which `EditorShell` puts on its own root: inside it, and only there, the variables a stock shadcn component reads (`--background`, `--primary`, `--radius` and the rest), Tailwind's radius and font variables and the engine's `--drawsmith-*` colours take the system's values, and borders, the focus ring, selection and code take its look. The rest of the page keeps the host's own look, and the host's own `Button` looks as before. To give a whole page the system's look, put the class on its root element: `<html className="lineweight">`.
 
 ## The parts
 
 | Item | What it is |
 | --- | --- |
 | `lineweight` | The tokens (`--lw-*`) for the light mode Galley and the dark mode Lampblack, wired into Tailwind, and, inside a `lineweight` element, into the variables shadcn's components read and the engine's `--drawsmith-*` colours. |
-| `lw-utils`, `lineweight-theme` | `cn`, and `LINEWEIGHT_THEME`, the engine theme with the system's sizes, line weights and corners. |
+| `lw-utils`, `lineweight-theme`, `arabic-count` | `cn`, `LINEWEIGHT_THEME`, the engine theme with the system's sizes, line weights and corners, and a counted noun in Arabic in the form its number takes. |
 | `icons` | The icon set, one module per icon. |
 | `lw-alert`, `lw-breadcrumb`, `lw-button`, `lw-collapsible`, `lw-command`, `lw-context-menu`, `lw-dialog`, `lw-direction`, `lw-dropdown-menu`, `lw-input`, `lw-kbd`, `lw-label`, `lw-menu-styles`, `lw-popover`, `lw-portal-container`, `lw-radio-group`, `lw-scroll-area`, `lw-select`, `lw-separator`, `lw-slider`, `lw-table`, `lw-tabs`, `lw-toggle-group`, `lw-toggle`, `lw-toolbar`, `lw-tooltip` | The primitives, started from shadcn's own and redrawn, in `components/lineweight/ui/`. |
 | `swatch-picker` | The pigment swatches, as a radio group, the pigments' order and names, and each swatch painted from the theme in force (`SwatchThemeContext`, which the editor shell fills with its own theme), in the mode shown. |
-| `colour`, `colour-picker` | Hex read as a document keeps it and the hue, saturation and value sums; `ColourPicker`, any colour by area, hue track, hex field and the browser's eye dropper. |
+| `colour`, `colour-picker` | Hex read as a document keeps it and the hue, saturation and value sums. `ColourPicker`, any colour by area, hue track, hex field and the browser's eye dropper. |
 | `editor-labels`, `editor-engine-labels-ar` | The editor interface's words in English and Arabic, and the engine's words in Arabic. |
 | `editor-parts` | What the editor's parts share: `BarButton`, `ShapePreview`, `HeadGlyph`, the inspector's fields, the arrange calls, `FindHostContext`, through which a list offers the shell its find field, and `FloatingHostContext`, through which what floats over the canvas is reached by one key. |
 | `editor-toolbar` | `EditorToolbar`, the document bar. |
 | `tool-rail` | `ToolRail`, `RailItem`: the tools, the shape palette and the node that is its icon. |
 | `zoom-control` | `ZoomControl`. |
+| `writing-bar` | The count of what text arriving into the editor has added so far, and a Stop button. |
+| `text-bar` | A small bar of text looks (bold, italic, underline, a colour, a link) over an open text field. |
 | `editor-context-menu` | `EditorContextMenu`, the menu the canvas asks for. |
 | `node-picker` | `NodePicker`, what to make where a new line is dropped on empty canvas. |
 | `selection-bar` | `SelectionBar`, a small bar of actions floating above the selection, off in the shell until its `selectionBar` prop turns it on. |
 | `editor-hover-card` | `HoverCard`, a card beside the element under the pointer or reached by the keyboard, off in the shell until its `hoverCard` prop turns it on. |
 | `command-palette` | `CommandPalette`. |
+| `shortcuts-dialog` | The keyboard shortcuts in force, grouped and named in the editor's words, with a filter. The shell opens it with ? and from the command palette, and leaves it out given `shortcuts={false}`. |
+| `drawio-bindings` | draw.io's keys for what both editors do, off until you add them to the editor's bindings. |
 | `inspector` | `Inspector`, `InspectorSections`, `ChoiceField`, and `ColourField`: one colour as a row that opens the pigments, the document's own colours and the picker. Under the colours is how opaque the selection is drawn, a slider with its percent beside it: a drag or a run of arrow keys is one undo step, and 100 leaves nothing in the document. Under it is the shadow a node or frame casts (`data-field="shadow"`), None or one of the theme's shadows, offered only where every selected shape draws a fill. It offers a setting only where every selected shape draws it (`useDraws`, from `shapeDraws`): no icon, outline, fill or corner for a text element, and under the icon field the icon's size, colour and place while the nodes have one. |
 | `icon-picker` | `IconPicker`, `IconGrid`, `IconPicture`: a node's icon from the sets given to the editor, as a grid with a search that keeps only what is in sight in the page, or an icon of one's own from SVG code, an SVG file or a name, kept in the document. |
 | `element-list` | `ElementList`, every element as a tree, with a find field at its head. |
 | `history-list` | `HistoryList`, every step by name. |
 | `minimap` | `Minimap`. |
-| `export-dialog`, `import-dialog` | `ExportDialog`, with its picture choices (whole diagram or selection, background, colours, size, live states), a preview of the file itself and its size; `ImportDialog`. |
-| `template-dialog`, `default-templates` | `TemplateDialog`, a grid of starting points, each with its name, a line of what it is for and a still picture drawn from its own document, used on an empty canvas or put in place of the diagram or beside it, and `EmptyCanvas`, the card an empty canvas shows; `DEFAULT_TEMPLATES` and `DEFAULT_TEMPLATES_AR`, thirteen small templates in English and Arabic. |
+| `export-dialog`, `import-dialog` | `ExportDialog`, with its picture choices (whole diagram or selection, background, colours, size, live states), a preview of the file itself and its size. `ImportDialog`. |
+| `template-dialog`, `default-templates` | `TemplateDialog`, a grid of starting points, each with its name, a line of what it is for and a still picture drawn from its own document, used on an empty canvas or put in place of the diagram or beside it, and `EmptyCanvas`, the card an empty canvas shows. `DEFAULT_TEMPLATES` and `DEFAULT_TEMPLATES_AR`, thirteen small templates in English and Arabic. |
 | `editor` | `EditorShell`: the editor's frame, with a slot for each region, and, given a file of pages, `PageStrip`, its tabs under the canvas, loaded only then. |
 | `whole-editor` | `Editor`: the shell with every part in place, drawing with the built-in icons of `@drawsmith/icons` unless given `icons` of the host's own, or `null` for none, and offering the default templates unless given `templates` of the host's own, or `null` for none. |
+| `step-card`, `step-inspector`, `next-step`, `run-panel`, `workflow-labels-ar` | Parts for a workflow builder on `@drawsmith/workflow`: a step drawn as a card, a step's settings in the inspector, a button that adds the next step, a run with its log, and the step types' words in Arabic. |
 
 ## Pages
 
-`EditorShell` and `Editor` take a file of pages as they take a document: `file` with `onFileChange`, or `defaultFile` alone, in place of `doc` and `defaultDoc`. A file is what `coerceFile` from `@drawsmith/core/file` reads, so a plain document given there opens as a file of one page. Each page keeps a store of its own, made when the page is first shown, so undo, the selection and the camera stay with their page. `onFileChange` is called once at the end of each step, never during a drag, with the file `setPageDoc` makes. The strip under the canvas shows, adds, renames in place (F2 or a double click), duplicates, moves (Alt with Shift and an arrow, or a drag) and deletes pages, a deleted page leaving a line with Undo, and never fewer than one page. A node whose `link` is `#page=<id>` shows that page when pressed in a read-only editor, from its hover card, and from the inspector, whose link field offers the file's pages by name; `#page=<id>&element=<id>` also selects that element and centres it. The import dialog opens every page of a draw.io file or of our own file, or adds them, and adds any other diagram as a page of its own; the export dialog writes this page or every page in any format whose exporter says `pages: 'every'` (JSON and draw.io). A shell given no file loads none of this: the strip and the file helpers are one chunk loaded on demand. `usePages()` gives a part inside the editor the file and the actions, or null without a file.
+`EditorShell` and `Editor` take a file of pages as they take a document: `file` with `onFileChange`, or `defaultFile` alone, in place of `doc` and `defaultDoc`. A file is what `coerceFile` from `@drawsmith/core/file` reads, so a plain document given there opens as a file of one page. Each page keeps a store of its own, made when the page is first shown, so undo, the selection and the camera stay with their page. `onFileChange` is called once at the end of each step, never during a drag, with the file `setPageDoc` makes. The strip under the canvas shows, adds, renames in place (F2 or a double click), duplicates, moves (Alt with Shift and an arrow, or a drag) and deletes pages, a deleted page leaving a line with Undo, and never fewer than one page. A node whose `link` is `#page=<id>` shows that page when pressed in a read-only editor, from its hover card, and from the inspector, whose link field offers the file's pages by name. `#page=<id>&element=<id>` also selects that element and centres it. The import dialog opens every page of a draw.io file or of a Drawsmith file, or adds them, and adds any other diagram as a page of its own. The export dialog writes this page or every page in any format whose exporter says `pages: 'every'` (JSON and draw.io). A shell given no file loads none of this: the strip and the file helpers are one chunk loaded on demand. `usePages()` gives a part inside the editor the file and the actions, or null without a file.
 
 ## Parts that float over the canvas
 
-`SelectionBar` and `HoverCard` sit by what is drawn and follow the view, through `useAnchor` from `@drawsmith/react/edit`. The shell draws neither until asked: `selectionBar` and `hoverCard` take `true` for the registry's part or an element of the host's own. Both are drawn into the shell's portal, so they keep its theme and direction. Neither is a stop on Tab's way through the editor: Alt+F10 (the `focusFloating` host action, bound by the shell while either is on) moves focus from the canvas to the bar, then the card, then back; arrow keys move along the bar, and Escape goes back to the canvas. `SelectionBar` takes `actions(subject, defaults)` to add to its buttons or replace them; `HoverCard` takes `render(card)` for what the card shows. "Floating parts" in the docs shows how to place a part of your own.
+`SelectionBar` and `HoverCard` sit by what is drawn and follow the view, through `useAnchor` from `@drawsmith/react/edit`. The shell draws neither until asked: `selectionBar` and `hoverCard` take `true` for the registry's part or an element of the host's own. Both are drawn into the shell's portal, so they keep its theme and direction. Neither is a stop on Tab's way through the editor: Alt+F10 (the `focusFloating` host action, bound by the shell while either is on) moves focus from the canvas to the bar, then the card, then back. Arrow keys move along the bar, and Escape goes back to the canvas. `SelectionBar` takes `actions(subject, defaults)` to add to its buttons or replace them. `HoverCard` takes `render(card)` for what the card shows. "Floating parts" in the docs shows how to place a part of your own.
 
 ## Exporters
 
-The export dialog offers the editor's exporters (Drawsmith JSON, Mermaid, draw.io and SVG) and any a host gives through `exporters`, as a list or a function of the defaults; `pngExporter` from `@drawsmith/export/browser` is one. An `Exporter` has an `id`, a `label`, an `extension`, a media `type`, the picture `options` it takes, `inputs` of its own, and `create(context)`, which returns the text or the file, or both with `warnings`. Its context holds the document (or the selection's part of it), the picture the dialog drew, the choices made, the host's `shapes` and the values of its own `inputs`. An input is a record with a `type` (`choice` today: an `id`, a `label`, the `choices` and where it starts), drawn as a row after the picture's, side by side for up to four choices and as a list for more, and what a person chooses is kept per exporter for the editor's life. Mermaid declares one, `type`, the diagram type to write, which starts at the type the writer would choose. `inputsFor(exporter, context, chosen)` gives the values as `create` gets them.
+The export dialog offers the editor's exporters (Drawsmith JSON, Mermaid, draw.io and SVG) and any a host gives through `exporters`, as a list or a function of the defaults. `pngExporter` from `@drawsmith/export/browser` and `pdfExporter` from `@drawsmith/export/pdf` are two. `useExport` from `@drawsmith/react/edit` makes the same exports for a panel of your own. An `Exporter` has an `id`, a `label`, an `extension`, a media `type`, the picture `options` it takes, `inputs` of its own, and `create(context)`, which returns the text or the file, or both with `warnings`. Its context holds the document (or the selection's part of it), the picture the dialog drew, the choices made, the host's `shapes` and the values of its own `inputs`. An input is a record with a `type` (`choice` today: an `id`, a `label`, the `choices` and where it starts), drawn as a row after the picture's, side by side for up to four choices and as a list for more, and what a person chooses is kept per exporter for the editor's life. Mermaid declares one, `type`, the diagram type to write, which starts at the type the writer would choose. `inputsFor(exporter, context, chosen)` gives the values as `create` gets them.
 
 An exporter says how much of a diagram it keeps with `grade`:
 
 - `whole` (the default): everything is kept, as Drawsmith JSON keeps the document and a picture all that is drawn.
-- `nearest`: the format has a fixed vocabulary and writes the nearest thing it has, as Mermaid and draw.io do. The dialog lists its `warnings` under what the format will not keep, before the download. The editor's Mermaid writes a host's shape as the stand-in its definition names and lists, in the dialog's words, at most one line for each kind of loss over all the host's shapes together (`mermaidLosses`): how many nodes are drawn as plain shapes, naming which shapes become which built-in while there are no more than three built-ins and six shapes ("6 nodes are drawn as plain shapes: Trigger and End as Stadium, Condition as Diamond, Action and Wait as Rectangle."), then how many lose their settings, their connection points, and, in a type with no classes, their shape's name. A line appears only when something is lost; the writer's other warnings follow.
+- `nearest`: the format has a fixed vocabulary and writes the nearest thing it has, as Mermaid and draw.io do. The dialog lists its `warnings` under what the format will not keep, before the download. The editor's Mermaid writes a host's shape as the stand-in its definition names and lists, in the dialog's words, at most one line for each kind of loss over all the host's shapes together (`mermaidLosses`): how many nodes are drawn as plain shapes, naming which shapes become which built-in while there are no more than three built-ins and six shapes ("6 nodes are drawn as plain shapes: Trigger and End as Stadium, Condition as Diamond, Action and Wait as Rectangle."), then how many lose their settings, their connection points, and, in a type with no classes, their shape's name. A line appears only when something is lost. The writer's other warnings follow.
 - `own`: a format of the host's own, such as that of the engine that runs a workflow. Its warnings are listed as a `nearest` exporter's are.
 
 ## Restyling a part without copying it again
@@ -78,15 +102,15 @@ An exporter says how much of a diagram it keeps with `grade`:
 A host that has copied a part can change anything in it. One that only wants to restyle or extend a part can do it from outside:
 
 - Every exported component takes `className`, merged after its own classes with `cn`, so a host's class wins.
-- Every part and sub-part has a stable `data-slot`, as shadcn's own components do, and each state it has is a `data-*` attribute, so a host's stylesheet, or a Tailwind variant such as `data-[state=open]:` or `data-[selected]:`, reaches it without editing the part. A state written alone (`data-selected`) is present while it holds and absent otherwise; one written with values (`data-state` `open` or `closed`) always has one of them. Where several of one kind share a slot, an attribute says which (`data-action`, `data-command`, `data-tool`, `data-shape`, `data-field`).
+- Every part and sub-part has a stable `data-slot`, as shadcn's own components do, and each state it has is a `data-*` attribute, so a host's stylesheet, or a Tailwind variant such as `data-[state=open]:` or `data-[selected]:`, reaches it without editing the part. A state written alone (`data-selected`) is present while it holds and absent otherwise. One written with values (`data-state` `open` or `closed`) always has one of them. Where several of one kind share a slot, an attribute says which (`data-action`, `data-command`, `data-tool`, `data-shape`, `data-field`).
 - Where a part draws rows, a host draws them: `ElementList` takes `renderRow(item, state)` and `rowClassName`, `HistoryList` takes `renderRow(row, state)` and `rowClassName`, `ToolRail` takes `renderShape(shape, state)` for the shapes in the rail and in the list under "More shapes", and `EditorContextMenu` takes `extraRows(request)` for rows of the host's own after its own (or `children(request)` for all of them). A kind of the app's own (`defineKind`, given in `kinds`) adds its own rows with no code in the parts: its `menu` rows lead the context menu for its things, its `panel` fields are one inspector section (`data-section="kind"`, each field with its `data-field`), and its `nodes` follow the shapes in the rail (`data-kind-node`), all worded by the kind's `label` and `words` and, in another language, by `labels.kinds`.
 - Every region of `EditorShell` and `Editor` can be replaced by an element or left out with `false`.
-- `EditorShell` and `Editor` take `extensions` as `EditorRoot` does, and behaviours some hosts will not want are off until given there: `extensions={[connectedCopy]}` (from `@drawsmith/react/edit`, kept as one array) makes a click on a connection point add a connected copy of the node. The workflow example and the gallery's editor page pass it. A line dropped on empty canvas asks the shell's `nodePicker`, and a double click on empty canvas places what `placeOnDoubleClick` says, centred there with its text field open as one undo step: `true` (the default) the shape last added, text placed with the text tool included; `'text'` always a text element; a function from the request to a node, or nothing to place nothing that time; `false` nothing. The rail's text tool is dragged in as its shapes are: a drag onto the canvas places a text element with its field open, and a click arms the tool.
+- `EditorShell` and `Editor` take `extensions` as `EditorRoot` does, and behaviours some hosts will not want are off until given there: `extensions={[connectedCopy]}` (from `@drawsmith/react/edit`, kept as one array) makes a click on a connection point add a connected copy of the node. The workflow example and the gallery's editor page pass it. A line dropped on empty canvas asks the shell's `nodePicker`, and a double click on empty canvas places what `placeOnDoubleClick` says, centred there with its text field open as one undo step: `true` (the default) the shape last added, text placed with the text tool included. `'text'` always a text element. A function from the request to a node, or nothing to place nothing that time. `false` nothing. The rail's text tool is dragged in as its shapes are: a drag onto the canvas places a text element with its field open, and a click arms the tool.
 - `EditorShell` and `Editor` take what a person may do as `EditorRoot` does (`abilities`, `readOnly`, `canConnect`). Every part follows it: a control built on a command turns off by itself, the inspector's fields, the rail's shapes and connect tools, the element list's buttons, renaming and moving rows, the history list's steps and import turn off with the switch that governs them, and with `readOnly` nothing in the editor changes the diagram: the context menu then offers only select all and fit on empty canvas, and copy, select connected, select all connected and zoom to selection on anything drawn, with select contents on a group or frame.
 
 ### Slots and states
 
-The parts as the complete editor draws them. Slots marked as the primitive's are set by the primitive the part is drawn with; their states marked (Radix) or (cmdk) are set by that library. `scripts/registry-slots.test.ts` and the editor page's check (`bun run --cwd examples/lineweight check`, the block "every documented slot and state") fail when a part loses a slot or a state listed here.
+The parts as the complete editor draws them. Slots marked as the primitive's are set by the primitive the part is drawn with. Their states marked (Radix) or (cmdk) are set by that library. `scripts/registry-slots.test.ts` and the editor page's check (`bun run --cwd gallery check`, the block "every documented slot and state") fail when a part loses a slot or a state listed here.
 
 | Part | `data-slot` | States | Says which |
 | --- | --- | --- | --- |
@@ -132,7 +156,7 @@ The parts as the complete editor draws them. Slots marked as the primitive's are
 | `SelectionBar` | `selection-bar-anchor` | | |
 | `SelectionBar` | `selection-bar` | | `data-subject`: `node`, `edge`, `many` |
 | `HoverCard` | `hover-card-anchor` | | |
-| `HoverCard` | `hover-card` | | `data-kind`: `node`, `edge`, `group`; `data-id` |
+| `HoverCard` | `hover-card` | | `data-kind`: `node`, `edge`, `group`. `data-id` |
 | `HoverCard` | `hover-card-kind` | | |
 | `HoverCard` | `hover-card-name` | | |
 | `HoverCard` | `hover-card-link` | | |
@@ -215,7 +239,7 @@ The parts as the complete editor draws them. Slots marked as the primitive's are
 | `ExportDialog` | `export-scope` | | |
 | `ExportDialog` | `export-scope-note` | | |
 | `ExportDialog` | `export-option` | | `data-option`: `scope`, `background`, `colors`, `scale`, `marks` |
-| `ExportDialog` | `export-input` | | `data-input`: the id of an input the chosen exporter declares (`type` for Mermaid); `data-value` on one drawn as a list |
+| `ExportDialog` | `export-input` | | `data-input`: the id of an input the chosen exporter declares (`type` for Mermaid). `data-value` on one drawn as a list |
 | `ExportDialog` | `export-preview` | `data-clear` (the ground left out) | |
 | `ExportDialog` | `export-preview-image` | | |
 | `ExportDialog` | `export-facts` | | |
@@ -239,4 +263,8 @@ The parts as the complete editor draws them. Slots marked as the primitive's are
 
 The colour picker's eye dropper (`colour-dropper`) is drawn only in a browser that has one (`EyeDropper`), so it is left out of the table the page checks hold.
 
-What a copied part can rely on from the packages it uses, and what this table promises, is in the repository's [COMPATIBILITY.md](../COMPATIBILITY.md).
+What a copied part can rely on from the packages it uses, and what this table promises, is in [COMPATIBILITY.md](https://github.com/MohOulabi/drawsmith/blob/main/COMPATIBILITY.md).
+
+## Docs
+
+The Drawsmith docs have guides, "Add the ready-made editor to your app", "Restyle the editor", "Replace or remove the editor's panels", "Add export formats to the editor" and "Give the editor pages", and a reference page for every part.

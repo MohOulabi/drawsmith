@@ -16,6 +16,7 @@ import type { HarfBuzz } from './shape';
 /** Something said about the text on its way into the PDF. */
 export interface TextNote {
   code: 'glyph-missing' | 'font-variable' | 'font-unreadable';
+  severity: 'warning';
   message: string;
 }
 
@@ -104,6 +105,7 @@ function missingNote(missing: readonly MissingChar[]): TextNote[] {
   return [
     {
       code: 'glyph-missing',
+      severity: 'warning',
       message: `No font given has ${chars.length === 1 ? 'the character' : `${chars.length} characters:`} ${shown}${chars.length > 12 ? ', ...' : ''}; ${chars.length === 1 ? 'it is' : 'they are'} drawn as an empty box. Give a font that has ${chars.length === 1 ? 'it' : 'them'} in fallbackFonts.`,
     },
   ];
@@ -151,11 +153,13 @@ export async function setPages(
     if (face.variable)
       notes.push({
         code: 'font-variable',
+        severity: 'warning',
         message: `${face.families[0] ?? face.postscriptName} is a variable font; a PDF reader draws its default instance whatever the weight. Give a static file for each weight.`,
       });
   for (const [family, problem] of book.failures)
     notes.push({
       code: 'font-unreadable',
+      severity: 'warning',
       message: `A font file of ${family} could not be read (${problem}); its text is drawn in the next font that has it.`,
     });
   return { pages, fonts, notes };

@@ -37,6 +37,7 @@ export function iconNotes(
   for (const [name, ids] of missing)
     notes.push({
       code: 'icon-not-drawn',
+      severity: 'warning',
       message: icons
         ? `No icon set given has an icon "${name}" that can be drawn (${idList(ids)}), so its nodes are drawn without an icon.`
         : `No icon set was given, so the icon "${name}" (${idList(ids)}) is not drawn.`,

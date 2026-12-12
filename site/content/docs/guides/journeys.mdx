@@ -1,9 +1,10 @@
 ---
 title: User journeys
-description: Draw a person's way through a task, with each step coloured by how it felt, from a few lines of text, and let people add stages in an editor.
+description: Draw a person's way through a task, with each step coloured by how it felt, from a few lines of text, and let people add tasks and stages in an editor.
+hosts: [react]
 ---
 
-By the end of this page your app shows signing up for an app as a user journey. It has three stages and six steps, each coloured from a bad moment to a good one.
+By the end of this page your app shows signing up for an app as a user journey. It has three stages and six tasks, each coloured from a bad moment to a good one. Then the same journey opens in an editor where people add tasks and stages and move tasks about.
 
 A user journey follows a person through a task. Each step has a score from 1, a bad moment, to 5, a good one, and the people who take part. Use it to find where an experience hurts.
 
@@ -14,7 +15,9 @@ A user journey follows a person through a task. Each step has a score from 1, a 
 
 ## What you need
 
-The app from [Show a diagram](/docs/learn/show-a-diagram): `@drawsmith/react` and `@drawsmith/core` installed, and the two stylesheets in your root layout.
+The app from [Show a diagram](/docs/learn/show-a-diagram): a React app made with Vite, with `@drawsmith/react` and `@drawsmith/core` installed and the two stylesheets loaded in `src/main.tsx`.
+
+Using Next.js? The files are the same. [The same app in Next.js](/docs/learn/nextjs) says where they go.
 
 ## Install
 
@@ -24,82 +27,97 @@ Nothing new.
 
 <Example name='type-journey' />
 
-Replace your `app/page.tsx` with the one above, or put the same lines in any page of yours.
+Replace your `src/App.tsx` with the one above.
 
 ## Steps
 
-**1. Write the journey as text.** The journey is the text in <Lines example='type-journey' file='app/page.tsx' mark='text' />. The first line, `journey`, says what kind of diagram follows. `title` gives the words in the top left corner.
+**1. Write the journey as text.** The journey is the text in <Lines example='type-journey' file='src/App.tsx' mark='text' />. The first line, `journey`, says what kind of diagram follows. `title Signing up` gives the words above the journey.
 
-`section Find us` starts a stage, and the steps under it belong to it. A step is written `Name: score: people`. In `Confirm email: 1: Visitor, Mailer` the step is Confirm email, its score is 1, and two take part, split at the comma. The people are optional.
+`section Find us` starts a stage, and the tasks under it belong to it. A task is written `Name: score: people`. In `Confirm email: 1: Visitor, Mailer` the task is Confirm email, its score is 1, and two take part, split at the comma. The people are optional.
 
-**2. Hand the text to `Diagram`.** In <Lines example='type-journey' file='app/page.tsx' mark='diagram' />, `Diagram` lays the journey out as a tree for you. Each stage is a pill, and its steps are cards under it. A card shows the name, then the score as `4/5`, then the people. Its colour runs with the score, from rose at 1 through amber, sky and teal to emerald at 5. Stages have no colour, so the scores are what stands out.
+**2. Hand the text to `Diagram`.** In <Lines example='type-journey' file='src/App.tsx' mark='diagram' />, `Diagram` draws the stages side by side. Each stage is a band with its name, and its tasks stand in a row under it as cards. A card shows the name, then the score as `4/5`, then the people. Its colour runs with the score, from rose at 1 through amber, sky and teal to emerald at 5. Stages have no colour, so the scores are what stands out. Nothing has a place of its own: the order of the text is the order drawn.
 
 ## Make it editable
 
-Below, the same journey opens in an editor with a toolbar of its own: add a step under the selected stage, add a stage beside it, and undo.
+Below, the same journey opens in an editor with a toolbar of its own: add a task or a stage, and undo. Under the canvas, the editor's document is written back as journey text after every change.
 
 <Example name='type-journey-edit' />
 
-Two new files: an edit page at `app/edit/page.tsx`, and the editor it shows.
+Two files: `src/App.tsx`, which reads the text, and the editor it shows, `src/sign-up-editor.tsx`.
 
-**1. Read the text on your server.** An editor changes a document, the JSON a diagram is made of, never Mermaid text. So the edit page reads the same text with `fromMermaid` from `@drawsmith/core/mermaid`, in <Lines example='type-journey-edit' file='app/edit/page.tsx' mark='read' />, and passes the document on when its `status` is `'ok'`. The document is plain JSON, so it travels from your server to the editor as a prop.
+**1. Read the text into a document.** An editor changes a document, the JSON a diagram is made of, never Mermaid text. So `App` reads the same text with `fromMermaid` from `@drawsmith/core/mermaid`, in <Lines example='type-journey-edit' file='src/App.tsx' mark='read' />, and hands the document to the editor when its `status` is `'ok'`.
 
-**2. Give the document to an editor.** `EditorRoot` holds the document and the undo history, and `Canvas` draws it and takes every gesture, in <Lines example='type-journey-edit' file='app/edit/sign-up-editor.tsx' mark='editor' />. `defaultDoc` is what it opens with. Give the canvas a height, or it is 480 pixels tall. `pressToPan` leaves the mouse wheel to your page until someone presses the canvas, and an editor that fills the page leaves it out. The toolbar sits inside `EditorRoot`, since the hooks it calls read the editor from above them.
+**2. Give the document to an editor.** `EditorRoot` holds the document and the undo history, and `Canvas` draws it and takes every gesture, in <Lines example='type-journey-edit' file='src/sign-up-editor.tsx' mark='editor' />. `defaultDoc` is what it opens with. Give the canvas a height, or it is 480 pixels tall. `pressToPan` leaves the mouse wheel to your page until someone presses the canvas, and an editor that fills the page leaves it out. The toolbar sits inside `EditorRoot`, since the hooks it calls read the editor from above them.
 
-**3. Add steps and stages as a tree.** A journey is a tree to the editor. A step is a child of its stage, and a stage is a sibling of the stage beside it. So the toolbar uses the tree commands, in <Lines example='type-journey-edit' file='app/edit/sign-up-editor.tsx' mark='commands' />. `addChild` adds a step under the selected stage, as a card like the cards beside it. `addSibling` adds a stage after the selected one, with a first card that keeps the score and people of the card beside it, and opens its name for you to type. Each button is turned off while its command cannot run, in <Lines example='type-journey-edit' file='app/edit/sign-up-editor.tsx' mark='buttons' />.
+**3. Find the stage to work on.** In the document a stage is a group that stacks its tasks, drawn as a band, and a task is a node inside it. <Lines example='type-journey-edit' file='src/sign-up-editor.tsx' mark='stages' /> finds the stage that is selected, or the one that holds the selected task, so each button knows what it acts on. A person selects a stage by clicking its band.
+
+**4. Run the commands on it.** The toolbar runs two commands, in <Lines example='type-journey-edit' file='src/sign-up-editor.tsx' mark='commands' />. `addChild` on a stage adds a task at its end, and on a task adds the next task after it. `addSibling` on a stage adds an empty stage after it, with its name open for you to type. Each button is turned off while there is no stage to act on or its command cannot run, in <Lines example='type-journey-edit' file='src/sign-up-editor.tsx' mark='buttons' />. Each press is one undo step.
+
+**5. Give a new task a score.** A card's words are its name, its score and its people, one to a line, and its colour is the score's. The new task in <Lines example='type-journey-edit' file='src/sign-up-editor.tsx' mark='task' /> scores 3, so it is sky, and the text under the canvas writes it as `New task: 3: Visitor`. The editor does not colour a card by its score line, so give both.
+
+**6. Count what a person sees.** The line beside the buttons counts the stages and the tasks in them, in <Lines example='type-journey-edit' file='src/sign-up-editor.tsx' mark='count' />. The title is words of its own, so it is not counted.
+
+**7. Add the next task from a connection point.** `connectedCopy`, given to `EditorRoot` as one of its `extensions`, in <Lines example='type-journey-edit' file='src/sign-up-editor.tsx' mark='points' />, makes a click on a connection point add a node there. On a task it adds the next task in the same stage, with no line, in the task's colour, with its name open for you to type. The point on the side a row starts from adds one before it.
+
+**8. Show the text it writes.** `toMermaid` from `@drawsmith/core/mermaid/write` writes the document back as journey text, in <Lines example='type-journey-edit' file='src/sign-up-editor.tsx' mark='text' />. Run it where you save, rather than on every change, in an app of your own.
 
 This is [Build your own editor](/docs/guides/own-editor) cut down to one diagram. [Add the ready-made editor to your app](/docs/guides/ready-made-editor) gives a whole editor in one go. In the ready-made editor people can also paste the text into **Import**, or start from its user journey template.
 
 <span id='editing' />
 
-A journey is edited as a tree. Its stages are roots side by side. In an editor:
+In any editor, a person edits a journey by its order, never by places:
 
-- **Add a stage.** Choose **Add sibling** on a stage, or click a connection point on the left or right of a stage or its card. A new stage goes in on that side. Its card keeps the score, colour and people of the card beside it, with an empty name for you to type. The stages after it move along. In a journey that reads from the right, they move from the right.
-- **Add a step.** Choose **Add child** on a stage, or click the connection point below it.
-- **Reorder stages.** Choose **Move up among siblings** or **Move down among siblings** on a stage. Two stages swap places, each with its cards.
-- **Delete a stage.** Select it with its cards to delete them together. A stage deleted alone leaves its cards with no stage over them.
+- **Add the next task.** In an editor given `connectedCopy`, as this one is, click a connection point of a task. The new task goes after it in the same stage, or before it from the point on the side the row starts from.
+- **Move a task.** Drag it onto another task, in the same stage or another. It goes in beside that task, and the tasks round it close up and make room.
+- **Add a stage.** With a stage selected, press Alt+Mod+G, the keys of **Frame selection**. An empty stage goes in after it.
+- **Delete a task or a stage.** The rest close up. A stage goes with its tasks.
 
-Each is one undo step. The editor does not change a card's colour when its score line is edited. The colour follows the score the next time the text is read. A program does the same with the tree commands of `@drawsmith/core/edit`, which [Mind maps](/docs/guides/mind-maps#editing-the-tree) lists.
+Each is one undo step. A program does the same with `addChild`, `addSibling` and `moveSibling` from `@drawsmith/core/edit`. `moveSibling` on a stage or a task takes it one place earlier or later.
+
+## The names used
+
+<Signature of='AddChildArgs' entry='@drawsmith/core/edit' />
 
 ## Check it works
 
-1. Start your app with `npm run dev` and open the page.
-2. You see three pills, Find us, Sign up and First use.
+1. Start your app with `npm run dev` and open the address it prints.
+2. You see Signing up above three bands, Find us, Sign up and First use.
 3. Confirm email is a rose card that reads 1/5 and Visitor, Mailer.
 4. First diagram is an emerald card that reads 5/5.
-5. Open `/edit`. Click the stage **Sign up**, then **Add a step under it**. A New step card appears under it, and the count goes from 10 to 11. Click **Sign up** again, then **Add a stage beside it**. A New stage appears after it with a first card like the one beside it, the count goes up by two, and First use moves along one place. **Undo** twice takes both away.
+5. In the editor, the line says 6 tasks in 3 stages. Click the band **Sign up**, then **Add a task**. A sky New task card goes after Confirm email, the line says 7 tasks, and the text under the canvas reads `New task: 3: Visitor`. Click **Sign up** again, then **Add a stage**. An empty stage goes after it with its name open, and First use moves along. Type a name and press Enter. **Undo** takes back each step.
 
 ## If it does not work
 
-Each cause below comes with a warning that names its line. To read them, call `fromMermaid(text)` on your server and look at its `warnings`, or pass `onStateChange` to `Diagram` from a client file.
+Each cause below comes with a warning that names its line, or a sign you can see. To read the warnings, call `fromMermaid(text)` and look at its `warnings`, or pass `onStateChange` to `Diagram`.
 
 - **A card has no colour.** Its score is missing, is not a whole number, or is outside 1 to 5, as in `Make tea: Me` or `Make tea: 7: Me`. The card is kept with its score line as written, or `?` when only people follow the name. Give it a score from 1 to 5. The warning is `invalid-value`.
+- **The buttons stay off.** Nothing is selected, or the title is. Click a task, or the band of a stage.
 
 ## What is not read
 
 - **Settings.** Front matter other than the title, theme variables and `%%{ }%%` directives are left out with an `ignored-config` warning.
 - **Accessibility text.** `accTitle` and `accDescr` have no place in the document, and a warning says so.
 - **Faces and dots.** Mermaid draws a face for each score and a coloured dot for each person. Here the score is a colour and a line of text, and the people are a line of text.
-- **The journey line.** Nothing is drawn along the steps. The layout places the cards and the stages.
 - **Line breaks in a card.** `<br>` in a name or a person is read as a space, because a card keeps each part on a line of its own.
 
 ## Writing it back
 
-`toMermaid(doc)` from `@drawsmith/core/mermaid/write` turns a document read from a journey back into text, with the title, then each stage with its steps in order. It gives back `text` and `warnings`. A tree is not taken for a journey by its form, so for a document made any other way you name the type with `toMermaid(doc, { type: 'journey' })`.
+`toMermaid(doc)` from `@drawsmith/core/mermaid/write` turns a document read from a journey back into text, with the title, then each stage with its tasks in order. It gives back `text` and `warnings`. A document made any other way is not taken for a journey by its form, so name the type with `toMermaid(doc, { type: 'journey' })`.
 
-Each card's lines are read as the name, the score and the people. A score line of `4/5` is written as `4`, and any other score line as it stands. A node under a step, however deep, is written as one more step of its stage. A colon, a semicolon, a hash and a line break in text are written as entity codes. A journey edited until it holds something a journey cannot say, but a flowchart can, is written as a flowchart with a `written-as` warning. Naming the type writes the journey anyway. Lines that do not make a tree, labels on lines, arrowheads, other shapes and a card colour that does not match its score are left out with a warning.
+Each card's lines are read as the name, the score and the people. A score line of `4/5` is written as `4`, and any other score line as it stands, with a warning when it is no score from 1 to 5. A colon, a semicolon, a hash and a line break in text are written as entity codes, and a stage or a task with no name yet is written as `#160;`, a space. A journey edited until it holds something a journey cannot say, such as a line between two tasks, is written as a flowchart with a `written-as` warning. Naming the type writes the journey anyway.
 
 ## Reference used
 
 - [`Diagram`](/docs/reference/react/diagram#Diagram), with `source`, `title` and `colors`
 - [`fromMermaid`](/docs/reference/core/reading#fromMermaid) and [`toMermaid`](/docs/reference/core/writing#toMermaid)
-- [The tree commands](/docs/reference/command-list)
+- [`EditorRoot`](/docs/reference/react-edit/editor-root), [`useCommand`](/docs/reference/react-edit/hooks#useCommand) and [`useSelection`](/docs/reference/react-edit/hooks#useSelection)
+- [The commands](/docs/reference/command-list), `addChild`, `addSibling` and `moveSibling` among them
 - [Warnings](/docs/reference/warnings), every code
 
 ## Next
 
-- **Periods and events:** [Timelines](/docs/guides/timelines).
-- **Other layouts:** [Choose how a diagram is laid out](/docs/guides/layout) shows the tree layout beside the others.
+- **Periods and events:** [Timelines](/docs/guides/timelines), drawn and edited the same way.
+- **Cards in columns:** [Kanban boards](/docs/guides/kanban-boards) are stacks side by side too.
 
 <details>
 <summary>The whole syntax</summary>
@@ -107,14 +125,14 @@ Each card's lines are read as the name, the score and the people. A score line o
 | Text | What it draws |
 | --- | --- |
 | `journey` | The first line. A user journey follows |
-| `title Words` | The words in the top left corner |
-| `section Words` | A stage, a pill over the steps after it |
+| `title Words` | The words above the journey |
+| `section Words` | A stage, a band over the tasks after it |
 | `Name: score: person, person` | A card with the name, the score as `4/5` and the people |
 | `Name: score` | A card with no people |
 | A score of 1 to 5 | The card's colour: rose, amber, sky, teal or emerald |
-| Steps before the first section | Steps of their own, ahead of the stages |
+| Tasks before the first section | A stage with no name, ahead of the others |
 | A colon after the score | Part of the people's text |
 
-In the document a journey is an ordinary document with `layout: 'tree'`. Stages are `stadium` nodes and steps are `rect` nodes whose label is the name, the score and the people joined by line breaks, such as `Make tea\n5/5\nMe`. A card's colour is its `style.color`. The lines run from a stage to each of its steps with `toHead: 'none'`. Read from text, the nodes are `section:<n>` and `task:<n>`, each counted from 0 in the order of the text. The line into a node is `link:` followed by that node's id, so ids never change meaning while the text grows. The title is a text node named `title`.
+In the document a journey is groups that stack what they hold, with no lines and no places. A group `board`, not drawn, stacks the stages across. Each stage is a group `section:<n>` that stacks its tasks across, drawn as the band at its top alone ([`style.header`](/docs/reference/core/types#GroupStyle.header)). Each task is a `rect` node `task:<n>` inside its stage, whose label is the name, the score and the people joined by line breaks, such as `Make tea\n5/5\nMe`, and whose colour is its `style.color`. The title is a text node `title`, stacked over the board in a group `journey`. Ids are counted from 0 in the order of the text, so they never change meaning while the text grows.
 
 </details>

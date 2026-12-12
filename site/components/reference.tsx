@@ -4,17 +4,16 @@ import {
   BUILTIN_SHAPES,
   DEFAULT_CORNERS,
   shapePorts,
-  shapePreview,
   shapeRegistry,
-  svgElementToString,
   withCorners,
 } from '@drawsmith/core';
 import { ABILITY_COMMANDS } from '@drawsmith/core/edit';
+import { shapePreview, svgElementToString } from '@drawsmith/core/svg';
 import {
   DEFAULT_THEME,
   shadowLooks,
   themeVariables,
-} from '@drawsmith/core/svg';
+} from '@drawsmith/core/theme';
 import { BUILTIN_ICONS } from '@drawsmith/icons/all';
 import type { ReactNode } from 'react';
 import type { CommandInfo, ExportInfo, FieldInfo } from '~/lib/reference/api';

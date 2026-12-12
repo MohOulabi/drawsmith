@@ -105,20 +105,20 @@ describe('the scene', () => {
     // A theme may give the backing a colour of its own, as a variable.
     const own = createTheme({ light: { labelBackground: '#ffffff' } });
     expect(backingOf(drawDoc(doc, { theme: own }).scene)?.fill).toBe(
-      'var(--drawsmith-label-bg)'
+      'var(--drawsmith-label-background)'
     );
     expect(themeVariables(own, 'light')).toContainEqual([
-      '--drawsmith-label-bg',
+      '--drawsmith-label-background',
       '#ffffff',
     ]);
     // The other mode takes its background.
     expect(themeVariables(own, 'dark')).toContainEqual([
-      '--drawsmith-label-bg',
+      '--drawsmith-label-background',
       own.dark.background,
     ]);
     expect(
       themeVariables(DEFAULT_THEME, 'light').map(([k]) => k)
-    ).not.toContain('--drawsmith-label-bg');
+    ).not.toContain('--drawsmith-label-background');
     // Or draw no backing at all, the text over the line.
     const bare = drawDoc(doc, {
       theme: createTheme({ edge: { labelBacking: false } }),

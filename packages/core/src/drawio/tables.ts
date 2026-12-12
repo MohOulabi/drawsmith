@@ -5,7 +5,12 @@
  * take, for each built-in, the first row that maps it exactly. The guide's
  * table of what is carried is held to these rows by a test.
  */
-import type { ArrowHead, BuiltinShape, Routing } from '../model/types';
+import type {
+  ArrowHead,
+  BuiltinShape,
+  EdgeJumps,
+  Routing,
+} from '../model/types';
 
 /** How closely the document draws what draw.io draws: the same thing, or
  *  the nearest thing it has, which the import reports. */
@@ -364,3 +369,32 @@ export function writeRouting(routing: Routing): string | undefined {
  *  as the default theme draws them. The reader takes any pattern of dots
  *  back as dotted. */
 export const DRAWIO_DOT = '1 2';
+
+/** One row of the line jump table: a `jumpStyle` value, and how a line
+ *  with it is drawn where it crosses a line before it. */
+export interface DrawioJumpRow {
+  readonly drawio: string;
+  readonly jumps: EdgeJumps;
+  readonly fit: DrawioFit;
+}
+
+/** draw.io's line jumps and the jumps each is drawn with. Any other
+ *  value is drawn as an arc, and so is `sharp`, which the reader names
+ *  in a `style-dropped` warning. */
+export const DRAWIO_JUMPS: readonly DrawioJumpRow[] = [
+  { drawio: 'none', jumps: 'none', fit: 'exact' },
+  { drawio: 'arc', jumps: 'arc', fit: 'exact' },
+  { drawio: 'gap', jumps: 'gap', fit: 'exact' },
+  { drawio: 'sharp', jumps: 'arc', fit: 'approximate' },
+];
+
+/** The `jumpStyle` a writer writes for a line's jumps, from the first
+ *  exact row. */
+export function writeJump(jumps: EdgeJumps): string | undefined {
+  return DRAWIO_JUMPS.find(r => r.fit === 'exact' && r.jumps === jumps)?.drawio;
+}
+
+/** The `jumpSize` the default theme draws jumps at, which the reader
+ *  takes without a word; any other is named in a `style-dropped`
+ *  warning, since a document draws jumps at its theme's size. */
+export const DRAWIO_JUMP_SIZE = 10;

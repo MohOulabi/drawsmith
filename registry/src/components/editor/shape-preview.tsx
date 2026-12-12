@@ -1,4 +1,4 @@
-import { svgElementToString } from '@drawsmith/core';
+import { svgElementToString } from '@drawsmith/core/svg';
 import type { ShapeOption } from '@drawsmith/react/edit';
 import type * as React from 'react';
 import { cn } from '@/lib/utils';

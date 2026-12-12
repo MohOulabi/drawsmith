@@ -1,19 +1,22 @@
 /**
- * A parsed user journey to a document.
+ * A parsed user journey to a document of stacks.
  *
- * The document is laid out as a tree. Each section is a node that is the
- * parent of its tasks, and tasks written before the first section are roots
- * of their own. A task is a card of up to three lines: its name, its score
- * as `4/5`, and its actors separated by commas. The score gives the card its
- * colour on a scale from the palette's rose (1) to its emerald (5); a task
- * whose score is missing, not a whole number or outside 1 to 5 has no
- * colour and a warning, and its score line is the text as written. A
- * section has no colour: the scores carry the meaning. A `title` is a node
- * of words alone, `title`, first among the roots.
+ * Each section is a stage: a frame drawn as a header alone (`header`)
+ * titled with the section, stacking its tasks across in the order they
+ * are written. Tasks written before the first section are in a stage
+ * with no title of their own. The board, `board`, not drawn, stacks the
+ * stages across, `BOARD_GAP` apart. A task is a card of up to three
+ * lines: its name, its score as `4/5`, and its actors separated by
+ * commas. The score gives the card its colour on a scale from the
+ * palette's rose (1) to its emerald (5); a task whose score is missing,
+ * not a whole number or outside 1 to 5 has no colour and a warning, and
+ * its score line is the text as written. A stage has no colour: the
+ * scores carry the meaning. A `title` is a node of words alone, `title`,
+ * stacked over the board in the group `journey`.
  *
- * Nodes are `section:<n>` and `task:<n>`, each counted from 0 in source
- * order. The line into a node is `link:` followed by that node's id, so an
- * id never changes meaning as text arrives. The title's frame is `title`.
+ * Ids: stages are `section:<n>` and tasks `task:<n>`, each counted from 0
+ * in source order, a stage with no title counted with the rest, so an id
+ * never changes meaning as text arrives. The document has no lines.
  */
 import type { Label, Span } from '../mermaid-parser';
 import type {
@@ -23,16 +26,17 @@ import type {
 } from '../mermaid-parser/journey';
 import type {
   DiagramDoc,
-  DiagramEdge,
+  DiagramGroup,
   DiagramNode,
   PaletteKey,
 } from '../model/types';
 import { accNote, plain, sayer } from './common';
 import {
+  BOARD_GAP,
+  BOARD_ID,
   frontNotes,
   SCORE_COLOURS,
-  SECTION_SHAPE,
-  titleNode,
+  stackedDoc,
 } from './headings';
 import type { Warnings } from './warnings';
 
@@ -84,8 +88,18 @@ export function journeyToDoc(d: JourneyDiagram, w: Warnings): DiagramDoc {
 
   let title: { label: Label; span: Span } | undefined;
   const nodes: DiagramNode[] = [];
-  const edges: DiagramEdge[] = [];
-  let sections = 0;
+  const stages: DiagramGroup[] = [];
+  const stage = (label?: string): string => {
+    const id = `section:${stages.length}`;
+    stages.push({
+      id,
+      group: BOARD_ID,
+      ...(label === undefined ? {} : { label }),
+      style: { header: true },
+      layout: { name: 'stack', axis: 'across' },
+    });
+    return id;
+  };
   let tasks = 0;
   let section: string | undefined;
   for (const st of d.body as JourneyStatement[])
@@ -94,12 +108,7 @@ export function journeyToDoc(d: JourneyDiagram, w: Warnings): DiagramDoc {
         title = { label: st.label, span: st.span };
         break;
       case 'section':
-        section = `section:${sections++}`;
-        nodes.push({
-          id: section,
-          label: plain(say, st.label),
-          shape: SECTION_SHAPE,
-        });
+        section = stage(plain(say, st.label));
         break;
       case 'task': {
         const id = `task:${tasks++}`;
@@ -108,21 +117,17 @@ export function journeyToDoc(d: JourneyDiagram, w: Warnings): DiagramDoc {
         const lines = [oneLine(st.name)];
         if (line !== undefined) lines.push(line);
         if (actors.length > 0) lines.push(actors.join(', '));
+        // Tasks before the first section stand in a stage of their own.
+        section ??= stage();
         nodes.push({
           id,
           label: lines.join('\n'),
           shape: 'rect',
+          group: section,
           ...(value === undefined
             ? {}
             : { style: { color: SCORE_COLOURS[value - 1] as PaletteKey } }),
         });
-        if (section !== undefined)
-          edges.push({
-            id: `link:${id}`,
-            from: section,
-            to: id,
-            toHead: 'none',
-          });
         break;
       }
       case 'accTitle':
@@ -133,10 +138,9 @@ export function journeyToDoc(d: JourneyDiagram, w: Warnings): DiagramDoc {
         break;
     }
 
-  // The title is a node of words alone with no line to it, first among the
-  // roots.
   const text = title ? plain(say, title.label) : front.title;
-  if (text) nodes.unshift(titleNode(text));
-
-  return { version: 1, kind: 'free', layout: 'tree', nodes, edges };
+  return stackedDoc('journey', text, nodes, stages, {
+    frame: false,
+    layout: { name: 'stack', axis: 'across', gap: BOARD_GAP },
+  });
 }

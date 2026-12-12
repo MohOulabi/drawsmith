@@ -57,6 +57,28 @@ function tabsOf(entry: GalleryEntry): Promise<CodeTab[]> {
 /** What runs on the page: the docs' example, or the whole app in a
  *  frame with a link to it on its own page. */
 function Stage({ entry }: { entry: GalleryEntry }) {
+  if (entry.app?.page)
+    return (
+      <div className='gallery-stage app-stage' data-example={entry.name}>
+        <a className='app-page' href={entry.app.path}>
+          <span className='gallery-picture'>
+            {(['light', 'dark'] as const).map(mode => (
+              // biome-ignore lint/performance/noImgElement: a static export serves pictures as files, with no image service
+              <img
+                key={mode}
+                className={`gallery-shot-${mode}`}
+                src={`/gallery/${entry.name}-${mode}.webp`}
+                alt=''
+                width={1440}
+                height={900}
+                decoding='async'
+              />
+            ))}
+          </span>
+          <span className='app-page-open'>Open it on a page of its own</span>
+        </a>
+      </div>
+    );
   if (entry.app)
     return (
       <div className='gallery-stage app-stage' data-example={entry.name}>
@@ -72,7 +94,7 @@ function Stage({ entry }: { entry: GalleryEntry }) {
       </div>
     );
   const example = EXAMPLES[entry.example ?? ''];
-  const Server = example?.component;
+  const Server = example?.ownCode ? undefined : example?.component;
   return (
     <div className='gallery-stage' data-example={entry.example}>
       {Server ? <Server /> : <LiveExample name={entry.example ?? ''} />}

@@ -1,8 +1,7 @@
 {
   "name": "@drawsmith/icons",
-  "version": "0.0.0",
-  "private": true,
-  "description": "Icons for Drawsmith diagrams as plain data: built-in icons drawn from Lucide and Phosphor, one module each; icon sets from Iconify JSON with a licence allowlist; icon sets from your own SVG files; and a loader for the cloud provider icons users download themselves.",
+  "version": "0.4.3",
+  "description": "Icons for Drawsmith diagrams: a built-in set, your own SVG files, Iconify sets and cloud provider icons.",
   "license": "MIT",
   "author": "Mohammed AlOulabi",
   "repository": {

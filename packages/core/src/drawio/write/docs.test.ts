@@ -3,7 +3,11 @@ import type { DiagramFile } from '../../file/types';
 import type { DiagramDoc } from '../../model/types';
 import { here, readText } from '../../schema/test-files';
 import { DRAWIO_WRITE_WARNING_CODES, toDrawio } from '.';
-import { writtenHeadsTable, writtenShapesTable } from './docs-tables';
+import {
+  writtenHeadsTable,
+  writtenJumpsTable,
+  writtenShapesTable,
+} from './docs-tables';
 
 /** The docs site's reference page site/content/docs/reference/format-drawio-write.mdx. */
 const PAGE = readText(
@@ -95,6 +99,7 @@ describe('the page on writing draw.io files', () => {
   it('has the shape and arrowhead tables the writer has', () => {
     expect(PAGE).toContain(writtenShapesTable());
     expect(PAGE).toContain(writtenHeadsTable());
+    expect(PAGE).toContain(writtenJumpsTable());
   });
 
   it('lists every warning code, and no other', () => {

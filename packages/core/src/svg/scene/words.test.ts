@@ -10,6 +10,12 @@ import { hostShapes, richText, sceneWords } from '../test-docs';
 import { drawDoc } from '../test-setup';
 import { TEST_SHAPE_SETS } from '../test-shapes';
 import { isShadowCopies } from './copies';
+import type { SceneElement } from './types';
+
+/** An element's own opacity, which a gradient has none of. */
+function opacityOf(el: SceneElement): number | undefined {
+  return el.type === 'linearGradient' ? undefined : el.opacity;
+}
 
 describe("a node's link in the scene", () => {
   const DOC: DiagramDoc = {
@@ -105,7 +111,7 @@ describe("an element's opacity in the scene", () => {
   it("fades the words of an edge's labels and leaves their backings whole", () => {
     const labels = item('ab', 'edge-label');
     expect(labels && Object.hasOwn(labels, 'opacity')).toBe(false);
-    const kinds = labels?.elements.map(e => [e.type, e.opacity]);
+    const kinds = labels?.elements.map(e => [e.type, opacityOf(e)]);
     expect(kinds).toEqual([
       ['path', undefined],
       ['text', 0.5],
@@ -118,7 +124,7 @@ describe("an element's opacity in the scene", () => {
   it('gives a backing over a faded frame the colour seen there', () => {
     const backing = item('ab', 'edge-label')?.elements[0];
     expect(backing?.type === 'path' && backing.fill).toBe(
-      'color-mix(in srgb, var(--drawsmith-slate-faint) 40%, var(--drawsmith-bg))'
+      'color-mix(in srgb, var(--drawsmith-slate-faint) 40%, var(--drawsmith-background))'
     );
   });
 
@@ -127,9 +133,9 @@ describe("an element's opacity in the scene", () => {
     expect(title && Object.hasOwn(title, 'opacity')).toBe(false);
     const [backing, words] = title?.elements ?? [];
     expect(backing?.type === 'path' && backing.fill).toBe(
-      'color-mix(in srgb, var(--drawsmith-slate-faint) 40%, var(--drawsmith-bg))'
+      'color-mix(in srgb, var(--drawsmith-slate-faint) 40%, var(--drawsmith-background))'
     );
-    expect(backing?.opacity).toBeUndefined();
+    expect(backing && opacityOf(backing)).toBeUndefined();
     expect(words?.type === 'text' && words.opacity).toBe(0.4);
     const full = item('full', 'frame-title')?.elements[0];
     expect(full?.type === 'path' && full.fill).toBe(
@@ -143,7 +149,7 @@ describe("an element's opacity in the scene", () => {
 
   it("is written on the item's group", () => {
     expect(svg).toContain(
-      '<g class="drawsmith-node" data-drawsmith-kind="node" data-drawsmith-id="a" opacity="0.4">'
+      '<g data-drawsmith-part="node" data-drawsmith-kind="node" data-drawsmith-id="a" opacity="0.4">'
     );
     expect(svg).toContain('data-drawsmith-id="gone" opacity="0">');
   });
@@ -175,14 +181,14 @@ describe('opacity under what lies on an element', () => {
       return el?.type === 'path' && el.fill;
     };
     expect(backing({ fill: '#336699', opacity: 0.5 })).toBe(
-      'color-mix(in srgb, #336699 50%, var(--drawsmith-bg))'
+      'color-mix(in srgb, #336699 50%, var(--drawsmith-background))'
     );
     expect(backing({ fill: '#33669980', opacity: 0.5 })).toBe(
-      'color-mix(in srgb, #336699 25.1%, var(--drawsmith-bg))'
+      'color-mix(in srgb, #336699 25.1%, var(--drawsmith-background))'
     );
     // Not seen at all: what is beneath it shows.
     expect(backing({ fill: '#336699', opacity: 0 })).toBe(
-      'var(--drawsmith-bg)'
+      'var(--drawsmith-background)'
     );
     expect(backing({ fill: '#336699' })).toBe('#336699');
   });
@@ -238,7 +244,7 @@ describe('opacity under what lies on an element', () => {
     ]);
     const label = scene.items.find(i => i.part === 'edge-label')?.elements[0];
     expect(label?.type === 'path' && label.fill).toBe(
-      'color-mix(in srgb, var(--drawsmith-amber) 50%, var(--drawsmith-bg))'
+      'color-mix(in srgb, var(--drawsmith-amber) 50%, var(--drawsmith-background))'
     );
   });
 });
@@ -263,7 +269,9 @@ describe('the scene words document', () => {
     ]);
     const parts = scene.items.flatMap(i =>
       i.elements.flatMap(el =>
-        el.opacity !== undefined ? [[i.part, i.id, el.type, el.opacity]] : []
+        opacityOf(el) !== undefined
+          ? [[i.part, i.id, el.type, opacityOf(el)]]
+          : []
       )
     );
     expect(parts).toEqual([
@@ -330,6 +338,7 @@ describe('the shadows of the scene words document', () => {
     expect(measured.notes).toEqual([
       {
         code: 'shadow-not-drawn',
+        severity: 'warning',
         message:
           'The theme defines no shadow "nowhere" (unknown), so none is drawn.',
         id: 'unknown',
@@ -389,7 +398,7 @@ describe('the host shapes document', () => {
                 i.id,
                 el['data-drawsmith-shape'],
                 i.opacity,
-                el.children.map(c => c.opacity),
+                el.children.map(c => opacityOf(c)),
               ],
             ]
           : []

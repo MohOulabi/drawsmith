@@ -22,8 +22,8 @@ import {
 import { describeKind } from '@drawsmith/core/kind-kit';
 import { renderSvg, type Scene } from '@drawsmith/core/svg';
 import { createEditor } from '@drawsmith/dom/edit';
-import { defaultLooks } from '@drawsmith/dom/looks';
-import { drawOverlays } from '@drawsmith/dom/overlay';
+import { defaultLooks } from '@drawsmith/dom/overlay';
+import { drawOverlays } from '@drawsmith/dom/overlay/draw';
 
 const SVG = 'http://www.w3.org/2000/svg';
 

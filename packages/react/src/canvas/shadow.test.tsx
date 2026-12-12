@@ -4,12 +4,8 @@ import type {
   SceneItem,
   SceneShadow,
 } from '@drawsmith/core/svg';
-import {
-  castShadows,
-  DEFAULT_THEME,
-  isShadowCopies,
-  renderSvg,
-} from '@drawsmith/core/svg';
+import { castShadows, isShadowCopies, renderSvg } from '@drawsmith/core/svg';
+import { DEFAULT_THEME } from '@drawsmith/core/theme';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { stripItem } from '../diagram/content';

@@ -1,6 +1,7 @@
 ---
 title: Show a run as it happens
 description: Show every state of a run on the drawing, with a word on each step's card, states of your own, and lines that move while the order passes along them.
+hosts: [react]
 ---
 
 By the end of this page a run shows on every [step](/docs/learn/glossary#step): each card says Waiting, Running, Done or Skipped, and the line the order is passing along moves. A reader who asks for less motion sees it still.
@@ -14,6 +15,8 @@ By the end of this page a run shows on every [step](/docs/learn/glossary#step): 
 
 This page starts from the files of [Control which steps can connect](/docs/guides/workflow-connections). Take them from the example below if you have none yet.
 
+Using Next.js? The files are the same, and `@drawsmith/workflow/run.css` is imported in your root layout. [The same app in Next.js](/docs/learn/nextjs) says where they go.
+
 ## Install
 
 Nothing new.
@@ -22,17 +25,23 @@ Nothing new.
 
 <Example name='workflow-live' />
 
-`workflow/run-look.ts` changes: two states of your own, and the words each card shows. `app/workflow/run-controls.tsx` sets those two states. `app/workflow/step-parts.tsx` gives the card its words, and `app/workflow/workflow-editor.tsx` loads the motion. The other files are as they were.
+`src/workflow/run-look.ts` changes: two states of your own, and the words each card shows. `src/run-controls.tsx` sets those two states. `src/step-parts.tsx` gives the card its words, and in `src/main.tsx` you add the marked line, which loads the motion. `src/App.tsx` and the other files are as they were.
 
 ## Steps
 
 **1. Know the six states a run sets.** `eventMarks` turns each event of a run into marks: a step `running` when it starts, then `done`, `held` or `failed`, and a line `flowing` while the order passes along it, then `passed`. [Run a workflow](/docs/guides/workflow-run) put them on the drawing already.
 
-**2. Add states of your own.** A mark is any word you choose, so a run can say more than the six. In <Lines example='workflow-live' file='workflow/run-look.ts' mark='marks' /> the theme gives `waiting` and `skipped` a look beside them. A run now starts with every step waiting, and when it is complete each step it never reached is skipped, in <Lines example='workflow-live' file='app/workflow/run-controls.tsx' mark='marks' />. The run keeps the steps it started in `started` for that.
+**2. Add states of your own.** A mark is any word you choose, so a run can say more than the six. In <Lines example='workflow-live' file='src/workflow/run-look.ts' mark='marks' /> the theme gives `waiting` and `skipped` a look beside them. A run now starts with every step waiting, and when it is complete each step it never reached is skipped, in <Lines example='workflow-live' file='src/run-controls.tsx' mark='marks' />. The run keeps the steps it started in `started` for that.
 
-**3. Show the state on each card.** The editor tells each card its step's mark as `state.mark`. `StepCard` shows it as an icon and a word when you give it `statusWords`, the words for each mark, in <Lines example='workflow-live' file='workflow/run-look.ts' mark='words' />. A state is then never only a colour.
+**3. Show the state on each card.** The editor tells each card its step's mark as `state.mark`. `StepCard` shows it as an icon and a word when you give it `statusWords`, the words for each mark, in <Lines example='workflow-live' file='src/workflow/run-look.ts' mark='words' />. A state is then never only a colour.
 
-**4. Move the line the order passes along.** Motion is not part of a theme, so it comes from a stylesheet: `@drawsmith/workflow/run.css` moves the dash of a line marked `flowing`. Import it once, as in <Lines example='workflow-live' file='app/workflow/workflow-editor.tsx' mark='motion' />. For a reader whose system asks for less motion, the line stays still and keeps its dash, which says the same.
+**4. Move the line the order passes along.** Motion is not part of a theme, so it comes from a stylesheet: `@drawsmith/workflow/run.css` moves the dash of a line marked `flowing`. Load it once, beside your other stylesheets, in <Lines example='workflow-live' file='src/main.tsx' mark='motion' />. For a reader whose system asks for less motion, the line stays still and keeps its dash, which says the same.
+
+## The names used
+
+<Signature of='MarkStyle.strokeWidth' entry='@drawsmith/core/theme' />
+
+<Signature of='MarkStyle.textColor' entry='@drawsmith/core/theme' />
 
 ## How a state looks
 
@@ -51,7 +60,7 @@ The canvas and every picture exported during a run draw the same marks. The card
 
 ## Check it works
 
-1. Open `/workflow` and press Run.
+1. Start your app with `npm run dev`, open the address it prints and press Run.
 2. Every card says Waiting, and Order placed says Done at once, since a trigger does no work of its own. Each step after it says Running, then Done.
 3. While the order passes from one step to the next, the line between them moves.
 4. When the run is complete, Order cancelled says Skipped, since the stock check answered yes.
@@ -59,8 +68,8 @@ The canvas and every picture exported during a run draw the same marks. The card
 
 ## If it does not work
 
-- **The cards show no word.** `StepCard` has no `statusWords`. Pass them as in `app/workflow/step-parts.tsx`.
-- **The lines are dashed but never move.** `@drawsmith/workflow/run.css` is not loaded, or your system asks for less motion.
+- **The cards show no word.** `StepCard` has no `statusWords`. Pass them as in `src/step-parts.tsx`.
+- **The lines are dashed but never move.** `@drawsmith/workflow/run.css` is not loaded from `src/main.tsx`, or your system asks for less motion.
 
 ## Options
 
@@ -78,6 +87,13 @@ The canvas and every picture exported during a run draw the same marks. The card
 - [`eventMarks` and `RUN_MARKS`](/docs/reference/workflow/run#eventMarks)
 - [The style of a mark](/docs/reference/core/drawing#MarkStyle)
 - [`createTheme`](/docs/reference/core/themes#createTheme)
+
+## You now have
+
+- `src/workflow/run-look.ts`, a look for the states Waiting and Skipped, and the word each card shows.
+- `src/run-controls.tsx`, a run that marks every step Waiting first and the steps it never reached Skipped.
+- `src/step-parts.tsx`, a card that says its step's state in words.
+- `src/main.tsx`, which loads the stylesheet that moves a flowing line.
 
 ## Next
 

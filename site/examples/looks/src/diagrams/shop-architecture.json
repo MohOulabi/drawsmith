@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "kind": "flowchart",
+  "direction": "LR",
+  "nodes": [
+    { "id": "web", "label": "Web shop", "icon": "browser", "group": "clients" },
+    {
+      "id": "app",
+      "label": "Mobile app",
+      "icon": "mobile",
+      "group": "clients"
+    },
+    {
+      "id": "gateway",
+      "label": "API gateway",
+      "icon": "api",
+      "group": "edge",
+      "style": { "color": "teal" }
+    },
+    {
+      "id": "orders",
+      "label": "Orders",
+      "icon": "service",
+      "group": "services"
+    },
+    {
+      "id": "payments",
+      "label": "Payments",
+      "icon": "card",
+      "group": "services",
+      "style": { "color": "amber" }
+    },
+    {
+      "id": "stock",
+      "label": "Stock",
+      "icon": "package",
+      "group": "services"
+    },
+    {
+      "id": "db",
+      "label": "Orders DB",
+      "shape": "cylinder",
+      "group": "data",
+      "style": { "color": "indigo" }
+    },
+    {
+      "id": "queue",
+      "label": "Event queue",
+      "icon": "queue",
+      "group": "data",
+      "style": { "color": "indigo" }
+    }
+  ],
+  "edges": [
+    { "id": "web-gateway", "from": "web", "to": "gateway" },
+    { "id": "app-gateway", "from": "app", "to": "gateway" },
+    { "id": "gateway-orders", "from": "gateway", "to": "orders" },
+    { "id": "gateway-payments", "from": "gateway", "to": "payments" },
+    { "id": "orders-db", "from": "orders", "to": "db" },
+    {
+      "id": "orders-queue",
+      "from": "orders",
+      "to": "queue",
+      "label": "order.placed"
+    },
+    {
+      "id": "queue-stock",
+      "from": "queue",
+      "to": "stock",
+      "dash": true
+    }
+  ],
+  "groups": [
+    { "id": "clients", "label": "Clients" },
+    { "id": "edge", "label": "Edge" },
+    { "id": "services", "label": "Services" },
+    { "id": "data", "label": "Data" }
+  ]
+}

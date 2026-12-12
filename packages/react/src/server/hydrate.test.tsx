@@ -2,7 +2,7 @@
 
 import type { DiagramDoc } from '@drawsmith/core';
 import { createDiagramStore } from '@drawsmith/core/edit';
-import { createTheme } from '@drawsmith/core/svg';
+import { createTheme } from '@drawsmith/core/theme';
 import { act } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { createRoot, hydrateRoot } from 'react-dom/client';

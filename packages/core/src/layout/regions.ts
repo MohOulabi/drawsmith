@@ -125,7 +125,7 @@ function partsOf(
     o.layouts,
     o.kinds,
     o.defaultLayout,
-    o.stackLeaves,
+    o.stackLeavesOver,
     o.positions,
     ...r.nodes,
     ...r.groups,

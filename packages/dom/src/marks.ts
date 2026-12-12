@@ -11,8 +11,7 @@
 // editing session holds one too.
 // The types are core's, so every consumer takes one.
 
-import type { Id } from '@drawsmith/core';
-import type { MarkOptions, MarkStore, Marks } from '@drawsmith/core/svg';
+import type { Id, MarkOptions, MarkStore, Marks } from '@drawsmith/core';
 
 export type { MarkOptions, MarkStore, Marks };
 

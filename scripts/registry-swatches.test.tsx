@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DiagramDoc, PaletteKey } from '@drawsmith/core';
 import { createDiagramStore } from '@drawsmith/core/edit';
-import { createTheme, type Theme } from '@drawsmith/core/svg';
+import { createTheme, type Theme } from '@drawsmith/core/theme';
 import { EditorRoot } from '@drawsmith/react/edit';
 import { cleanup, render } from '@testing-library/react';
 import type { ReactNode } from 'react';

@@ -7,8 +7,10 @@ import type {
   Color,
   DashStyle,
   DiagramDoc,
+  EdgeJumps,
   FontName,
   FontWeight,
+  GradientDirection,
   IconPlace,
   Id,
   MessageType,
@@ -29,8 +31,20 @@ export interface StylePatch {
   color?: Color | null;
   /** Fill of nodes and frames. */
   fill?: Color | null;
+  /** The colour a node's or frame's fill fades into (`style.gradient`).
+   *  Null: one colour. */
+  gradient?: Color | null;
+  /** The side a gradient runs to (`style.gradientDirection`). Null: to
+   *  the bottom. */
+  gradientDirection?: GradientDirection | null;
   /** Text colour. */
   textColor?: Color | null;
+  /** The ground an edge's labels sit on (`style.labelFill`). Null: the
+   *  theme's. Nodes and frames take none. */
+  labelFill?: Color | null;
+  /** How an edge is drawn where it crosses a line painted before it
+   *  (`style.jumps`). Null: the theme's. Nodes and frames take none. */
+  jumps?: EdgeJumps | null;
   /** Outline or line thickness. */
   strokeWidth?: number | null;
   /** Corner radius of nodes and frames. */
@@ -114,9 +128,28 @@ const SHARED = [
   'strikethrough',
 ] as const;
 const STYLE_KEYS = {
-  node: [...SHARED, 'fill', 'radius', 'shadow', 'padding', 'dash', 'dashStyle'],
-  group: [...SHARED, 'fill', 'radius', 'shadow', 'dash', 'dashStyle'],
-  edge: SHARED,
+  node: [
+    ...SHARED,
+    'fill',
+    'gradient',
+    'gradientDirection',
+    'radius',
+    'shadow',
+    'padding',
+    'dash',
+    'dashStyle',
+  ],
+  group: [
+    ...SHARED,
+    'fill',
+    'gradient',
+    'gradientDirection',
+    'radius',
+    'shadow',
+    'dash',
+    'dashStyle',
+  ],
+  edge: [...SHARED, 'labelFill', 'jumps'],
 } as const;
 
 /** Where a node's label sits and how its icon is drawn: set by

@@ -120,7 +120,7 @@ describe('remarkDrawsmith', () => {
   });
 
   it('draws in the theme it is given, and keys the drawing by it', async () => {
-    const { createTheme } = await import('@drawsmith/core/svg');
+    const { createTheme } = await import('@drawsmith/core/theme');
     const theme = createTheme({ node: { fontSize: 27, strokeWidth: 3.25 } });
     const plain = await viaRemark(fence('mermaid', FLOW), { colors: 'light' });
     const themed = await viaRemark(fence('mermaid', FLOW), {

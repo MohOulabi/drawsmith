@@ -388,7 +388,7 @@ html.lineweight,
   --font-mono: var(--lw-font-code);
 
   /* The engine's colours. */
-  --drawsmith-bg: var(--lw-ground-raised);
+  --drawsmith-background: var(--lw-ground-raised);
   --drawsmith-surface: var(--lw-ground-raised);
   --drawsmith-ink: var(--lw-ink);
   --drawsmith-muted: var(--lw-ink-soft);

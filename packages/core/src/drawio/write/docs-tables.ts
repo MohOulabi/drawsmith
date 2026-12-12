@@ -2,8 +2,8 @@
  * For tests only: the writing guide's tables, made from the tables the
  * writer writes by, so the page cannot drift from what it writes.
  */
-import { ARROW_HEADS, BUILTIN_SHAPES } from '../../model/constants';
-import { writeHead, writeShape } from '../tables';
+import { ARROW_HEADS, BUILTIN_SHAPES, EDGE_JUMPS } from '../../model/constants';
+import { writeHead, writeJump, writeShape } from '../tables';
 
 /** How a built-in is written and what it reads back as, as the guide
  *  has it. */
@@ -29,5 +29,17 @@ export function writtenHeadsTable(): string {
       const w = writeHead(head);
       return `| \`${head}\` | \`${w?.drawio}\`, ${w?.filled ? 'filled' : 'not filled'} | ${w?.fit === 'exact' ? 'exact' : 'nearest'} |`;
     }),
+  ].join('\n');
+}
+
+/** How a line's jumps are written, as the guide has it. */
+export function writtenJumpsTable(): string {
+  return [
+    '| Jumps | Written as | Fit |',
+    '| --- | --- | --- |',
+    ...EDGE_JUMPS.map(
+      jumps =>
+        `| \`${jumps}\` | ${jumps === 'none' ? 'no `jumpStyle`' : `\`jumpStyle=${writeJump(jumps)}\``} | exact |`
+    ),
   ].join('\n');
 }

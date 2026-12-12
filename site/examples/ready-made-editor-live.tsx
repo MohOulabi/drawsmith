@@ -1,12 +1,8 @@
 'use client';
 
 import './page-answers-saves';
-import { coerceDoc } from '@drawsmith/core';
-import { DiagramEditor } from './ready-made-editor/app/editor/diagram-editor';
-import doc from './ready-made-editor/lib/order-flow.json';
+import App from './ready-made-editor/src/App';
 import { SavesLine } from './saves-line';
-
-const initialDoc = coerceDoc(doc).doc;
 
 /** The ready-made editor guide's example, with its saves answered in the
  *  page. The box is held under the width at which the editor docks its
@@ -16,7 +12,7 @@ const initialDoc = coerceDoc(doc).doc;
 export function ReadyMadeEditorLive() {
   return (
     <div style={{ maxWidth: 700, marginInline: 'auto' }}>
-      <DiagramEditor initialDoc={initialDoc} />
+      <App />
       <SavesLine />
     </div>
   );

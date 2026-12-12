@@ -3,15 +3,14 @@
 // gesture shows.
 
 import type { DiagramDoc, Id, Rect } from '@drawsmith/core';
-import { ancestors, editorGrid, lookup } from '@drawsmith/core/edit';
 import {
   backdropIds,
   lockedBy,
-  rotatedBounds,
   seatsMembers,
   stackOf,
-  visibility,
-} from '@drawsmith/core/svg';
+} from '@drawsmith/core/document';
+import { ancestors, editorGrid, lookup } from '@drawsmith/core/edit';
+import { rotatedBounds, visibility } from '@drawsmith/core/svg';
 import type { SnapBox, SnapGuide, SnapKind, SnapOptions } from '../../snap';
 import type { SnappingOptions } from '../parts';
 import type { Picture } from '../picture';

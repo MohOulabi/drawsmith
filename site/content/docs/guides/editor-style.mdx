@@ -1,6 +1,8 @@
 ---
 title: Restyle the editor
 description: Give the ready-made editor your brand's colour and corners in light and dark by changing its tokens, restyle one part by its data-slot, and keep the rest of your app as it is.
+layer: editor
+hosts: [react]
 ---
 
 By the end of this page your ready-made editor shows the selection and focus in your brand's blue instead of its red, in light and dark. Its corners are rounder and its file name bold. The rest of your app looks as it did.
@@ -12,13 +14,17 @@ By the end of this page your ready-made editor shows the selection and focus in 
 
 ## What you need
 
-- The ready-made editor in your app, from [Add the ready-made editor to your app](/docs/guides/ready-made-editor). This page changes its `app/editor/diagram-editor.tsx`.
+- The ready-made editor in your app, from [Add the ready-made editor to your app](/docs/guides/ready-made-editor). This page changes its `src/App.tsx` and `src/main.tsx`. In a Next.js app the root layout loads the stylesheets in place of `src/main.tsx`, as [The same app in Next.js](/docs/learn/nextjs) shows.
+
+## Install
+
+Nothing new.
 
 ## The example
 
 <Example name='editor-style-guide' />
 
-`app/editor/brand.css` is new, and `diagram-editor.tsx` imports it and gives the editor a class.
+`src/brand.css` is new. `src/App.tsx` gives the editor a class, and `src/main.tsx` loads the stylesheet.
 
 ## Steps
 
@@ -26,19 +32,19 @@ By the end of this page your ready-made editor shows the selection and focus in 
 
 **2. Give the editor a class of yours.** `className` puts your class beside `lineweight` on the editor's root. Every part of the editor takes `className` the same way, merged after its own classes.
 
-**3. Change the tokens there.** `--lw-hand` is the colour of what a person is doing: focus rings, the selected row of a list, and on the canvas the selection outline, its handles and the snapping guides. `--lw-hand-ink` is its text form and `--lw-hand-wash` its pale ground. Set on your class, in <Lines example='editor-style-guide' file='app/editor/brand.css' mark='light' />, they change the editor alone. `--lw-radius-soft` is the corner of its controls.
+**3. Change the tokens there.** `--lw-hand` is the colour of what a person is doing: focus rings, the selected row of a list, and on the canvas the selection outline, its handles and the snapping guides. `--lw-hand-ink` is its text form and `--lw-hand-wash` its pale ground. Set on your class, in <Lines example='editor-style-guide' file='src/brand.css' mark='light' />, they change the editor alone. `--lw-radius-soft` is the corner of its controls.
 
-**4. Keep the canvas in step.** The canvas reads the selection and guide colours from `--drawsmith-selection` and `--drawsmith-guide`, which `lineweight.css` sets from `--lw-hand`. So the canvas follows your token with nothing more. A theme passed to the editor changes them only when it gives its own `selection` or `guide` colours, which is the way to give the canvas a colour other than the panels'. Your class goes on the editor's root, in <Lines example='editor-style-guide' file='app/editor/diagram-editor.tsx' mark='class' />.
+**4. Keep the canvas in step.** The canvas reads the selection and guide colours from `--drawsmith-selection` and `--drawsmith-guide`, which `lineweight.css` sets from `--lw-hand`. So the canvas follows your token with nothing more. A theme passed to the editor changes them only when it gives its own `selection` or `guide` colours, which is the way to give the canvas a colour other than the panels'. Your class goes on the editor's root, in <Lines example='editor-style-guide' file='src/App.tsx' mark='class' />.
 
-**5. Give dark mode its own values.** Lineweight has a light mode and a dark one, chosen as your page chooses. That is `.dark` or `data-theme="dark"` on any element round the editor, or on its root when you pass `colors`. The second rule sets lighter values there, in <Lines example='editor-style-guide' file='app/editor/brand.css' mark='dark' />.
+**5. Give dark mode its own values.** Lineweight has a light mode and a dark one, chosen as your page chooses. That is `.dark` or `data-theme="dark"` on any element round the editor, or on its root when you pass `colors`. The second rule sets lighter values there, in <Lines example='editor-style-guide' file='src/brand.css' mark='dark' />.
 
-**6. Restyle one part.** Every part has a stable `data-slot`, and each of its states is a `data-*` attribute. A rule in <Lines example='editor-style-guide' file='app/editor/brand.css' mark='slot' /> makes the file's name bold without touching its file. Tailwind variants such as `data-[state=open]:` reach the states the same way.
+**6. Restyle one part.** Every part has a stable `data-slot`, and each of its states is a `data-*` attribute. A rule in <Lines example='editor-style-guide' file='src/brand.css' mark='slot' /> makes the file's name bold without touching its file. Tailwind variants such as `data-[state=open]:` reach the states the same way.
 
-**7. Load the stylesheet.** `diagram-editor.tsx` imports `brand.css`, in <Lines example='editor-style-guide' file='app/editor/diagram-editor.tsx' mark='import' />. Next.js takes a stylesheet imported from a component. The same rules can go in `app/globals.css` instead, after the line that imports `lineweight.css`.
+**7. Load the stylesheet.** `src/main.tsx` imports `brand.css` after `index.css`, in <Lines example='editor-style-guide' file='src/main.tsx' mark='import' />. `index.css` loads the editor's own `lineweight.css`, so your values come after its values and win. The same rules can go at the end of `index.css` instead.
 
 ## Check it works
 
-1. Open `/editor` and select Cart. Its outline and handles are blue.
+1. Start your app with `npm run dev`, open the address it prints and select Cart. Its outline and handles are blue.
 2. The file's name in the bar is bold.
 3. Switch your system or your page to dark. The blue turns lighter.
 4. Look at the rest of your app. Nothing outside the editor changed.
@@ -47,6 +53,7 @@ By the end of this page your ready-made editor shows the selection and focus in 
 
 - **The whole app in the system's look.** Put the class `lineweight` on your `<html>` element. Your pages then take its ground, ink, fonts and corners, and a stock shadcn component reads its values too.
 - **Other tokens.** `--lw-ground` and its `-raised`, `-sunk` and `-float` forms are the surfaces, `--lw-rule` the hairlines, `--lw-ink` and `--lw-ink-soft` the text, `--lw-font-text` and `--lw-font-code` the fonts. Each has a light value and a dark one in `lineweight.css`.
+- **The marks on the canvas.** The handles, the connection points and the selection's outline are the canvas's own. `overlays` on `Editor` turns each off by name, such as `overlays={{ rotateHandle: false }}`. To draw them your own way, put the components from [Restyle the canvas's handles and outlines](/docs/guides/canvas-overlays) inside the `Canvas` in `components/lineweight/editor/editor-shell.tsx`.
 - **Edit the files.** The editor's files are yours. A change that a token cannot make goes in the part's own file under `components/lineweight`.
 
 ## What this does not do
@@ -54,6 +61,11 @@ By the end of this page your ready-made editor shows the selection and focus in 
 - A theme that gives its own `selection` or `guide` colours wins over the token on the canvas. The default theme and `LINEWEIGHT_THEME` keep the default ones, so the token wins with them.
 - Tokens set on your class do not reach a menu or dialog drawn outside the editor's root. The editor draws its own menus and dialogs inside it, so this matters only for parts of yours drawn elsewhere.
 - It does not change the diagram's palette. The diagram's colours come from its theme and the `--drawsmith-*` variables ([Colours, dark mode and your brand](/docs/guides/theme)).
+
+## You now have
+
+- `src/brand.css`, your brand's tokens for the editor in light and dark, and one part restyled.
+- `src/App.tsx`, the editor with your class on its root.
 
 ## Reference used
 

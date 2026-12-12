@@ -3,11 +3,11 @@
    of its own so a page reads JSON text that arrives without loading a
    Mermaid reader, and one that never does loads nothing. */
 export type {
-  DocTextEmpty,
-  DocTextInvalid,
-  DocTextRead,
-  DocTextWarning,
-  FromDocTextOptions,
-  FromDocTextResult,
-} from './from-doc-text';
-export { fromDocText } from './from-doc-text';
+  FromJsonOptions,
+  FromJsonResult,
+  JsonEmpty,
+  JsonInvalid,
+  JsonRead,
+  JsonWarning,
+} from './from-json';
+export { fromJson } from './from-json';

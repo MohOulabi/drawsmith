@@ -45,7 +45,7 @@ const select = async (id: string) => {
 };
 const START = 'm:1,m:2,m:3,m:4,m:5';
 
-const LINES = `[...document.querySelectorAll('#editor g.drawsmith-edge[data-drawsmith-kind=edge]')]`;
+const LINES = `[...document.querySelectorAll('#editor g[data-drawsmith-part=edge][data-drawsmith-kind=edge]')]`;
 const DASHED = `${LINES}.filter(g => g.querySelector('[stroke-dasharray]')).map(g => g.getAttribute('data-drawsmith-id')).sort().join()`;
 /** Whether the picture shows the document as it stands. */
 const SHOWN = `(() => {

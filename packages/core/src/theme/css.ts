@@ -24,7 +24,7 @@ export function themeVariables(
 ): [string, string][] {
   const c = theme[mode];
   const out: [string, string][] = [
-    ['--drawsmith-bg', c.background],
+    ['--drawsmith-background', c.background],
     ['--drawsmith-surface', c.surface],
     ['--drawsmith-ink', c.ink],
     ['--drawsmith-muted', c.muted],
@@ -33,7 +33,10 @@ export function themeVariables(
   // Only a theme that gives a label backing of its own has the variable;
   // a mode that gives none takes the background.
   if (theme.light.labelBackground || theme.dark.labelBackground)
-    out.push(['--drawsmith-label-bg', c.labelBackground ?? c.background]);
+    out.push([
+      '--drawsmith-label-background',
+      c.labelBackground ?? c.background,
+    ]);
   for (const key of PALETTE_KEYS) {
     out.push([`--drawsmith-${key}`, c.palette[key]]);
     out.push([`--drawsmith-${key}-soft`, softTint(theme, mode, key)]);

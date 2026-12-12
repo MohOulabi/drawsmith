@@ -9,9 +9,9 @@ import {
   PALETTE_KEYS,
   type PaletteKey,
 } from '@drawsmith/core';
+import { editingOf, lockedBy } from '@drawsmith/core/document';
 import {
   type ApplyResult,
-  editingOf,
   lookup,
   type RunOptions,
   type StoreState,
@@ -19,14 +19,13 @@ import {
   styleReach,
   styleSelection,
 } from '@drawsmith/core/edit';
+import { shapeByKind } from '@drawsmith/core/svg';
 import {
   DEFAULT_THEME,
-  lockedBy,
   shadowLooks,
-  shapeByKind,
   type TextRole,
   type Theme,
-} from '@drawsmith/core/svg';
+} from '@drawsmith/core/theme';
 import { useMemo } from 'react';
 import { shallowEqual, useRootContext, useStoreSelector } from './context';
 
@@ -93,9 +92,28 @@ const SHARED = [
 /** The fields under `style` each kind takes, as `styleSelection` writes
  *  them. */
 const STYLE_KEYS = {
-  node: [...SHARED, 'fill', 'radius', 'shadow', 'padding', 'dash', 'dashStyle'],
-  group: [...SHARED, 'fill', 'radius', 'shadow', 'dash', 'dashStyle'],
-  edge: SHARED,
+  node: [
+    ...SHARED,
+    'fill',
+    'gradient',
+    'gradientDirection',
+    'radius',
+    'shadow',
+    'padding',
+    'dash',
+    'dashStyle',
+  ],
+  group: [
+    ...SHARED,
+    'fill',
+    'gradient',
+    'gradientDirection',
+    'radius',
+    'shadow',
+    'dash',
+    'dashStyle',
+  ],
+  edge: [...SHARED, 'labelFill', 'jumps'],
 } as const;
 
 /** What `styleSelection` reaches from the selection (`styleReach`): a

@@ -153,10 +153,29 @@ function replay(text: string, seed: number, ordered: boolean): boolean {
       store.apply([{ op: 'update', id, set: { label: `Renamed ${made++}` } }]);
     else if (r === 3) store.run(C.deleteElements, { ids: [id] });
     else if (r === 4 || r === 5) rows();
-    else if (r === 6) store.undo();
-    else if (r === 7) store.redo();
-    else
+    else if (r === 6 || r === 7) {
+      // The editor merges again after an undo or a redo that changed what
+      // was written, with the text it has.
+      if ((r === 6 ? store.undo() : store.redo()) && w?.live) merge(last, 0);
+    } else
       store.apply([{ op: 'update', id, set: { style: { fill: '#336699' } } }]);
+  }
+
+  function merge(arriving: DiagramDoc, line: number): void {
+    const r = mergeArriving(doc(), arriving, base, {
+      held: new Set(),
+      named: w?.named() ?? new Set(),
+      actedOn: w?.named(false) ?? new Set(),
+    });
+    base = r.base;
+    if (r.ops.length === 0) return;
+    if (!w) {
+      opened = doc();
+      w = store.stream();
+    }
+    const out = w.apply(r.ops);
+    if (!out.ok)
+      throw new Error(`write at line ${line}: ${JSON.stringify(out)}`);
   }
 
   const lines = text.split('\n');
@@ -168,20 +187,7 @@ function replay(text: string, seed: number, ordered: boolean): boolean {
     const read = fromMermaid(lines.slice(0, i).join('\n'), { streaming: true });
     if (read.status === 'ok') {
       last = read.doc;
-      const r = mergeArriving(doc(), read.doc, base, {
-        held: new Set(),
-        named: w?.named() ?? new Set(),
-      });
-      base = r.base;
-      if (r.ops.length > 0) {
-        if (!w) {
-          opened = doc();
-          w = store.stream();
-        }
-        const out = w.apply(r.ops);
-        if (!out.ok)
-          throw new Error(`write at line ${i}: ${JSON.stringify(out)}`);
-      }
+      merge(read.doc, i);
     }
     if (rand() < 0.4) person();
   }
@@ -205,7 +211,11 @@ function replay(text: string, seed: number, ordered: boolean): boolean {
   // Undone and merged again, the text alone.
   undoAll();
   const named = writing.named();
-  const again = mergeArriving(doc(), last, base, { held: NONE, named });
+  const again = mergeArriving(doc(), last, base, {
+    held: NONE,
+    named,
+    actedOn: writing.named(false),
+  });
   expect(writing.apply(again.ops).ok).toBe(true);
   const own = new Set(again.base.ids.values());
   const alone = mergeArriving(opened, last, startBase(START), {
@@ -223,16 +233,16 @@ describe('corpus files of every placed kind written in while a person edits', ()
     for (const file of readdirSync(join(CORPUS, kind)).filter(f =>
       f.endsWith('.mmd')
     ))
-      it(`holds for ${kind}/${file} over 12 seeded runs`, () => {
+      it(`holds for ${kind}/${file} over 48 seeded runs`, () => {
         const text = readFileSync(join(CORPUS, kind, file), 'utf8');
         let checked = 0;
-        for (let seed = 1; seed <= 12; seed++) {
+        for (let seed = 1; seed <= 48; seed++) {
           try {
             if (replay(text, seed, ORDERED.has(kind))) checked++;
           } catch (error) {
             throw new Error(`seed ${seed}: ${(error as Error).message}`);
           }
         }
-        expect(checked).toBeGreaterThan(8);
+        expect(checked).toBeGreaterThan(36);
       });
 });

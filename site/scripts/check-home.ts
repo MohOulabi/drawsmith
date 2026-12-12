@@ -3,7 +3,7 @@
 // `checkHomeBuild` read files; `checkHomeLive` drives the browser the main
 // check opened. Each check is named as it reads in the log.
 
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, relative } from 'node:path';
 import type { Driver, Point } from '@drawsmith/checks/browser';
@@ -154,7 +154,7 @@ export function checkHomeBuild(check: Check, pages: Map<string, string>): void {
       /\/r\/\{name\}\.json/.test(editingWords) &&
       /@lineweight\/whole-editor/.test(editingWords)
   );
-  const shared = ['/', '/ar', '/editor', '/ar/editor'].map(path => {
+  const shared = ['/', '/editor'].map(path => {
     const html = pages.get(path) ?? '';
     return (
       /<link rel="canonical"/.test(html) &&
@@ -168,13 +168,14 @@ export function checkHomeBuild(check: Check, pages: Map<string, string>): void {
   );
   const sitemap = readFileSync(join(OUT, 'sitemap.xml'), 'utf8');
   check(
-    'the sitemap lists the Arabic home page and the editor',
-    sitemap.includes('/ar</loc>') && sitemap.includes('/editor</loc>')
+    'the sitemap lists the editor and no Arabic page',
+    sitemap.includes('/editor</loc>') && !sitemap.includes('/ar</loc>')
   );
-  const ar = pages.get('/ar') ?? '';
   check(
-    'the Arabic home page is written right to left, in Arabic, when the site is built',
-    /<html[^>]*lang="ar"/.test(ar) && /<html[^>]*dir="rtl"/.test(ar)
+    'the site has no Arabic page, and the home page links to none',
+    !existsSync(join(OUT, 'ar.html')) &&
+      !existsSync(join(OUT, 'ar')) &&
+      !/href="\/ar["/]/.test(pages.get('/') ?? '')
   );
   const home = pages.get('/') ?? '';
   const stills = (home.match(/<svg[^>]*class="drawsmith-diagram/g) ?? [])
@@ -185,7 +186,7 @@ export function checkHomeBuild(check: Check, pages: Map<string, string>): void {
     `${stills} pictures`
   );
   const server: string[] = [];
-  for (const path of ['/', '/ar', '/editor', '/ar/editor', '/docs/roadmap'])
+  for (const path of ['/', '/editor', '/docs/roadmap'])
     if (/model context protocol|@drawsmith\/mcp/i.test(pages.get(path) ?? ''))
       server.push(path);
   check(
@@ -322,12 +323,11 @@ export async function checkHomeLive(c: LiveContext): Promise<void> {
       return { x: p.x, y: p.y, x0: b.x, y0: b.y };
     })()`);
 
-  /* The home page in light, dark and Arabic: no errors, axe, and the
+  /* The home page in light and dark: no errors, axe, and the
      first screen streaming and after. */
   for (const state of [
     { path: '/', m: 'light' as const, name: 'home-light' },
     { path: '/', m: 'dark' as const, name: 'home-dark' },
-    { path: '/ar', m: 'light' as const, name: 'home-ar' },
   ]) {
     browser.errors.length = 0;
     await browser.emulateMedia({ colorScheme: state.m });
@@ -454,8 +454,9 @@ export async function checkHomeLive(c: LiveContext): Promise<void> {
       t.kinds.title,
       t.flow.title,
       t.rtl.title,
+      t.proof.title,
+      t.apps.title,
       t.files.title,
-      t.coming.title,
       t.facts.title,
       t.footer,
     ].map(w => w.replaceAll('`', ''));
@@ -613,9 +614,9 @@ export async function checkHomeLive(c: LiveContext): Promise<void> {
       scale: 1,
       mobile: width < 768,
     });
-    for (const path of ['/', '/ar', '/editor', '/docs/roadmap']) {
+    for (const path of ['/', '/editor', '/docs/roadmap']) {
       await open(path);
-      await Bun.sleep(path.endsWith('/') || path === '/ar' ? 1500 : 300);
+      await Bun.sleep(path.endsWith('/') ? 1500 : 300);
       const o = await evaluate<{
         scroll: number;
         width: number;

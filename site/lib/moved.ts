@@ -129,7 +129,7 @@ export const MOVED: readonly MovedAddress[] = [
     from: '/docs/start/install',
     to: '/docs/learn/show-a-diagram',
     anchors: {
-      vite: '/docs/learn/vite',
+      vite: '/docs/learn/show-a-diagram',
       'draw-on-a-server-or-in-a-build-step': '/docs/guides/server',
       'the-packages': '/docs/learn/how-it-works#the-packages',
     },
@@ -713,7 +713,7 @@ export const MOVED: readonly MovedAddress[] = [
     from: '/docs/learn/install',
     to: '/docs/learn/show-a-diagram',
     anchors: {
-      vite: '/docs/learn/vite',
+      vite: '/docs/learn/show-a-diagram',
       'draw-on-a-server-or-in-a-build-step': '/docs/guides/server',
       'the-packages': '/docs/learn/how-it-works#the-packages',
     },
@@ -861,6 +861,8 @@ export const MOVED: readonly MovedAddress[] = [
   { from: '/docs/guides/cli-fonts', to: '/docs/guides/cli#add-a-font' },
   { from: '/docs/guides/cli-check', to: '/docs/guides/ci#steps' },
   { from: '/docs/reference/cli-usage', to: '/docs/reference/cli/commands' },
+  // Step 1 for Vite, folded into step 1 once every page showed a Vite app.
+  { from: '/docs/learn/vite', to: '/docs/learn/show-a-diagram' },
 ];
 
 /** The line of an old address, if it is one. */

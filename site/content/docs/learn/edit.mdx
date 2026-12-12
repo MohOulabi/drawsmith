@@ -1,9 +1,11 @@
 ---
 title: Let people edit it
-description: Add an editor at /edit, with a canvas people drag stages on and three buttons of your own, Add, Undo and Redo.
+description: Turn the order flow into an editor, with a canvas people drag stages on and three buttons of your own, Add, Undo and Redo.
+layer: react
+hosts: [react]
 ---
 
-By the end of this page your app has a page at `/edit` where people move the order flow's stages around, add new ones, and undo what they did.
+By the end of this page your app shows the order flow in an editor, where people move its stages around, add new ones, and undo what they did. It is step 3 of the path, the first of three that build an editor of your own.
 
 ## Is this the one you want?
 
@@ -12,54 +14,57 @@ By the end of this page your app has a page at `/edit` where people move the ord
 
 ## What you need
 
-- The app from [Use a document](/docs/learn/use-a-document), with `app/order-flow.json`.
+- The app from [Use a document](/docs/learn/use-a-document), with `src/order-flow.json`.
 - Nothing new to install. The editing parts are in `@drawsmith/react/edit`, part of the package you have.
+
+Using Next.js? The files are the same. [The same app in Next.js](/docs/learn/nextjs) says where they go.
 
 ## The example
 
 <Example name='edit' />
 
-Make the folder `app/edit` and the two new files in it. `app/order-flow.json` is the file from step 2, unchanged.
+Make the new file `src/order-editor.tsx`, then replace your `src/App.tsx` with the one above. `src/order-flow.json` is the file from step 2, unchanged.
 
 ## Steps
 
-**1. Hold the diagram in an `EditorRoot`.** `EditorRoot` keeps everything an editor needs in one place: the document, what is selected, and the list of changes undo walks back through. It starts from the order flow, given as `defaultDoc`, in <Lines example='edit' file='app/edit/order-editor.tsx' mark='editor' />. After that the editor keeps its own copy and changes it as people work. `defaultDoc` is read once, so changing it later does nothing.
+**1. Hold the diagram in an `EditorRoot`.** [`EditorRoot`](/docs/reference/react-edit/editor-root#EditorRoot) keeps everything an editor needs in one place: the document, what is selected, and the list of changes undo walks back through. It starts from the order flow, given as `defaultDoc`, in <Lines example='edit' file='src/order-editor.tsx' mark='editor' />. After that the editor keeps its own copy and changes it as people work. `defaultDoc` is read once, so changing it later does nothing.
 
-**2. Draw it on a `Canvas`.** `Canvas` is where people work: they select, drag, resize and connect stages there, with the mouse, the keyboard or a finger. A canvas fills the box it is in, and the `style` gives it a height of 480 pixels, which is also the height a canvas takes when it is given none. `pressToPan` lets the page scroll past the canvas until someone presses it. A canvas that fills a whole page drops it.
+**2. Draw it on a `Canvas`.** [`Canvas`](/docs/reference/react-edit/canvas) is where people work: they select, drag, resize and connect stages there, with the mouse, the keyboard or a finger. A canvas fills the box it is in, and the `style` gives it a height of 480 pixels, which is also the height a canvas takes when it is given none. `pressToPan` lets the page scroll past the canvas until someone presses it. A canvas that fills a whole page drops it.
 
-**3. Build the buttons from hooks.** A hook reads the editor that holds it, in <Lines example='edit' file='app/edit/order-editor.tsx' mark='toolbar' />. `usePlace` adds things: `place.add({ label: 'New stage' })` puts a new stage beside the others. `useHistory` gives `undo` and `redo`, and says when there is nothing to undo or redo, so the buttons switch off. Every change people make is one step back, whether it came from your buttons or from the canvas.
+**3. Build the buttons from hooks.** A hook reads the editor that holds it, in <Lines example='edit' file='src/order-editor.tsx' mark='toolbar' />. [`usePlace`](/docs/reference/react-edit/hooks#usePlace) adds things: `place.add({ label: 'New stage' })` puts a new stage beside the others. [`useHistory`](/docs/reference/react-edit/hooks#useHistory) gives `undo` and `redo`, and says when there is nothing to undo or redo, so the buttons switch off. Every change people make is one step back, whether it came from your buttons or from the canvas.
 
-**4. Keep the hooks inside `EditorRoot`.** A hook finds its editor by looking above itself. `Toolbar` is rendered inside `EditorRoot`, so its hooks find it. Called in `OrderEditor` itself, which renders the `EditorRoot`, they find nothing and the page stops with an error.
+**4. Keep the hooks inside `EditorRoot`.** A hook finds its editor by looking above itself. `Toolbar` is rendered inside `EditorRoot`, so its hooks find it. Called in `OrderEditor` itself, which renders the `EditorRoot`, they find nothing and the app stops with an error.
 
-**5. Put the editor on a page.** `app/edit/page.tsx` renders `OrderEditor`, in <Lines example='edit' file='app/edit/page.tsx' mark='page' />. The page is a server component. The editor file starts with `'use client'`, because hooks and clicks run in the browser.
+**5. Show the editor from `App`.** `App` renders `OrderEditor` where it rendered the diagram from step 2, in <Lines example='edit' file='src/App.tsx' mark='app' />. Keep `src/order-flow.tsx` for a page that only shows the diagram, or delete it. Like that file, `src/order-editor.tsx` starts with `'use client'`, which Vite ignores and Next.js needs, since the editor keeps state and answers clicks.
+
+## The names used
+
+<Signature of='EditorRootProps.defaultDoc' />
+
+<Signature of='CanvasProps.pressToPan' />
 
 ## Check it works
 
-1. Start your app with `npm run dev` and open `/edit`.
+1. Start your app with `npm run dev` and open the address it prints.
 2. You see the order flow on a canvas, with Add, Undo and Redo above it. Undo is switched off.
 3. Press Add. A stage called New stage appears.
 4. Press Undo. It goes. Press Redo. It comes back.
-5. Reload the page. The new stage is gone, since nothing saves it yet. Step 4 does.
+5. Reload the page. The new stage is gone, since nothing saves it yet. The next step does.
 
 ## If it does not work
 
-- **The page could not load, or the build stopped, with "usePlace was called outside an EditorRoot".** Under `npm run dev` the page says "This page couldn't load", and Next.js shows the message over it and in your terminal. `npm run build` stops with the same message. A hook is called in the component that renders `EditorRoot`. Move it into a child, as `Toolbar` is here.
+- **The page is blank, and the browser's console says "usePlace was called outside an EditorRoot".** A hook is called in the component that renders `EditorRoot`. Move it into a child, as `Toolbar` is here.
 - **The editor is not the height you wanted.** A canvas given no height is 480 pixels tall. Give it one, as `style={{ height: 480 }}` does here, or with a class.
+- **The page will not scroll past the canvas once you have pressed it.** That is `pressToPan` at work: a pressed canvas takes the mouse wheel to zoom. Click outside it, and the wheel scrolls the page again.
 
 [Troubleshooting](/docs/learn/troubleshooting) gathers what can go wrong on every step.
 
-## Reference used
-
-- [`EditorRoot`](/docs/reference/react-edit/editor-root#EditorRoot) and its props
-- [`Canvas`](/docs/reference/react-edit/canvas) and its props
-- [`usePlace`](/docs/reference/react-edit/hooks#usePlace) and [`useHistory`](/docs/reference/react-edit/hooks#useHistory)
-
 ## You now have
 
-- `app/edit/order-editor.tsx`, an editor with a canvas and three buttons.
-- `app/edit/page.tsx`, which shows it at `/edit`.
+- `src/order-editor.tsx`, an editor with a canvas and three buttons.
+- `src/App.tsx`, which shows it.
 
 ## Next
 
-- [Save it to your server](/docs/learn/save-to-your-server), so every change is kept and your home page shows it.
-- [Build your own editor](/docs/guides/own-editor) lists the other hooks, for selecting, styling and connecting.
+- **Next step:** [Save it to your server](/docs/learn/save-to-your-server), so every change is kept and the editor opens the saved diagram.
+- **Want more controls?** [Build your own editor](/docs/guides/own-editor) lists the other hooks, for selecting, styling and connecting.

@@ -17,8 +17,8 @@ What `fromMermaid`, `loadMermaid` and `toMermaid` do with each Mermaid type, as 
 | `erDiagram` | An ER diagram | Entities with attributes and keys, relations with their cardinality. |
 | `stateDiagram-v2` | A state diagram | States, composite states, concurrent regions, the start and end, notes. |
 | `mindmap` | A mind map | By indentation, with shapes from brackets ([Mind maps](/docs/guides/mind-maps)). |
-| `timeline` | A timeline, drawn as a tree | Time periods with their events, in sections with colours of their own ([Timelines](/docs/guides/timelines)). |
-| `journey` | A user journey, drawn as a tree | Sections over their tasks, each task a card with its score and actors, coloured by the score ([User journeys](/docs/guides/journeys)). |
+| `timeline` | A timeline, drawn as stacks | Time periods with their events, in sections with colours of their own ([Timelines](/docs/guides/timelines)). |
+| `journey` | A user journey, drawn as stacks | Sections over their tasks, each task a card with its score and actors, coloured by the score ([User journeys](/docs/guides/journeys)). |
 | `kanban` | Columns of cards that stack them | Each column a frame titled with its name that stacks its cards, the columns stacked side by side, a priority as a colour, a ticket and an assignee as lines of text. Cards can be dragged, added and reordered, and are written back in their new order ([Kanban boards](/docs/guides/kanban-boards)). |
 | `architecture-beta` | A network diagram | Groups, services with icons, junctions and edges. |
 | `requirementDiagram` | A diagram of boxes | Requirements and elements with their fields, relations labelled with their verb ([Requirement diagrams](/docs/guides/requirement-diagrams)). |
@@ -50,7 +50,7 @@ The type is chosen in this order:
 2. **The type the document was read from.** Every reader notes where a document came from in its `notation` field: `{ name: 'mermaid', type: 'timeline' }` for a timeline, and for C4 the header too, as `variant`. `toMermaid(doc)` writes that type again. This is how a timeline, a requirement or C4 diagram, a user journey and a kanban board, which have no document kind of their own, go back as what they were.
 3. **The type chosen from the document.** With no notation, the type comes from the document's `kind` and from what it holds. A sequence diagram is known by its lifelines and messages, a timeline by its form, and a network diagram whose every line names its sides is written as `architecture-beta`.
 
-A document can be edited past the type it was read from. A timeline with a frame drawn round two periods holds something no timeline can say. When the type from the notation would leave out an element or a kind of field that the type from step 3 keeps, `toMermaid` writes the step 3 type and adds one `written-as` warning that names both types. Name the type yourself to have the first one anyway.
+A document can be edited past the type it was read from. A timeline with a line drawn between two of its events holds something no timeline can say. When the type from the notation would leave out an element or a kind of field that the type from step 3 keeps, `toMermaid` writes the step 3 type and adds one `written-as` warning that names both types. Name the type yourself to have the first one anyway.
 
 Nothing but a reader sets `notation`. No command changes it and no export writes it, and it is never drawn. A reader of your own may set it to its own words, and code that meets a name or a type it does not know treats the field as absent ([The document format](/docs/reference/document-format#notation)).
 

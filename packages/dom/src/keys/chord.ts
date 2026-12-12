@@ -1,7 +1,7 @@
 // Chords as people write them (`Shift+Mod+Z`), read into a form a key event
 // can be compared with, and written back for people to read.
 
-import type { EditingModel } from '@drawsmith/core/edit';
+import type { EditingModel } from '@drawsmith/core';
 
 /** Which keyboard a person has: `apple` makes `Mod` the Command key, and
  *  shows chords with the ⌘ ⇧ ⌥ ⌃ signs; `other` makes it Control. */
@@ -178,32 +178,55 @@ const OTHER_NAMES: Record<string, string> = {
   Escape: 'Esc',
 };
 
-function write(keys: string, platform: Platform, aria: boolean): string {
-  const c = parseKeys(keys, platform);
+/** One key of a chord, as a key cap shows it. */
+export interface KeyCap {
+  /** What the cap shows: `⌘`, `⇧`, `Ctrl`, `←`, `Esc` or `Z`. */
+  readonly label: string;
+  /** The key by name, for the words a screen reader says in its place:
+   *  `Control`, `Shift`, `Command` and `Option` on Apple platforms, `Alt`
+   *  and `Meta` elsewhere, a `KeyboardEvent.key` name (`ArrowLeft`,
+   *  `Enter`, `Space`), or the character itself (`Z`, `]`). */
+  readonly key: string;
+}
+
+/** The keys of a chord one by one, in the order `formatKeys` writes
+ *  them, for a host that draws each as a key cap. */
+export function keyCaps(keys: string, options: FormatOptions): KeyCap[] {
+  const c = parseKeys(keys, options.platform);
+  const apple = options.platform === 'apple';
   const key =
     c.key === ' ' ? 'Space' : c.key.length === 1 ? c.key.toUpperCase() : c.key;
-  const signs = platform === 'apple' && !aria;
-  const names = signs
-    ? ['⌃', '⌥', '⇧', '⌘']
-    : [aria ? 'Control' : 'Ctrl', 'Alt', 'Shift', 'Meta'];
-  const out = [c.ctrl, c.alt, c.shift, c.meta].flatMap((on, i) =>
-    on ? [names[i]] : []
-  );
-  out.push(aria ? key : ((signs ? APPLE_NAMES : OTHER_NAMES)[c.key] ?? key));
-  return out.join(signs ? '' : '+');
+  const out: KeyCap[] = [];
+  if (c.ctrl) out.push({ label: apple ? '⌃' : 'Ctrl', key: 'Control' });
+  if (c.alt)
+    out.push({ label: apple ? '⌥' : 'Alt', key: apple ? 'Option' : 'Alt' });
+  if (c.shift) out.push({ label: apple ? '⇧' : 'Shift', key: 'Shift' });
+  if (c.meta)
+    out.push({ label: apple ? '⌘' : 'Meta', key: apple ? 'Command' : 'Meta' });
+  out.push({ label: (apple ? APPLE_NAMES : OTHER_NAMES)[c.key] ?? key, key });
+  return out;
 }
 
 /** What to show a person: `⇧⌘Z` on Apple platforms (Control, Option,
  *  Shift, Command, as menus there write them), `Ctrl+Shift+Z` elsewhere. */
 export function formatKeys(keys: string, options: FormatOptions): string {
-  return write(keys, options.platform, false);
+  return keyCaps(keys, options)
+    .map(k => k.label)
+    .join(options.platform === 'apple' ? '' : '+');
 }
 
 /** The value for `aria-keyshortcuts`: `Meta+Z` on Apple platforms,
  *  `Control+Z` elsewhere, with keys named as `KeyboardEvent.key` names
  *  them. */
 export function ariaKeys(keys: string, options: FormatOptions): string {
-  return write(keys, options.platform, true);
+  const c = parseKeys(keys, options.platform);
+  const key =
+    c.key === ' ' ? 'Space' : c.key.length === 1 ? c.key.toUpperCase() : c.key;
+  const names = ['Control', 'Alt', 'Shift', 'Meta'];
+  return [c.ctrl, c.alt, c.shift, c.meta]
+    .flatMap((on, i) => (on ? [names[i]] : []))
+    .concat(key)
+    .join('+');
 }
 
 interface NavigatorFields {

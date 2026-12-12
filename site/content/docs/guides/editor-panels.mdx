@@ -1,6 +1,8 @@
 ---
 title: Replace or remove the editor's panels
-description: Leave parts of the ready-made editor out, put your own items in its rail and your own section in its inspector, offer your own templates, and choose what a double click places.
+description: Leave parts of the ready-made editor out, put your own items in its rail and your own section in its inspector, offer your own templates, choose what a double click places, and show or replace the keyboard shortcuts.
+layer: editor
+hosts: [react]
 ---
 
 By the end of this page your ready-made editor has no element list and no minimap, and offers your own two stages in its rail. Its inspector has an Owner field, your template comes first, and a double click starts a text.
@@ -12,31 +14,31 @@ By the end of this page your ready-made editor has no element list and no minima
 
 ## What you need
 
-- The ready-made editor in your app, from [Add the ready-made editor to your app](/docs/guides/ready-made-editor). This page changes its `app/editor/diagram-editor.tsx`. The page, the route and the store stay as they are.
+- The ready-made editor in your app, from [Add the ready-made editor to your app](/docs/guides/ready-made-editor). This page changes its `src/App.tsx`. The files on your server stay as they are.
 
 ## The example
 
 <Example name='editor-panels-guide' />
 
-`rail-stamps.tsx`, `owner-section.tsx` and `templates.ts` are new, in `app/editor`.
+`rail-stamps.tsx`, `owner-section.tsx` and `templates.ts` are new, in `src`.
 
 ## Steps
 
-**1. Leave parts out.** The editor is made of parts, such as the rail, the lists or the minimap, and each has a prop of its own. Every such prop takes `false` to leave its part out, in <Lines example='editor-panels-guide' file='app/editor/diagram-editor.tsx' mark='regions' />. `lists={false}` takes away the element list and the history beside the rail, and `minimap={false}` the map in the canvas's corner, so the drawing has the room.
+**1. Leave parts out.** The editor is made of parts, such as the rail, the lists or the minimap, and each has a prop of its own. Every such prop takes `false` to leave its part out, in <Lines example='editor-panels-guide' file='src/App.tsx' mark='regions' />. `lists={false}` takes away the element list and the history beside the rail, and `minimap={false}` the map in the canvas's corner, so the drawing has the room.
 
-**2. Put a part of yours in its place.** The same prop also takes an element in place of the editor's own part, in <Lines example='editor-panels-guide' file='app/editor/diagram-editor.tsx' mark='slots' />. `railItems` replaces the shapes in the rail. `panels` replaces the inspector column, here with the editor's `Inspector` holding a section of yours and then its own sections.
+**2. Put a part of yours in its place.** The same prop also takes an element in place of the editor's own part, in <Lines example='editor-panels-guide' file='src/App.tsx' mark='slots' />. `railItems` replaces the shapes in the rail. `panels` replaces the inspector column, here with the editor's `Inspector` holding a section of yours and then its own sections.
 
-**3. Make rail items.** `RailItem` takes the stage it adds as `spec`, its name and its icon, in <Lines example='editor-panels-guide' file='app/editor/rail-stamps.tsx' mark='stamps' />. A click arms the canvas, so the next click there places the stage. A drag from the rail drops it where it is let go.
+**3. Make rail items.** `RailItem` takes the stage it adds as `spec`, its name and its icon, in <Lines example='editor-panels-guide' file='src/rail-stamps.tsx' mark='stamps' />. A click arms the canvas, so the next click there places the stage. A drag from the rail drops it where it is let go.
 
-**4. Add an inspector section.** `InspectorSection` draws a titled section in the inspector's own look, in <Lines example='editor-panels-guide' file='app/editor/owner-section.tsx' mark='section' />. This one shows for one selected stage, and `patch` keeps the owner in the stage's `meta`, which every reader and writer keeps as it is. `InspectorSections` gives back the inspector's own sections to put after yours.
+**4. Add an inspector section.** `InspectorSection` draws a titled section in the inspector's own look, in <Lines example='editor-panels-guide' file='src/owner-section.tsx' mark='section' />. This one shows for one selected stage, and `patch` keeps the owner in the stage's `meta`, which every reader and writer keeps as it is. `InspectorSections` gives back the inspector's own sections to put after yours.
 
-**5. Offer your own templates.** A template has an `id`, a `name`, a one-line `description` and the `doc` it starts, in <Lines example='editor-panels-guide' file='app/editor/templates.ts' mark='templates' />. Positions may be left out. `templates` takes the list. Yours come first here, then `DEFAULT_TEMPLATES`, the editor's own.
+**5. Offer your own templates.** A template has an `id`, a `name`, a one-line `description` and the `doc` it starts, in <Lines example='editor-panels-guide' file='src/templates.ts' mark='templates' />. Positions may be left out. `templates` takes the list. Yours come first here, then `DEFAULT_TEMPLATES`, the editor's own.
 
 **6. Choose what a double click places.** `placeOnDoubleClick='text'` makes a double click on empty canvas start a text element there, with its field open. It is one undo step.
 
 ## Check it works
 
-1. Open `/editor`. There is no list beside the rail and no map in the corner. The rail offers A step and A question.
+1. Start your app with `npm run dev` and open the address it prints. There is no list beside the rail and no map in the corner. The rail offers A step and A question.
 2. Select Card payment. The inspector starts with Owner. Type `Sales` and press Enter. Reload, select Card payment again: the owner is still there.
 3. Choose New from template. Review is the first template, before Flowchart.
 4. Close the dialog and double-click an empty part of the canvas. A text field opens there. Type, then press Escape.
@@ -45,16 +47,24 @@ These steps are for the editor at full size in your app. In a box narrower than 
 
 ## Options
 
-- **Every part.** `header`, `toolbar`, `toolRail`, `lists` (with `elementList` and `historyList` in it), `panels`, `minimap`, `zoomControl`, `contextMenu`, `nodePicker` and `commandPalette` each take an element or `false`. In the bar, `importButton`, `exportButton` and `primaryAction` take controls of yours. `children` go inside the editor's `EditorRoot`, for controls that use its hooks.
+- **Every part.** `header`, `toolbar`, `toolRail`, `lists` (with `elementList` and `historyList` in it), `panels`, `minimap`, `zoomControl`, `contextMenu`, `nodePicker`, `commandPalette` and `shortcuts` each take an element or `false`. In the bar, `importButton`, `exportButton` and `primaryAction` take controls of yours. `children` go inside the editor's `EditorRoot`, for controls that use its hooks.
 - **Rows of your own.** `ElementList` and `HistoryList` take `renderRow` and `rowClassName`, `ToolRail` takes `renderShape`, and `EditorContextMenu` takes `extraRows(request)` for rows after its own.
 - **Templates.** Leave `templates` out for the English list, or give `DEFAULT_TEMPLATES_AR` for the Arabic one. `null` or an empty list removes the New from template button, the palette row, the card on an empty canvas and the templates under More shapes. `EditorShell`, the frame on its own, offers templates only when given a list.
 - **The double click.** `true`, the default, places the shape last added. `'text'` places a text element. A function from the request gives the stage to place, or nothing. `false` places nothing.
 - **A line dropped on empty canvas.** `nodePicker` asks what to make there. `nodePicker={false}` makes nothing.
 - **In a narrow column.** The editor reads its own width, not the window's. Below 720 pixels of it, where docking the rail, lists and panels would leave the canvas less than 480 pixels, or with `compact`, it takes its narrow layout. The bar's buttons show only their icons, and the lists and panels open over the canvas from their buttons. The bar puts `fileState` in small type under `fileName`, so "Saving" and "Saved" stay in sight. Wider than that, a bar whose words do not fit folds the same way and is marked `data-folded`.
 
+## The keyboard shortcuts
+
+Press ? while the canvas or a bar has the keys, or choose Show keyboard shortcuts in the command palette. A dialog lists every key the editor reads, in groups such as Edit, Select and Lines. A diagram kind with keys of its own, such as a mind map, shows them under the kind's name while the document holds that kind. A key that does nothing where the selection is now is shown faint. Type in the field at the top to filter by a name or a key, and press Escape to close the dialog and go back to the canvas.
+
+The key opens the dialog with a shape selected too. To start a label with a question mark, press F2 first and then type it. In a text field ? is only a character, so it types a question mark.
+
+`shortcuts={false}` leaves the dialog out, with its key and its row in the palette. To show the keys your own way, give `shortcuts` an element of yours. `useShortcuts` from `@drawsmith/react/edit` gives the keys in force as data: each with its name in the editor's words, its keys written for this computer as key caps, its group, its kind and whether it applies now. Your element opens itself when `useKeyAction('shortcuts', open)` hears the key.
+
 ## What this does not do
 
-- A table's rows and a class's members are kept in a stage's `compartments`. On the canvas a person selects a row and adds, removes and moves rows by key, but the words of a cell are typed in the inspector's Rows section, not on the canvas.
+- A table's rows and a class's members are kept in a stage's `compartments`. On the canvas a person selects a row, adds, removes and moves rows by key, and types in a cell with F2 or a double click. The inspector's Rows section edits the same rows as a list.
 
 ## Reference used
 
@@ -62,6 +72,8 @@ These steps are for the editor at full size in your app. In a box narrower than 
 - [The editor's props](/docs/reference/editor/editor#EditorProps): the parts, `railItems`, `templates` and `placeOnDoubleClick`
 - [The inspector](/docs/reference/editor/inspector) and [the rail and lists](/docs/reference/editor/lists)
 - [Slots and states](/docs/reference/editor/slots#slots)
+- [`useShortcuts`](/docs/reference/react-edit/hooks#useShortcuts) and [`useKeyAction`](/docs/reference/react-edit/hooks#useKeyAction): the keys in force as data, and a key heard in your own code
+- [The dialogs](/docs/reference/editor/dialogs): `ShortcutsDialog`
 
 ## Next
 

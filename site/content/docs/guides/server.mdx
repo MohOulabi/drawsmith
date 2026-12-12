@@ -1,6 +1,8 @@
 ---
 title: Draw on the server
 description: Put the finished diagram in the HTML your server sends, keep clicks working in the browser, and make an SVG file for anything that is not a page.
+layer: react
+hosts: [server, react]
 ---
 
 By the end of this page your server draws the release flow three ways: as a picture already in the HTML, as a drawing a client component makes clickable, and as an SVG file at an address of its own.
@@ -66,6 +68,15 @@ Five files. `lib/release-flow.ts` holds the text all three ways draw. `app/page.
 - Your own React content inside nodes is drawn on the server as each node's plain shape and words, since that content runs only in the browser. A client `Diagram` given the prepared drawing and your `renderNode` draws your content once the page is live. [Put your own React content in nodes](/docs/guides/custom-nodes) explains it.
 - `ServerDiagram` takes no function props: no clicks, no `ref`, no `renderNode`. Use step 3 for those.
 - `renderDiagram` is for servers and scripts. No page loads it, so it never adds to what a browser downloads.
+
+## In a Vite app
+
+A React app made with Vite has no server that renders its pages, so `ServerDiagram` and `StaticDiagram`, which run inside a server's render, have no place there. Read this if your app is made with Vite and a server of yours already answers its `/api` requests. Two parts of this page still work for you.
+
+- **The SVG file.** The function in `app/api/release/route.ts` takes nothing from Next.js. It is a `GET` that gives back a web `Response`, so any server that hands you a web request runs it as it is. Your Vite app shows the file as an image, such as `<img src='/api/release' alt='Releasing' />`, and the picture is drawn on your server, never in the browser.
+- **A drawing prepared on your server.** `prepareDiagram` runs on any server, and what it gives back is plain JSON. Send what it gives back from a route of yours, as JSON. In the app, ask for it once, outside any component, read it with `use` inside `Suspense`, and hand it to `ReleaseFlow` from `app/release/release-flow.tsx`, which runs in a Vite app as it is. The drawing then shows as soon as it arrives, and the browser lays nothing out.
+
+While you develop, Vite's dev server passes `/api` on to your server, as [Add the ready-made editor to your app](/docs/guides/ready-made-editor) sets up in its `vite.config.ts`.
 
 ## Reference used
 

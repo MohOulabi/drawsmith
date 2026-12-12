@@ -52,22 +52,24 @@ import type {
   Side,
 } from '@drawsmith/core';
 import {
+  backdropIds,
+  editingOf,
+  lockedBy,
+  regionLines,
+} from '@drawsmith/core/document';
+import {
   askCanConnect,
   type ConnectionEnd,
   connect,
   createDiagramStore,
   type DiagramStore,
-  editingOf,
   isSide,
   lookup,
   reconnect,
 } from '@drawsmith/core/edit';
 import { fixedEnd, fixedEndNear } from '@drawsmith/core/routing/edit';
 import {
-  backdropIds,
-  lockedBy,
   pageToContent,
-  regionLines,
   rotatedCorners,
   toOwn,
   turnedWay,

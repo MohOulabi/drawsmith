@@ -5,7 +5,7 @@
 // workflow's connection rule, and a run played as marks.
 
 import type { DiagramDoc } from '@drawsmith/core';
-import { createTheme } from '@drawsmith/core/svg';
+import { createTheme } from '@drawsmith/core/theme';
 import { createMarks, type RenderNode } from '@drawsmith/react';
 import {
   Canvas,

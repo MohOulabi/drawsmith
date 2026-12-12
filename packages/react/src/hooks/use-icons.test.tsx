@@ -1,9 +1,7 @@
 // @vitest-environment happy-dom
-import {
-  combineIcons,
-  type IconGlyph,
-  type IconSet,
-} from '@drawsmith/core/svg';
+
+import type { IconGlyph, IconSet } from '@drawsmith/core';
+import { combineIcons } from '@drawsmith/core/svg';
 import { BUILTIN_ICONS, builtinIconSet } from '@drawsmith/icons/all';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';

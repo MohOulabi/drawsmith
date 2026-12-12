@@ -270,6 +270,7 @@ const RENDER_IMPORTS: Record<string, string> = {
   '../mermaid': '@drawsmith/core/mermaid',
   '../svg': '@drawsmith/core/svg',
   '../text': '@drawsmith/core/text',
+  '../theme': '@drawsmith/core/theme',
   '../text/faces/default': '@drawsmith/core/text/faces/default',
 };
 const renderByName: BunPlugin = {
@@ -316,14 +317,15 @@ const mainByName: BunPlugin = {
 };
 
 /* What moves down when an edit makes a node taller (`./make-room`) reads
-   the document through the drawing and editing entries, by name: built,
-   its imports of `../svg` and `../edit` name those entries, so it adds
+   the document through the drawing, document and editing entries, by
+   name: built, its imports of `../svg`, `../document` and `../edit` name
+   those entries, so it adds
    only its own code, and an editor that does not make room never loads
    it. */
 const makeRoomByName: BunPlugin = {
   name: 'make-room-by-name',
   setup(build) {
-    build.onResolve({ filter: /^\.\.\/(svg|edit)$/ }, args =>
+    build.onResolve({ filter: /^\.\.\/(svg|document|edit)$/ }, args =>
       args.importer.includes('/src/make-room/')
         ? { path: `@drawsmith/core/${args.path.slice(3)}`, external: true }
         : undefined
@@ -332,13 +334,17 @@ const makeRoomByName: BunPlugin = {
 };
 
 /* Writing draw.io files (`./drawio/write`) lays a document out and draws
-   nothing, through the render and drawing entries, by name: built, its
-   imports of `../../render` and `../../svg` name `@drawsmith/core/render`
-   and `@drawsmith/core/svg`, so it adds only its own code and the reader's
+   nothing, through the render, drawing, document and theme entries, by
+   name: built, its imports of `../../render`, `../../svg`,
+   `../../document` and `../../theme` name `@drawsmith/core/render`,
+   `@drawsmith/core/svg`, `@drawsmith/core/document` and
+   `@drawsmith/core/theme`, so it adds only its own code and the reader's
    tables. */
 const DRAWIO_WRITE_IMPORTS: Record<string, string> = {
   '../../render': '@drawsmith/core/render',
   '../../svg': '@drawsmith/core/svg',
+  '../../document': '@drawsmith/core/document',
+  '../../theme': '@drawsmith/core/theme',
 };
 const drawioWriteByName: BunPlugin = {
   name: 'drawio-write-by-name',
@@ -420,10 +426,16 @@ export default defineConfig([
      library's own kinds as objects (`./kinds`), which only an editor
      loads. Drawing a source to an SVG string
      in one call (`./render`) holds Mermaid, layout and the renderer
-     together, for servers and build steps, so it is an entry of its own. */
+     together, for servers and build steps, so it is an entry of its own.
+     The theme (`./theme`) is an entry beside the drawing entry, built with
+     it so the two share the theme's code, and a page that loads both
+     loads it once. The questions asked of a document with no drawing
+     (`./document`) are another, built here so the drawing, the diagram
+     index and the editing entry share one copy of each answer. */
     entry: [
       'src/index.ts',
       'src/edit.ts',
+      'src/document/index.ts',
       'src/schema/index.ts',
       'src/geometry/query.ts',
       'src/graph/index.ts',
@@ -445,6 +457,7 @@ export default defineConfig([
       'src/routing/edit.ts',
       'src/svg/index.ts',
       'src/svg/selection.ts',
+      'src/theme/public.ts',
       'src/text/index.ts',
       'src/text/faces/400.ts',
       'src/text/faces/500.ts',

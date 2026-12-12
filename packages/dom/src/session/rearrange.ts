@@ -19,22 +19,18 @@ import {
   type TidySelectionArgs,
   tidy as wholeTidy,
 } from '@drawsmith/core/edit';
-import {
-  type BuildSceneOptions,
-  type MeasureOptions,
-  measure,
-} from '@drawsmith/core/svg';
+import { type MeasureOptions, measure } from '@drawsmith/core/svg';
 import type { TextMeasurer } from '@drawsmith/core/text';
 import type { Labels } from '../labels';
 import { type AutoLayoutOptions, layOutAgain } from './auto-layout';
 import { labeled, straightPath } from './carry';
-import { Picture } from './picture';
+import { Picture, type SceneOptions } from './picture';
 
 /** What laying out again needs from the session. */
 export interface RearrangeDeps {
   readonly store: DiagramStore;
   /** The options a scene is built with, kept up to date by the session. */
-  readonly sceneOptions: BuildSceneOptions;
+  readonly sceneOptions: SceneOptions;
   picture(): Picture | null;
   measurer(): TextMeasurer | null;
   destroyed(): boolean;
@@ -46,7 +42,7 @@ export interface RearrangeDeps {
     | 'shapes'
     | 'routeLimit'
     | 'worker'
-    | 'stackLeaves'
+    | 'stackLeavesOver'
     | 'layouts'
     | 'defaultLayout'
     | 'kinds'

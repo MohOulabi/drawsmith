@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { routeEdges } from './router';
+import { routeEdges, squeezedPairs } from './router';
 import {
   closeParallels,
   crowdedEnds,
@@ -68,29 +68,60 @@ function diagram(seed: number): RouteInput {
   return { obstacles, edges };
 }
 
-/* Seeds whose boxes leave corridors or sides too narrow for the spacing,
-   where nudging and spreading lay lines nearer each other than it rather
-   than on one line, with how many pairs of edges they leave so. A count
-   may fall; it may not rise. */
+/* Seeds whose lines are left nearer each other than the spacing, with
+   how many pairs of edges they leave so, every one of them more than half
+   the spacing apart: where nudging cannot keep the spacing, the lines of
+   a corridor go evenly at the widest gap it leaves, and a line left
+   squeezed is searched again for as long as that leaves the diagram
+   better. A count may fall; it may not rise. */
 const CLOSE: Record<number, number> = {
-  4: 6,
-  5: 3,
-  11: 5,
-  23: 3,
-  24: 12,
   26: 3,
-  30: 14,
-  31: 6,
-  33: 5,
-  35: 6,
-  36: 5,
+  31: 3,
+  35: 4,
   38: 3,
-  40: 12,
+  55: 4,
+  83: 3,
+  88: 4,
+  109: 1,
+  110: 7,
+  112: 1,
+  115: 3,
+  133: 2,
+  142: 1,
+  144: 3,
+  148: 4,
+  163: 3,
+  171: 2,
+  180: 7,
+  203: 2,
+  268: 2,
+  308: 8,
+  309: 3,
+  319: 1,
+  325: 2,
+  326: 1,
+  341: 2,
+  347: 6,
+  359: 1,
+  367: 1,
+  374: 2,
+  377: 2,
+  389: 3,
 };
-const CROWDED: Record<number, number> = { 5: 1 };
+
+/* Seeds that leave two ends on one side of a box nearer each other than
+   the spacing, with how many pairs: none. */
+const CROWDED: Record<number, number> = {};
+
+/* Pairs of lines left a quarter of the spacing apart or closer, by seed,
+   each as its two edges and why searching either line again, every other
+   line as it is, does no better (`squeezedPairs`): none. A pair where it
+   would do better is a fault of the repair, never recorded here; a pair
+   recorded may go, and none may be added. */
+const LEFT: Record<number, string[]> = {};
 
 describe('random diagrams', () => {
-  it.each(Array.from({ length: 40 }, (_, i) => i + 1))('seed %i', seed => {
+  it.each(Array.from({ length: 400 }, (_, i) => i + 1))('seed %i', seed => {
     const input = diagram(seed);
     const routes = routeEdges(input);
     expect(routes.filter(x => x.failed).map(x => x.id)).toEqual([]);
@@ -105,6 +136,10 @@ describe('random diagrams', () => {
     if (CROWDED[seed])
       expect(crowded.length).toBeLessThanOrEqual(CROWDED[seed]);
     else expect(crowded).toEqual([]);
+    const left = squeezedPairs(input);
+    expect(left.filter(p => p.why === 'better')).toEqual([]);
+    for (const p of left)
+      expect(LEFT[seed] ?? []).toContain(`${p.a} ${p.b} ${p.why}`);
     // Every route keeps some straight run into its `to` end.
     for (const x of routes) expect(endRuns(x)[1]).toBeGreaterThan(0);
     // The same input gives the same bytes.

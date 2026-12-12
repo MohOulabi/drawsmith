@@ -37,6 +37,10 @@ export type DrawioWriteWarningCode =
 /** Something the file cannot say as the document says it. */
 export interface DrawioWriteWarning {
   code: DrawioWriteWarningCode;
+  /** `warning` when the file leaves something out or says it otherwise,
+   *  which every code does today; `info` is kept for what changes nothing
+   *  drawn. */
+  severity: 'warning' | 'info';
   /** A sentence for people and models. Not stable. */
   message: string;
   /** The id of the element it is about, when it is about one. */
@@ -69,6 +73,7 @@ export class WriteNotes {
     this.seen.add(k);
     this.list.push({
       code,
+      severity: 'warning',
       message,
       ...(id === undefined ? {} : { id }),
       ...fields,

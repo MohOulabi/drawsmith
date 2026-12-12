@@ -42,6 +42,15 @@ const LIMIT = 0.2;
  */
 const ALLOW: Record<string, number> = {
   'flowchart-cjk-emoji-release': 4,
+  /* A run in Georgia, which Chrome draws from the system and the PDF in
+     the bundled family, so the whole line is set wider in Chrome, and
+     underlines and strikes, which the PDF draws where and as thick as the
+     face's own measures say (as resvg does) and Chrome by a rule of its
+     own: a tenth of the size thick, an underline a unit or more below
+     the baseline and a strike a third of the ascent above it. 0.43%
+     measured at 2x, and 0.31% with the lines drawn by Chrome's rule, so
+     the Georgia run alone is past the limit. */
+  'golden/rich-text': 0.6,
 };
 
 const args = process.argv.slice(2);

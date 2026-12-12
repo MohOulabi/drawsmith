@@ -41,7 +41,7 @@ function scene(items: SceneItem[]): Scene {
 describe("an item's shadow among its attributes", () => {
   it('is its name, after the opacity', () => {
     expect(itemAttributes(item('a', LOW))).toEqual([
-      ['class', 'drawsmith-node'],
+      ['data-drawsmith-part', 'node'],
       ['data-drawsmith-kind', 'node'],
       ['data-drawsmith-id', 'a'],
       ['data-drawsmith-shadow', 'low'],
@@ -49,7 +49,7 @@ describe("an item's shadow among its attributes", () => {
     expect(
       itemAttributes({ ...item('a', LOW), opacity: 0.5 }).map(([n]) => n)
     ).toEqual([
-      'class',
+      'data-drawsmith-part',
       'data-drawsmith-kind',
       'data-drawsmith-id',
       'opacity',
@@ -60,7 +60,11 @@ describe("an item's shadow among its attributes", () => {
   it('is nothing without a shadow, or with a name that cannot be one', () => {
     expect(
       itemAttributes(item('a', { ...LOW, name: 'a b' })).map(([n]) => n)
-    ).toEqual(['class', 'data-drawsmith-kind', 'data-drawsmith-id']);
+    ).toEqual([
+      'data-drawsmith-part',
+      'data-drawsmith-kind',
+      'data-drawsmith-id',
+    ]);
   });
 });
 
@@ -73,7 +77,7 @@ describe('shadows in the SVG string', () => {
     expect(svg).not.toContain('filter');
     expect(svg).not.toContain('<defs');
     expect(svg).toContain(
-      '<g class="drawsmith-node" data-drawsmith-kind="node" data-drawsmith-id="a" data-drawsmith-shadow="low"><g class="drawsmith-shadow-copies" data-drawsmith-shadow-copies="low" transform="translate(0 1)" pointer-events="none"><path d="M0 0H120V40H0Z" fill="var(--drawsmith-shadow-low,#19151438)" stroke="none" fill-opacity="'
+      '<g data-drawsmith-part="node" data-drawsmith-kind="node" data-drawsmith-id="a" data-drawsmith-shadow="low"><g class="drawsmith-shadow-copies" data-drawsmith-shadow-copies="low" transform="translate(0 1)" pointer-events="none"><path d="M0 0H120V40H0Z" fill="var(--drawsmith-shadow-low,#19151438)" stroke="none" fill-opacity="'
     );
     expect(svg.match(/data-drawsmith-shadow-copies="low"/g)).toHaveLength(2);
     expect(svg.match(/data-drawsmith-shadow-copies="high"/g)).toHaveLength(1);

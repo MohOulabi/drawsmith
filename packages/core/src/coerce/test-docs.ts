@@ -4,21 +4,24 @@
 import {
   ALIGNS,
   ARROW_HEADS,
+  BUILTIN_KINDS,
+  BUILTIN_LAYOUTS,
   BUILTIN_SHAPES,
   DASH_STYLES,
-  DIAGRAM_KINDS,
   DIRECTIONS,
+  EDGE_JUMPS,
   EDGE_VARIANTS,
   FONT_KEYS,
   FONT_WEIGHTS,
+  GRADIENT_DIRECTIONS,
   GROUP_LAYOUTS,
   ICON_PLACES,
-  LAYOUTS,
   LIMITS,
   LOOP_SIDES,
   MESSAGE_TYPES,
   NOTE_SIDES,
   PALETTE_KEYS,
+  RAIL_STYLES,
   ROUTINGS,
   SIDES,
   STACK_AXES,
@@ -170,7 +173,8 @@ function nodeStyle(
   rand: Rand,
   fade: boolean,
   cast: boolean,
-  outlines: boolean
+  outlines: boolean,
+  gradients: boolean
 ): Obj {
   return shuffled(
     rand,
@@ -197,6 +201,12 @@ function nodeStyle(
             dashStyle: () => pick(rand, DASH_STYLES),
           }
         : {}),
+      ...(gradients
+        ? {
+            gradient: () => color(rand),
+            gradientDirection: () => pick(rand, GRADIENT_DIRECTIONS),
+          }
+        : {}),
     })
   );
 }
@@ -206,10 +216,12 @@ function edgeStyle(rand: Rand, fade: boolean): Obj {
     color: () => color(rand),
     strokeWidth: () => number(rand, 0.5, LIMITS.strokeWidth),
     textColor: () => color(rand),
+    labelFill: () => color(rand),
     font: () => font(rand),
     fontSize: () => number(rand, 1, LIMITS.fontSize),
     fontWeight: () => pick(rand, FONT_WEIGHTS),
     ...(fade ? { opacity: () => opacity(rand) } : {}),
+    jumps: () => pick(rand, EDGE_JUMPS),
   });
 }
 
@@ -217,7 +229,8 @@ function groupStyle(
   rand: Rand,
   fade: boolean,
   cast: boolean,
-  outlines: boolean
+  outlines: boolean,
+  gradients: boolean
 ): Obj {
   return some(rand, 0.4, {
     color: () => color(rand),
@@ -235,6 +248,12 @@ function groupStyle(
           dash: () => rand() < 0.5,
           dashStyle: () => pick(rand, DASH_STYLES),
           padding: () => padding(rand),
+        }
+      : {}),
+    ...(gradients
+      ? {
+          gradient: () => color(rand),
+          gradientDirection: () => pick(rand, GRADIENT_DIRECTIONS),
         }
       : {}),
   });
@@ -285,6 +304,9 @@ export interface GenerateOptions {
   /** A dashed outline in the styles of nodes and groups, and a group's
    *  padding, left out for the same reason. */
   outlines?: boolean;
+  /** A gradient in the styles of nodes and groups, left out for the same
+   *  reason. */
+  gradients?: boolean;
   /** Groups that stack their members, left out for the same reason. */
   stacks?: boolean;
   /** Groups with a rule of their own, left out for the same reason. */
@@ -297,6 +319,9 @@ export interface GenerateOptions {
   /** Labels cut into runs, and slant and lines in styles, from a stream of
    *  their own, so the rest of each document stays as it was. */
   runs?: boolean;
+  /** A frame drawn as its header and a line along a stack, in groups'
+   *  styles, from a stream of their own for the same reason. */
+  rails?: boolean;
 }
 
 /** The looks a run may take, each field at least once between them. */
@@ -429,7 +454,8 @@ export function validDoc(
             rand,
             options.opacity === true,
             options.shadows === true,
-            options.outlines === true
+            options.outlines === true,
+            options.gradients === true
           ),
         name: () => texts(rand),
         meta: () => meta(rand),
@@ -469,7 +495,8 @@ export function validDoc(
             rand,
             options.opacity === true,
             options.shadows === true,
-            options.outlines === true
+            options.outlines === true,
+            options.gradients === true
           ),
         icon: () => pick(rand, ['server', 'aws:lambda', 'a.b/c-d']),
         compartments: () => [['+id: int', '+name: string'], [], ['+save()']],
@@ -578,9 +605,9 @@ export function validDoc(
     edges,
     ...some(rand, 0.4, {
       $schema: () => 'https://example.com/document.schema.json',
-      kind: () => pick(rand, DIAGRAM_KINDS),
+      kind: () => pick(rand, BUILTIN_KINDS),
       direction: () => pick(rand, DIRECTIONS),
-      layout: () => pick(rand, [...LAYOUTS, 'custom:force']),
+      layout: () => pick(rand, [...BUILTIN_LAYOUTS, 'custom:force']),
       background: () => color(rand),
       ...(options.folds ? { oneSided: () => rand() < 0.5 } : {}),
       groups: () => groups,
@@ -609,7 +636,20 @@ export function validDoc(
     };
   const out = shuffled(rand, doc);
   if (options.runs) addRuns(out, nNodes * 131 + nEdges);
+  if (options.rails) addRails(out, nNodes * 137 + nEdges);
   return out as unknown as DiagramDoc;
+}
+
+/** Gives some of `doc`'s groups a header or a rail. */
+function addRails(doc: Obj, seed: number): void {
+  const rand = mulberry32(seed);
+  for (const g of (doc.groups ?? []) as Obj[]) {
+    if (rand() >= 0.3) continue;
+    const style: Obj = { ...(g.style as Obj | undefined) };
+    if (rand() < 0.6) style.header = rand() < 0.7;
+    if (rand() < 0.6) style.rail = pick(rand, RAIL_STYLES);
+    g.style = style;
+  }
 }
 
 /* Model-style garbage, after the schema's fuzz test: wrong types, nulls,
@@ -752,5 +792,67 @@ export function mutate(rand: Rand, doc: unknown): unknown {
       at = (at as Obj)[key];
     }
   }
+  return copy;
+}
+
+/** The fields of the format that hold a list of items, by name. */
+export const LIST_FIELDS = [
+  'branches',
+  'compartments',
+  'fromLabelRuns',
+  'icons',
+  'labelRuns',
+  'paths',
+  'toLabelRuns',
+  'waypoints',
+] as const;
+
+/** Unknown values that only a JavaScript caller can pass, beside ones that
+ *  are JSON. */
+function oddValue(rand: Rand): unknown {
+  return pick(rand, [
+    () => undefined,
+    () => new Map([[1, 2]]),
+    () => () => 1,
+    () => ({}),
+    () => 'a later value',
+    () => garbage(rand),
+  ])();
+}
+
+/** Spoils one item of `list` in place: a new item of garbage, an unknown
+ *  field, a known field with an unknown or wrong value, or an item that is
+ *  not one at all. */
+function spoil(rand: Rand, list: unknown[]): void {
+  const at = Math.floor(rand() * (list.length + 1));
+  const item = list[at];
+  const r = rand();
+  if (at === list.length || r < 0.2) list.splice(at, 0, garbage(rand));
+  else if (typeof item !== 'object' || item === null || Array.isArray(item))
+    list[at] = garbage(rand);
+  else if (r < 0.6)
+    (item as Obj)[pick(rand, ['odd', 'later', 'x'])] = oddValue(rand);
+  else {
+    const keys = Object.keys(item);
+    if (keys.length) (item as Obj)[pick(rand, keys)] = oddValue(rand);
+  }
+}
+
+/**
+ * A copy of `doc` with bad items in its lists: each list held by one of
+ * `LIST_FIELDS`, and each row of a compartment list, is spoiled now and
+ * then, some more than once.
+ */
+export function withBadItems(rand: Rand, doc: unknown): unknown {
+  const copy = JSON.parse(JSON.stringify(doc)) as unknown;
+  const names: readonly string[] = LIST_FIELDS;
+  const walk = (value: unknown, listed: boolean): void => {
+    if (Array.isArray(value)) {
+      for (const v of value) walk(v, listed && value.every(Array.isArray));
+      if (listed) while (rand() < 0.4) spoil(rand, value);
+    } else if (typeof value === 'object' && value !== null)
+      for (const [k, v] of Object.entries(value)) walk(v, names.includes(k));
+  };
+  walk(copy, false);
   return copy;
 }

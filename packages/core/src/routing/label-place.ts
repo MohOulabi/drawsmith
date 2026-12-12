@@ -128,7 +128,7 @@ function covers(c: Point, size: Size, r: Rect): boolean {
  * further aside, of `nodes`. The rule every drawer uses for `labelAt` and
  * `labelOffset`.
  */
-export function labelCentre(
+export function labelCenter(
   points: readonly Point[],
   routing: Routing,
   place: LabelPlace,
@@ -169,7 +169,7 @@ export function labelCentre(
  * The place, as `labelAt` and `labelOffset`, of a label whose centre is at
  * `p`: the fraction of the drawn length at the nearest point of the line,
  * and the distance from there to `p`, positive to the left of the direction
- * of travel. The inverse of `labelCentre` away from the ends and nodes.
+ * of travel. The inverse of `labelCenter` away from the ends and nodes.
  */
 export function labelPlaceAt(
   points: readonly Point[],

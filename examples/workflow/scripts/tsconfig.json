@@ -1,6 +1,6 @@
 {
   /* The gallery's browser check runs under Bun and drives Chrome through
-     the Vite example's driver, which it imports by path. */
+     the shared driver of tools/checks. */
   "compilerOptions": {
     "target": "ES2023",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],

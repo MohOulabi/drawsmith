@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import type { DiagramDoc, Id, Point } from '@drawsmith/core';
+import { editingOf } from '@drawsmith/core/document';
 import {
   type DiagramStore,
-  editingOf,
   resize,
   setLabelAt,
   setWaypoints,

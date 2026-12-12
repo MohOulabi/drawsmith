@@ -1,0 +1,41 @@
+/* A drawing sheet: a fine grid on deep blue, a border inset from the edge
+   and a title block in capitals. The same in light and dark. */
+.looks[data-look='blueprint'] .looks-sheet {
+  background-color: #123e73;
+  background-image:
+    linear-gradient(rgb(255 255 255 / 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.07) 1px, transparent 1px);
+  background-size: 24px 24px;
+  color: #f2f7ff;
+  outline: 1px solid rgb(242 247 255 / 0.55);
+  outline-offset: -10px;
+  font-family: 'Cascadia Mono', ui-monospace, monospace;
+}
+
+.looks[data-look='blueprint'] .looks-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 18px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgb(242 247 255 / 0.55);
+}
+
+.looks[data-look='blueprint'] .looks-head h2 {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.looks[data-look='blueprint'] .looks-head p {
+  font-size: 12px;
+  color: #b9cff0;
+}
+
+.looks[data-look='blueprint'] figcaption {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #b9cff0;
+}

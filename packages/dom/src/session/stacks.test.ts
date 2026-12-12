@@ -222,6 +222,213 @@ describe('dragging in a stack', () => {
     }
   });
 
+  it('lands a card dropped in the empty space under a short column at its end', async () => {
+    const { store, editor } = await sessions.open(BOARD);
+    const c = box(editor, 'c');
+    const d = box(editor, 'd');
+    // Under Done's one card, level with To do's last, inside the board.
+    sessions.drag(editor, middle(box(editor, 'a')), {
+      x: d.x + d.w / 2,
+      y: c.y + c.h / 2,
+    });
+    expect(order(store)).toEqual(['b:todo', 'c:todo', 'd:done', 'a:done']);
+    expect(placed(store)).toEqual([]);
+  });
+
+  it('never drops an event of a timeline into the stack round its title', async () => {
+    const timeline: DiagramDoc = {
+      version: 1,
+      groups: [
+        { id: 'timeline', frame: false, layout: { name: 'stack' } },
+        {
+          id: 'board',
+          group: 'timeline',
+          frame: false,
+          layout: { name: 'stack', axis: 'across', gap: 32 },
+        },
+        { id: 'p0', label: '1991', group: 'board', layout: { name: 'stack' } },
+        { id: 'p1', label: '1995', group: 'board', layout: { name: 'stack' } },
+      ],
+      nodes: [
+        { id: 'title', label: 'The web', shape: 'text', group: 'timeline' },
+        { id: 'e0', label: 'The first site', w: 160, group: 'p0' },
+        { id: 'e1', label: 'Mosaic', w: 160, group: 'p0' },
+        { id: 'e2', label: 'The second site', w: 160, group: 'p0' },
+        { id: 'e3', label: 'JavaScript', w: 160, group: 'p1' },
+      ],
+      edges: [],
+    };
+    const { store, editor } = await sessions.open(timeline);
+    const e3 = box(editor, 'e3');
+    // Just under the last event of the short period: it joins that
+    // period, last.
+    sessions.drag(editor, middle(box(editor, 'e0')), {
+      x: e3.x + e3.w / 2,
+      y: e3.y + e3.h + 12,
+    });
+    expect(order(store)).toEqual([
+      'title:timeline',
+      'e1:p0',
+      'e2:p0',
+      'e3:p1',
+      'e0:p1',
+    ]);
+    expect(store.undo()).toBe(true);
+    // In the gap between the title and the board: nothing changes.
+    const title = box(editor, 'title');
+    const board = box(editor, 'p0');
+    sessions.drag(editor, middle(box(editor, 'e1')), {
+      x: title.x + 4,
+      y: (title.y + title.h + board.y) / 2,
+    });
+    expect(order(store)).toEqual([
+      'title:timeline',
+      'e0:p0',
+      'e1:p0',
+      'e2:p0',
+      'e3:p1',
+    ]);
+  });
+
+  /** A timeline in two sections, each a frame drawn as a header alone
+   *  stacking its periods across: Beta (March with two events, May with
+   *  one) and Launch (July with three, October with one), so Beta ends
+   *  above Launch. */
+  const sectioned = (direction?: 'RL'): DiagramDoc => ({
+    version: 1,
+    ...(direction ? { direction } : {}),
+    groups: [
+      { id: 'timeline', frame: false, layout: { name: 'stack' } },
+      {
+        id: 'board',
+        group: 'timeline',
+        frame: false,
+        layout: { name: 'stack', axis: 'across', gap: 32 },
+      },
+      ...['Beta', 'Launch'].map((label, i) => ({
+        id: `s${i}`,
+        group: 'board',
+        label,
+        style: { header: true },
+        layout: { name: 'stack' as const, axis: 'across' as const },
+      })),
+      ...['March', 'May', 'July', 'October'].map((label, i) => ({
+        id: `p${i}`,
+        group: i < 2 ? 's0' : 's1',
+        label,
+        style: { header: true, rail: 'dashed' as const },
+        layout: { name: 'stack' as const },
+      })),
+    ],
+    nodes: [
+      { id: 'title', label: 'Releases', shape: 'text', group: 'timeline' },
+      ...[
+        ['Private beta', 'p0'],
+        ['First ten teams', 'p0'],
+        ['Public beta', 'p1'],
+        ['Version 1.0', 'p2'],
+        ['Pricing page', 'p2'],
+        ['Status page', 'p2'],
+        ['Version 1.1', 'p3'],
+      ].map(([label, group], i) => ({
+        id: `e${i}`,
+        label: label as string,
+        w: 160,
+        group: group as string,
+      })),
+    ],
+    edges: [],
+  });
+  const before = [
+    'title:timeline',
+    'e0:p0',
+    'e1:p0',
+    'e2:p1',
+    'e3:p2',
+    'e4:p2',
+    'e5:p2',
+    'e6:p3',
+  ];
+
+  it('lands an event let go under a short period of a section at its end, down to the row of periods, mirrored right to left', async () => {
+    for (const direction of [undefined, 'RL'] as const) {
+      const { store, editor } = await sessions.open(sectioned(direction));
+      const may = box(editor, 'p1');
+      const beta = box(editor, 's0');
+      const launch = box(editor, 's1');
+      // Below Beta's own box, which ends with March, but inside the row
+      // of periods, which ends with July.
+      expect(launch.y + launch.h).toBeGreaterThan(beta.y + beta.h + 16);
+      sessions.drag(editor, middle(box(editor, 'e6')), {
+        x: may.x + may.w / 2,
+        y: (beta.y + beta.h + launch.y + launch.h) / 2,
+      });
+      expect(order(store)).toEqual([
+        'title:timeline',
+        'e0:p0',
+        'e1:p0',
+        'e2:p1',
+        'e6:p1',
+        'e3:p2',
+        'e4:p2',
+        'e5:p2',
+      ]);
+      expect(store.undo()).toBe(true);
+      expect(order(store)).toEqual(before);
+    }
+  });
+
+  it('still lands nothing between two periods of a section', async () => {
+    const { store, editor } = await sessions.open(sectioned());
+    const march = box(editor, 'p0');
+    const may = box(editor, 'p1');
+    // In the gap between March and May, below both: a period reaches
+    // down, never across.
+    sessions.drag(editor, middle(box(editor, 'e6')), {
+      x: (march.x + march.w + may.x) / 2,
+      y: march.y + march.h + 8,
+    });
+    expect(order(store)).toEqual(before);
+  });
+
+  it('lands a task of a journey let go in the empty space of a short stage at its end', async () => {
+    const journey: DiagramDoc = {
+      version: 1,
+      groups: [
+        { id: 'journey', frame: false, layout: { name: 'stack' } },
+        {
+          id: 'board',
+          group: 'journey',
+          frame: false,
+          layout: { name: 'stack', axis: 'across', gap: 32 },
+        },
+        ...['Morning', 'Work'].map((label, i) => ({
+          id: `s${i}`,
+          group: 'board',
+          label,
+          style: { header: true },
+          layout: { name: 'stack' as const, axis: 'across' as const },
+        })),
+      ],
+      nodes: [
+        { id: 'title', label: 'Day', shape: 'text', group: 'journey' },
+        { id: 't0', label: 'Wake', shape: 'rect', w: 120, group: 's0' },
+        { id: 't1', label: 'Code', shape: 'rect', w: 120, group: 's1' },
+        { id: 't2', label: 'Review', shape: 'rect', w: 120, group: 's1' },
+      ],
+      edges: [],
+    };
+    const { store, editor } = await sessions.open(journey);
+    const wake = box(editor, 't0');
+    const morning = box(editor, 's0');
+    // Past Morning's one task, inside the stage.
+    sessions.drag(editor, middle(box(editor, 't2')), {
+      x: (wake.x + wake.w + morning.x + morning.w) / 2,
+      y: wake.y + wake.h / 2,
+    });
+    expect(order(store)).toEqual(['title:journey', 't0:s0', 't2:s0', 't1:s1']);
+  });
+
   it('places a card dropped out of every stack where it was let go', async () => {
     const { store, editor } = await sessions.open(BOARD);
     const a = box(editor, 'a');

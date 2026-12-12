@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { DiagramDoc } from '@drawsmith/core';
-import { createTheme, renderSvg, type Scene } from '@drawsmith/core/svg';
+import { renderSvg, type Scene } from '@drawsmith/core/svg';
+import { createTheme } from '@drawsmith/core/theme';
 import type { MarkStore } from '@drawsmith/dom';
 import type { EditorSession } from '@drawsmith/dom/edit';
 import { act, cleanup, render, waitFor } from '@testing-library/react';

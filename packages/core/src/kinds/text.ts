@@ -13,7 +13,9 @@ export interface KindTextRead {
    *  name. */
   readonly doc: DiagramDoc;
   /** What the kind's `read` said, then what `coerceDoc` repaired. */
-  readonly warnings: readonly KindWarning[];
+  readonly warnings: readonly (KindWarning & {
+    readonly severity: 'warning' | 'info';
+  })[];
 }
 
 /**
@@ -44,8 +46,16 @@ export function readKindText(
       kind,
       doc,
       warnings: [
-        ...(Array.isArray(got.warnings) ? got.warnings : []),
-        ...notes.map(n => ({ code: n.code, message: n.message })),
+        ...(Array.isArray(got.warnings) ? got.warnings : []).map(w => ({
+          ...w,
+          severity:
+            w?.severity === 'info' ? ('info' as const) : ('warning' as const),
+        })),
+        ...notes.map(n => ({
+          code: n.code,
+          severity: n.severity,
+          message: n.message,
+        })),
       ],
     };
   }

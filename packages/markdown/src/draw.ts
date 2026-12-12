@@ -2,14 +2,14 @@
 // gets: the figure, or the note that goes above the code that stays.
 // Shared by the remark and rehype plugins.
 
-import type { DiagramDoc } from '@drawsmith/core';
+import type { DiagramDoc, ShowingOptions } from '@drawsmith/core';
 import {
   type RenderDiagramOptions,
   type RenderResult,
   type RenderWarning,
   renderDiagram,
 } from '@drawsmith/core/render';
-import type { Colors, ShowingOptions } from '@drawsmith/core/svg';
+import type { Colors } from '@drawsmith/core/theme';
 import type { Element, ElementContent, Properties } from 'hast';
 import { fromFolder, fromMemory, sha256, toFolder, toMemory } from './cache';
 import type { FenceOptions } from './meta';
@@ -102,7 +102,7 @@ const DRAWING_KEYS = Object.keys({
   defaultLayout: true,
   transformScene: true,
   nodeSize: true,
-  stackLeaves: true,
+  stackLeavesOver: true,
 } satisfies Record<
   Exclude<keyof ShowingOptions, 'colors' | 'marks'>,
   true
@@ -246,6 +246,7 @@ async function pageOf(
         .map(n => ({
           from: 'document' as const,
           code: n.code,
+          severity: n.severity,
           message: n.message,
           path: n.path,
         })),
@@ -306,8 +307,8 @@ export async function drawBlock(
     ...(options.theme ? [options.theme] : []),
     // Only with a font set, for the same reason, and by its print.
     ...(options.fontSet ? [`font-set:${options.fontSet.id}`] : []),
-    ...(options.stackLeaves !== undefined
-      ? [`stack-leaves:${options.stackLeaves}`]
+    ...(options.stackLeavesOver !== undefined
+      ? [`stack-leaves:${options.stackLeavesOver}`]
       : []),
     ...(options.defaultLayout
       ? [`default-layout:${JSON.stringify(options.defaultLayout)}`]

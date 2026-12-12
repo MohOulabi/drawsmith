@@ -13,6 +13,7 @@ import type {
   Kind,
   Point,
   Rect,
+  RowRef,
   ShapeRegistry,
   TextMeasurer,
 } from '@drawsmith/core';
@@ -24,10 +25,10 @@ import type {
   CommandEntry,
   DiagramStore,
   NodeContent,
-  RowRef,
   RunOptions,
 } from '@drawsmith/core/edit';
-import type { Scene, Theme } from '@drawsmith/core/svg';
+import type { Scene } from '@drawsmith/core/svg';
+import type { Theme } from '@drawsmith/core/theme';
 import type { Labels } from '../../labels';
 import type { SnapOptions } from '../../snap';
 import type { NewNodeRequest, PortClickRequest } from '../connected';

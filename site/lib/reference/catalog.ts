@@ -64,6 +64,8 @@ export interface RefPackage {
 
 const CORE = '@drawsmith/core';
 const SVG = '@drawsmith/core/svg';
+const THEME = '@drawsmith/core/theme';
+const DOCUMENT = '@drawsmith/core/document';
 const EDIT = '@drawsmith/core/edit';
 
 /** Every package of the reference, in the order the sidebar lists them.
@@ -90,6 +92,14 @@ export const REFERENCE: readonly RefPackage[] = [
       {
         name: '@drawsmith/core/svg/selection',
         types: 'packages/core/dist/svg/selection.d.ts',
+      },
+      {
+        name: THEME,
+        types: 'packages/core/dist/theme/public.d.ts',
+      },
+      {
+        name: DOCUMENT,
+        types: 'packages/core/dist/document/index.d.ts',
       },
       {
         name: '@drawsmith/core/layout',
@@ -122,6 +132,10 @@ export const REFERENCE: readonly RefPackage[] = [
       {
         name: '@drawsmith/core/graph',
         types: 'packages/core/dist/graph/index.d.ts',
+      },
+      {
+        name: '@drawsmith/core/json',
+        types: 'packages/core/dist/json/index.d.ts',
       },
       {
         name: '@drawsmith/core/mermaid',
@@ -209,15 +223,31 @@ export const REFERENCE: readonly RefPackage[] = [
             rest: true,
           },
           {
+            title: 'What drawing and showing take',
+            entry: CORE,
+            match:
+              /^(DrawingOptions|ShowingOptions|NodeSizer|MarkOptions|MarkStore|Marks)$/,
+          },
+          {
             title: 'Drawing step by step',
             entry: SVG,
             match:
-              /^(measure|MeasureOptions|Measured|MeasureNote|buildScene|buildSceneItems|BuildSceneOptions|renderSvg|RenderSvgOptions|DrawingOptions|ShowingOptions|Colors|ColorMode|embeddedCss)$/,
+              /^(measure|MeasureOptions|Measured|MeasureNote|buildScene|buildSceneItems|BuildSceneOptions|renderSvg|RenderSvgOptions)$/,
+          },
+          {
+            title: 'The colours a picture carries',
+            entry: THEME,
+            match: /^(Colors|ColorMode|embeddedCss)$/,
           },
           {
             title: 'Marks in a picture',
             entry: SVG,
-            match: /^(markScene|markCss|marksOf|Mark\w*|Marks)$/,
+            match: /^(markScene|marksOf)$/,
+          },
+          {
+            title: 'Marks as CSS',
+            entry: THEME,
+            match: /^(markCss|MarkPiece|MarkStyle)$/,
           },
           {
             title: 'A picture of the selection',
@@ -257,10 +287,60 @@ export const REFERENCE: readonly RefPackage[] = [
         ],
       },
       {
+        slug: 'document',
+        title: 'Questions about a document',
+        about:
+          'Ask a document what holds an element, how it is laid out and edited, how far a node is turned, what a box’s rows say and which icons it carries, with nothing drawn.',
+        groups: [
+          {
+            title: 'Rows of a class or entity box',
+            entry: DOCUMENT,
+            match: /^(readRows|writeRows|rowName|readMember|writeMember)$/,
+          },
+          {
+            title: 'What rows are read into',
+            entry: CORE,
+            match: /^(Rows|RowRef|Member|ColumnRole)$/,
+          },
+          {
+            title: 'Stacks, regions and backdrops',
+            entry: DOCUMENT,
+            match:
+              /^(stackOf|regionOf|regionsOf|backdropIds|isBackdrop|lockedBy)$/,
+          },
+          {
+            title: 'What regions are read into',
+            entry: CORE,
+            match: /^(Region|RegionPlan)$/,
+          },
+          {
+            title: 'How a document is laid out and edited',
+            entry: DOCUMENT,
+            match: /^(layoutOf|editingOf|directionsOf|placesByHand)$/,
+          },
+          {
+            title: 'What editing is read into',
+            entry: CORE,
+            match: /^(DocEditing|EditingModel|DocDirections)$/,
+          },
+          {
+            title: 'Turning a node',
+            entry: DOCUMENT,
+            match: /^(turnRefusal)$/,
+          },
+          {
+            title: 'Why a turn is refused',
+            entry: CORE,
+            match: /^(TurnRefusal)$/,
+          },
+          { title: 'More about a document', entry: DOCUMENT, rest: true },
+        ],
+      },
+      {
         slug: 'reading',
         title: 'Reading formats',
         about:
-          'Read Mermaid, PlantUML and draw.io into a document, all at once or one type at a time.',
+          'Read Mermaid, PlantUML, draw.io and a document written as JSON text into a document, all at once, one type at a time or as the text arrives.',
         groups: [
           { title: 'Mermaid', entry: '@drawsmith/core/mermaid', rest: true },
           {
@@ -275,6 +355,11 @@ export const REFERENCE: readonly RefPackage[] = [
             rest: true,
           },
           { title: 'draw.io', entry: '@drawsmith/core/drawio', rest: true },
+          {
+            title: 'A document written as JSON text',
+            entry: '@drawsmith/core/json',
+            rest: true,
+          },
         ],
       },
       {
@@ -305,7 +390,7 @@ export const REFERENCE: readonly RefPackage[] = [
             title: 'Layouts of your own',
             entry: CORE,
             match:
-              /^(Layout\w*|BuiltinLayout|DefaultLayout|HostLayouts|LAYOUTS|layoutProblem)$/,
+              /^(Layout\w*|BuiltinLayout|DefaultLayout|HostLayouts|BUILTIN_LAYOUTS|layoutProblem)$/,
           },
           {
             title: 'What layout gives back',
@@ -347,19 +432,19 @@ export const REFERENCE: readonly RefPackage[] = [
         groups: [
           {
             title: 'Making a theme',
-            entry: SVG,
+            entry: THEME,
             match:
-              /^(createTheme|DEFAULT_THEME|Theme|ThemeOverrides|DeepPartial|ThemeColors)$/,
+              /^(createTheme|DEFAULT_THEME|Theme|ThemeOverrides|DeepPartial|ThemeColors|fontSetTheme)$/,
           },
           {
             title: 'A theme as CSS',
-            entry: SVG,
+            entry: THEME,
             match:
               /^(themeCss|themeVariables|themeSwatches|Swatch|SwatchColors|scopedThemeCss|shadowLooks|shadowVariables|Shadow)$/,
           },
           {
             title: 'The parts of a theme',
-            entry: SVG,
+            entry: THEME,
             match: /^\w+Theme$/,
           },
           {
@@ -390,8 +475,7 @@ export const REFERENCE: readonly RefPackage[] = [
           {
             title: 'How a document is edited',
             entry: EDIT,
-            match:
-              /^(EditingModel|EditingOptions|DocEditing|DocDirections|editingOf|directionsOf|layoutOf|placesByHand|placesByPosition|asRegion)$/,
+            match: /^(EditingOptions|placesByPosition|asRegion)$/,
           },
           {
             title: 'Operations',
@@ -428,7 +512,7 @@ export const REFERENCE: readonly RefPackage[] = [
             title: 'Groups, frames and what is shown',
             entry: EDIT,
             match:
-              /^(group|ungroup|renameGroup|setGroup|setFrame|setStack|setBackdrop|setCollapsed|setHidden|setLocked|setDocIcon|docIconName)$/,
+              /^(group|ungroup|relabelGroup|setGroup|setFrame|setStack|setBackdrop|setCollapsed|setHidden|setLocked|setDocIcon|docIconName)$/,
           },
           { title: 'Arguments', entry: EDIT, match: /Args$/ },
         ],
@@ -488,8 +572,9 @@ export const REFERENCE: readonly RefPackage[] = [
           },
           {
             title: 'Drawing a shape as SVG',
-            entry: CORE,
-            match: /^(Svg\w+|svgElementToString|escapeXml)$/,
+            entry: SVG,
+            match:
+              /^(Svg\w+|svgElementToString|escapeXml|shapeElements|shapePreview|shapeSvg|ShapeStyle|ShapePreview)$/,
           },
           {
             title: 'Definitions and rules of your own',
@@ -499,9 +584,13 @@ export const REFERENCE: readonly RefPackage[] = [
           },
           {
             title: 'Packs and icons',
+            entry: CORE,
+            match: /^(Pack|IconSet|IconGlyph|IconPath)$/,
+          },
+          {
+            title: 'Joining packs and icons',
             entry: SVG,
-            match:
-              /^(Pack|combinePacks|combineIcons|IconSet|IconGlyph|IconPath|docIconSet)$/,
+            match: /^(combinePacks|combineIcons)$/,
           },
         ],
       },
@@ -520,9 +609,9 @@ export const REFERENCE: readonly RefPackage[] = [
             title: 'What sizing gives each element',
             entry: SVG,
             match:
-              /^(NodeText|EdgeText|GroupText|CompartmentText|LabelPlacement|NodeIcon|TextFont|NodeSizer)$/,
+              /^(NodeText|EdgeText|GroupText|CompartmentText|LabelPlacement|NodeIcon|TextFont)$/,
           },
-          { title: 'Questions about a document', entry: SVG, rest: true },
+          { title: 'Where things are drawn', entry: SVG, rest: true },
         ],
       },
       {
@@ -590,7 +679,7 @@ export const REFERENCE: readonly RefPackage[] = [
             title: 'The kind',
             entry: CORE,
             match:
-              /^(Kind|KindSpec|AnyKindTypes|defineKind|KindName|kindLabel|kindProblems|KindWords|KindEntries|KindBuiltinLayout|KindLayout|KindLook|KindEditing|KindNode|KindMenuRow|KindMenuAction|KindPanelRow|KindFieldType|KindFieldValue|KindSize|KindDrawn|KindRule|KindHandle|KindHandleGlyph|KindKey|KindKeys|KindWalkKey|shapesWithKinds)$/,
+              /^(Kind|KindSpec|AnyKindTypes|defineKind|KindName|kindLabel|kindProblems|KindWords|KindEntries|KindBuiltinLayout|KindLayout|KindLook|KindEditing|KindNode|KindMenuRow|KindMenuAction|KindPanelRow|KindFieldType|KindFieldValue|KindSize|KindDrawn|KindRule|KindHandle|KindHandleGlyph|KindKey|KindKeys|KindWalkKey|KindLookContext|shapesWithKinds)$/,
           },
           {
             title: 'Moves',
@@ -759,6 +848,12 @@ export const REFERENCE: readonly RefPackage[] = [
             entry: '@drawsmith/react/edit',
             match: /^(Canvas|CanvasProps|CanvasHandle)$/,
           },
+          {
+            title: 'What the canvas draws over the diagram',
+            entry: '@drawsmith/react/edit',
+            match:
+              /^(OverlayComponents|OverlayProps|OverlaySwitchProps|CanvasOverlayName|HandleState|OverlayItem|(Selection|SelectedRow|Marquee|Guide|ResizeHandle|RotateHandle|LineHandle|ConnectPoint|ConnectPreview|DropMark|Ghost|Region|KindHandle|Hint|HoldRing)Item)$/,
+          },
         ],
       },
       {
@@ -771,6 +866,12 @@ export const REFERENCE: readonly RefPackage[] = [
             title: 'Hooks',
             entry: '@drawsmith/react/edit',
             match: /^use[A-Z]/,
+          },
+          {
+            title: 'Exporting',
+            entry: '@drawsmith/react/edit',
+            match:
+              /^(Export[A-Z]\w*|Exporter\w*|EXPORT_SCALES|DEFAULT_EXPORT_CHOICES|kindExporters|pictureSize)$/,
           },
           {
             title: 'What the hooks give',
@@ -834,7 +935,8 @@ export const REFERENCE: readonly RefPackage[] = [
       {
         slug: 'dialogs',
         title: 'Dialogs',
-        about: 'The export, import and template dialogs and the templates.',
+        about:
+          'The export, import, template and keyboard shortcuts dialogs and the templates.',
         splitFrom: 'parts',
         groups: [],
       },
@@ -895,6 +997,18 @@ export const REFERENCE: readonly RefPackage[] = [
         name: '@drawsmith/dom/make-room',
         types: 'packages/dom/dist/make-room.d.ts',
       },
+      {
+        name: '@drawsmith/dom/overlay',
+        types: 'packages/dom/dist/overlay.d.ts',
+      },
+      {
+        name: '@drawsmith/dom/overlay/draw',
+        types: 'packages/dom/dist/overlay/draw.d.ts',
+      },
+      {
+        name: '@drawsmith/dom/stream',
+        types: 'packages/dom/dist/stream.d.ts',
+      },
     ],
     pages: [
       {
@@ -933,6 +1047,11 @@ export const REFERENCE: readonly RefPackage[] = [
             entry: '@drawsmith/dom/make-room',
             rest: true,
           },
+          {
+            title: 'Text that arrives',
+            entry: '@drawsmith/dom/stream',
+            rest: true,
+          },
         ],
       },
       {
@@ -954,6 +1073,16 @@ export const REFERENCE: readonly RefPackage[] = [
             match:
               /Overlay$|Handle$|Guide$|^(Outline|ItemShift|Ghost|Glide|PointerHint|PointerKind|HintWords|LabelPlaceMark|RegionMark|REGION_CHIP|EndSetting|EndSlide|SlideTick|Fragment|TextField|MatchField|TextMatch)$/,
           },
+          {
+            title: "The overlay's looks as records",
+            entry: '@drawsmith/dom/overlay',
+            rest: true,
+          },
+          {
+            title: 'The overlay drawn with no framework',
+            entry: '@drawsmith/dom/overlay/draw',
+            rest: true,
+          },
         ],
       },
       {
@@ -965,7 +1094,7 @@ export const REFERENCE: readonly RefPackage[] = [
             title: 'Keys',
             entry: '@drawsmith/dom/edit',
             match:
-              /Binding|Key|Chord|ActionName|_ACTION$|^(Platform|detectPlatform|createKeymap|Keymap|KeymapOptions|parseKeys|formatKeys|FormatOptions|ariaKeys|rebind|unbindKeys|addBinding|removeBinding|findConflicts|bindingName|NUDGE|NUDGE_FAR|BuiltinCommandName)$/,
+              /Binding|Key|Chord|Shortcut|SHORTCUT_|ActionName|_ACTION$|^(keyCaps|shortcutPlace|Platform|detectPlatform|createKeymap|Keymap|KeymapOptions|parseKeys|formatKeys|FormatOptions|ariaKeys|rebind|unbindKeys|addBinding|removeBinding|findConflicts|bindingName|NUDGE|NUDGE_FAR|BuiltinCommandName)$/,
           },
         ],
       },
@@ -979,7 +1108,7 @@ export const REFERENCE: readonly RefPackage[] = [
             title: 'Words',
             entry: '@drawsmith/dom/edit',
             match:
-              /^(Labels|LabelsInput|DEFAULT_LABELS|mergeLabels|wordsOf|regionWords|StepLabel|StepWords|stepLabel|describeSelection|countKinds|ElementCounts)$/,
+              /^(Labels|LabelsInput|DEFAULT_LABELS|mergeLabels|wordsOf|regionWords|StepLabel|StepWords|stepLabel|describeSelection|countElements|ElementCounts)$/,
           },
         ],
       },
@@ -1308,6 +1437,7 @@ export const EDITOR_PART_PAGES: Readonly<Record<string, readonly string[]>> = {
     'export-dialog',
     'import-dialog',
     'template-dialog',
+    'shortcuts-dialog',
     'default-templates',
   ],
   shared: ['editor-parts'],

@@ -10,7 +10,28 @@ import {
   importsOf,
   type ModuleBoundaries,
   packageName,
+  runtimeImportsOf,
 } from './graph';
+
+describe('runtimeImportsOf', () => {
+  it('leaves out what is erased from the built code', () => {
+    const source = [
+      "import { a } from './code';",
+      "import type { B } from './types';",
+      "export type { C } from './more-types';",
+      "export { type D, e } from './mixed';",
+      "import { type F } from './inline';",
+      "type G = import('./queried').G;",
+      "const lazy = () => import('./lazy');",
+    ].join('\n');
+    expect(runtimeImportsOf(source)).toEqual([
+      './code',
+      './mixed',
+      './inline',
+      './lazy',
+    ]);
+  });
+});
 
 describe('importsOf', () => {
   it('finds static, dynamic, type-only and re-export specifiers', () => {
@@ -480,8 +501,8 @@ describe('checkGraph: module boundaries', () => {
     fixture = repo({
       'packages/react/src/edit.ts': "export * from './canvas';\n",
       'packages/react/src/canvas.ts': [
-        "import { layOutOverlay } from '@drawsmith/dom/looks';",
-        "import { drawOverlays } from '@drawsmith/dom/overlay';",
+        "import { layOutOverlay } from '@drawsmith/dom/overlay';",
+        "import { drawOverlays } from '@drawsmith/dom/overlay/draw';",
       ].join('\n'),
     });
     const problems = checkGraph(fixture.root, {
@@ -490,13 +511,13 @@ describe('checkGraph: module boundaries', () => {
       entries: [
         {
           entry: 'packages/react/src/edit.ts',
-          mustNotReach: ['@drawsmith/dom/overlay'],
+          mustNotReach: ['@drawsmith/dom/overlay/draw'],
           reason: 'drawn with React',
         },
       ],
     }).problems.map(p => `${p.file}: ${p.message}`);
     expect(problems).toEqual([
-      'packages/react/src/canvas.ts: reaches the entry @drawsmith/dom/overlay (drawn with React)',
+      'packages/react/src/canvas.ts: reaches the entry @drawsmith/dom/overlay/draw (drawn with React)',
     ]);
   });
 

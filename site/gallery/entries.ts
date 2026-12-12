@@ -6,8 +6,18 @@
 /** The groups of the gallery, in the order the page shows them. */
 export const GROUPS = [
   {
+    id: 'apps',
+    title: 'Whole apps',
+    intro: 'Products built on the library, each with a look of its own.',
+  },
+  {
+    id: 'customising',
+    title: 'Making it yours',
+    intro: 'Your look, your components, your live state.',
+  },
+  {
     id: 'rendering',
-    title: 'Rendering',
+    title: 'Drawing',
     intro: 'A diagram in a page, drawn in the browser or before it.',
   },
   {
@@ -19,11 +29,6 @@ export const GROUPS = [
     id: 'editing',
     title: 'Editing',
     intro: 'People change the diagram by hand.',
-  },
-  {
-    id: 'customising',
-    title: 'Making it yours',
-    intro: 'Your look, your components, your live state.',
   },
   {
     id: 'workflows',
@@ -54,11 +59,9 @@ export interface GalleryEntry {
    *  for every entry but one that is a whole app. */
   example?: string;
   /** A whole app of the repository's examples, built with the site and
-   *  run on its page in a frame, in place of a docs' example. */
+   *  run on its page in a frame, or opened from it on a page of its own,
+   *  in place of a docs' example. */
   app?: GalleryApp;
-  /** The gallery's lead piece: shown large above the groups, and not
-   *  again among its group's cards. */
-  lead?: boolean;
   /** The docs pages that explain it, its use case first, by address:
    *  their titles come from the pages themselves. */
   docs: string[];
@@ -76,6 +79,12 @@ export interface GalleryApp {
   folder: string;
   /** The files shown behind Show code, by their paths in the folder. */
   files: string[];
+  /** True for an app that fills a window: its page shows a picture of
+   *  it with a link, and it opens on a page of its own, in no frame. */
+  page?: boolean;
+  /** What its address ends with when its picture is taken, for an app
+   *  that would otherwise change while it is pictured. */
+  pictured?: string;
 }
 
 /** Every example, in the order of the page. */
@@ -202,6 +211,22 @@ export const GALLERY: GalleryEntry[] = [
     github: 'site/examples/connection-rule.tsx',
   },
   {
+    name: 'looks',
+    group: 'customising',
+    title: 'Six looks, one library',
+    proves:
+      'The same three diagrams in six design languages, each made from a theme, shapes and a stylesheet.',
+    tryThis:
+      'Pick a look and the order flow, the checkout and the shop are drawn again in it. Its own files are in the code below, ready to copy. Switch the page between light and dark at the top: four looks follow it, and Blueprint and Terminal keep their own ground.',
+    example: 'looks',
+    docs: [
+      '/docs/guides/theme',
+      '/docs/guides/custom-shapes',
+      '/docs/guides/fonts',
+    ],
+    github: 'site/examples/looks',
+  },
+  {
     name: 'themes',
     group: 'customising',
     title: 'Themes of your own',
@@ -260,8 +285,7 @@ export const GALLERY: GalleryEntry[] = [
   },
   {
     name: 'wall',
-    group: 'customising',
-    lead: true,
+    group: 'apps',
     title: 'A wall of front end patterns',
     proves:
       'Fifteen diagrams written once as data, drawn in four looks and two languages.',
@@ -289,18 +313,81 @@ export const GALLERY: GalleryEntry[] = [
     ],
     github: 'examples/wall',
   },
+  {
+    name: 'atlas',
+    group: 'apps',
+    title: 'Atlas, a live system map',
+    proves:
+      'Forty seven services in frames by team or by zone, with live figures on every card and health drawn as marks.',
+    tryThis:
+      'Search for a service, press a card to read its details, then show what an outage there would reach. Switch between the three views, and save the map as SVG or PNG.',
+    app: {
+      path: '/atlas/',
+      folder: 'examples/atlas',
+      page: true,
+      pictured: '?feed=held',
+      files: [
+        'src/app.tsx',
+        'src/map/document.ts',
+        'src/map/layout.ts',
+        'src/map/card.tsx',
+        'src/map/marks.ts',
+        'src/map/shapes.ts',
+        'src/map/theme.ts',
+        'src/map/views.ts',
+        'src/map/export.ts',
+        'src/ui/overview.tsx',
+        'src/data/health.ts',
+      ],
+    },
+    docs: [
+      '/docs/guides/custom-nodes',
+      '/docs/guides/custom-layout',
+      '/docs/guides/live-status',
+      '/docs/guides/large-diagrams',
+    ],
+    github: 'examples/atlas',
+  },
+  {
+    name: 'spindle',
+    group: 'apps',
+    title: 'Spindle, workflow automation',
+    proves:
+      'A workflow product of its own: step cards, typed lines, runs that take real time and a log of every step run.',
+    tryThis:
+      'Press Run and watch the steps light up in turn. Open the run log to read each step, with what went in, what came out and how many tries it took. Make a step fail, or approve the one that waits for a person.',
+    app: {
+      path: '/spindle/',
+      folder: 'examples/automations',
+      page: true,
+      files: [
+        'src/ui/app.tsx',
+        'src/ui/step-card.tsx',
+        'src/ui/run-log.tsx',
+        'src/ui/inspector.tsx',
+        'src/ui/canvas-theme.ts',
+        'src/flow/step-types.ts',
+        'src/flow/handlers.ts',
+        'src/flow/runs.ts',
+        'src/flow/workflows.ts',
+      ],
+    },
+    docs: [
+      '/docs/guides/workflow-builder',
+      '/docs/guides/workflow-steps',
+      '/docs/guides/workflow-run',
+      '/docs/guides/workflow-live',
+    ],
+    github: 'examples/automations',
+  },
 ];
-
-/** The gallery's lead piece. */
-export const LEAD: GalleryEntry | undefined = GALLERY.find(e => e.lead);
 
 /** One example by its address, or undefined. */
 export function galleryEntry(name: string): GalleryEntry | undefined {
   return GALLERY.find(entry => entry.name === name);
 }
 
-/** The examples of one group, in order, but the lead piece, which the
- *  gallery shows above the groups. */
+/** The examples of one group, in order. */
 export function galleryGroup(group: GroupId): GalleryEntry[] {
-  return GALLERY.filter(entry => entry.group === group && !entry.lead);
+  return GALLERY.filter(entry => entry.group === group);
 }

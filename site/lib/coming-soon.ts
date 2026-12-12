@@ -57,8 +57,8 @@ export const PLANNED_PAGES: PlannedPage[] = [
   {
     area: 'guides',
     group: 'Build an editor',
-    name: 'Rich text, layers and pages',
-    roadmap: 'rich-text',
+    name: 'Layers',
+    roadmap: 'layers',
   },
 ];
 

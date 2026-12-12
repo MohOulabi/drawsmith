@@ -32,17 +32,16 @@ const STYLE_SAYS = [
 
 /**
  * Settles each label's runs on `el`, a node, group or edge read from the
- * input. `kept` names the runs fields whose list is kept whole under
- * `meta.$drawsmith` (an item held something this release does not know):
- * such a list is fitted to its label but never put in its one form, so a
- * release that knows the rest can still put it back.
+ * input, always into their one form. A list kept whole under
+ * `meta.$drawsmith` (an item held something this release does not know)
+ * stays there as written: lifting reads it against these runs character by
+ * character (`runsCover`), so the form this one takes does not matter.
  */
 export function fitRuns(
   el: Rec,
   kind: 'node' | 'group' | 'edge',
   notes: Notes,
-  path: PropertyKey[],
-  kept: (field: string) => boolean
+  path: PropertyKey[]
 ): void {
   for (const [field, runsField] of RUN_FIELDS) {
     if (kind !== 'edge' && field !== 'label') continue;
@@ -69,15 +68,14 @@ export function fitRuns(
           : `The runs did not spell "${field}" and share none of it; left them out.`
       );
     }
-    const whole = kept(runsField);
-    if (out && !whole && !isNormalRuns(out)) {
+    if (out && !isNormalRuns(out)) {
       out = normalRuns(out);
       say(
         'converted',
         'Joined runs that look the same, and moved marks and joiners onto the run of the character they belong to.'
       );
     }
-    if (out && !whole && !out.some(hasRunStyle)) {
+    if (out && !out.some(hasRunStyle)) {
       out = undefined;
       say(
         'dropped-value',
@@ -91,7 +89,7 @@ export function fitRuns(
         `A label has at most ${LIMITS.textRuns} runs; left them out.`
       );
     }
-    if (out && !whole && kind !== 'edge' && out.length === 1)
+    if (out && kind !== 'edge' && out.length === 1)
       out = toStyle(el, out[0] as TextRun, () =>
         say(
           'converted',

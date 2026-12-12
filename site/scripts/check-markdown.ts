@@ -309,6 +309,53 @@ export function llmsProblems(paths: string[]): string[] {
   return problems;
 }
 
+/** The one file of every page, from the site's folder. */
+export const LLMS_FULL = 'llms-full.txt';
+
+/** What is wrong with the one file of every page: not there or not
+ *  named by the index, a page in it other than once, a page break that
+ *  is not before a page, or a size other than the one it states. */
+export function llmsFullProblems(paths: string[]): {
+  bytes: number;
+  problems: string[];
+} {
+  const at = join(OUT, LLMS_FULL);
+  if (!existsSync(at)) return { bytes: 0, problems: [`no /${LLMS_FULL}`] };
+  const problems: string[] = [];
+  const text = readFileSync(at, 'utf8');
+  const bytes = Buffer.byteLength(text);
+  const index = join(OUT, 'llms.txt');
+  if (
+    existsSync(index) &&
+    !readFileSync(index, 'utf8').includes(`${SITE.url}/${LLMS_FULL}`)
+  )
+    problems.push(`llms.txt does not name /${LLMS_FULL}`);
+  const pages = text.split('\nAddress: ').length - 1;
+  const breaks = text.split('\n\n---\n\n').length - 1;
+  if (breaks !== pages)
+    problems.push(
+      `/${LLMS_FULL} holds ${pages} pages and ${breaks} page breaks, not one before each page`
+    );
+  if (pages !== paths.length)
+    problems.push(
+      `/${LLMS_FULL} holds ${pages} pages, not the ${paths.length} there are`
+    );
+  for (const path of paths) {
+    const times = text.split(`\nAddress: ${SITE.url}${path} (`).length - 1;
+    if (times !== 1)
+      problems.push(`/${LLMS_FULL} holds ${path} ${times} times`);
+  }
+  // The size it states is its own.
+  const said = /\. \d+ pages, ([\d.]+) (KB|MB)\./.exec(text);
+  const stated = said ? Number(said[1]) * (said[2] === 'MB' ? 1e6 : 1e3) : 0;
+  const step = said?.[2] === 'MB' ? 1e5 : 1e3;
+  if (!said || Math.abs(stated - bytes) > step)
+    problems.push(
+      `/${LLMS_FULL} says it is ${said ? `${said[1]} ${said[2]}` : 'no size'}, and it is ${bytes} bytes`
+    );
+  return { bytes, problems };
+}
+
 /** Every file under `dir` whose name ends in one of `endings`. */
 function filesOf(dir: string, endings: string[]): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
@@ -329,7 +376,10 @@ export function markdownLinkProblems(): { count: number; problems: string[] } {
   const parts = existsSync(join(OUT, 'llms'))
     ? filesOf(join(OUT, 'llms'), ['.txt'])
     : [];
-  for (const file of [...filesOf(OUT, ['.md', 'llms.txt']), ...parts]) {
+  for (const file of [
+    ...filesOf(OUT, ['.md', 'llms.txt', LLMS_FULL]),
+    ...parts,
+  ]) {
     const text = readFileSync(file, 'utf8');
     for (const m of text.matchAll(link)) {
       // An address a reader fills in, such as the registry's `{name}`, is

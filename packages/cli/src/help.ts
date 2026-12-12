@@ -20,6 +20,11 @@ Options for every command:
   -q, --quiet     Print only problems.
       --json      Print one JSON object describing the run, for scripts.
       --verbose   Also print notes, and details when something unexpected fails.
+      --from <format>
+                  What every input holds, whatever its name says: mermaid,
+                  json, drawsmith (a file of pages, as a .drawsmith file
+                  holds), drawio or plantuml. Only convert reads drawio
+                  and plantuml.
   -v, --version   Print the version.
 
 Exit codes:
@@ -142,8 +147,6 @@ Options:
                         shapes is written as its stand-in. Repeatable.
                         The module is run as your own code is, so name
                         only a file you trust.
-      --from <kind>     What every input holds, whatever its name says:
-                        mermaid, json, file, drawio or plantuml.
       --type <type>     With --to mermaid, the Mermaid type to write:
                         flowchart, sequence, class, er, state, mindmap,
                         architecture, requirement, timeline, c4, journey or

@@ -10,26 +10,26 @@ import type {
   DiagramNode,
   IconPlace,
   Id,
+  TurnRefusal,
 } from '@drawsmith/core';
 import {
-  type Box,
   editingOf,
+  lockedBy,
+  stackOf,
+  turnRefusal,
+} from '@drawsmith/core/document';
+import {
+  type Box,
   lookup,
   moveBy,
   patch,
   relabel,
-  renameGroup,
+  relabelGroup,
   resize,
   type StylePatch,
   setLabelAt,
   styleReach,
 } from '@drawsmith/core/edit';
-import {
-  lockedBy,
-  stackOf,
-  type TurnRefusal,
-  turnRefusal,
-} from '@drawsmith/core/svg';
 import {
   MIXED,
   type Mixed,
@@ -204,7 +204,7 @@ export function LabelField({ id }: { id: Id }): React.JSX.Element | null {
         multiline={kind === 'node'}
         onCommit={text =>
           kind === 'frame'
-            ? run(renameGroup, { id, label: text })
+            ? run(relabelGroup, { id, label: text })
             : run(relabel, { id, label: text })
         }
       />

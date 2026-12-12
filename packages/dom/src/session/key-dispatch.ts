@@ -10,14 +10,10 @@
 // in an empty document of a kind that says what adding does a typed
 // character adds the first node with its text started.
 
-import type { Id, Kind } from '@drawsmith/core';
-import {
-  type DiagramStore,
-  type EditingModel,
-  modelOf,
-  unitsOf,
-} from '@drawsmith/core/edit';
+import type { EditingModel, Id, Kind } from '@drawsmith/core';
+import type { DiagramStore } from '@drawsmith/core/edit';
 import { isEditableTarget, typesCharacter } from '../keys/chord';
+import { selectionModel as modelOfSelection } from '../keys/shortcuts';
 import type { Labels } from '../labels';
 import type { ConnectedNodes } from './connected';
 import type { FieldEvent, FieldReply } from './field';
@@ -105,20 +101,10 @@ export function createKeyDispatch(deps: KeyDispatchDeps): KeyDispatch {
     } as KeyInput;
   }
 
-  /** The model of editing whose keys apply to the selection: the one of
-   *  the region it all lies in, or the canvas's with nothing selected. On
-   *  a plain canvas with nothing selected it is that of the only unit of
-   *  a host's kind the document holds, so the kind's keys reach it as its
-   *  commands do. */
-  function selectionModel(): EditingModel | null {
-    const st = store.getState();
-    const model = modelOf(st.doc, st.selection, st);
-    if (model !== null || st.selection.length > 0) return model;
-    const units = unitsOf(st.doc, st.kinds);
-    return units.length === 1 && units[0]
-      ? (units[0].kind.name as EditingModel)
-      : null;
-  }
+  /** The model of editing whose keys apply to the selection
+   *  (`selectionModel`). */
+  const selectionModel = (): EditingModel | null =>
+    modelOfSelection(store.getState());
 
   /** Whether the kind whose keys apply binds this key for itself alone,
    *  as a mind map binds Tab. */

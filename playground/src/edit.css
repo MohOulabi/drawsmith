@@ -1,0 +1,221 @@
+/* The editing page: a bar on top and the canvas filling the rest. */
+
+.edit-page {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.edit-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+}
+
+.edit-tools button,
+.edit-sample select {
+  padding: 4px 12px;
+  border: 1px solid color-mix(in oklab, var(--drawsmith-ink) 18%, transparent);
+  border-radius: 8px;
+  background: var(--drawsmith-surface);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.edit-tools button:disabled {
+  color: var(--drawsmith-muted);
+  cursor: default;
+}
+
+.edit-selection {
+  margin-left: 10px;
+  font-size: 13px;
+  color: var(--drawsmith-muted);
+}
+
+.edit-sample {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--drawsmith-muted);
+}
+
+.edit-main {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+}
+
+.edit-main.two {
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  background: color-mix(in oklab, var(--drawsmith-ink) 12%, transparent);
+}
+
+.edit-canvas-wrap {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+.edit-canvas {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+
+.edit-canvas:focus-within {
+  box-shadow: inset 0 0 0 2px
+    color-mix(in oklab, var(--drawsmith-selection) 50%, transparent);
+}
+
+/* The controls built from the hooks beside the canvas: tools, shapes to
+   add, zoom and a context menu. Plain on purpose. */
+
+.edit-strip {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 6px 24px;
+  border-bottom: 1px solid
+    color-mix(in oklab, var(--drawsmith-ink) 10%, transparent);
+}
+
+.edit-strip .edit-tools {
+  margin-right: 0;
+}
+
+.edit-tools button[aria-pressed='true'] {
+  border-color: var(--drawsmith-selection);
+  color: var(--drawsmith-selection);
+}
+
+.edit-palette button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  touch-action: none;
+}
+
+.edit-palette svg path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.edit-zoom {
+  min-width: 3.5em;
+  text-align: center;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.edit-menu {
+  position: fixed;
+  z-index: 3;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--drawsmith-surface);
+  border: 1px solid color-mix(in oklab, var(--drawsmith-ink) 18%, transparent);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px
+    color-mix(in oklab, var(--drawsmith-ink) 15%, transparent);
+}
+
+.edit-menu button {
+  display: block;
+  width: 100%;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.edit-menu button:enabled:hover,
+.edit-menu button:focus-visible {
+  background: color-mix(in oklab, var(--drawsmith-selection) 14%, transparent);
+}
+
+.edit-menu button:disabled {
+  color: var(--drawsmith-muted);
+  cursor: default;
+}
+
+.edit-choices {
+  display: flex;
+  gap: 2px;
+}
+
+.edit-choices button {
+  width: auto;
+}
+
+/* `?points=arrow`: the page's own connection points. The canvas says
+   which one the pointer rests on, and which a line would land on. */
+.arrow-point path {
+  fill: var(--drawsmith-selection);
+  stroke: var(--drawsmith-surface);
+  stroke-width: 1.5;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: scale 120ms ease-out;
+}
+.arrow-point[data-drawsmith-state~='hovered'] path,
+.arrow-point[data-drawsmith-state~='active'] path {
+  scale: 1.6;
+}
+@media (prefers-reduced-motion: reduce) {
+  .arrow-point path {
+    transition: none;
+  }
+}
+
+/* The page's own resize knob (?knob): an HTML button by the selected
+   node. A finger drags it rather than scrolling the page. */
+.resize-knob {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1.5px solid var(--drawsmith-surface);
+  border-radius: 6px 6px 11px 6px;
+  background: var(--drawsmith-selection);
+  cursor: nwse-resize;
+  touch-action: none;
+  z-index: 1;
+}
+.resize-knob::after {
+  content: '';
+  display: block;
+  width: 8px;
+  height: 8px;
+  margin: 5px 0 0 5px;
+  border-right: 2px solid var(--drawsmith-surface);
+  border-bottom: 2px solid var(--drawsmith-surface);
+}
+
+/* The star plugin's button, kept by the top right corner of the node
+   selected in client pixels. */
+.star-button {
+  position: fixed;
+  transform: translate(-50%, -50%);
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1.5px solid var(--drawsmith-surface);
+  border-radius: 50%;
+  background: var(--drawsmith-selection);
+  color: var(--drawsmith-surface);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  z-index: 2;
+}
+.star-button[hidden] {
+  display: none;
+}

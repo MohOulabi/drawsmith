@@ -14,21 +14,24 @@ import * as z from 'zod/mini';
 import {
   ALIGNS,
   ARROW_HEADS,
+  BUILTIN_KINDS,
+  BUILTIN_LAYOUTS,
   BUILTIN_SHAPES,
   DASH_STYLES,
-  DIAGRAM_KINDS,
   DIRECTIONS,
+  EDGE_JUMPS,
   EDGE_VARIANTS,
   FONT_KEYS,
   FONT_WEIGHTS,
+  GRADIENT_DIRECTIONS,
   GROUP_LAYOUTS,
   ICON_PLACES,
-  LAYOUTS,
   LIMITS,
   LOOP_SIDES,
   MESSAGE_TYPES,
   NOTE_SIDES,
   PALETTE_KEYS,
+  RAIL_STYLES,
   ROUTINGS,
   SCHEMA_VERSION,
   SIDES,
@@ -116,7 +119,7 @@ export const ShapeSchema: z.ZodMiniType<ShapeName> = z.union(
 
 export const KindSchema: z.ZodMiniType<KindName> = z.union(
   [
-    z.enum(DIAGRAM_KINDS),
+    z.enum(BUILTIN_KINDS),
     z
       .string()
       .check(
@@ -128,7 +131,7 @@ export const KindSchema: z.ZodMiniType<KindName> = z.union(
 
 export const LayoutSchema: z.ZodMiniType<LayoutName> = z.union(
   [
-    z.enum(LAYOUTS),
+    z.enum(BUILTIN_LAYOUTS),
     z
       .string()
       .check(
@@ -204,6 +207,8 @@ export const PaddingSchema: z.ZodMiniType<Padding> = z.strictObject({
 export const NodeStyleSchema: z.ZodMiniType<NodeStyle> = z.strictObject({
   color: z.optional(ColorSchema),
   fill: z.optional(ColorSchema),
+  gradient: z.optional(ColorSchema),
+  gradientDirection: z.optional(z.enum(GRADIENT_DIRECTIONS)),
   textColor: z.optional(ColorSchema),
   strokeWidth: z.optional(
     z.number().check(z.gte(0), z.lte(LIMITS.strokeWidth))
@@ -233,6 +238,8 @@ export const EdgeStyleSchema: z.ZodMiniType<EdgeStyle> = z.strictObject({
   strokeWidth: z.optional(z.number().check(z.gt(0), z.lte(LIMITS.strokeWidth))),
   opacity: z.optional(fraction),
   textColor: z.optional(ColorSchema),
+  labelFill: z.optional(ColorSchema),
+  jumps: z.optional(z.enum(EDGE_JUMPS)),
   font: z.optional(FontSchema),
   fontSize: z.optional(z.number().check(z.gt(0), z.lte(LIMITS.fontSize))),
   fontWeight: z.optional(fontWeight),
@@ -244,6 +251,8 @@ export const EdgeStyleSchema: z.ZodMiniType<EdgeStyle> = z.strictObject({
 export const GroupStyleSchema: z.ZodMiniType<GroupStyle> = z.strictObject({
   color: z.optional(ColorSchema),
   fill: z.optional(ColorSchema),
+  gradient: z.optional(ColorSchema),
+  gradientDirection: z.optional(z.enum(GRADIENT_DIRECTIONS)),
   textColor: z.optional(ColorSchema),
   strokeWidth: z.optional(
     z.number().check(z.gte(0), z.lte(LIMITS.strokeWidth))
@@ -254,6 +263,8 @@ export const GroupStyleSchema: z.ZodMiniType<GroupStyle> = z.strictObject({
   radius: z.optional(inset),
   opacity: z.optional(fraction),
   shadow: z.optional(shadowName),
+  header: z.optional(z.boolean()),
+  rail: z.optional(z.enum(RAIL_STYLES)),
   font: z.optional(FontSchema),
   fontSize: z.optional(z.number().check(z.gt(0), z.lte(LIMITS.fontSize))),
   fontWeight: z.optional(fontWeight),

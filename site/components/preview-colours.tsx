@@ -1,4 +1,4 @@
-import { DEFAULT_THEME, themeVariables } from '@drawsmith/core/svg';
+import { DEFAULT_THEME, themeVariables } from '@drawsmith/core/theme';
 
 function block(selector: string, mode: 'light' | 'dark'): string {
   const lines = themeVariables(DEFAULT_THEME, mode)

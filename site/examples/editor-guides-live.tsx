@@ -3,12 +3,13 @@
 import dynamic from 'next/dynamic';
 import type { ComponentType } from 'react';
 
-/* The live parts of the guides on building an editor and on the
-   ready-made editor, each loaded only by the page that shows it. */
+/* The live parts of the guides on building an editor and on the ready-made
+   editor, each loaded only by the page that shows it. */
 export const EDITOR_GUIDE_LIVE: Record<string, ComponentType> = {
-  'build-an-editor': dynamic(() =>
-    import('./build-an-editor/app/edit/order-editor').then(m => m.OrderEditor)
+  'ready-made-editor': dynamic(() =>
+    import('./ready-made-editor-live').then(m => m.ReadyMadeEditorLive)
   ),
+  'make-room': dynamic(() => import('./make-room').then(m => m.MakeRoom)),
   'save-and-load': dynamic(() =>
     import('./save-and-load-live').then(m => m.SaveAndLoadLive)
   ),
@@ -16,33 +17,37 @@ export const EDITOR_GUIDE_LIVE: Record<string, ComponentType> = {
     import('./permissions-live').then(m => m.PermissionsLive)
   ),
   shortcuts: dynamic(() =>
-    import('./shortcuts/app/edit/order-editor').then(m => m.OrderEditor)
+    import('./shortcuts/src/order-editor').then(m => m.OrderEditor)
   ),
   translate: dynamic(() =>
-    import('./translate/app/edit/order-editor').then(m => m.OrderEditor)
+    import('./translate/src/order-editor').then(m => m.OrderEditor)
   ),
   'context-menu-guide': dynamic(() =>
-    import('./context-menu-guide/app/edit/order-editor').then(
-      m => m.OrderEditor
-    )
+    import('./context-menu-guide/src/order-editor').then(m => m.OrderEditor)
   ),
   'floating-guide': dynamic(() =>
-    import('./floating-guide/app/edit/order-editor').then(m => m.OrderEditor)
+    import('./floating-guide/src/order-editor').then(m => m.OrderEditor)
+  ),
+  'editor-model-answer': dynamic(() =>
+    import('./editor-model-answer-live').then(m => m.EditorModelAnswerLive)
+  ),
+  'canvas-overlays': dynamic(() =>
+    import('./canvas-overlays/src/order-editor').then(m => m.OrderEditor)
   ),
   'floating-ready-made': dynamic(() =>
     import('./floating-ready-made-live').then(m => m.FloatingReadyMadeLive)
   ),
-  'rich-text-editor': dynamic(() =>
-    import('./rich-text-editor-live').then(m => m.RichTextEditorLive)
-  ),
   'extensions-guide': dynamic(() =>
-    import('./extensions-guide/app/edit/order-editor').then(m => m.OrderEditor)
+    import('./extensions-guide/src/order-editor').then(m => m.OrderEditor)
+  ),
+  'plugin-guide': dynamic(() =>
+    import('./plugin-guide/src/order-editor').then(m => m.OrderEditor)
   ),
   'change-in-code': dynamic(() =>
-    import('./change-in-code/app/edit/order-editor').then(m => m.OrderEditor)
+    import('./change-in-code/src/order-editor').then(m => m.OrderEditor)
   ),
   'check-guide': dynamic(() =>
-    import('./check-guide/app/edit/order-editor').then(m => m.OrderEditor)
+    import('./check-guide/src/order-editor').then(m => m.OrderEditor)
   ),
   'no-react': dynamic(() => import('./no-react-live').then(m => m.NoReactLive)),
   'editor-panels-guide': dynamic(() =>
@@ -50,6 +55,9 @@ export const EDITOR_GUIDE_LIVE: Record<string, ComponentType> = {
   ),
   'editor-export-guide': dynamic(() =>
     import('./editor-export-live').then(m => m.EditorExportLive)
+  ),
+  'editor-own-export': dynamic(() =>
+    import('./editor-own-export-live').then(m => m.EditorOwnExportLive)
   ),
   'editor-pages-guide': dynamic(() =>
     import('./editor-pages-live').then(m => m.EditorPagesLive)

@@ -4,7 +4,8 @@
    the store alone and needs no canvas, so a host builds the same panel the
    inspector has. */
 
-import type { DiagramNode, Id, KindName } from '@drawsmith/core';
+import type { DiagramNode, Id, KindName, RowRef, Rows } from '@drawsmith/core';
+import { lockedBy, readRows } from '@drawsmith/core/document';
 import {
   abilitiesOf,
   addRow,
@@ -15,12 +16,6 @@ import {
   removeRow,
   setRow,
 } from '@drawsmith/core/edit';
-import {
-  lockedBy,
-  type RowRef,
-  type Rows,
-  readRows,
-} from '@drawsmith/core/svg';
 import { useMemo } from 'react';
 import { useRootContext, useStoreSelector } from './context';
 

@@ -1,4 +1,4 @@
-import { LAYOUTS } from '../model/constants';
+import { BUILTIN_LAYOUTS } from '../model/constants';
 import { nameProblem } from '../parts/registry';
 import { shapeListProblems } from '../shapes/registry';
 import type { Kind } from './kind';
@@ -21,7 +21,7 @@ export function isOwnKindName(name: unknown): boolean {
 
 /** The built-in layouts a kind may name: those a document may, and the
  *  sequence layout. */
-const KIND_LAYOUTS: readonly string[] = [...LAYOUTS, 'sequence'];
+const KIND_LAYOUTS: readonly string[] = [...BUILTIN_LAYOUTS, 'sequence'];
 
 /** The facets of `Kind.editing`, each a switch. */
 const FACETS = ['byPosition', 'bySize', 'bends', 'ends', 'reshape'] as const;

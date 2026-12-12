@@ -328,16 +328,7 @@ function element(
     }
   }
   liftKept(out, spec, f);
-  const kept = keptOf(out);
-  fitRuns(
-    out,
-    kind,
-    copy.notes,
-    path,
-    key =>
-      Object.hasOwn(overlay, key) ||
-      (kept !== undefined && Object.hasOwn(kept, key))
-  );
+  fitRuns(out, kind, copy.notes, path);
   keepIn(out, overlay, f);
   const id = out.id as string | undefined;
   return { kind, out, path, raw: id ?? keyId };

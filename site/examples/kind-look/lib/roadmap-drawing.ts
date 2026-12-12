@@ -4,12 +4,12 @@ import type {
   EdgePath,
   Id,
   KindLook,
+  KindLookContext,
   LayoutResult,
   ShapeDefinition,
   Sizes,
 } from '@drawsmith/core';
 import { type Place, placed } from '@drawsmith/core/kind-kit';
-import type { KindLookContext } from '@drawsmith/core/svg';
 
 /** One week of a stage, in the diagram's units. */
 export const WEEK = 60;

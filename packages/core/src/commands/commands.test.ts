@@ -31,9 +31,9 @@ import {
   patch,
   reconnect,
   relabel,
+  relabelGroup,
   removeRow,
   removeWaypoint,
-  renameGroup,
   reorderByOne,
   reorderElement,
   resize,
@@ -1073,19 +1073,19 @@ describe('ungroup', () => {
   });
 });
 
-describe('renameGroup', () => {
+describe('relabelGroup', () => {
   it('sets the title, trimmed, and clears it when empty', () => {
-    const r = pure(FLOW, renameGroup, { id: 'g2', label: '  Inner ' });
+    const r = pure(FLOW, relabelGroup, { id: 'g2', label: '  Inner ' });
     expect(r.doc.groups?.[1]).toEqual({
       id: 'g2',
       group: 'g1',
       label: 'Inner',
     });
     expect(
-      pure(FLOW, renameGroup, { id: 'g1', label: ' ' }).doc.groups?.[0]
+      pure(FLOW, relabelGroup, { id: 'g1', label: ' ' }).doc.groups?.[0]
     ).toEqual({ id: 'g1' });
-    expect(pure(FLOW, renameGroup, { id: 'a', label: 'x' }).ops).toEqual([]);
-    undoable(FLOW, renameGroup, { id: 'g1', label: 'Renamed' });
+    expect(pure(FLOW, relabelGroup, { id: 'a', label: 'x' }).ops).toEqual([]);
+    undoable(FLOW, relabelGroup, { id: 'g1', label: 'Renamed' });
   });
 });
 

@@ -397,10 +397,23 @@ describe('notes of a layout’s own', () => {
       })),
     ]);
     expect(out.notes).toEqual([
-      { code: 'custom-layout-note', message: 'Three in a row.' },
-      { code: 'custom-layout-note', message: 'About a.', id: 'a' },
-      { code: 'empty-group', message: 'A known code.' },
-      { code: 'custom-layout-note', message: 'Not a code of the engine.' },
+      {
+        code: 'custom-layout-note',
+        severity: 'warning',
+        message: 'Three in a row.',
+      },
+      {
+        code: 'custom-layout-note',
+        severity: 'warning',
+        message: 'About a.',
+        id: 'a',
+      },
+      { code: 'empty-group', severity: 'warning', message: 'A known code.' },
+      {
+        code: 'custom-layout-note',
+        severity: 'warning',
+        message: 'Not a code of the engine.',
+      },
     ]);
   });
 });

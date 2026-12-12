@@ -21,9 +21,9 @@ describe("the docs' scene transform", () => {
   it('fades the nodes tagged as drafts, in the SVG string', async () => {
     const drawn = await renderDiagram(DOC, { transformScene: fadeDrafts });
     if (drawn.status !== 'ok') throw new Error(drawn.status);
-    expect(drawn.svg.match(/<g class="drawsmith-node"[^>]*>/g)).toEqual([
-      '<g class="drawsmith-node" data-drawsmith-kind="node" data-drawsmith-id="plan" opacity="0.4">',
-      '<g class="drawsmith-node" data-drawsmith-kind="node" data-drawsmith-id="build">',
+    expect(drawn.svg.match(/<g data-drawsmith-part="node"[^>]*>/g)).toEqual([
+      '<g data-drawsmith-part="node" data-drawsmith-kind="node" data-drawsmith-id="plan" opacity="0.4">',
+      '<g data-drawsmith-part="node" data-drawsmith-kind="node" data-drawsmith-id="build">',
     ]);
     const plain = await renderDiagram(DOC);
     if (plain.status !== 'ok') throw new Error(plain.status);

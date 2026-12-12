@@ -4,14 +4,13 @@
 // arranging the selection.
 
 import { type Id, isUsableLink, LIMITS } from '@drawsmith/core';
+import { editingOf, lockedBy } from '@drawsmith/core/document';
 import {
-  editingOf,
   lookup,
   type StoreState,
   setCollapsed,
   setFrame,
 } from '@drawsmith/core/edit';
-import { lockedBy } from '@drawsmith/core/svg';
 import {
   MIXED,
   useCommand,

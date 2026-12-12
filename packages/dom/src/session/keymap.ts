@@ -2,7 +2,7 @@
 // keymap: one function from a key event to an action. `createKeymap`
 // makes one from bindings.
 
-import type { EditingModel } from '@drawsmith/core/edit';
+import type { EditingModel } from '@drawsmith/core';
 import type { WalkActionName } from '../labels';
 import type { NodeSpec } from './node-spec';
 

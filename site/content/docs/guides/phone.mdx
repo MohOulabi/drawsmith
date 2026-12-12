@@ -1,6 +1,8 @@
 ---
 title: Read a diagram on a phone
 description: Open a wide diagram on a narrow screen with labels large enough to read, let people pan to the rest, and give them a way to see it whole.
+layer: react
+hosts: [react]
 ---
 
 By the end of this page a wide release flow opens on a phone with its labels large enough to read, from its first stage, and two buttons show it whole or take it back to where it opened.
@@ -13,28 +15,31 @@ By the end of this page a wide release flow opens on a phone with its labels lar
 
 ## What you need
 
-- The app from [Show a diagram](/docs/learn/show-a-diagram), with the two stylesheets in `app/layout.tsx`.
-- Nothing new to install.
+- A React app made with Vite, with React 19, as [Show a diagram](/docs/learn/show-a-diagram) sets up, with the two stylesheets loaded in `src/main.tsx`.
+
+## Install
+
+Nothing new.
 
 ## The example
 
 <Example name='read-on-a-phone' />
 
-Make the two new files, then replace your `app/page.tsx` with the one above. The preview shows the flow twice, each in a frame as wide as a phone: on the left as it opens without the option, on the right as `app/release-flow.tsx` opens it.
+Make the two new files, then replace your `src/App.tsx` with the one above. The preview shows the flow twice, each in a frame as wide as a phone: on the left as it opens without the option, on the right as `src/release-flow.tsx` opens it.
 
 ## Steps
 
-**1. Choose the least size of a label.** `readableFit` is a number of pixels on screen, in <Lines example='read-on-a-phone' file='app/release-flow.tsx' mark='readable' />. When the diagram first opens, it is fitted whole if its labels are at least that size. If fitting it whole would draw them smaller, as this ten stage flow does in a phone's width, it opens with its labels at that size instead. 12 reads well on a phone. The size is worked out against the theme's label size, so it holds for a theme of your own too.
+**1. Choose the least size of a label.** `readableFit` is a number of pixels on screen, in <Lines example='read-on-a-phone' file='src/release-flow.tsx' mark='readable' />. When the diagram first opens, it is fitted whole if its labels are at least that size. If fitting it whole would draw them smaller, as this ten stage flow does in a phone's width, it opens with its labels at that size instead. 12 reads well on a phone. The size is worked out against the theme's label size, so it holds for a theme of your own too.
 
 **2. Let people pan to the rest.** The flow opens at its top and its reading start, the first stage on the left, or on the right in a page read right to left. People drag, swipe or use the arrow keys to reach the rest, and pinch or press `+` and `-` to zoom. With no height from you, the diagram is as tall as its drawing at that size, and never taller than the drawing at its natural size.
 
-**3. Give a way to see it whole.** A `ref` on `Diagram` gives its handle, in <Lines example='read-on-a-phone' file='app/release-flow.tsx' mark='handle' />. In <Lines example='read-on-a-phone' file='app/release-flow.tsx' mark='buttons' />, `fit()` shows the whole diagram, at whatever size that takes, and `reset()` goes back to the view it opened with: here the readable one from the first stage. The `0` key does what `fit()` does, for someone on a keyboard.
+**3. Give a way to see it whole.** A `ref` on `Diagram` gives its handle, in <Lines example='read-on-a-phone' file='src/release-flow.tsx' mark='handle' />. In <Lines example='read-on-a-phone' file='src/release-flow.tsx' mark='buttons' />, `fit()` shows the whole diagram, at whatever size that takes, and `reset()` goes back to the view it opened with: here the readable one from the first stage. The `0` key does what `fit()` does, for someone on a keyboard.
 
-**4. Render it from your page.** The page renders `ReleaseFlow`, in <Lines example='read-on-a-phone' file='app/page.tsx' mark='page' />. The file starts with `'use client'` because its buttons are functions, which run in the browser.
+**4. Render it from your app.** `App` renders `ReleaseFlow`, in <Lines example='read-on-a-phone' file='src/App.tsx' mark='page' />. `src/release-flow.tsx` starts with `'use client'` for Next.js, since its buttons are functions, which run in the browser. Vite ignores the line.
 
 ## Check it works
 
-1. Start your app with `npm run dev`, open its home page, and make the window as narrow as a phone, or open it on one.
+1. Start your app with `npm run dev`, open the address it prints, and make the window as narrow as a phone, or open it on one.
 2. The flow opens at Pull request opened, with words you can read. The stages after Run the tests are off to the right.
 3. Drag the diagram to the left. The rest of the flow comes into view, up to Live for everyone.
 4. Press Show it all. The whole flow fits the width, with small words.
@@ -57,6 +62,11 @@ Make the two new files, then replace your `app/page.tsx` with the one above. The
 
 - It sets the first view only. Once someone zooms out, the labels get as small as they choose.
 - It does not change the layout. A flow that is wide stays wide. For a narrower drawing, lay it out top to bottom with `direction: 'TB'`.
+
+## You now have
+
+- `src/release-flow.tsx`, a wide flow that opens on a phone with labels you can read, from its first stage, with buttons to see it whole and to go back.
+- `src/App.tsx` placing it on the page.
 
 ## Reference used
 

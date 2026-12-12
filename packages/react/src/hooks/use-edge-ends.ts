@@ -13,16 +13,15 @@ import {
   type PortName,
   shapeRegistry,
 } from '@drawsmith/core';
+import { editingOf, lockedBy } from '@drawsmith/core/document';
 import {
   abilitiesOf,
-  editingOf,
   isSide,
   lookup,
   type RunOptions,
   reconnect,
 } from '@drawsmith/core/edit';
 import { busesOf } from '@drawsmith/core/routing/edit';
-import { lockedBy } from '@drawsmith/core/svg';
 import { type EndSetting, endFields, endSetting } from '@drawsmith/dom/edit';
 import { useMemo } from 'react';
 import { useRootContext, useStoreSelector } from './context';

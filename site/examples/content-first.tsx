@@ -1,6 +1,6 @@
 'use client';
 
-import type { NodeSizer } from '@drawsmith/core/svg';
+import type { NodeSizer } from '@drawsmith/core';
 import { Diagram, type RenderNode } from '@drawsmith/react';
 import './content.css';
 import { ORDER_STEPS } from './order-steps';

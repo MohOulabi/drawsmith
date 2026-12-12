@@ -19,6 +19,11 @@ export default defineConfig({
       { find: '@drawsmith/core/edit', replacement: core('edit.ts') },
       { find: '@drawsmith/core/graph', replacement: core('graph/index.ts') },
       { find: '@drawsmith/core/svg', replacement: core('svg/index.ts') },
+      { find: '@drawsmith/core/theme', replacement: core('theme/public.ts') },
+      {
+        find: '@drawsmith/core/document',
+        replacement: core('document/index.ts'),
+      },
       { find: '@drawsmith/core/text', replacement: core('text/index.ts') },
       { find: /^@drawsmith\/core$/, replacement: core('index.ts') },
       // The runner and the delete reach the main entry by the package's

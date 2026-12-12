@@ -1,6 +1,8 @@
 ---
 title: Show a diagram in React
 description: Draw Mermaid text or a JSON document on a page of your React app, at the size you choose, in light or dark, and answer a click on it.
+layer: react
+hosts: [react]
 ---
 
 By the end of this page your app shows the order flow from a JSON document, at the height you choose, light or dark with the computer, and it says which stage or line someone clicked.
@@ -14,7 +16,9 @@ By the end of this page your app shows the order flow from a JSON document, at t
 
 ## What you need
 
-The app from [Show a diagram](/docs/learn/show-a-diagram): `@drawsmith/react` and `@drawsmith/core` installed, and the two stylesheets in your root layout.
+- A React app made with Vite, with React 19, as [Show a diagram](/docs/learn/show-a-diagram) sets up: `@drawsmith/react` and `@drawsmith/core` installed, and the two stylesheets loaded in `src/main.tsx`.
+
+Using Next.js? The same files run there, and [The same app in Next.js](/docs/learn/nextjs) says what changes.
 
 ## Install
 
@@ -24,27 +28,37 @@ Nothing new.
 
 <Example name='show-in-react' />
 
-Three files. `app/order-flow.tsx` and `app/order-flow.json` are new, or replace the ones [Use a document](/docs/learn/use-a-document) left you. `app/page.tsx` replaces the one you have.
+Three files. `src/order-flow.tsx` and `src/order-flow.json` are new. `src/App.tsx` replaces the one you have.
 
 ## Steps
 
-**1. Choose what to draw.** `Diagram` draws either Mermaid text or a document, in <Lines example='show-in-react' file='app/order-flow.tsx' mark='doc' />. A document is the JSON a diagram is made of: its nodes, the lines between them, and their colours and shapes. [What is a document?](/docs/learn/document) walks through one. Use a document when you want what Mermaid text cannot say, such as a colour per stage. `doc` takes the object, JSON text, or anything that should be one. It is repaired before it is drawn, so bad input shows a quiet message and never throws. For Mermaid text, write `source={text}` in place of `doc` and change nothing else.
+**1. Choose what to draw.** `Diagram` draws either Mermaid text or a document, in <Lines example='show-in-react' file='src/order-flow.tsx' mark='doc' />. A document is the JSON a diagram is made of: its nodes, the lines between them, and their colours and shapes. [What is a document?](/docs/learn/document) walks through one. Use a document when you want what Mermaid text cannot say, such as a colour per stage. `doc` takes the object, JSON text, or anything that should be one. It is repaired before it is drawn, so bad input shows a quiet message and never throws. Vite reads `order-flow.json` as an object when it is imported, so the diagram is there on the first render with nothing to wait for. For Mermaid text, write `source={text}` in place of `doc` and change nothing else.
 
-**2. Put it in a file of its own that starts with `'use client'`.** Your page runs on your server. A click handler is a function, and a function cannot travel from your server to the browser. So the `Diagram` that takes one lives in a client file, and your page renders that file, in <Lines example='show-in-react' file='app/page.tsx' mark='page' />. A `Diagram` given only text and plain values needs no such file, as on [Show a diagram](/docs/learn/show-a-diagram).
+**2. Keep the diagram in a component of its own.** `OrderFlow` holds the diagram, the words under it and the state they come from. `App` only places it on the page, in <Lines example='show-in-react' file='src/App.tsx' mark='app' />, at the same width as on Show a diagram. The first line of `src/order-flow.tsx`, in <Lines example='show-in-react' file='src/order-flow.tsx' mark='client' />, is for Next.js. Vite ignores it, so the file runs as it is in both.
 
-**3. Give it a height, or let it size itself.** The height in <Lines example='show-in-react' file='app/order-flow.tsx' mark='size' /> makes the diagram fit inside a box 320 pixels tall. Give the height with `style` or with a class in `className`. Without one, the diagram sizes itself like an image: as wide as the space it is in, as tall as the drawing needs at that width, and never larger than its natural size. In a box that shrinks to its content, such as an `inline-flex` one, it keeps its natural width.
+**3. Give it a height, or let it size itself.** The height in <Lines example='show-in-react' file='src/order-flow.tsx' mark='size' /> makes the diagram fit inside a box 320 pixels tall. Give the height with `style` or with a class in `className`. Without one, the diagram sizes itself like an image: as wide as the space it is in, as tall as the drawing needs at that width, and never larger than its natural size. In a box that shrinks to its content, such as an `inline-flex` one, it keeps its natural width.
 
-**4. Answer a click.** `onNodeClick` is called with the node's id and the node itself, in <Lines example='show-in-react' file='app/order-flow.tsx' mark='click' />. It runs for a click, a tap, and Enter or Space on a node reached with the keyboard, so one handler serves every reader. A drag that moves the view is not a click. `onEdgeClick` is called the same way for a line or its label, with the line as the document holds it.
+**4. Answer a click.** `onNodeClick` is called with the node's id and the node itself, in <Lines example='show-in-react' file='src/order-flow.tsx' mark='click' />. It runs for a click, a tap, and Enter or Space on a node reached with the keyboard, so one handler serves every reader. A drag that moves the view is not a click. `onEdgeClick` is called the same way for a line or its label, with the line as the document holds it.
 
-**5. Choose where its colours come from.** `colors='system'`, in <Lines example='show-in-react' file='app/order-flow.tsx' mark='colors' />, makes the diagram light or dark with the computer it is shown on, as a new Next.js page is. Leave `colors` out and the diagram takes light or dark from your page instead: a `dark` class or a `data-theme` attribute on an element round it. `light` and `dark` fix it to one.
+**5. Choose where its colours come from.** `colors='system'`, in <Lines example='show-in-react' file='src/order-flow.tsx' mark='colors' />, makes the diagram light or dark with the computer it is shown on, as Vite's starter page is. Leave `colors` out and the diagram takes light or dark from your page instead: a `dark` class or a `data-theme` attribute on an element round it. `light` and `dark` fix it to one.
 
 Try the four values side by side. Choose one, then switch this site between light and dark with the button at the top.
 
 <Example name='diagram-colors' />
 
+## The names used
+
+<Signature of='DiagramProps.doc' />
+
+<Signature of='DiagramProps.onNodeClick' />
+
+<Signature of='DiagramProps.onEdgeClick' />
+
+<Signature of='DiagramProps.colors' />
+
 ## Check it works
 
-1. Start your app with `npm run dev` and open its home page.
+1. Start your app with `npm run dev` and open the address it prints.
 2. You see the order flow in a box 320 pixels tall: Cart, a decision, two ways to pay, and Order placed.
 3. Click **Card payment**. The words under it say "You picked Card payment."
 4. Click the dashed line from Send an invoice. The words say "That line runs from invoice to done."
@@ -53,7 +67,7 @@ Try the four values side by side. Choose one, then switch this site between ligh
 
 ## If it does not work
 
-- **The build stops with "You're importing a module that depends on `useState` into a React Server Component module".** `app/order-flow.tsx` does not start with `'use client'`, so Next.js runs it on your server, where state and click handlers cannot be. Add the line at the top.
+- **The diagram is small and does not reach the sides of the page.** The box in `src/App.tsx` has no width. Give it `width: '100%'`, as on [Show a diagram](/docs/learn/show-a-diagram).
 - **Your page is dark and the diagram is a white box on it.** The `colors` prop is gone, so the diagram stays light while your page follows the computer. Put `colors='system'` back.
 - **The words under the diagram never change.** You clicked and dragged in one move. A drag moves the view and is not a click. Click without moving.
 
@@ -64,16 +78,21 @@ Try the four values side by side. Choose one, then switch this site between ligh
 - **Know what was drawn.** `onStateChange` is called with each new state: its `status`, the document, the diagram in words, and `warnings`, which say what was skipped or repaired. Each warning names the step that gave it in `from`.
 - **A diagram fed by a text box.** Hand it the text on every change. One drawing runs at a time, and a newer text replaces one that waits, so the picture keeps up with typing and always ends on the last text.
 - **A wide diagram on a phone.** `readableFit={12}` opens it with labels you can read, and people pan to the rest ([Read a diagram on a phone](/docs/guides/phone)).
-- **Who gets the mouse wheel.** `mode='embedded'`, the default, lets the page scroll past a diagram that has nowhere to move. `mode='full-page'` takes every wheel, for a diagram that fills the window. `interactive={false}` draws a still picture with no zoom and no keyboard.
+- **Who gets the mouse wheel.** `viewportMode='embedded'`, the default, lets the page scroll past a diagram that has nowhere to move. `viewportMode='full-page'` takes every wheel, for a diagram that fills the window. `interactive={false}` draws a still picture with no zoom and no keyboard.
 - **Start loading early.** `preloadDiagram()` starts fetching the drawing code with nothing drawn. Call it when someone points at a link to a page with a large diagram.
 - **Your brand's colours and sizes.** [Colours, dark mode and your brand](/docs/guides/theme).
-- **In a Vite app,** the dev server needs two lines in `vite.config.ts`: `@drawsmith/core` in `optimizeDeps.exclude`, and `@drawsmith/core > elkjs/lib/elk.bundled.js` in `optimizeDeps.include`. A production build needs nothing.
 
 ## What this does not do
 
 - It does not let people change the diagram. Editing is in `@drawsmith/react/edit`, a separate entry, so a page that only shows diagrams loads no editing code.
-- It draws in the browser. The HTML your server sends holds no finished picture until the script runs. [Draw on the server](/docs/guides/server) puts it in the HTML.
+- It draws in the browser. The HTML of your page holds no finished picture until the script runs. [Draw on the server](/docs/guides/server) puts it in the HTML.
 - It draws each node as a shape with its words. For a card, an avatar or a button inside a node, see [Put your own React content in nodes](/docs/guides/custom-nodes).
+
+## You now have
+
+- `src/order-flow.json`, the order flow as a document, with a colour per stage.
+- `src/order-flow.tsx`, a diagram 320 pixels tall, light or dark with the computer, that says which stage or line was clicked.
+- `src/App.tsx` placing it on the page.
 
 ## Reference used
 

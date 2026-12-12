@@ -10,11 +10,11 @@ import { join } from 'node:path';
 import { COERCE_CODES } from '@drawsmith/core';
 import { DRAWIO_WARNING_CODES } from '@drawsmith/core/drawio';
 import { DRAWIO_WRITE_WARNING_CODES } from '@drawsmith/core/drawio/write';
-import { fromMermaid, IMPORT_WARNING_CODES } from '@drawsmith/core/mermaid';
+import { fromMermaid, MERMAID_WARNING_CODES } from '@drawsmith/core/mermaid';
 import {
   MERMAID_WRITE_TYPES,
+  MERMAID_WRITE_WARNING_CODES,
   toMermaid,
-  WRITE_WARNING_CODES,
 } from '@drawsmith/core/mermaid/write';
 import { PLANTUML_WARNING_CODES } from '@drawsmith/core/plantuml';
 import {
@@ -34,18 +34,13 @@ import {
   rememberedShape,
 } from '@/components/editor/editor-shell';
 import {
-  choicesFor,
   DEFAULT_EXPORT_CHOICES,
   defaultExporters,
   EXPORT_MERMAID_TYPES,
-  type ExportChoices,
   type ExportContext,
-  type Exporter,
   type ExportResult,
-  fitsLimits,
-  inputsFor,
-  largestFittingScale,
   mermaidLosses,
+  mermaidTypeOffers,
   pictureSize,
 } from '@/components/editor/export-dialog';
 import {
@@ -286,20 +281,21 @@ describe("the import dialog's reader", () => {
       ),
       'utf8'
     );
-    const read = await readImport(file);
+    // Glass on the three fading shapes, which the reader still names.
+    const read = await readImport(
+      file.replaceAll('gradientColor=', 'glass=1;gradientColor=')
+    );
     if (read.status !== 'ok') throw new Error(read.status);
     // The reader still gives one warning for each shape.
-    expect(read.warnings.filter(w => w.text.includes('gradient')).length).toBe(
-      3
-    );
+    expect(read.warnings.filter(w => w.text.includes('glass')).length).toBe(3);
     expect(importWarningLines(read.warnings, EDITOR_LABELS)).toEqual([
-      '3 shapes: the gradient is not carried: Plan the week, Buy groceries and Think it over',
+      '3 shapes: glass is not carried: Plan the week, Buy groceries and Think it over',
       'Cell weigh: shadow is not carried.',
     ]);
     // In Arabic each line is the dictionary's sentence for the code,
     // filled from the style keys the reader gives.
     expect(importWarningLines(read.warnings, EDITOR_LABELS_AR)).toEqual([
-      `${ar(3)} أشكال: لم يُنقل من تنسيقه «gradientColor»: Plan the week، Buy groceries وThink it over`,
+      `${ar(3)} أشكال: لم يُنقل من تنسيقه «glass»: Plan the week، Buy groceries وThink it over`,
       'الخلية weigh: لم يُنقل من تنسيقه «shadow».',
     ]);
 
@@ -418,143 +414,18 @@ describe("the import dialog's reader", () => {
   });
 });
 
-describe("the export dialog's choices", () => {
-  const chosen: ExportChoices = {
-    background: false,
-    colors: 'dark',
-    scale: 3,
-    marks: false,
-  };
-
-  it('gives an exporter only the choices it takes, the rest as before', async () => {
-    expect(choicesFor({}, chosen, 'light', true)).toEqual({
-      background: true,
-      colorMode: 'light',
-      scale: 1,
-      marks: true,
+describe("the export dialog's sizes and inputs", () => {
+  it('sizes a picture as the SVG writes it and a PNG entry rounds it up', async () => {
+    expect(pictureSize({ x: -20, y: -20, w: 300.004, h: 120.5 }, 3)).toEqual({
+      units: { w: 300, h: 120.5 },
+      pixels: { w: 900, h: 362 },
     });
-    expect(
-      choicesFor(
-        { options: ['background', 'colors', 'scale', 'marks'] },
-        chosen,
-        'light',
-        true
-      )
-    ).toEqual({ background: false, colorMode: 'dark', scale: 3, marks: false });
-    // Live states are drawn when the canvas has none to leave out.
-    expect(
-      choicesFor({ options: ['marks'] }, chosen, 'light', false).marks
-    ).toBe(true);
-    // As on the canvas follows the canvas.
-    expect(
-      choicesFor(
-        { options: ['colors'] },
-        { ...chosen, colors: 'canvas' },
-        'dark',
-        false
-      ).colorMode
-    ).toBe('dark');
     expect(DEFAULT_EXPORT_CHOICES).toEqual({
       background: true,
       colors: 'canvas',
       scale: 2,
       marks: true,
     });
-  });
-
-  it('sizes a picture as the SVG writes it and a PNG entry rounds it up', async () => {
-    expect(pictureSize({ x: -20, y: -20, w: 300.004, h: 120.5 }, 3)).toEqual({
-      units: { w: 300, h: 120.5 },
-      pixels: { w: 900, h: 362 },
-    });
-  });
-
-  it('names the largest scale within the limits, or none', async () => {
-    const box = { x: 0, y: 0, w: 3000, h: 2000 };
-    const png = { maxPixels: 40_000_000, maxSide: 16_384 };
-    expect(fitsLimits(box, 2, png)).toBe(true);
-    expect(fitsLimits(box, 3, png)).toBe(false);
-    expect(largestFittingScale(box, png)).toBe(2);
-    expect(largestFittingScale({ ...box, w: 9000 }, png)).toBe(1);
-    expect(largestFittingScale({ ...box, w: 17_000 }, png)).toBeNull();
-    expect(largestFittingScale(box, {})).toBe(3);
-  });
-});
-
-describe("an exporter's own inputs", () => {
-  const context: Omit<ExportContext, 'inputs'> = {
-    doc: { version: 1, nodes: [{ id: 'a' }], edges: [] },
-    session: null,
-    scene: null,
-    colorMode: 'light',
-    background: true,
-    scale: 1,
-  };
-  const exporter: Pick<Exporter, 'inputs'> = {
-    inputs: [
-      {
-        type: 'choice',
-        id: 'detail',
-        label: 'Detail',
-        choices: [
-          { value: 'short', label: 'Short' },
-          { value: 'full', label: 'Full' },
-        ],
-        initial: 'full',
-      },
-      {
-        type: 'choice',
-        id: 'order',
-        label: 'Order',
-        choices: [
-          { value: 'drawn', label: 'As drawn' },
-          { value: 'named', label: 'By name' },
-        ],
-      },
-      {
-        type: 'choice',
-        id: 'size',
-        label: 'Size',
-        choices: [
-          { value: 'one', label: 'One' },
-          { value: 'many', label: 'Many' },
-        ],
-        // Worked out from what is exported and the inputs before it.
-        initial: async c =>
-          c.doc.nodes.length > 1 || c.inputs.detail === 'short'
-            ? 'many'
-            : 'one',
-      },
-    ],
-  };
-
-  it('start at their initial value, or their first choice', async () => {
-    expect(await inputsFor(exporter, context)).toEqual({
-      detail: 'full',
-      order: 'drawn',
-      size: 'one',
-    });
-    expect(await inputsFor({}, context)).toEqual({});
-    expect(await inputsFor(undefined, context)).toEqual({});
-  });
-
-  it('keep what was chosen while it is still one of the choices', async () => {
-    expect(
-      await inputsFor(exporter, context, { detail: 'short', order: 'named' })
-    ).toEqual({ detail: 'short', order: 'named', size: 'many' });
-    expect(
-      await inputsFor(exporter, context, { detail: 'gone', size: 3 })
-    ).toEqual({ detail: 'full', order: 'drawn', size: 'one' });
-  });
-
-  it('pass over an initial value that is not offered, and a kind not known', async () => {
-    const odd = {
-      inputs: [
-        { ...exporter.inputs?.[0], initial: 'neither' },
-        { type: 'number', id: 'margin', label: 'Margin' },
-      ],
-    } as unknown as Pick<Exporter, 'inputs'>;
-    expect(await inputsFor(odd, context)).toEqual({ detail: 'short' });
   });
 
   it('are declared by no built-in exporter but Mermaid', async () => {
@@ -640,25 +511,16 @@ describe("the export dialog's Mermaid", () => {
   });
 
   it('has an Arabic sentence for every code the dialogs can show, and keeps the English sentence for one it does not know', async () => {
-    // The Mermaid parser's codes are not exported from a published entry,
-    // so they are read from the list that declares them.
-    const parser = readFileSync(
-      join(import.meta.dirname, '../packages/core/src/mermaid-parser/types.ts'),
-      'utf8'
-    );
-    const list = /PARSE_WARNING_CODES = \[([\s\S]*?)\] as const/.exec(parser);
-    const parseCodes = [
-      ...(list?.[1] ?? '').matchAll(/^ {2}'([a-z-]+)',/gm),
-    ].map(m => m[1] as string);
-    expect(parseCodes.length).toBeGreaterThan(10);
     const reading = [
       ...DRAWIO_WARNING_CODES,
-      ...IMPORT_WARNING_CODES,
-      ...parseCodes,
+      ...MERMAID_WARNING_CODES,
       ...PLANTUML_WARNING_CODES,
       ...COERCE_CODES,
     ];
-    const writing = [...DRAWIO_WRITE_WARNING_CODES, ...WRITE_WARNING_CODES];
+    const writing = [
+      ...DRAWIO_WRITE_WARNING_CODES,
+      ...MERMAID_WRITE_WARNING_CODES,
+    ];
     expect(
       reading.filter(c => !EDITOR_LABELS_AR.importWarningCodes[c])
     ).toEqual([]);
@@ -704,8 +566,9 @@ describe("the export dialog's Mermaid", () => {
     ]);
   });
 
-  it('offers every type the writer has, by name in both languages, starting at the one it would choose', async () => {
+  it('offers each type the writer can write, by name in both languages, with what it leaves out', async () => {
     expect([...EXPORT_MERMAID_TYPES]).toEqual([...MERMAID_WRITE_TYPES]);
+    const { inputs: _, ...plain } = context;
     for (const words of [EDITOR_LABELS, EDITOR_LABELS_AR]) {
       const mermaid = defaultExporters(words).find(e => e.id === 'mermaid');
       const input = mermaid?.inputs?.[0];
@@ -715,32 +578,70 @@ describe("the export dialog's Mermaid", () => {
         id: 'type',
         label: words.mermaidType,
       });
-      expect(input?.choices).toEqual(
-        MERMAID_WRITE_TYPES.map(value => ({
-          value,
-          label: words.mermaidTypes[value],
+      const choices =
+        typeof input?.choices === 'function'
+          ? await input.choices({ ...plain, inputs: {} })
+          : [];
+      const { types } = await mermaidTypeOffers(plain.doc, plain.shapes);
+      expect(choices).toEqual(
+        types.map(t => ({
+          value: t.type,
+          label: words.mermaidTypes[t.type],
+          note:
+            t.elements + t.fields === 0
+              ? words.mermaidTypeWhole
+              : words.mermaidTypeLeaves(t.elements, t.fields),
         }))
       );
-      expect(new Set(input?.choices.map(c => c.label)).size).toBe(12);
+      expect(new Set(choices.map(c => c.label)).size).toBe(choices.length);
     }
+    expect(EDITOR_LABELS.mermaidTypeLeaves(2, 1)).toBe(
+      'leaves out 2 elements and 1 field'
+    );
+    expect(EDITOR_LABELS.mermaidTypeLeaves(0, 3)).toBe('leaves out 3 fields');
+    expect(EDITOR_LABELS_AR.mermaidTypeLeaves(2, 1)).toBe(
+      'يُسقط عنصرين وحقلًا واحدًا'
+    );
+  });
+
+  it('weighs the types by what the writer says each leaves out, and starts at the best', async () => {
+    const { inputs: _, ...plain } = context;
+    const flow = await mermaidTypeOffers(plain.doc, plain.shapes);
+    expect(flow.best).toBe('flowchart');
+    expect(flow.types.find(t => t.type === 'flowchart')).toMatchObject({
+      elements: 0,
+      fields: 0,
+    });
+    const journey = fromMermaid('journey\n  section S\n    a: 3');
+    if (journey.status !== 'ok') throw new Error(journey.status);
+    const kept = await mermaidTypeOffers(journey.doc);
+    expect(kept.best).toBe('journey');
+    // A sequence diagram holds none of a flowchart's boxes or lines, so it
+    // is not offered, and a board leaves out its lines.
+    const lines = fromMermaid('flowchart LR\n  a --> b\n  b --> c');
+    if (lines.status !== 'ok') throw new Error(lines.status);
+    const { types } = await mermaidTypeOffers(lines.doc);
+    expect(types.map(t => t.type)).not.toContain('sequence');
+    expect(types.find(t => t.type === 'kanban')?.fields).toBeGreaterThan(0);
+    // What no type keeps, as places, counts against none.
+    const placed = {
+      ...lines.doc,
+      nodes: lines.doc.nodes.map((n, i) => ({ ...n, x: i * 100, y: 0 })),
+    };
+    expect(
+      (await mermaidTypeOffers(placed)).types.find(t => t.type === 'flowchart')
+    ).toMatchObject({ elements: 0, fields: 0 });
+    // The same document is weighed once.
+    expect(mermaidTypeOffers(placed)).toBe(mermaidTypeOffers(placed));
+    // What was chosen before stays chosen while it is offered.
     const mermaid = defaultExporters(EDITOR_LABELS).find(
       e => e.id === 'mermaid'
     );
-    const { inputs: _, ...plain } = context;
-    expect(await inputsFor(mermaid, plain)).toEqual({ type: 'flowchart' });
-    const journey = fromMermaid('journey\n  section S\n    a: 3');
-    if (journey.status !== 'ok') throw new Error(journey.status);
-    expect(await inputsFor(mermaid, { ...plain, doc: journey.doc })).toEqual({
-      type: 'journey',
-    });
-    // What was chosen before stays chosen.
+    const input = mermaid?.inputs?.[0];
+    const asked = { ...plain, doc: journey.doc, inputs: {} };
     expect(
-      await inputsFor(
-        mermaid,
-        { ...plain, doc: journey.doc },
-        { type: 'state' }
-      )
-    ).toEqual({ type: 'state' });
+      typeof input?.initial === 'function' ? await input.initial(asked) : null
+    ).toBe('journey');
   });
 
   it('writes the type chosen, and the text and what is lost follow it', async () => {
@@ -784,6 +685,7 @@ describe("the export dialog's Mermaid", () => {
       named = true
     ): WriteWarning => ({
       code: 'stand-in',
+      severity: 'warning',
       message: '',
       hostShape: {
         shape,
@@ -803,7 +705,11 @@ describe("the export dialog's Mermaid", () => {
           loss('custom:Action', 'rect', 2),
           loss('custom:Wait', 'rect', 1),
           loss('custom:End', 'stadium', 2),
-          { code: 'dropped', message: 'A position was left out.' },
+          {
+            code: 'dropped',
+            severity: 'warning',
+            message: 'A position was left out.',
+          },
         ],
         EDITOR_LABELS,
         name

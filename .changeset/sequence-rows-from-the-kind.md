@@ -1,8 +1,0 @@
----
-'@drawsmith/core': minor
-'@drawsmith/react': minor
----
-
-A kind's panel row can now say what the editor's own rows say. `args(value, element, unit)` gives the arguments of a command that takes more than `{ value }`, a built-in one among them, run once for each element selected as one undo step. `isSet(element, unit)` makes the row say whether the value was set by hand or left to the layout, with a Reset that writes null. `min` is the least number it takes, `needs` names the switches it needs on (it cannot be changed while one is off or a selected element is locked), and `section` puts it under a heading of its own. The new field type `size` holds a width and a height (`KindSize`). A row's `read` is given the unit with where it is drawn (`KindDrawn`), and `kindUnitOf` takes an editor's geometry as its fourth argument to give that.
-
-The library's sequence kind brings its inspector rows this way: a lifeline's header size, tail, space before and header drop, and a message's kind, space above and loop side, in English, and in Arabic through the Arabic dictionary. `useKindPanel` gives them with no kind given, and gives way to a kind named `sequence` that a host gives, as the editor does. The ready-made editor draws them in its kind section, and no longer tests for lifelines and messages itself: its own `headerSize`, `tail`, `spaceBefore`, `headerDrop`, `messageKind`, `spaceAbove`, `loopSide` words and the ones that go with them left its dictionary for the kind's words (`Labels.kinds.sequence.words`). A unit of the sequence diagram is now found as a mind map's is, so a kind named `sequence` given in `kinds` applies to it in `kindUnitOf` and the store.

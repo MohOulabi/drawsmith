@@ -17,7 +17,7 @@ import type {
 } from '../../model/types';
 
 /** The stable codes a writer reports. Messages may change; codes do not. */
-export const WRITE_WARNING_CODES = [
+export const MERMAID_WRITE_WARNING_CODES = [
   /** The document is written as another Mermaid type than its kind names
    *  (a network or org chart as a flowchart). */
   'written-as',
@@ -47,11 +47,15 @@ export const WRITE_WARNING_CODES = [
 ] as const;
 
 /** A stable writer warning code. */
-export type WriteWarningCode = (typeof WRITE_WARNING_CODES)[number];
+export type MermaidWriteWarningCode =
+  (typeof MERMAID_WRITE_WARNING_CODES)[number];
 
 /** Something the text cannot say as the document says it. */
 export interface MermaidWriteWarning {
-  code: WriteWarningCode;
+  code: MermaidWriteWarningCode;
+  /** `warning` when the text leaves something out or says it otherwise;
+   *  `info` for `renamed-id`, when only the name written changes. */
+  severity: 'warning' | 'info';
   /** A sentence for people and models. Not stable. */
   message: string;
   /** The id of the element it is about, when it is about one. */
@@ -97,7 +101,7 @@ export class Notes {
   /** Adds a warning; the same `key` (default: code, id and message) is
    *  reported once. */
   add(
-    code: WriteWarningCode,
+    code: MermaidWriteWarningCode,
     message: string,
     id?: string,
     key?: string,
@@ -110,6 +114,7 @@ export class Notes {
       this.lost.add(code === 'skipped' ? (id ?? k) : k);
     this.list.push({
       code,
+      severity: code === 'renamed-id' ? 'info' : 'warning',
       message,
       ...(id === undefined ? {} : { id }),
       ...(hostShape === undefined ? {} : { hostShape }),
@@ -428,6 +433,9 @@ export function declarations(
   }
   for (const k of [
     'opacity',
+    'labelFill',
+    'gradient',
+    'jumps',
     'shadow',
     'padding',
     'align',
@@ -436,7 +444,7 @@ export function declarations(
     'iconSize',
     'iconGap',
   ] as const)
-    if ((style as NodeStyle)[k] !== undefined)
+    if ((style as NodeStyle & EdgeStyle)[k] !== undefined)
       notes.dropped(`The style property "${k}"`, id);
   return out;
 }

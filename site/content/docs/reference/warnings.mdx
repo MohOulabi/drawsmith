@@ -4,7 +4,7 @@ description: Every stable code a reader, a writer, layout, a repair or a check c
 packages: ['@drawsmith/core']
 ---
 
-Nothing in the engine throws on bad input: what it skipped, guessed, repaired or could not draw comes back as a warning with a stable `code` and a `message` in English. Codes stay the same between releases and messages may be reworded. A minor release may add a code, so treat one you do not know as a warning ([What can you rely on before 1.0?](/docs/learn/stability)).
+Nothing in the engine throws on bad input: what it skipped, guessed, repaired or could not draw comes back as a warning with a stable `code` and a `message` in English. Codes stay the same between releases and messages may be reworded. A minor release may add a code, so treat one you do not know as a warning.
 
 `renderDiagram`, `useDiagramScene` and `Diagram` give one `warnings` list, each warning tagged with `from`: the reader, the document or layout. [Check a diagram for mistakes](/docs/guides/check) reads them.
 

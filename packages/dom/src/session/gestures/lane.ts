@@ -10,13 +10,13 @@
 // holds something locked, and Alt, which copies.
 
 import type { DiagramDoc, Id, Point, Rect } from '@drawsmith/core';
+import { lockedBy } from '@drawsmith/core/document';
 import {
   ancestors,
   type LaneSet,
   lanesOf,
   moveLane,
 } from '@drawsmith/core/edit';
-import { lockedBy } from '@drawsmith/core/svg';
 import type { Ghost } from '../overlay';
 import { type Press, pressClick, pressDown } from '../selection';
 import type { GestureFactory, Target } from './types';

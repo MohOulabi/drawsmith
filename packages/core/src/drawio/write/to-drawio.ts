@@ -5,6 +5,8 @@
  * sit. Shapes, arrowheads and routing are written from the reader's own
  * tables, so what the reader understands comes back as it went.
  */
+
+import { docIconSet, regionOf } from '../../document';
 import { readPageLink } from '../../file/links';
 import type { DiagramFile } from '../../file/types';
 import { type Flips, flipFields, mirrorPoint } from '../../geometry/flip';
@@ -21,6 +23,7 @@ import type {
   EdgeStyle,
   FontName,
   FontWeight,
+  GradientDirection,
   GroupStyle,
   NodeStyle,
   Point,
@@ -28,21 +31,18 @@ import type {
   TextRun,
 } from '../../model/types';
 import { prepareRender } from '../../render';
-import {
-  combineIcons,
-  DEFAULT_THEME,
-  type DrawingOptions,
-  docIconSet,
-  type IconGlyph,
-  type IconSet,
-  regionOf,
-  type Scene,
-  type SceneElement,
-  type Theme,
-  themeVariables,
-} from '../../svg';
+import { combineIcons, type Scene, type SceneElement } from '../../svg';
+import type { DrawingOptions } from '../../svg/drawing-options';
+import type { IconGlyph, IconSet } from '../../svg/icons';
 import type { TextMeasurer } from '../../text/interface';
-import { DRAWIO_DOT, writeHead, writeRouting, writeShape } from '../tables';
+import { DEFAULT_THEME, type Theme, themeVariables } from '../../theme';
+import {
+  DRAWIO_DOT,
+  writeHead,
+  writeJump,
+  writeRouting,
+  writeShape,
+} from '../tables';
 import {
   attr,
   fraction,
@@ -289,7 +289,8 @@ class Writer {
 
   /** A label's runs as draw.io's HTML: bold, italic, underline and line
    *  through as `b`, `i`, `u` and `strike`, a colour and a font as `font`,
-   *  a size as a `span` of its own size in pixels, a link as `a`. */
+   *  a size as a `span` of its own size in pixels, a link as `a` (a link
+   *  to a page of the file as draw.io's link to it). */
   runsLabel(runs: readonly TextRun[], id: string): string {
     let out = '';
     for (const r of runs) {
@@ -299,7 +300,8 @@ class Writer {
         open.push(o);
         close.unshift(c);
       };
-      if (r.link !== undefined) wrap(`<a href="${htmlAttr(r.link)}">`, '</a>');
+      if (r.link !== undefined)
+        wrap(`<a href="${htmlAttr(this.linkOf(r.link))}">`, '</a>');
       if (r.textColor !== undefined || r.font !== undefined) {
         const color =
           r.textColor === undefined
@@ -428,6 +430,19 @@ class Writer {
   ): void {
     if (!s) return;
     this.paint(style, s.fill, 'fillColor', 'fillOpacity', id);
+    if (s.gradient !== undefined && !style.has('fillColor', 'none')) {
+      // draw.io has one opacity for the fill and its second colour.
+      const { hex, opacity } = this.color(s.gradient, id);
+      style.set('gradientColor', hex);
+      const under = s.fill?.startsWith('#') ? this.color(s.fill) : undefined;
+      if (opacity !== under?.opacity)
+        this.notes.approx(
+          "A fill's second colour is written at the fill's opacity",
+          id
+        );
+      const way = GRADIENT_WAYS[s.gradientDirection ?? 'bottom'];
+      if (way !== 'south') style.set('gradientDirection', way);
+    }
     if (s.strokeWidth === 0) style.set('strokeColor', 'none');
     else {
       this.paint(style, s.color, 'strokeColor', 'strokeOpacity', id);
@@ -1020,6 +1035,12 @@ class Writer {
       style.set('dashed', '1');
       if (e.dashStyle === 'dotted') style.set('dashPattern', DRAWIO_DOT);
     }
+    // Jumps as the picture draws them: a curve or a message draws none.
+    const jumps = e.style?.jumps ?? this.theme.edge.jumps;
+    if (jumps !== 'none' && routing !== 'curved' && !message)
+      style
+        .set('jumpStyle', writeJump(jumps) ?? jumps)
+        .set('jumpSize', num(this.theme.edge.jumpSize));
     this.edgeStyle(style, e.style, e.id);
     this.pictureColors(style, `edge:${e.id}`, {
       stroke: 'strokeColor',
@@ -1123,6 +1144,15 @@ class Writer {
   edgeText(style: StyleText, s: EdgeStyle | undefined, id: string): void {
     if (!s) return;
     this.paint(style, s.textColor, 'fontColor', 'textOpacity', id);
+    if (s.labelFill !== undefined) {
+      const { hex, opacity } = this.color(s.labelFill, id);
+      style.set('labelBackgroundColor', hex);
+      if (opacity !== undefined)
+        this.notes.approx(
+          "draw.io has no opacity for a label's ground, so a translucent one is written solid",
+          id
+        );
+    }
     this.font(style, s, id);
   }
 
@@ -1298,6 +1328,14 @@ function flat(els: readonly SceneElement[]): SceneElement[] {
   return out;
 }
 
+/** draw.io's `gradientDirection` for the side a fill fades to. */
+const GRADIENT_WAYS: Readonly<Record<GradientDirection, string>> = {
+  bottom: 'south',
+  right: 'east',
+  top: 'north',
+  left: 'west',
+};
+
 /**
  * The colours a scene draws each element in, in the theme's light colours
  * as hex, and the page's ground: what `themeColors` writes for what the
@@ -1312,7 +1350,8 @@ function pictureColors(
   const vars = new Map(themeVariables(theme, 'light'));
   const hex = (v: unknown): string | undefined => {
     if (typeof v !== 'string') return undefined;
-    let value = v.trim();
+    // A gradient's paint names its first colour after it.
+    let value = v.replace(/^url\([^)]*\)\s*/, '').trim();
     for (let i = 0; i < 4; i++) {
       const m = /^var\((--[a-z0-9-]+)(?:,\s*([^)]+))?\)$/i.exec(value);
       if (!m) break;
@@ -1566,7 +1605,7 @@ function drawingOf(options: ToDrawioOptions): ToDrawioOptions {
     'layouts',
     'defaultLayout',
     'nodeSize',
-    'stackLeaves',
+    'stackLeavesOver',
     'measurer',
   ] as const)
     if (options[key] !== undefined)

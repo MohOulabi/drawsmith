@@ -94,7 +94,7 @@ async function load(query: string): Promise<boolean> {
   browser.errors.length = 0;
   await browser.goto(`${server.origin}/${query}`);
   const ready = await until(
-    `!!${PAGE} && ${SESSION}?.getStatus() === 'ok' && document.querySelectorAll('.drawsmith-node').length >= 7`,
+    `!!${PAGE} && ${SESSION}?.getStatus() === 'ok' && document.querySelectorAll('[data-drawsmith-part=node]').length >= 7`,
     WAIT_MS
   );
   await evaluate('document.fonts.ready.then(() => true)');
@@ -180,7 +180,7 @@ const drawnMarks = (): Promise<Record<string, string>> =>
  *  read from the painted path. */
 const outline = (id: string) =>
   evaluate<{ width: number; colour: string; dash: string }>(`(() => {
-    const g = document.querySelector('.drawsmith-diagram .drawsmith-node[data-drawsmith-id=${js(id)}]');
+    const g = document.querySelector('.drawsmith-diagram [data-drawsmith-part=node][data-drawsmith-id=${js(id)}]');
     const p = g && (g.querySelector('[data-drawsmith-piece~=outline]') ?? g.querySelector('path'));
     if (!p) return { width: 0, colour: '', dash: '' };
     const s = getComputedStyle(p);
@@ -261,7 +261,7 @@ try {
       JSON.stringify(routes)
     );
     const icons = await evaluate<number>(
-      "document.querySelectorAll('.drawsmith-diagram .drawsmith-node [data-drawsmith-piece~=icon], .drawsmith-diagram .drawsmith-node .drawsmith-icon').length"
+      "document.querySelectorAll('.drawsmith-diagram [data-drawsmith-part=node] [data-drawsmith-piece~=icon], .drawsmith-diagram [data-drawsmith-part=node] .drawsmith-icon').length"
     );
     check(
       `${tag}: every step draws its type's icon`,
@@ -294,7 +294,7 @@ try {
     }>(`(() => {
       const zoom = ${SESSION}.viewport.get().zoom;
       const c = document.querySelector('[data-editor-region=canvas]').getBoundingClientRect();
-      const nodes = [...document.querySelectorAll('.drawsmith-diagram .drawsmith-node')];
+      const nodes = [...document.querySelectorAll('.drawsmith-diagram [data-drawsmith-part=node]')];
       const sizes = nodes.flatMap(n => [...n.querySelectorAll('text')].map(t => parseFloat(getComputedStyle(t).fontSize) * zoom));
       const boxes = nodes.map(n => n.getBoundingClientRect());
       const left = Math.min(...boxes.map(b => b.left)), right = Math.max(...boxes.map(b => b.right));
@@ -542,7 +542,7 @@ try {
     check(`${tag}: the flow opens`, await load(query));
     const phoneLabel = await evaluate<number>(`(() => {
       const zoom = ${SESSION}.viewport.get().zoom;
-      const sizes = [...document.querySelectorAll('.drawsmith-diagram .drawsmith-node text')].map(t => parseFloat(getComputedStyle(t).fontSize) * zoom);
+      const sizes = [...document.querySelectorAll('.drawsmith-diagram [data-drawsmith-part=node] text')].map(t => parseFloat(getComputedStyle(t).fontSize) * zoom);
       return Math.min(...sizes);
     })()`);
     check(

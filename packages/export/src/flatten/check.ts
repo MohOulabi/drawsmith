@@ -39,7 +39,8 @@ function unquote(name: string): string {
  * colour syntax, no `context-stroke` or `context-fill`, no
  * `auto-start-reverse`, no `foreignObject`, no `<style>`, no `class`
  * (which only a stylesheet gives meaning), no `direction` or
- * `unicode-bidi`, and only families and weights that exist as faces.
+ * `unicode-bidi`, no paint naming a gradient the SVG does not hold, and
+ * only families and weights that exist as faces.
  */
 export function checkFlatSvg(
   svg: string,
@@ -55,6 +56,7 @@ export function checkFlatSvg(
   const weights = options.weights ?? DEFAULT_WEIGHTS;
   const italicWeights = options.italicWeights ?? DEFAULT_ITALIC_WEIGHTS;
   const problems: string[] = [];
+  let refs: ReadonlySet<string> = new Set();
   const note = (where: XmlElement, what: string): void => {
     problems.push(`<${where.name}>: ${what}`);
   };
@@ -79,6 +81,9 @@ export function checkFlatSvg(
       if (v.includes('var(')) note(el, `${p} uses var()`);
       if (needsMixing(v)) note(el, `${p} uses colour syntax ${v}`);
       if (/context-(?:stroke|fill)/.test(v)) note(el, `${p} ${v}`);
+      const ref = /^\s*url\(#([^)]*)\)/.exec(v);
+      if (ref && !refs.has(ref[1] ?? ''))
+        note(el, `${p} names a gradient the drawing does not hold`);
       if (v.includes('auto-start-reverse')) note(el, `${p} ${v}`);
       if (p === 'font-family')
         for (const f of splitTop(v, ','))
@@ -106,7 +111,15 @@ export function checkFlatSvg(
       if (c.kind === 'element') check(c, isItalic, weight);
   }
 
-  for (const n of parseXml(svg))
-    if (n.kind === 'element') check(n, false, '400');
+  const nodes = parseXml(svg);
+  const gradients = new Set<string>();
+  const findGradients = (el: XmlElement): void => {
+    const id = attr(el, 'id');
+    if (el.name === 'linearGradient' && id) gradients.add(id);
+    for (const c of el.children) if (c.kind === 'element') findGradients(c);
+  };
+  for (const n of nodes) if (n.kind === 'element') findGradients(n);
+  refs = gradients;
+  for (const n of nodes) if (n.kind === 'element') check(n, false, '400');
   return problems;
 }

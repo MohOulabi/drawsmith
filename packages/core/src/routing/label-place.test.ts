@@ -5,7 +5,7 @@ import { layoutDoc } from '../layout/layout-doc';
 import { testSizes } from '../layout/test-sizes';
 import type { DiagramDoc, Point } from '../model/types';
 import { shapeRegistry } from '../shapes/registry';
-import { drawnLine, END_ROOM, labelCentre, labelPlaceAt } from './label-place';
+import { drawnLine, END_ROOM, labelCenter, labelPlaceAt } from './label-place';
 import { placeLabels } from './labels';
 
 const SIZE = { w: 40, h: 20 };
@@ -27,13 +27,13 @@ const ELBOW: Point[] = [
   { x: 200, y: 100 },
 ];
 
-describe('labelCentre', () => {
+describe('labelCenter', () => {
   it('puts the centre at the fraction of a straight line', () => {
-    close(labelCentre(STRAIGHT, 'straight', { at: 0.5 }, SIZE), {
+    close(labelCenter(STRAIGHT, 'straight', { at: 0.5 }, SIZE), {
       x: 100,
       y: 0,
     });
-    close(labelCentre(STRAIGHT, 'orthogonal', { at: 0.3 }, SIZE), {
+    close(labelCenter(STRAIGHT, 'orthogonal', { at: 0.3 }, SIZE), {
       x: 60,
       y: 0,
     });
@@ -41,17 +41,17 @@ describe('labelCentre', () => {
 
   it('moves it to the left of the direction of travel for a positive offset', () => {
     // Travelling right, left is up the page.
-    close(labelCentre(STRAIGHT, 'straight', { at: 0.5, offset: 12 }, SIZE), {
+    close(labelCenter(STRAIGHT, 'straight', { at: 0.5, offset: 12 }, SIZE), {
       x: 100,
       y: -12,
     });
-    close(labelCentre(STRAIGHT, 'straight', { at: 0.5, offset: -12 }, SIZE), {
+    close(labelCenter(STRAIGHT, 'straight', { at: 0.5, offset: -12 }, SIZE), {
       x: 100,
       y: 12,
     });
     // Travelling left, left is down the page.
     const back = [...STRAIGHT].reverse();
-    close(labelCentre(back, 'straight', { at: 0.5, offset: 12 }, SIZE), {
+    close(labelCenter(back, 'straight', { at: 0.5, offset: 12 }, SIZE), {
       x: 100,
       y: 12,
     });
@@ -59,22 +59,22 @@ describe('labelCentre', () => {
 
   it('measures along every stretch, square to the one that holds it', () => {
     // On the first stretch.
-    close(labelCentre(ELBOW, 'orthogonal', { at: 0.2, offset: 5 }, SIZE), {
+    close(labelCenter(ELBOW, 'orthogonal', { at: 0.2, offset: 5 }, SIZE), {
       x: 60,
       y: -5,
     });
     // On the middle stretch, travelling down: left is to the right.
-    close(labelCentre(ELBOW, 'orthogonal', { at: 0.5, offset: 5 }, SIZE), {
+    close(labelCenter(ELBOW, 'orthogonal', { at: 0.5, offset: 5 }, SIZE), {
       x: 105,
       y: 50,
     });
     // On the last stretch.
-    close(labelCentre(ELBOW, 'orthogonal', { at: 0.8, offset: -5 }, SIZE), {
+    close(labelCenter(ELBOW, 'orthogonal', { at: 0.8, offset: -5 }, SIZE), {
       x: 140,
       y: 105,
     });
     // Exactly on a corner: the stretch it ends.
-    close(labelCentre(ELBOW, 'orthogonal', { at: 1 / 3, offset: 5 }, SIZE), {
+    close(labelCenter(ELBOW, 'orthogonal', { at: 1 / 3, offset: 5 }, SIZE), {
       x: 100,
       y: -5,
     });
@@ -89,9 +89,9 @@ describe('labelCentre', () => {
     expect(line.length).toBeGreaterThan(2);
     // The middle of an S-curve between two points is the middle of its
     // ends, by symmetry.
-    close(labelCentre(points, 'curved', { at: 0.5 }, SIZE), { x: 100, y: 60 });
+    close(labelCenter(points, 'curved', { at: 0.5 }, SIZE), { x: 100, y: 60 });
     // Every other place lies on the drawn curve.
-    const p = labelCentre(points, 'curved', { at: 0.3 }, SIZE);
+    const p = labelCenter(points, 'curved', { at: 0.3 }, SIZE);
     const back = labelPlaceAt(points, 'curved', p);
     expect(back.at).toBeCloseTo(0.3, 6);
     expect(back.offset).toBeCloseTo(0, 6);
@@ -101,18 +101,18 @@ describe('labelCentre', () => {
       { x: 100, y: 60 },
       { x: 200, y: 0 },
     ];
-    const q = labelCentre(three, 'curved', { at: 0.5 }, SIZE);
+    const q = labelCenter(three, 'curved', { at: 0.5 }, SIZE);
     close(q, { x: 100, y: 60 });
   });
 
   it('keeps the box clear of each end, and a short line holds it in the middle', () => {
     // Half the width plus the room at each end.
     const room = SIZE.w / 2 + END_ROOM;
-    close(labelCentre(STRAIGHT, 'straight', { at: 0 }, SIZE), {
+    close(labelCenter(STRAIGHT, 'straight', { at: 0 }, SIZE), {
       x: room,
       y: 0,
     });
-    close(labelCentre(STRAIGHT, 'straight', { at: 1 }, SIZE), {
+    close(labelCenter(STRAIGHT, 'straight', { at: 1 }, SIZE), {
       x: 200 - room,
       y: 0,
     });
@@ -120,7 +120,7 @@ describe('labelCentre', () => {
       { x: 0, y: 0 },
       { x: 30, y: 0 },
     ];
-    close(labelCentre(short, 'straight', { at: 0.1, offset: 4 }, SIZE), {
+    close(labelCenter(short, 'straight', { at: 0.1, offset: 4 }, SIZE), {
       x: 15,
       y: -4,
     });
@@ -129,18 +129,18 @@ describe('labelCentre', () => {
   it('moves a label that would cover a node aside by the least, at the same fraction', () => {
     // A node just below the line where the label would sit.
     const node: Rect = { x: 80, y: 4, w: 40, h: 30 };
-    const c = labelCentre(STRAIGHT, 'straight', { at: 0.5 }, SIZE, [node]);
+    const c = labelCenter(STRAIGHT, 'straight', { at: 0.5 }, SIZE, [node]);
     // Above the line, its bottom at the node's top or above.
     expect(c.x).toBe(100);
     expect(c.y + SIZE.h / 2).toBeLessThanOrEqual(node.y);
     expect(c.y).toBeGreaterThan(-SIZE.h);
     // A node just above clears it the other way.
     const above: Rect = { x: 80, y: -34, w: 40, h: 30 };
-    const d = labelCentre(STRAIGHT, 'straight', { at: 0.5 }, SIZE, [above]);
+    const d = labelCenter(STRAIGHT, 'straight', { at: 0.5 }, SIZE, [above]);
     expect(d.y - SIZE.h / 2).toBeGreaterThanOrEqual(above.y + above.h);
     // One that covers nothing stays as given.
     close(
-      labelCentre(STRAIGHT, 'straight', { at: 0.5 }, SIZE, [
+      labelCenter(STRAIGHT, 'straight', { at: 0.5 }, SIZE, [
         { x: 0, y: 200, w: 10, h: 10 },
       ]),
       {
@@ -158,7 +158,7 @@ describe('labelPlaceAt', () => {
       { at: 0.5, offset: -9 },
       { at: 0.75, offset: 0 },
     ]) {
-      const c = labelCentre(ELBOW, 'orthogonal', place, SIZE);
+      const c = labelCenter(ELBOW, 'orthogonal', place, SIZE);
       const back = labelPlaceAt(ELBOW, 'orthogonal', c);
       expect(back.at).toBeCloseTo(place.at, 6);
       expect(back.offset).toBeCloseTo(place.offset, 6);

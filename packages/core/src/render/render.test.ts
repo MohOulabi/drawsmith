@@ -27,7 +27,7 @@ describe('renderDiagram', () => {
       edges: ['a', 'b', 'c'].map(id => ({ id: `e${id}`, from: 'h', to: id })),
     };
     const row = await prepareRender(doc);
-    const stacked = await prepareRender(doc, { stackLeaves: 2 });
+    const stacked = await prepareRender(doc, { stackLeavesOver: 2 });
     if (row.status !== 'ok' || stacked.status !== 'ok') throw new Error('no');
     const x = (g: typeof row.geometry, id: string) =>
       g.nodes.find(n => n.id === id)?.x;

@@ -4,20 +4,26 @@ import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  GRADIENT_LOSSES,
   HOST_SHAPE_WORDS,
+  LABEL_FILL_GROUNDS,
+  LINE_JUMP_PATHS,
   RICH_TEXT_LOSSES,
   ROTATED_WORDS,
   SCENE_WORD_LOSSES,
 } from '../../../core/src/svg/scene-words.losses';
 import {
+  gradients,
   hostShapes,
+  labelFills,
+  lineJumps,
   richText,
   rotated,
   sceneWords,
 } from '../../../core/src/svg/test-docs';
 import { TEST_SHAPE_SETS } from '../../../core/src/svg/test-shapes';
 import { drawDiagram } from '../diagram/draw';
-import { createFarBuilder } from '../diagram/far';
+import { createFarBuilder, type FarDrawing } from '../diagram/far';
 import { FarItems } from '../diagram/far-layer';
 import { MarkedGroup } from '../diagram/marks-view';
 import { SceneItems, SceneSvg } from '../diagram/scene';
@@ -79,9 +85,7 @@ function walk(el: El, visit: (el: El) => void): void {
 function itemGroups(markup: string, tagged = true): El[] {
   const out: El[] = [];
   walk(read(markup), el => {
-    const part = /^drawsmith-(?!shape$|icon$|far$|shadow-copies$)/.test(
-      el.attrs.class ?? ''
-    );
+    const part = 'data-drawsmith-part' in el.attrs;
     if (
       el.tag === 'g' &&
       part &&
@@ -154,6 +158,15 @@ function unturned(output: keyof typeof SCENE_WORD_LOSSES): boolean {
   return SCENE_WORD_LOSSES[output].loses.includes('rotation');
 }
 
+/** A far drawing with its merged chunks left out, so only its items drawn
+ *  alone are read: both say their part. */
+function itemsAlone(drawing: FarDrawing): FarDrawing {
+  return {
+    ...drawing,
+    entries: drawing.entries.filter(e => e.type !== 'chunk'),
+  };
+}
+
 function groupsOf(element: ReactElement, tagged = true): El[] {
   return itemGroups(renderToStaticMarkup(element), tagged);
 }
@@ -170,7 +183,7 @@ describe('the scene words document, in every writer of items', () => {
     );
     // On a node, on an edge and on a frame, and on the words of two labels.
     expect(
-      svg.match(/<g class="drawsmith-[a-z]+" [^>]*opacity="0\.[45]">/g)
+      svg.match(/<g data-drawsmith-part="[a-z-]+" [^>]*opacity="0\.[45]">/g)
     ).toHaveLength(3);
     expect(svg.match(/<text [^>]*opacity="0\.5">/g)).toHaveLength(2);
     // A shadow on a frame and on two nodes, one of them faded, each drawn
@@ -261,12 +274,12 @@ describe('the scene words document, in every writer of items', () => {
   it('the far drawing writes items drawn alone less their tags, text and link', () => {
     expect(SCENE_WORD_LOSSES.far.loses).toEqual(['href', 'shadow']);
     const alone = groupsOf(
-      <FarItems drawing={createFarBuilder().build(scene)} />,
+      <FarItems drawing={itemsAlone(createFarBuilder().build(scene))} />,
       false
     );
     const single = (part: string): El[] =>
       fromString
-        .filter(g => g.attrs.class === `drawsmith-${part}`)
+        .filter(g => g.attrs['data-drawsmith-part'] === part)
         .map(g => less(g, FAR));
     expect(alone.map(g => less(g, { attrs: LIVE_ONLY }))).toEqual([
       ...single('background'),
@@ -274,11 +287,11 @@ describe('the scene words document, in every writer of items', () => {
       ...single('frame-title'),
     ]);
     expect(alone[1]?.attrs).toEqual({
-      class: 'drawsmith-frame',
+      'data-drawsmith-part': 'frame',
       opacity: '0.5',
     });
     // The frame that casts a shadow is drawn alone without it.
-    expect(alone[2]?.attrs).toEqual({ class: 'drawsmith-frame' });
+    expect(alone[2]?.attrs).toEqual({ 'data-drawsmith-part': 'frame' });
   });
 
   it('the far drawing writes an item an editor moves the same way', () => {
@@ -314,11 +327,11 @@ describe('the scene words document, in every writer of items', () => {
       ),
     };
     const moved = groupsOf(
-      <FarItems drawing={builder.build(shifted)} />,
+      <FarItems drawing={itemsAlone(builder.build(shifted))} />,
       false
-    ).filter(g => g.attrs.class === 'drawsmith-node');
+    ).filter(g => g.attrs['data-drawsmith-part'] === 'node');
     const want = fromString
-      .filter(g => g.attrs.class === 'drawsmith-node')
+      .filter(g => g.attrs['data-drawsmith-part'] === 'node')
       .map(g => less(g, FAR));
     expect(moved.map(g => less(g, { attrs: LIVE_ONLY }))).toEqual(want);
     expect(moved.map(g => g.attrs.opacity)).toEqual([
@@ -626,5 +639,170 @@ describe('labels in several looks, in every writer of items', () => {
       <CanvasItems scene={rich} shift={() => undefined} />
     );
     expect(large.map(g => less(g, { attrs: LIVE_ONLY }))).toEqual(richUnlinked);
+  });
+});
+
+describe("lines' own label grounds, in every writer of items", () => {
+  let grounds: Scene;
+  let groundString: El[];
+  beforeAll(async () => {
+    const doc = coerceDoc(labelFills().doc).doc;
+    const drawn = await drawDiagram({ doc }, { worker: false });
+    if (drawn?.status !== 'ok') throw new Error('not drawn');
+    grounds = drawn.scene;
+    groundString = itemGroups(renderSvg(grounds, { colors: 'page' }));
+  });
+
+  it('SceneSvg and both canvases write the grounds as the string does', () => {
+    const markup = renderToStaticMarkup(<SceneSvg scene={grounds} />);
+    for (const ground of LABEL_FILL_GROUNDS)
+      expect(markup).toContain(
+        ground.startsWith('#')
+          ? `fill="${ground}"`
+          : `fill="var(--drawsmith-${ground})"`
+      );
+    const want = groundString.map(g => less(g, { attrs: LIVE_ONLY }));
+    expect(
+      groupsOf(<SceneSvg scene={grounds} />).map(g =>
+        less(g, { attrs: LIVE_ONLY })
+      )
+    ).toEqual(want);
+    expect(
+      groupsOf(
+        <SceneItems scene={grounds} group={MarkedGroup} withLinks={false} />
+      ).map(g => less(g, { attrs: LIVE_ONLY }))
+    ).toEqual(want);
+    expect(
+      groupsOf(<CanvasItems scene={grounds} shift={() => undefined} />).map(g =>
+        less(g, { attrs: LIVE_ONLY })
+      )
+    ).toEqual(want);
+  });
+});
+
+/* Fills that fade into a second colour: every writer of items writes the
+   string's gradients, each drawing under ids of its own, and the far
+   drawing paints a merged gradient as its first colour. */
+describe('gradients, in every writer of items', () => {
+  let faded: Scene;
+  let fadedString: El[];
+  const SCOPED = /^(url\(#)?[A-Za-z0-9_-]*?(gradient-[0-9a-f]+)/;
+  /** The item groups with each drawing's prefix taken off its gradients'
+   *  ids, so writers that scope them differently compare equal. */
+  const unscoped = (groups: El[]): El[] =>
+    groups.map(g => {
+      const copy = structuredClone(g);
+      walk(copy, el => {
+        for (const key of ['id', 'fill'])
+          if (el.attrs[key])
+            el.attrs[key] = el.attrs[key].replace(SCOPED, '$1$2');
+      });
+      return copy;
+    });
+  const idsIn = (markup: string): string[] =>
+    [...markup.matchAll(/<linearGradient id="([^"]+)"/g)].map(m => m[1] ?? '');
+
+  beforeAll(async () => {
+    const doc = coerceDoc(gradients().doc).doc;
+    const drawn = await drawDiagram({ doc }, { worker: false });
+    if (drawn?.status !== 'ok') throw new Error('not drawn');
+    faded = drawn.scene;
+    fadedString = unscoped(itemGroups(renderSvg(faded, { colors: 'page' })));
+  });
+
+  it("SceneSvg and both canvases write the string's gradients", () => {
+    expect(GRADIENT_LOSSES.keeps).toEqual(
+      expect.arrayContaining(['svg', 'viewer', 'canvas'])
+    );
+    const want = fadedString.map(g => less(g, { attrs: LIVE_ONLY }));
+    expect(JSON.stringify(want)).toContain('"tag":"linearGradient"');
+    for (const element of [
+      <SceneSvg key='viewer' scene={faded} />,
+      <SceneItems
+        key='small'
+        scene={faded}
+        group={MarkedGroup}
+        withLinks={false}
+      />,
+      <CanvasItems key='large' scene={faded} shift={() => undefined} />,
+    ])
+      expect(
+        unscoped(groupsOf(element)).map(g => less(g, { attrs: LIVE_ONLY }))
+      ).toEqual(want);
+  });
+
+  it('gives each drawing ids of its own that its paths name', () => {
+    const markup = renderToStaticMarkup(
+      <>
+        <SceneSvg scene={faded} />
+        <SceneSvg scene={faded} />
+      </>
+    );
+    const ids = idsIn(markup);
+    expect(ids).toHaveLength(2 * Object.keys(GRADIENT_LOSSES.stops).length);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ids) {
+      expect(id).toMatch(/^drawsmith-[A-Za-z0-9_-]+-gradient-[0-9a-f]+$/);
+      expect(markup).toContain(`fill="url(#${id}) `);
+    }
+  });
+
+  it('the far drawing paints a merged gradient as its first colour', () => {
+    expect(GRADIENT_LOSSES.far).toBe('first-stop');
+    const markup = renderToStaticMarkup(
+      <FarItems drawing={createFarBuilder().build(faded)} />
+    );
+    // A frame drawn alone keeps its gradient, defined beside it under an
+    // id of the far layer's own, never one the items beside it use.
+    expect(idsIn(markup).length).toBeGreaterThan(0);
+    for (const id of idsIn(markup)) expect(id).toMatch(/^far-gradient-/);
+    for (const m of markup.matchAll(/fill="url\(#([^)]+)\)/g))
+      expect(idsIn(markup)).toContain(m[1]);
+    const fills = new Set<string>();
+    walk(read(markup), el => {
+      if (el.tag === 'path' && el.attrs.fill) fills.add(el.attrs.fill);
+    });
+    for (const [id, [first]] of Object.entries(GRADIENT_LOSSES.stops))
+      if (id !== 'zone') expect(fills).toContain(first);
+  });
+});
+
+describe('line jumps, in every writer of items', () => {
+  let jumps: Scene;
+  beforeAll(async () => {
+    const doc = coerceDoc(lineJumps().doc).doc;
+    const drawn = await drawDiagram({ doc }, { worker: false });
+    if (drawn?.status !== 'ok') throw new Error('not drawn');
+    jumps = drawn.scene;
+  });
+
+  it('SceneSvg, both canvases and the far drawing write them as the string does', () => {
+    const want = itemGroups(renderSvg(jumps, { colors: 'page' })).map(g =>
+      less(g, { attrs: LIVE_ONLY })
+    );
+    for (const element of [
+      <SceneSvg key='svg' scene={jumps} />,
+      <SceneItems
+        key='items'
+        scene={jumps}
+        group={MarkedGroup}
+        withLinks={false}
+      />,
+      <CanvasItems key='canvas' scene={jumps} shift={() => undefined} />,
+    ]) {
+      const markup = renderToStaticMarkup(element);
+      for (const d of Object.values(LINE_JUMP_PATHS))
+        expect(markup).toContain(`d="${d}"`);
+      expect(groupsOf(element).map(g => less(g, { attrs: LIVE_ONLY }))).toEqual(
+        want
+      );
+    }
+    // Far away the lines are merged, each jump still in its line.
+    const far = renderToStaticMarkup(
+      <FarItems drawing={createFarBuilder().build(jumps)} />
+    );
+    expect(far).toContain('A5 5 0 0 0 190 125');
+    expect(far).toContain('A12.5 5 0 0 0 1030 120');
+    expect(far).toContain('M610,125');
   });
 });

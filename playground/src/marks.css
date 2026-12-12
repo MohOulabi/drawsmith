@@ -1,0 +1,60 @@
+/* The pipeline page: the theme draws each mark, still, in the canvas and
+   in the export alike; the page adds only the motion of a flowing line, a
+   slow and even shift of the theme's own dash along the line's stable
+   piece, which holds still for a reader who prefers reduced motion. */
+
+.pipeline {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 24px 16px;
+}
+
+.pipeline h1 {
+  margin: 0 0 4px;
+  font-size: 22px;
+}
+
+.pipeline p {
+  margin: 0 0 16px;
+  max-width: 64ch;
+}
+
+.pipeline-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.pipeline-controls button {
+  padding: 6px 12px;
+  border: 1px solid var(--drawsmith-muted);
+  border-radius: 4px;
+  background: var(--drawsmith-surface);
+  cursor: pointer;
+}
+
+.pipeline-diagram {
+  height: 420px;
+  border: 1px solid var(--drawsmith-edge);
+}
+
+.pipeline-diagram
+  [data-drawsmith-part='edge'][data-drawsmith-mark~='flowing']
+  [data-drawsmith-piece~='line'] {
+  animation: pipeline-flowing 1.6s linear infinite;
+}
+
+@keyframes pipeline-flowing {
+  to {
+    stroke-dashoffset: -8;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pipeline-diagram
+    [data-drawsmith-part='edge'][data-drawsmith-mark~='flowing']
+    [data-drawsmith-piece~='line'] {
+    animation: none;
+  }
+}

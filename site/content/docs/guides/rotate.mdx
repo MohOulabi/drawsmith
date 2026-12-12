@@ -1,6 +1,7 @@
 ---
 title: Turn and flip nodes
 description: Add Turn left, Turn right, Upright, Flip across and Flip down buttons to your editor, learn what turns and what is mirrored with a node, which nodes stay as they are, and switch turning off.
+hosts: [react]
 ---
 
 By the end of this page your editor has buttons that turn the selected stage a quarter left or right, stand it upright again and mirror it across or down, and people can turn a stage by its handle on the canvas.
@@ -12,43 +13,52 @@ By the end of this page your editor has buttons that turn the selected stage a q
 
 ## What you need
 
-- The app from [Let people edit it](/docs/learn/edit), with the editor in `app/edit/order-editor.tsx`.
-- Nothing new to install.
+- The app from [Let people edit it](/docs/learn/edit): a React app made with Vite, whose `src/order-editor.tsx` has an `EditorRoot`, a `Canvas` and the buttons Add, Undo and Redo. This page starts where that one ends.
+- Nothing new to install. Everything here is in `@drawsmith/react/edit`, part of `@drawsmith/react`.
+
+Using Next.js? The files are the same. [The same app in Next.js](/docs/learn/nextjs) says where they go.
 
 ## The example
 
 <Example name='rotate' />
 
-Make `app/edit/turn-buttons.tsx`. In `app/edit/order-editor.tsx`, add the two marked lines. `app/order-flow.json` is the file from [Use a document](/docs/learn/use-a-document), unchanged.
+Make the new file `src/turn-buttons.tsx`. In `src/order-editor.tsx`, add the two marked lines. `src/App.tsx` and `src/order-flow.json` are the ones you have, unchanged.
 
 ## Steps
 
-**1. Read the selected node's angle.** A node's `angle` is how far it is turned, in degrees clockwise about the middle of its box. A node without one is upright, which is 0. `useSelection` gives what is selected and `useDoc` the document, so the buttons find the one selected node and its angle, in <Lines example='rotate' file='app/edit/turn-buttons.tsx' mark='angle' />.
+**1. Read the selected node's angle.** A node's `angle` is how far it is turned, in degrees clockwise about the middle of its box. A node without one is upright, which is 0. `useSelection` gives what is selected and `useDoc` the document, so the buttons find the one selected node and its angle, in <Lines example='rotate' file='src/turn-buttons.tsx' mark='angle' />.
 
-**2. Make the three commands.** The `rotate` command gives every selected node the angle you pass it, as one undo step. A quarter right is the angle plus 90, and a quarter left the angle plus 270, both kept below 360, in <Lines example='rotate' file='app/edit/turn-buttons.tsx' mark='commands' />. `0` stands it upright and takes the field out of the document.
+**2. Make the three commands.** The `rotate` command gives every selected node the angle you pass it, as one undo step. A quarter right is the angle plus 90, and a quarter left the angle plus 270, both kept below 360, in <Lines example='rotate' file='src/turn-buttons.tsx' mark='commands' />. `0` stands it upright and takes the field out of the document.
 
-**3. Make the two flips.** The `flip` command mirrors the selection as one picture, as one undo step. `axis: 'h'` mirrors it left to right and `axis: 'v'` top to bottom, in <Lines example='rotate' file='app/edit/turn-buttons.tsx' mark='flips' />. A single node stays where it is and is drawn mirrored. Several nodes also swap places about the middle of the box round them, with the lines between them.
+**3. Make the two flips.** The `flip` command mirrors the selection as one picture, as one undo step. `axis: 'h'` mirrors it left to right and `axis: 'v'` top to bottom, in <Lines example='rotate' file='src/turn-buttons.tsx' mark='flips' />. A single node stays where it is and is drawn mirrored. Several nodes also swap places about the middle of the box round them, with the lines between them.
 
-**4. Switch a button off when it would do nothing.** `useCommand` says whether its command would change the document now, as `enabled`. Upright is off for a node that is already upright, and all three are off for a node that may not turn, in <Lines example='rotate' file='app/edit/turn-buttons.tsx' mark='buttons' />. The flip buttons follow the same rule, in <Lines example='rotate' file='app/edit/turn-buttons.tsx' mark='flip-buttons' />.
+**4. Switch a button off when it would do nothing.** `useCommand` says whether its command would change the document now, as `enabled`. Upright is off for a node that is already upright, and all three are off for a node that may not turn, in <Lines example='rotate' file='src/turn-buttons.tsx' mark='buttons' />. The flip buttons follow the same rule, in <Lines example='rotate' file='src/turn-buttons.tsx' mark='flip-buttons' />.
 
-**5. Put the buttons in the editor.** `TurnButtons` uses hooks, so it goes inside `EditorRoot`: one import, in <Lines example='rotate' file='app/edit/order-editor.tsx' mark='import' />, and one line, in <Lines example='rotate' file='app/edit/order-editor.tsx' mark='controls' />.
+**5. Put the buttons in the editor.** `TurnButtons` uses hooks, so it goes inside `EditorRoot`: one import, in <Lines example='rotate' file='src/order-editor.tsx' mark='import' />, and one line, in <Lines example='rotate' file='src/order-editor.tsx' mark='controls' />.
+
+## The names used
+
+<Signature of='DiagramNode.angle' entry='@drawsmith/core' />
+
+<Signature of='CommandValue.enabled' entry='@drawsmith/react/edit' />
 
 ## Check it works
 
-1. Start your app with `npm run dev` and open `/edit`.
+1. Start your app with `npm run dev` and open the address it prints.
 2. Click "Card payment". The words after the buttons say "Card payment is turned 0 degrees", and Upright is switched off.
 3. Press **Turn right**. The stage stands on its side, its lines follow it, and the words say 90 degrees.
 4. Drag the round handle off the stage's top right corner. It turns freely, and settles on a quarter turn when you come within 3 degrees of one. Hold Shift to turn in steps of 15 degrees.
 5. Press **Upright**. The stage stands as it did.
 6. Press **Undo**. It goes back to the angle you dragged it to.
-7. Press **Flip across**. The stage is drawn mirrored left to right in the same place, and a line that left from its right side now leaves from the left of the box.
-8. Select two stages and press **Flip down**. They swap places top to bottom, each drawn mirrored, and the line between them still joins them.
-9. Press **Undo** twice. Each flip was one step, and the stages are as they were.
+7. Press **Upright**, then **Flip across**. The stage is drawn mirrored left to right in the same place. A plain box looks the same mirrored, so the picture hardly changes, and Undo takes the flip off as one step.
+8. Press **Flip down**, then **Undo** twice. Each flip was one step, and the stage is as it was.
+
+The buttons show only while one stage is selected. The `flip` command mirrors several stages as one picture, so a button of yours that shows for any selection swaps them as step 3 says.
 
 ## If it does not work
 
 - **The buttons stay switched off for every stage.** The diagram places its nodes itself, as a mind map or a sequence diagram does, or the stage is locked. See "Nodes that stay as they are" below.
-- **The page could not load, or the build stopped, with "useSelection was called outside an EditorRoot".** Under `npm run dev` the page says "This page couldn't load", and Next.js shows the message over it and in your terminal. `npm run build` stops with the same message. `TurnButtons` is rendered outside `EditorRoot`. Put it inside, as in step 5.
+- **The page is blank, and the browser's console says "useSelection was called outside an EditorRoot".** `TurnButtons` is rendered outside `EditorRoot`. Put it inside, as in step 5.
 
 [Troubleshooting](/docs/learn/troubleshooting) gathers what can go wrong on every step.
 
@@ -87,7 +97,7 @@ Some nodes keep their angle in the document and are drawn upright, because somet
 - A fork or join bar.
 - Every node of a sequence diagram or a mind map, and of a layout of your own that sets every place.
 
-The same nodes are drawn unmirrored, and so are words alone (shape `text`), an icon with its label under it (shape `icon`), a box with compartments and a shape whose definition says `flips: false`. The drawing's warnings say `angle-not-drawn` and `flip-not-drawn` for these, except for stack members. A locked node, or one in a locked group, is drawn turned but cannot be turned by hand. `turnRefusal(doc, node)` from `@drawsmith/core/svg` gives the reason a node may not turn as a short code: `off`, `sequence`, `mindmap`, `host-layout`, `bar`, `stack` or `locked`.
+The same nodes are drawn unmirrored, and so are words alone (shape `text`), an icon with its label under it (shape `icon`), a box with compartments and a shape whose definition says `flips: false`. The drawing's warnings say `angle-not-drawn` and `flip-not-drawn` for these, except for stack members. A locked node, or one in a locked group, is drawn turned but cannot be turned by hand. `turnRefusal(doc, node)` from `@drawsmith/core/document` gives the reason a node may not turn as a short code: `off`, `sequence`, `mindmap`, `host-layout`, `bar`, `stack` or `locked`.
 
 ## Options
 
@@ -99,8 +109,8 @@ The same nodes are drawn unmirrored, and so are words alone (shape `text`), an i
 
 ## What this does not do
 
-- It does not turn frames, groups, or several nodes about one point. Each node turns about its own middle.
-- It has no keys for turning or flipping. Use the handle, your buttons or the `rotate` and `flip` commands, or bind a key to them yourself.
+- The library does not turn frames, groups, or several nodes about one point. Each node turns about its own middle.
+- The canvas has no keys for turning or flipping. Use the handle, your buttons or the `rotate` and `flip` commands, or bind a key to them yourself.
 - Mermaid cannot say a turn or a flip, so such a node is written upright and unmirrored as Mermaid, with one `dropped` warning for each. draw.io keeps both.
 
 ## Reference used
@@ -108,6 +118,11 @@ The same nodes are drawn unmirrored, and so are words alone (shape `text`), an i
 - [`rotate`](/docs/reference/command-list#command-rotate) and [`flip`](/docs/reference/command-list#command-flip), in the list of commands
 - [`useCommand`](/docs/reference/react-edit/hooks#useCommand), [`useSelection`](/docs/reference/react-edit/hooks#useSelection) and [`useDoc`](/docs/reference/react-edit/hooks#useDoc), from `@drawsmith/react/edit`
 - [A node's fields](/docs/reference/document-format#node), among them `angle`, `flipX` and `flipY`
+
+## You now have
+
+- `src/turn-buttons.tsx`, buttons that turn the selected stage a quarter either way, stand it upright and mirror it.
+- `src/order-editor.tsx`, the editor with those buttons above the canvas.
 
 ## Next
 

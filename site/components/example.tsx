@@ -8,8 +8,10 @@ import { LiveExample } from '~/examples/live';
 import { drawRelease } from '~/examples/render-svg';
 import {
   type ExampleFile,
+  type ExampleHost,
   type FileTagName,
   filesOfEntry,
+  folderOf,
   isCodeFile,
 } from '~/lib/example-files';
 import { highlightCode } from '~/lib/highlight';
@@ -108,24 +110,40 @@ function filesUnder(dir: string): string[] {
   });
 }
 
+/** Every file the entries sharing a folder list, by its path inside it.
+ *  A file listed by two of them stops the build. */
+function listedInFolder(folder: string): string[] {
+  const paths = Object.entries(EXAMPLES)
+    .filter(([name, entry]) => entry.folder && folderOf(name, entry) === folder)
+    .flatMap(([, entry]) => filesOfEntry(entry).map(f => f.path));
+  const twice = paths.filter((p, i) => paths.indexOf(p) !== i);
+  if (twice.length)
+    throw new Error(
+      `example ${folder}: ${twice.join(', ')} is listed by two of its entries`
+    );
+  return paths;
+}
+
 /**
- * The tabs of a folder example (`site/examples/<name>/`): each file under
+ * The tabs of a folder example (`site/examples/<folder>/`): each file under
  * the path the reader has it at, in the order the entry lists them, with
- * stand-ins last, each with its tag. Every file in the folder is listed,
+ * stand-ins last, each with its tag. Every file in the folder is listed by
+ * one of the entries that share it (a Vite app's and its Next.js files),
  * and every listed file is there, or the build stops.
  */
 export async function folderTabs(
-  name: string,
+  folder: string,
   files: readonly (string | ExampleFile)[]
 ): Promise<CodeTab[]> {
-  const dir = join(HERE, name);
+  const dir = join(HERE, folder);
   const listed = filesOfEntry({ files });
+  const shared = listedInFolder(folder);
   const onDisk = filesUnder(dir).map(p => relative(dir, p));
-  const unlisted = onDisk.filter(p => !listed.some(f => f.path === p));
+  const unlisted = onDisk.filter(p => !shared.includes(p));
   const absent = listed.filter(f => !onDisk.includes(f.path));
   if (unlisted.length || absent.length)
     throw new Error(
-      `example ${name}: ${[
+      `example ${folder}: ${[
         ...unlisted.map(p => `${p} is in the folder and not listed`),
         ...absent.map(f => `${f.path} is listed and not in the folder`),
       ].join(', ')}`
@@ -134,7 +152,7 @@ export async function folderTabs(
   for (const file of listed)
     tabs.push({
       name: file.path,
-      file: `${name}/${file.path}`,
+      file: `${folder}/${file.path}`,
       tag: file.standIn ? 'stand-in' : file.tag,
       block: await highlightCode(
         readFileSync(join(dir, file.path), 'utf8'),
@@ -151,12 +169,21 @@ export function tabsOfEntry(
   name: string,
   entry: (typeof EXAMPLES)[string]
 ): Promise<CodeTab[]> {
-  if (entry.folder) return folderTabs(name, entry.files);
+  if (entry.folder) return folderTabs(folderOf(name, entry), entry.files);
   return tabsFor(
     entry.files.map(f => (typeof f === 'string' ? f : f.path)),
     entry.doc
   );
 }
+
+/** The words in an example's head that say which app its files are for. */
+export const HOST_WORDS: Record<ExampleHost, string> = {
+  vite: 'React app, Vite',
+  next: 'Next.js, code only',
+  tanstack: 'TanStack Start, code only',
+  server: 'On a server, code only',
+  plain: 'Vite, no framework',
+};
 
 /**
  * The tabs of an example's code, each named by its file: the files a
@@ -268,6 +295,29 @@ export async function Example({ name, open }: { name: string; open?: string }) {
   const tabs = await tabsOfEntry(name, entry);
   if (open && !tabs.some(tab => tab.name === open))
     throw new Error(`example ${name} has no tab ${open}`);
+  if (entry.in) {
+    if (Server || entry.live)
+      throw new Error(`example ${name} shares a folder and is code only`);
+    return (
+      <section
+        className='example example-files-only'
+        aria-label={entry.title}
+        data-example={name}
+        data-folder={entry.in}
+        data-host={entry.host}
+      >
+        <div className='example-head'>
+          <b>{entry.title}</b>
+          <span>{HOST_WORDS[entry.host ?? 'next']}</span>
+        </div>
+        <CodeTabs
+          tabs={tabs}
+          label={`The code of ${entry.title}`}
+          open={open}
+        />
+      </section>
+    );
+  }
   return (
     <section
       className='example'
@@ -275,10 +325,12 @@ export async function Example({ name, open }: { name: string; open?: string }) {
       data-example={name}
       data-opens={open ?? tabs[0]?.name}
       data-open-chosen={open ? '' : undefined}
+      data-host={entry.host}
     >
       <div className='example-head'>
         <b>{entry.title}</b>
         <span>
+          {entry.host ? `${HOST_WORDS[entry.host]} · ` : null}
           runs {entry.runs}
           {entry.full ? (
             <>

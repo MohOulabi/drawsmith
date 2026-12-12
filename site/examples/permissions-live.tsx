@@ -1,8 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { FlowEditor } from './permissions/app/review/flow-editor';
-import type { Role } from './permissions/lib/session';
+import { FlowEditor } from './permissions/src/flow-editor';
+import type { Role } from './permissions/src/session';
 
 /** The permissions guide's editor, with the role the server would give
  *  chosen on the page. */

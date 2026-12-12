@@ -5,6 +5,7 @@
 
 import type { Rect } from '../geometry/types';
 import type { DiagramDoc, DiagramEdge, Id, Point } from '../model/types';
+import type { Op } from '../ops/types';
 import type { CommandContext } from './types';
 
 /** The things a person can be kept from doing, each a switch. */
@@ -96,7 +97,7 @@ export const ABILITY_COMMANDS: {
   ],
   editText: [
     'relabel',
-    'renameGroup',
+    'relabelGroup',
     'setRow',
     'addRow',
     'removeRow',
@@ -250,7 +251,72 @@ export interface EditPolicy {
    * map's topics) are not asked. Absent: every resize, at no cost.
    */
   onResize?: OnResize | undefined;
+  /**
+   * Asked about every change a person makes, once it is worked out and
+   * before it lands: a command run through the store, a key, a paste, a
+   * cut, a finished gesture (once, as it ends, with everything it did),
+   * and an undo or a redo. It answers as `canConnect` does: true lets the
+   * change land, false or `{ allowed: false, reason }` refuses it, and a
+   * refused change changes nothing (the document, the selection, the
+   * history and the redo list stay as they were). A command or a batch
+   * refused gives `ApplyResult.refusal` `{ by: 'canChange' }`, an undo or
+   * a redo gives false, and a gesture refused as it ends is taken back
+   * whole, as if cancelled. A document loaded or replaced, text that
+   * arrives through `createStream`, the places an editor writes for what
+   * it drew, and a program's own edits (`apply` from the host, or a
+   * command run with `ignorePolicy`) are never asked. A function that
+   * throws counts as yes, with one warning. Absent: every change, at no
+   * cost.
+   */
+  canChange?: CanChange | undefined;
 }
+
+/** Who makes a change `canChange` is asked about: `user`, a person (a
+ *  command run through the store, a key, a paste, a gesture); `undo` and
+ *  `redo`, a step taken back or made again. */
+export type ChangeSource = 'user' | 'undo' | 'redo';
+
+/** What `canChange` is asked about: one change, whole. */
+export interface ChangeQuestion {
+  /** The ops of the change, applied in order to `doc`. */
+  readonly ops: readonly Op[];
+  /** The document before the change. */
+  readonly doc: DiagramDoc;
+  /** The document the change would leave. */
+  readonly after: DiagramDoc;
+  /** Who makes it. */
+  readonly via: ChangeSource;
+}
+
+/** Decides whether a change may land; see `EditPolicy.canChange`. */
+export type CanChange = (question: ChangeQuestion) => Answer;
+
+/**
+ * The questions an editor extension may answer beside the host
+ * (`ExtensionContext.addPolicy`): each is asked as the host's of the same
+ * name is, and the host's is never replaced. Where several answer, each
+ * extension's is asked in the order they were added and the host's last.
+ * A yes-or-no question (`canChange`, `canConnect`) is refused by the
+ * first that says no; a question answered with a place, boxes or a
+ * document (`onMove`, `onResize`, `onImport`, `onExport`) is asked of
+ * each in turn with what the one before answered, so the last answer
+ * stands, and the first that refuses refuses. The switches and read-only
+ * stay the host's alone.
+ */
+export type PolicyLayer = Pick<
+  EditPolicy,
+  'canChange' | 'canConnect' | 'onMove' | 'onResize' | 'onImport' | 'onExport'
+>;
+
+/** The questions a layer may answer. */
+const LAYERED = [
+  'canChange',
+  'canConnect',
+  'onMove',
+  'onResize',
+  'onImport',
+  'onExport',
+] as const;
 
 /** Who a move comes from, as `onMove` is told: `pointer`, a drag;
  *  `keys`, an arrow key; `command`, `moveBy` run through the store. */
@@ -330,6 +396,9 @@ export interface ImportEvent {
   /** What the reader said of it. */
   readonly warnings: readonly {
     readonly code: string;
+    /** `warning` when something is lost or guessed; `info` when nothing
+     *  drawn changes. */
+    readonly severity: 'warning' | 'info';
     readonly message: string;
   }[];
 }
@@ -383,15 +452,38 @@ export function allows(ctx: CommandContext, ability: Ability): boolean {
 /** Whether two policies say the same. @internal */
 export function samePolicy(a: EditPolicy, b: EditPolicy): boolean {
   if ((a.readOnly === true) !== (b.readOnly === true)) return false;
-  if (a.canConnect !== b.canConnect) return false;
-  if (a.onImport !== b.onImport || a.onExport !== b.onExport) return false;
-  if (a.onMove !== b.onMove || a.onResize !== b.onResize) return false;
+  if (LAYERED.some(k => a[k] !== b[k])) return false;
   return ABILITIES.every(
     k => (a.abilities?.[k] !== false) === (b.abilities?.[k] !== false)
   );
 }
 
-const WARNED = new WeakSet<CanConnect>();
+const WARNED = new WeakSet<object>();
+
+/** Asks the yes-or-no question `ask`, named `name` in its warning. */
+function askAnswer<Q>(
+  ask: (question: Q) => Answer,
+  question: Q,
+  name: string
+): true | string {
+  let answer: Answer;
+  try {
+    answer = ask(question);
+  } catch (error) {
+    if (!WARNED.has(ask)) {
+      WARNED.add(ask);
+      (
+        globalThis as {
+          console?: { warn?: (text: string, error: unknown) => void };
+        }
+      ).console?.warn?.(`drawsmith: ${name} threw; taken as yes.`, error);
+    }
+    return true;
+  }
+  if (answer === true || (typeof answer === 'object' && answer?.allowed))
+    return true;
+  return (typeof answer === 'object' && answer?.reason) || '';
+}
 
 /**
  * Asks `canConnect` about `question`: true for yes, else the reason
@@ -403,23 +495,20 @@ export function askCanConnect(
   canConnect: CanConnect,
   question: CanConnectQuestion
 ): true | string {
-  let answer: Answer;
-  try {
-    answer = canConnect(question);
-  } catch (error) {
-    if (!WARNED.has(canConnect)) {
-      WARNED.add(canConnect);
-      (
-        globalThis as {
-          console?: { warn?: (text: string, error: unknown) => void };
-        }
-      ).console?.warn?.('drawsmith: canConnect threw; taken as yes.', error);
-    }
-    return true;
-  }
-  if (answer === true || (typeof answer === 'object' && answer?.allowed))
-    return true;
-  return (typeof answer === 'object' && answer?.reason) || '';
+  return askAnswer(canConnect, question, 'canConnect');
+}
+
+/**
+ * Asks `canChange` about `question`: true for yes, else the reason
+ * (empty when none was given). A function that throws is taken as yes,
+ * with one warning on the console for that function.
+ * @internal
+ */
+export function askCanChange(
+  canChange: CanChange,
+  question: ChangeQuestion
+): true | string {
+  return askAnswer(canChange, question, 'canChange');
 }
 
 const WARNED_MOVE = new WeakSet<OnMove>();
@@ -561,5 +650,113 @@ export function askOnResize(
     }
     if (!sameRect(box, own)) out[id] = box;
   }
+  return out;
+}
+
+type AnyAsk = (question: never) => unknown;
+
+/** How several answers to each question a layer may answer are joined
+ *  into one: a yes-or-no question asked of each until one says no, any
+ *  other asked of each in turn with what the one before answered. */
+const JOINED: Record<(typeof LAYERED)[number], (asks: AnyAsk[]) => AnyAsk> = {
+  canChange: asks => everyOne(asks as CanChange[], askCanChange),
+  canConnect: asks => everyOne(asks as CanConnect[], askCanConnect),
+  onMove: asks => (q: MoveQuestion) => {
+    let to: Rect | false = q.to;
+    for (const fn of asks as OnMove[]) {
+      const at = askOnMove(fn, { ...q, to });
+      if (at === false) return false;
+      to = { ...to, ...at };
+    }
+    return to;
+  },
+  onResize: asks => (q: ResizeQuestion) => {
+    let to = q.to;
+    for (const fn of asks as OnResize[]) {
+      const boxes = askOnResize(fn, { ...q, to });
+      if (boxes === false) return false;
+      to = { ...to, ...boxes };
+    }
+    return to;
+  },
+  onImport: inTurn,
+  onExport: inTurn,
+};
+
+/** One question asked of several in turn, yes only when every one says
+ *  yes; the first refusal is the answer. */
+function everyOne<Q>(
+  asks: readonly ((question: Q) => Answer)[],
+  ask: (fn: (question: Q) => Answer, question: Q) => true | string
+): (question: Q) => Answer {
+  return question => {
+    for (const fn of asks) {
+      const said = ask(fn, question);
+      if (said !== true) return { allowed: false, reason: said || undefined };
+    }
+    return true;
+  };
+}
+
+/** `onImport` or `onExport` of several, each given the document the one
+ *  before let through. */
+function inTurn(asks: AnyAsk[]): AnyAsk {
+  return (event: ImportEvent | ExportEvent) => {
+    let doc: DiagramDoc | false = event.doc;
+    for (const fn of asks as OnExport[]) {
+      doc = fn({ ...event, doc });
+      if (doc === false) break;
+    }
+    return doc;
+  };
+}
+
+/**
+ * The policy in force: `base`, the host's, with what each of `layers`
+ * answers asked before it (see `PolicyLayer`). `base` itself when no layer
+ * answers anything, and each question asked of one alone is that one's
+ * own function.
+ * @internal
+ */
+export function layeredPolicy(
+  base: EditPolicy,
+  layers: readonly PolicyLayer[]
+): EditPolicy {
+  if (layers.length === 0) return base;
+  const out: Record<string, unknown> = { ...base };
+  for (const key of LAYERED) {
+    const asks = [...layers, base].flatMap(l => l[key] ?? []) as AnyAsk[];
+    if (asks.length > 0)
+      out[key] = asks.length === 1 ? asks[0] : JOINED[key](asks);
+  }
+  return out as EditPolicy;
+}
+
+/** The questions of `layer` it answers, as a layer of its own; null when
+ *  it answers none. @internal */
+export function policyLayer(layer: PolicyLayer): PolicyLayer | null {
+  const out: Record<string, unknown> = {};
+  for (const key of LAYERED)
+    if (typeof layer[key] === 'function') out[key] = layer[key];
+  return Object.keys(out).length > 0 ? (out as PolicyLayer) : null;
+}
+
+/** `given` with each question it holds that is the one `inForce` asks
+ *  (read back from a store's policy with layers) put back as `base`'s, so
+ *  a policy read, changed and written again never takes a layer's answer
+ *  as the host's. @internal */
+export function ownPolicy(
+  given: EditPolicy,
+  inForce: EditPolicy,
+  base: EditPolicy
+): EditPolicy {
+  let out = given;
+  for (const key of LAYERED)
+    if (
+      given[key] !== undefined &&
+      given[key] === inForce[key] &&
+      given[key] !== base[key]
+    )
+      out = { ...out, [key]: base[key] };
   return out;
 }

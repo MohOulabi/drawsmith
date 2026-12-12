@@ -6,7 +6,7 @@
 
 import { kindBuiltinLayout, kindOf } from '../kinds/find';
 import type { DefaultLayout, HostLayouts } from '../parts/layouts';
-import type { DiagramDoc, DiagramKind, Id, LayoutName } from './types';
+import type { BuiltinKind, DiagramDoc, Id, LayoutName } from './types';
 
 /** What `layoutOf` reads of what a host says. */
 type Host = Pick<HostLayouts, 'defaultLayout' | 'kinds'>;
@@ -41,7 +41,7 @@ export function layoutOf(doc: DiagramDoc, host?: Host): LayoutName {
       : given?.[
           doc.kind?.startsWith('custom:')
             ? 'free'
-            : ((doc.kind ?? 'free') as DiagramKind)
+            : ((doc.kind ?? 'free') as BuiltinKind)
         ];
   if (named) return named;
   if (doc.kind === 'mindmap') return 'radial';

@@ -15,6 +15,7 @@ import { bendOps } from './bends';
 import { boxOf, type DrawnBoxes, type DrawnBoxesArgs } from './boxes';
 import { editorGrid } from './document';
 import type { TargetArgs } from './elements';
+import { laneResize } from './lanes';
 import {
   childrenOf,
   isLocked,
@@ -304,7 +305,9 @@ function resizeTarget(
  *  lifeline of a sequence diagram is the one exception: its header takes
  *  the width and height of `box` and never its place, which the layout
  *  gives, and its tail the length `stem` says. A note pinned to a lifeline
- *  takes the width and height of `box` the same way. */
+ *  takes the width and height of `box` the same way. A lane of a set of
+ *  swimlanes (`lanesOf`) moves an edge it shares with its neighbours for
+ *  them too (`laneResize`), so the set stays a set. */
 export const resize: Command<ResizeArgs> = (ctx, args) => {
   const { id } = args;
   const found = lookup(ctx.doc, id);
@@ -326,9 +329,15 @@ export const resize: Command<ResizeArgs> = (ctx, args) => {
     return lifelineSized(id, args.box, undefined);
   const target = resizeTarget(ctx, args);
   if (!target) return NOTHING;
-  const box = args.answered?.[id] ?? target.to;
+  let box = args.answered?.[id] ?? target.to;
+  // A lane's shared edges move for its neighbours too, so the set stays
+  // a set.
+  const lane =
+    found.kind === 'group' ? laneResize(ctx, id, box, args.boxes) : undefined;
+  if (lane) box = lane.box;
   const { x, y, w, h } = box;
   const ops: Op[] = [{ op: 'update', id, set: { x, y, w, h } }];
+  if (lane) ops.push(...lane.ops);
   const was = boxOf(ctx.doc, args.boxes, id);
   if (found.kind === 'node' && was) {
     // A turned node's lines meet the box it is drawn in.

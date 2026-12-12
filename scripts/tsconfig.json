@@ -11,7 +11,7 @@
     "declaration": false,
     "emitDeclarationOnly": false,
     "isolatedDeclarations": false,
-    "paths": {}
+    "paths": { "~/*": ["../site/*"] }
   },
   "include": [".", "../corpus/scripts"],
   /* The registry's tests import its React source, and the site's layout
@@ -21,6 +21,7 @@
     "registry-editor.test.ts",
     "registry-frames.test.ts",
     "registry-icon-picker.test.tsx",
+    "registry-pages.test.ts",
     "registry-swatches.test.tsx",
     "registry-system-colors.test.tsx",
     "registry-templates.test.ts",

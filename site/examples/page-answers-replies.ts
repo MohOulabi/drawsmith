@@ -21,6 +21,11 @@ if (typeof window !== 'undefined' && !('drawsmithAnswersReplies' in window)) {
         for await (const piece of streamReply('')) {
           if (replyPace.extra)
             await new Promise(done => setTimeout(done, replyPace.extra));
+          // A request the page stopped ends as a stopped fetch does.
+          if (init?.signal?.aborted) {
+            controller.error(new DOMException('Stopped', 'AbortError'));
+            return;
+          }
           controller.enqueue(encoder.encode(piece));
         }
         controller.close();

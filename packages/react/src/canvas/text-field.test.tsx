@@ -145,13 +145,13 @@ describe('TextFieldLayer', () => {
   it('styles a scaled field and a backed one from the record alone', () => {
     const s = fieldStyle({
       ...FIELD,
-      background: 'var(--drawsmith-bg)',
+      background: 'var(--drawsmith-background)',
       fontFamily: 'var(--drawsmith-font-mono)',
       italic: true,
       align: 'right',
     });
     expect(s).toMatchObject({
-      background: 'var(--drawsmith-bg)',
+      background: 'var(--drawsmith-background)',
       fontFamily: 'var(--drawsmith-font-mono)',
       fontStyle: 'italic',
       textAlign: 'right',

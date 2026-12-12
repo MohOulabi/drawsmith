@@ -163,4 +163,25 @@ describe('PlantUML component, deployment and use case diagrams', () => {
       ['unexpected-end', 4],
     ]);
   });
+
+  it('reads an element with an empty name as a line it cannot read', () => {
+    for (const blank of [
+      '[ ]',
+      '( )',
+      ': :',
+      '[""]',
+      '[ ] --> a',
+      'a --> : :',
+    ]) {
+      const { doc, r } = readDoc(uml(['[x]', blank].join('\n')));
+      expect(
+        doc.nodes.map(n => n.id),
+        blank
+      ).toEqual(['x']);
+      expect(codes(r), blank).toContain('invalid-line');
+    }
+    // A name given with `as` is still an element.
+    const { doc } = readDoc(uml('[ ] as X'));
+    expect(doc.nodes.map(n => [n.id, n.label])).toEqual([['X', '']]);
+  });
 });

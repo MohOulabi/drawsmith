@@ -10,11 +10,12 @@ import { leansRuns } from '../fonts/files';
 import { withFamiliesOf } from '../fonts/names';
 import { obliqueFont } from '../fonts/oblique';
 import { isWoff, isWoff2 } from '../fonts/woff';
-import { readFontFile, type Sfnt } from '../pdf/font/sfnt';
+import { readFontFile } from '../pdf/font/sfnt';
 import {
   missingGlyphs,
   namedFonts,
   type PngWarning,
+  type ReadFont,
   readGivenFont,
 } from '../png/fonts';
 import {
@@ -203,23 +204,22 @@ export async function renderPng(
     );
   const warnings: PngWarning[] = [];
   const fonts: Uint8Array[] = [];
-  const faces: Sfnt[] = [];
+  const read: ReadFont[] = [];
   for (const given of namedFonts(options.fonts, 'fonts', options.fontSet)) {
     if (typeof given.font === 'string')
       throw new Error(
         `renderPng: a font set's file is a path (${given.font}), which cannot be read here; give its bytes`
       );
     const bytes = fontBytes(given.font);
-    const read = readGivenFont(bytes, given, noInflate);
-    if ('code' in read) warnings.push(read);
+    const font = readGivenFont(bytes, given, noInflate);
+    if ('code' in font) warnings.push(font);
     else {
       fonts.push(bytes);
-      faces.push(...read.faces);
+      read.push({ given, faces: font.faces });
     }
   }
   const prepared = preparePng(svg, withFamiliesOf(withFontSet(options), fonts));
-  const missing = missingGlyphs(prepared.svg, faces, 'fonts');
-  if (missing) warnings.push(missing);
+  warnings.push(...missingGlyphs(prepared.svg, [], read, 'fonts'));
   await initPng(options.wasm);
   const drawn = leansRuns(prepared.svg)
     ? [...fonts, ...obliques(fonts)]

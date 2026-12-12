@@ -27,8 +27,9 @@ import type {
   Point,
   Rect,
 } from '@drawsmith/core';
+import { lockedBy, stackOf } from '@drawsmith/core/document';
 import { ancestors, holds, lookup, setGroup } from '@drawsmith/core/edit';
-import { lockedBy, stackOf, visibility } from '@drawsmith/core/svg';
+import { visibility } from '@drawsmith/core/svg';
 import type { Ghost, Outline } from '../overlay';
 import type { Picture } from '../picture';
 import {
@@ -133,11 +134,46 @@ export function gapAt(
 }
 
 /**
+ * The box over which stack `stack` takes a drop: its own box, but for a
+ * stack in a row of stacks running the other way (a column of a board, a
+ * period of a timeline's section), which reaches on along its own axis
+ * to the far end of that row, so the empty space under a short column is
+ * the column's. The row is the outermost of the stacks round it that run
+ * the other way, climbing through those that are not drawn or drawn as a
+ * header alone (a section, whose periods' row goes on into the next
+ * section); one drawn as a box ends the climb at its border. Undefined
+ * when it has no box.
+ */
+function dropBox(
+  picture: Picture,
+  doc: DiagramDoc,
+  stack: DiagramGroup
+): Rect | undefined {
+  const box = picture.box(stack.id);
+  const down = stack.layout?.axis !== 'across';
+  let room: Rect | undefined;
+  for (
+    let holder = stackOf(doc, stack.id);
+    holder && (holder.layout?.axis === 'across') === down;
+    holder = stackOf(doc, holder.id)
+  ) {
+    room = picture.box(holder.id) ?? room;
+    if (holder.frame !== false && !holder.style?.header) break;
+  }
+  if (!box || !room) return box;
+  if (down) return { ...box, h: Math.max(box.h, room.y + room.h - box.y) };
+  if (doc.direction === 'RL')
+    return { ...box, x: room.x, w: Math.max(box.w, box.x + box.w - room.x) };
+  return { ...box, w: Math.max(box.w, room.x + room.w - box.x) };
+}
+
+/**
  * Whether `at` is over stack `stack` for a drop. A stack drawn as a frame
- * is under the pointer anywhere in its frame. One that is not drawn (a
- * board round its columns) is only where its members are: over one of
- * them, or in the gap between two that follow
- * each other, so open canvas beside a short column is not inside it.
+ * is under the pointer anywhere in its frame, and a column of a board or
+ * a period of a timeline on to the far end of its row (`dropBox`). One that is not drawn (a board
+ * round its columns) is only where its members are: over one of them, or
+ * in the gap between two that follow each other, so open canvas beside a
+ * short column is not inside it.
  */
 export function overStack(
   picture: Picture,
@@ -147,8 +183,9 @@ export function overStack(
   members: readonly Id[] = membersOf(doc, stack)
 ): boolean {
   const found = lookup(doc, stack);
-  const box = picture.box(stack);
-  if (found?.kind !== 'group' || !box || !holds(box, at)) return false;
+  if (found?.kind !== 'group') return false;
+  const box = dropBox(picture, doc, found.el);
+  if (!box || !holds(box, at)) return false;
   if (found.el.frame !== false) return true;
   const across = found.el.layout?.axis === 'across';
   const boxes = members
@@ -171,6 +208,12 @@ export function overStack(
     if (c >= lo && c <= hi && p >= from && p <= to) return true;
   }
   return false;
+}
+
+/** Whether `id` lies in a stack inside `stack` rather than in `stack`
+ *  itself. */
+function deeper(doc: DiagramDoc, id: Id, stack: Id): boolean {
+  return stackOf(doc, id)?.id !== stack && ancestors(doc, id).includes(stack);
 }
 
 /** The element a press is on, as dragging in a stack reads it: what is
@@ -241,12 +284,18 @@ export const createStackDrag: GestureFactory = ctx => {
       )
         over = { id, depth: s.depth, area };
     }
-    // Over stacks, the innermost one running the way the one left runs.
+    // Over stacks, the innermost one running the way the one left runs. A
+    // stack that is not drawn cannot be aimed at, so it never takes what
+    // is dragged out of a stack inside it (an event of a timeline's
+    // period, under the stack round the title and the board): it only
+    // gives its own members another turn and takes what comes from
+    // outside it.
     const takes = [...d.stacks.entries()]
       .filter(([id, s]) => {
         return (
           overStack(picture, doc, id, at, s.members) &&
-          (s.group.layout?.axis ?? 'down') === d.axis
+          (s.group.layout?.axis ?? 'down') === d.axis &&
+          !(s.group.frame === false && d.ids.some(m => deeper(doc, m, id)))
         );
       })
       .sort(

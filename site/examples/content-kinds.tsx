@@ -1,7 +1,6 @@
 'use client';
 
-import type { DiagramNode } from '@drawsmith/core';
-import type { NodeSizer } from '@drawsmith/core/svg';
+import type { DiagramNode, NodeSizer } from '@drawsmith/core';
 import { Diagram, type RenderNode } from '@drawsmith/react';
 import './content.css';
 import { SERVICES } from './services';

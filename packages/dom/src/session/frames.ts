@@ -4,13 +4,9 @@
 // laying anything out.
 
 import type { DiagramDoc, Id, Padding, Rect, Size } from '@drawsmith/core';
+import { seatsMembers, stackOf } from '@drawsmith/core/document';
 import { frameLeast, frameRoom } from '@drawsmith/core/layout';
-import {
-  rotatedBounds,
-  round2,
-  seatsMembers,
-  stackOf,
-} from '@drawsmith/core/svg';
+import { rotatedBounds, round2 } from '@drawsmith/core/svg';
 
 /** Which group holds what, read once per document. */
 export interface FrameTree {
@@ -27,6 +23,10 @@ export interface FrameTree {
   /** The padding of each group that gives its own (`style.padding`), or
    *  the theme's for every group when it gives one. */
   padding: ReadonlyMap<Id, number | Padding>;
+  /** The stacks fitted from their right side, as layout seats them in a
+   *  document that reads right to left: a frame wider than what it holds
+   *  grows to the left. Empty when the document reads left to right. */
+  fromRight: ReadonlySet<Id>;
 }
 
 /** Reads the nesting of `doc` and the title sizes from its measured
@@ -62,6 +62,7 @@ export function frameTree(
     bounded: boundedFrames(doc),
     titles: new Map(titles.map(t => [t.id, { w: t.w, h: t.h }])),
     padding,
+    fromRight: doc.direction === 'RL' ? stacks : new Set(),
   };
 }
 
@@ -100,7 +101,8 @@ export function groupsAround(tree: FrameTree, id: Id): Id[] {
  * The frame of a group fitted round its members as they are in `boxes`,
  * as layout fits it: the members' bounds (a turned node's, the box it is
  * drawn in), the padding and title room
- * round them, and at least wide enough for the title. Undefined when it
+ * round them, and at least wide enough for the title, a stack in
+ * `fromRight` growing to the left for it. Undefined when it
  * holds nothing that has a box.
  */
 export function fitFrame(
@@ -125,12 +127,13 @@ export function fitFrame(
   const title = tree.titles.get(id);
   const pad = tree.padding.get(id);
   const [t, r, b, l] = frameRoom(title, pad);
-  const x = x0 - l;
+  const w = Math.max(x1 + r - (x0 - l), frameLeast(title, pad));
+  const x = tree.fromRight.has(id) ? x1 + r - w : x0 - l;
   const y = y0 - t;
   return {
     x: round2(x),
     y: round2(y),
-    w: round2(Math.max(x1 + r - x, frameLeast(title, pad))),
+    w: round2(w),
     h: round2(y1 + b - y),
   };
 }

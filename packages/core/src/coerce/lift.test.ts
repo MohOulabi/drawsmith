@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LIMITS } from '../model/constants';
+import { applyOps } from '../ops/apply';
+import type { Op } from '../ops/types';
 import { validateDoc } from '../schema/validate';
 import { coerceDoc } from './coerce';
 import { asReader, closedList } from './test-reader';
@@ -253,23 +255,54 @@ describe('lists', () => {
       ],
     });
     expect(back.notes.map(n => n.code)).toEqual(['dropped-kept-value']);
-    // So is one with an item more, or no list at all.
-    for (const waypoints of [
-      [
-        { x: 1, y: 2 },
-        { x: 3, y: 4 },
-        { x: 5, y: 6 },
-      ],
-      undefined,
+    // So is one with an item more.
+    const longer = structuredClone(old);
+    (longer.edges[0] as unknown as Obj).waypoints = [
+      { x: 1, y: 2 },
+      { x: 3, y: 4 },
+      { x: 5, y: 6 },
+    ];
+    const r = asReader(NEWER, () => coerceDoc(longer));
+    expect(r.doc.edges[0]?.waypoints).toHaveLength(3);
+    expect(r.notes.map(n => n.code)).toEqual(['dropped-kept-value']);
+  });
+
+  it('a list removed since goes with its kept copy', () => {
+    const old = coerceDoc(written).doc;
+    for (const op of [
+      { op: 'update', id: 'e', unset: ['waypoints'] },
+      // Reconnecting an end drops the bends.
+      { op: 'update', id: 'e', set: { to: 'a' } },
     ]) {
-      const changed = structuredClone(old);
-      const e = changed.edges[0] as unknown as Obj;
-      if (waypoints) e.waypoints = waypoints;
-      else delete e.waypoints;
-      const r = asReader(NEWER, () => coerceDoc(changed));
-      expect(r.doc.edges[0]?.waypoints).toEqual(waypoints);
-      expect(r.notes.map(n => n.code)).toEqual(['dropped-kept-value']);
+      const r = applyOps(old, [op as Op]);
+      if (!r.ok) throw new Error('refused');
+      expect(r.doc.edges[0]?.meta).toBeUndefined();
+      const back = asReader(NEWER, () => coerceDoc(r.doc));
+      expect(back.doc.edges[0]?.waypoints).toBeUndefined();
+      expect(back.notes).toEqual([]);
     }
+  });
+
+  it('a list an older release did not know at all comes back whole', () => {
+    const drawn = {
+      version: 1,
+      nodes: [{ id: 'a' }, { id: 'b' }],
+      edges: [{ id: 'e', from: 'a', to: 'b', waypoints: [{ x: 1, y: 2 }] }],
+    };
+    const old = asReader({ forget: ['edge.waypoints'] }, () =>
+      coerceDoc(drawn)
+    ).doc;
+    expect(old.edges[0]).toEqual({
+      id: 'e',
+      from: 'a',
+      to: 'b',
+      meta: { $drawsmith: { waypoints: [{ x: 1, y: 2 }] } },
+    });
+    const back = run(old);
+    expect(back.doc).toEqual(drawn);
+    expect(back.notes).toEqual([
+      'edges[0].meta.$drawsmith.waypoints | lifted-kept-value',
+    ]);
   });
 
   it('a kept list this release still cannot read stays', () => {
@@ -297,6 +330,30 @@ describe('lists', () => {
         },
       },
     ]);
+  });
+
+  it('a list whose only unknowns cannot be written as JSON is not kept', () => {
+    const icon = {
+      id: 'i',
+      viewBox: [0, 0, 24, 24],
+      paths: [{ d: 'M0 0h1v1z', paint: 'fill' }],
+    };
+    for (const odd of [undefined, new Map(), () => 1]) {
+      const r = run(doc({ icons: [{ ...icon, odd }, 7] }));
+      expect(r.doc.icons).toEqual([icon]);
+      expect(r.doc.meta).toBeUndefined();
+      const b = run(
+        doc({ nodes: [{ id: 'f', branches: [{ at: 1, label: 'x', odd }] }] })
+      );
+      expect(b.doc.nodes).toEqual([
+        { id: 'f', branches: [{ at: 1, label: 'x' }] },
+      ]);
+    }
+    // One that can is kept as before.
+    const kept = run(doc({ icons: [{ ...icon, odd: {} }] }));
+    expect(kept.doc.meta).toEqual({
+      $drawsmith: { icons: [{ ...icon, odd: {} }] },
+    });
   });
 
   it('a kept list deeper than meta allows is cut, and the document stays valid', () => {

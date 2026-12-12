@@ -1,6 +1,5 @@
-import type { Geometry } from '@drawsmith/core';
+import type { DrawingOptions, Geometry } from '@drawsmith/core';
 import type { LayoutWorkerFactory } from '@drawsmith/core/layout';
-import type { DrawingOptions } from '@drawsmith/core/svg';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   type DiagramInput,
@@ -19,7 +18,7 @@ import {
 /**
  * Options for `useDiagramScene`: what to draw, and how (see
  * `DrawingOptions`). Another icon set, list of shapes or layouts, scene
- * transform, number for `stackLeaves`, theme with other content or font
+ * transform, number for `stackLeavesOver`, theme with other content or font
  * set (by its `id`) draws the input again, so keep the same objects
  * between renders (defined outside the component, or memoised); `nodeSize`
  * is read when an input is drawn, so changing it alone draws nothing
@@ -228,7 +227,7 @@ const DRAWING_KEYS = Object.keys({
   defaultLayout: true,
   transformScene: true,
   nodeSize: true,
-  stackLeaves: true,
+  stackLeavesOver: true,
 } satisfies Record<keyof DrawingOptions, true>) as (keyof DrawingOptions)[];
 
 function jobOf(
@@ -287,7 +286,7 @@ export function useDiagramScene(
     theme,
     fontSet,
     transformScene,
-    stackLeaves,
+    stackLeavesOver,
   } = options;
   // By what it says, so a host may write it in place on every render.
   const defaultKey = defaultLayoutKey(options.defaultLayout);
@@ -300,7 +299,7 @@ export function useDiagramScene(
       objectKey('k', kinds) +
       objectKey('x', transformScene) +
       (theme ? `t${themeKey(theme)}:` : '') +
-      (stackLeaves !== undefined ? `s${stackLeaves}:` : '') +
+      (stackLeavesOver !== undefined ? `s${stackLeavesOver}:` : '') +
       (defaultKey ? `d${defaultKey}:` : '') +
       (fontSetId ? `f${fontSetId}:` : '') +
       inputKey(source, doc),
@@ -314,7 +313,7 @@ export function useDiagramScene(
       theme,
       fontSetId,
       transformScene,
-      stackLeaves,
+      stackLeavesOver,
       defaultKey,
     ]
   );
@@ -329,7 +328,7 @@ export function useDiagramScene(
           source,
           doc,
           theme,
-          stackLeaves,
+          stackLeavesOver,
           fontSet,
           options.defaultLayout
         )

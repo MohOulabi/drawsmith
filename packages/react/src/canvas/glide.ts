@@ -67,7 +67,7 @@ export function startGlide(
     if (!from || !to) continue;
     // A frame grows or shrinks to its new size; its title and the nodes
     // only travel.
-    const frame = el.getAttribute('class') === 'drawsmith-frame';
+    const frame = el.getAttribute('data-drawsmith-part') === 'frame';
     el.animate([{ transform: back(from, to, frame) }, { transform: 'none' }], {
       duration,
       easing: EASE,

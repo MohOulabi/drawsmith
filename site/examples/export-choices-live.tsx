@@ -1,8 +1,8 @@
 'use client';
 
 import { coerceDoc } from '@drawsmith/core';
-import { PictureEditor } from './export-choices/app/export/picture-editor';
-import doc from './export-choices/app/order-flow.json';
+import doc from './export-choices/src/order-flow.json';
+import { PictureEditor } from './export-choices/src/picture-editor';
 
 const initialDoc = coerceDoc(doc).doc;
 

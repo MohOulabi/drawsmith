@@ -4,7 +4,7 @@
  * that waits), then everything drawn and written. The entry gives the
  * fonts; this file reads no file and loads no module.
  */
-import type { Theme } from '@drawsmith/core/svg';
+import type { Theme } from '@drawsmith/core/theme';
 import type { FlattenFonts } from '../flatten/fonts';
 import { attr, parseXml, type XmlElement } from '../flatten/xml';
 import { flatFor, rootOf, sizeOf } from '../png/prepare';

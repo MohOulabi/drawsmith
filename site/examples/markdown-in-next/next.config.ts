@@ -4,17 +4,6 @@ import type { NextConfig } from 'next';
 // [!note Everything not marked is what create-next-app writes. Keep yours as it is.]
 const nextConfig: NextConfig = {
   /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
-  pageExtensions: ['ts', 'tsx', 'md', 'mdx'], // [!mark pages] [!note Lets a page be a Markdown file.]
-  turbopack: {
-    rules: {
-      '*.css': {
-        loaders: ['@tailwindcss/turbopack'],
-        as: '*.css',
-      },
-    },
-  },
 };
 
 // [!mark plugin:7]

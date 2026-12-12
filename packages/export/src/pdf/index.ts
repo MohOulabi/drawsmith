@@ -30,9 +30,9 @@ import { loadHarfBuzz } from './text/shape';
 
 export type {
   ExportChoiceInput,
+  ExportChoiceOption,
   ExportContext,
   ExportGrade,
-  ExportInputChoice,
   ExportOption,
   ExportPages,
 } from '../exporter';
@@ -41,7 +41,6 @@ export {
   PDF_PAPER_WORDS_AR,
   type PdfExporter,
   type PdfExporterOptions,
-  type PdfExportPaper,
   type PdfExportResult,
   type PdfPaperWords,
   pdfExporter,
@@ -62,6 +61,9 @@ export interface PdfWarning {
     | 'font-variable'
     | 'font-unreadable'
     | 'page-link-missing';
+  /** Always `warning`: text is drawn otherwise than written, or a link
+   *  is left out. */
+  severity: 'warning';
   /** A sentence for people and models. Not stable. */
   message: string;
   /** The id of the page it is about, in a PDF of several pages:
@@ -97,8 +99,8 @@ export interface PdfPageSize {
 export interface PdfOptions extends Omit<PngOptions, 'scale' | 'maxPixels'> {
   /**
    * The paper: `fit` gives a page the diagram's own size, one SVG unit to
-   * three quarters of a point, as CSS has a pixel; a paper page (`{ size:
-   * 'a4' | 'letter' | 'a3', orientation, margin }`) centres the diagram
+   * three quarters of a point, as CSS has a pixel; a sheet (`a4`, `letter` or
+   * `a3`, or `{ size, orientation, margin }`) centres the diagram
    * inside the margin, scaled down when it does not fit and never up.
    * Absent: `fit`.
    */
@@ -170,6 +172,7 @@ async function pageTargets(
       warnings.push({
         from: 'pdf',
         code: 'page-link-missing',
+        severity: 'warning',
         message: `A link to the page ${JSON.stringify(id)} was left out: the PDF has no page with that id.`,
         ...(on !== undefined ? { page: on } : {}),
       });
@@ -442,6 +445,7 @@ async function renderFilePdf(
   const warnings: DiagramPdfWarning[] = notes.map(n => ({
     from: 'document',
     code: n.code,
+    severity: n.severity,
     message: n.message,
     ...(n.path !== '' ? { path: n.path } : {}),
     ...(n.page !== undefined ? { page: n.page } : {}),

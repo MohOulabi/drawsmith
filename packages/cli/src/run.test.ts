@@ -701,6 +701,35 @@ describe('run', () => {
     ).toBe(2);
   });
 
+  it('reads a file of pages under any name with --from drawsmith', async () => {
+    writeFileSync(
+      join(dir, 'pages.txt'),
+      JSON.stringify({
+        version: 1,
+        pages: [
+          {
+            id: 'one',
+            doc: { version: 1, nodes: [{ id: 'a', label: 'A' }], edges: [] },
+          },
+          {
+            id: 'two',
+            doc: { version: 1, nodes: [{ id: 'b', label: 'B' }], edges: [] },
+          },
+        ],
+      })
+    );
+    const unnamed = world(dir);
+    expect(await run(['check', 'pages.txt', '-q'], unnamed)).toBe(1);
+    const named = world(dir);
+    expect(
+      await run(['check', 'pages.txt', '--from', 'drawsmith', '-q'], named)
+    ).toBe(0);
+    const old = world(dir);
+    expect(await run(['check', 'pages.txt', '--from', 'file', '-q'], old)).toBe(
+      2
+    );
+  });
+
   it('converts Mermaid and documents to draw.io files that read back', async () => {
     writeFileSync(
       join(dir, 'shop.mmd'),

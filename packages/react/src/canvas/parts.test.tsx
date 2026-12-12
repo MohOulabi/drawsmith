@@ -4,14 +4,13 @@
    hand, which keeps the selection, the history and the view. Extensions
    reach the session from the root as from the canvas. */
 
-import type { DiagramDoc, Rule } from '@drawsmith/core';
+import type { DiagramDoc, IconSet, Rule } from '@drawsmith/core';
 import {
   type CommandEntry,
   createDiagramStore,
   type DiagramStore,
   moveBy,
 } from '@drawsmith/core/edit';
-import type { IconSet } from '@drawsmith/core/svg';
 import type { EditorBaseOptions, EditorExtension } from '@drawsmith/dom/edit';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { createRef, type ReactElement, type RefObject } from 'react';

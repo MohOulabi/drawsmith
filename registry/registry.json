@@ -928,7 +928,7 @@
       "type": "registry:component",
       "title": "Editor words",
       "description": "The editor interface’s own words in one dictionary, every key required, in English and in Arabic beside it, with a provider a host replaces them through.",
-      "dependencies": ["@drawsmith/core"],
+      "dependencies": ["@drawsmith/core", "@drawsmith/react"],
       "files": [
         {
           "path": "src/components/editor/labels.tsx",
@@ -1457,6 +1457,29 @@
       ]
     },
     {
+      "name": "shortcuts-dialog",
+      "type": "registry:component",
+      "title": "Shortcuts dialog",
+      "description": "The keyboard shortcuts in force, grouped and named in the editor's words, each chord drawn as key caps and said as words, a diagram kind's own keys under its name while the document holds that kind, with a field that filters by name or key.",
+      "dependencies": ["@drawsmith/react"],
+      "files": [
+        {
+          "path": "src/components/editor/shortcuts-dialog.tsx",
+          "type": "registry:file",
+          "target": "components/lineweight/editor/shortcuts-dialog.tsx"
+        }
+      ],
+      "registryDependencies": [
+        "@lineweight/editor-labels",
+        "@lineweight/editor-parts",
+        "@lineweight/lw-dialog",
+        "@lineweight/lw-input",
+        "@lineweight/lw-kbd",
+        "@lineweight/lw-label",
+        "@lineweight/lw-utils"
+      ]
+    },
+    {
       "name": "template-dialog",
       "type": "registry:component",
       "title": "Template dialog",
@@ -1550,6 +1573,7 @@
         "@lineweight/lw-utils",
         "@lineweight/node-picker",
         "@lineweight/selection-bar",
+        "@lineweight/shortcuts-dialog",
         "@lineweight/swatch-picker",
         "@lineweight/template-dialog",
         "@lineweight/text-bar",

@@ -67,12 +67,20 @@ export default defineConfig({
         replacement: core('mermaid/index.ts'),
       },
       { find: '@drawsmith/core/svg', replacement: core('svg/index.ts') },
+      { find: '@drawsmith/core/theme', replacement: core('theme/public.ts') },
       {
-        find: '@drawsmith/core/stream/extend',
+        find: '@drawsmith/core/document',
+        replacement: core('document/index.ts'),
+      },
+      {
+        find: '@drawsmith/core/internal/stream/extend',
         replacement: core('stream/extend.ts'),
       },
       { find: '@drawsmith/core/json', replacement: core('json/index.ts') },
-      { find: '@drawsmith/core/stream', replacement: core('stream/index.ts') },
+      {
+        find: '@drawsmith/core/internal/stream',
+        replacement: core('stream/index.ts'),
+      },
       {
         find: '@drawsmith/core/text/build',
         replacement: core('text/build/index.ts'),
@@ -93,8 +101,10 @@ export default defineConfig({
       { find: /^@drawsmith\/core$/, replacement: core('index.ts') },
       // The overlay's drawer reaches its looks by the package's name.
       {
-        find: '@drawsmith/dom/looks',
-        replacement: fileURLToPath(new URL('./src/looks.ts', import.meta.url)),
+        find: /^@drawsmith\/dom\/overlay$/,
+        replacement: fileURLToPath(
+          new URL('./src/overlay.ts', import.meta.url)
+        ),
       },
       // The editing entry reaches the main one by the package's name.
       {

@@ -15,8 +15,8 @@ export {
   definitionsError,
   minSizeOf,
   type ShapeRegistry,
-  shapeDefinitionProblem,
   shapeListProblems,
+  shapeProblem,
   shapeRegistry,
 } from './registry';
 export type {

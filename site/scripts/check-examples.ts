@@ -29,6 +29,7 @@ import { needOf, waitInPage } from '@drawsmith/checks/chrome';
 import { argument } from '@drawsmith/checks/command-line';
 import { isRebuilt } from '../lib/reference/standard.ts';
 import { checkCodeBlocks } from './check-code-blocks.ts';
+import { checkKits } from './check-kits.ts';
 import { driveExamples } from './check-live-examples.ts';
 import { serveSite } from './serve.ts';
 
@@ -104,6 +105,9 @@ async function main(): Promise<void> {
     mkdirSync(code, { recursive: true });
     await checkCodeBlocks(browser, open, check, code);
     if (process.argv.includes('--code-only')) return;
+    const kits = join(pictures, 'kits');
+    mkdirSync(kits, { recursive: true });
+    await checkKits(browser, open, check, kits);
     const { all, rebuilt } = pagesWithExamples();
     const driven: string[] = [];
     for (const path of all)

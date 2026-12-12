@@ -1,9 +1,13 @@
 ---
 title: Save and load a diagram
 description: Keep many diagrams on your server by id, show people whether their work is saved, recover from a failed save, and warn before they leave with unsaved work.
+layer: react
+hosts: [react, next]
 ---
 
-By the end of this page your app keeps many diagrams, each at its own address such as `/diagrams/order-flow`. The editor says whether the work is saved, offers to try again when a save fails, and warns people who close the tab before it is saved.
+By the end of this page your app keeps many diagrams on your server, each by its id, such as `order-flow`. The editor says whether the work is saved, offers to try again when a save fails, and warns people who close the tab before it is saved.
+
+The server's part is one small file that answers three requests, shown whole under [On a server](#on-a-server). Using Next.js? There each diagram gets its own address, under [In Next.js](#in-nextjs).
 
 ## Is this the one you want?
 
@@ -12,45 +16,67 @@ By the end of this page your app keeps many diagrams, each at its own address su
 
 ## What you need
 
-- A Next.js app with the App Router, React 19 and `@drawsmith/react` and `@drawsmith/core`, as in [Show a diagram](/docs/learn/show-a-diagram).
-- Nothing new to install.
+- A React app made with Vite, with React 19 and `@drawsmith/react` and `@drawsmith/core`, as in [Show a diagram](/docs/learn/show-a-diagram).
+- A server of your own that answers requests under `/api`, reached in development through the proxy that [Save it to your server](/docs/learn/save-to-your-server) puts in `vite.config.ts`.
+
+## Install
+
+Nothing new.
 
 ## The example
 
 <Example name='save-and-load' />
 
-Four files are new: the list at `app/diagrams/page.tsx`, the editor page and its editor under `app/diagrams/[id]/`, and the route under `app/api/diagrams/[id]/`. `lib/diagram-store.ts` stands in for your database.
+`src/App.tsx` lists the diagrams and opens one. `src/diagram-editor.tsx` is the editor, which saves. `src/order-flow.json` is the first diagram your server keeps.
 
 ## Steps
 
-**1. Keep diagrams by id.** The store keeps each diagram under its id. `listDiagrams`, `readDiagram` and `writeDiagram` are all the pages and the route use, in <Lines example='save-and-load' file='lib/diagram-store.ts' mark='list' /> and <Lines example='save-and-load' file='lib/diagram-store.ts' mark='read' />. An id this store has not seen opens as a new, empty diagram. Here an id becomes a file name, so `isDiagramId` lets only plain ids through.
+**1. Ask your server.** `ask` makes one request and reads its JSON, in <Lines example='save-and-load' file='src/App.tsx' mark='ask' />. A server that answers with an error stops the app, so a diagram that failed to load is never saved over the one you kept. The list of ids is asked once as the app loads, and again each time people go back to it.
 
-**2. List them.** The list page reads the ids on your server and links to each, in <Lines example='save-and-load' file='app/diagrams/page.tsx' mark='list' />.
+**2. List them.** `DiagramList` waits for the ids with React's `use` and shows each as a button, in <Lines example='save-and-load' file='src/App.tsx' mark='list' />. Until they arrive, `Suspense` shows "Listing the diagrams…". A diagram your server has not seen opens as a new, empty one, so the field under the list starts one.
 
-**3. Open one by its address.** The editor page reads the diagram for the id in its address, in <Lines example='save-and-load' file='app/diagrams/[id]/page.tsx' mark='load' />. `connection()` makes Next.js read it again on every visit, and `notFound()` answers an id the store refuses. `key={id}` matters when people go from one diagram to another. A new key gives the new diagram an editor of its own, with its own history, instead of one still holding the last.
+**3. Open one.** A click asks for that diagram, in <Lines example='save-and-load' file='src/App.tsx' mark='open' />. The request is made in the click and kept in state, so React never asks twice while it draws. `SavedEditor` waits for it with `use`, in <Lines example='save-and-load' file='src/App.tsx' mark='use' />. `key={opened.id}`, in <Lines example='save-and-load' file='src/App.tsx' mark='key' />, matters when people go from one diagram to another. A new key gives the new diagram an editor of its own, with its own history, instead of one still holding the last.
 
-**4. Hold the diagram in the page.** This editor passes `doc` and `onChange`, so the page holds the diagram and the editor shows it, in <Lines example='save-and-load' file='app/diagrams/[id]/diagram-editor.tsx' mark='editor' />. It is kept in state, in <Lines example='save-and-load' file='app/diagrams/[id]/diagram-editor.tsx' mark='kept' />, and `changed` puts every change there. Passing back what `onChange` gave changes nothing. Passing any other diagram loads it, which empties the history. That is how Discard changes works, in <Lines example='save-and-load' file='app/diagrams/[id]/diagram-editor.tsx' mark='revert' />.
+**4. Hold the diagram in the page.** This editor passes `doc` and `onChange`, so the page holds the diagram and the editor shows it, in <Lines example='save-and-load' file='src/diagram-editor.tsx' mark='editor' />. It is kept in state, in <Lines example='save-and-load' file='src/diagram-editor.tsx' mark='kept' />, and `changed` puts every change there. Passing back what `onChange` gave changes nothing. Passing any other diagram loads it, which empties the history. That is how Discard changes works, in <Lines example='save-and-load' file='src/diagram-editor.tsx' mark='revert' />.
 
-**5. Save after the last change.** `changed`, in <Lines example='save-and-load' file='app/diagrams/[id]/diagram-editor.tsx' mark='change' />, waits half a second after the last change and then sends the diagram once. It skips two sources that are not edits, `layout` and `load`, which the table under Options explains.
+**5. Save after the last change.** `changed`, in <Lines example='save-and-load' file='src/diagram-editor.tsx' mark='change' />, waits half a second after the last change and then sends the diagram once. It skips two sources that are not edits, `layout` and `load`, which the table under Options explains.
 
-**6. Show whether it is saved.** `send`, in <Lines example='save-and-load' file='app/diagrams/[id]/diagram-editor.tsx' mark='send' />, puts "Saving…", "Saved" or "Not saved" in the bar. A save can come back after a newer change began, so only the save of the latest diagram ends the wait. When a save fails, the bar offers Try again and Discard changes, in <Lines example='save-and-load' file='app/diagrams/[id]/diagram-editor.tsx' mark='bar' />.
+**6. Show whether it is saved.** `send`, in <Lines example='save-and-load' file='src/diagram-editor.tsx' mark='send' />, puts "Saving…", "Saved" or "Not saved" in the bar. A save can come back after a newer change began, so only the save of the latest diagram ends the wait. When a save fails, the bar offers Try again and Discard changes, in <Lines example='save-and-load' file='src/diagram-editor.tsx' mark='bar' />.
 
 **7. Warn before leaving.** While a change is not saved, `warnBeforeLeaving` listens for the tab closing or reloading, and the browser asks people whether to leave. It is added when a change starts waiting and removed when it is saved or discarded. That happens in the event handlers, so the page needs no effect. Adding the same function twice adds it once.
 
-**8. Store what arrives.** The route checks the id and repairs the body with `coerceDoc` before it is stored, in <Lines example='save-and-load' file='app/api/diagrams/[id]/route.ts' mark='route' />.
 
 ## Check it works
 
-1. Start your app with `npm run dev` and open `/diagrams` at the address it prints. It lists `order-flow`.
+1. Start your server, then your app with `npm run dev`, and open the address it prints. It lists `order-flow`.
 2. Open it, and drag a stage. The bar says "Saving…", then "Saved".
 3. Reload. The stage is where you left it.
-4. Open `/diagrams/plan`. An empty diagram opens. Draw something in it, then open `/diagrams` again. It lists both.
+4. Press All diagrams, type `plan` in New diagram and press Open. An empty diagram opens. Draw something in it, then press All diagrams. It lists both.
 5. Stop your server, drag a stage, and wait. The bar says "Not saved". Close the tab and the browser asks whether to leave. Start the server again and press Try again. The bar says "Saved".
 
 ## If it does not work
 
-- **The build stops with "Next.js encountered uncached or runtime data during prerendering".** A page reads the store or its `params` outside `Suspense`. Keep the read in a component of its own inside `Suspense`, as both pages here do.
-- **The bar says "Not saved" at once.** The route answered with an error. Look at your server's log. On a host with no disk, replace `lib/diagram-store.ts` with your database.
+- **The page is blank, and the browser's console says "/api/diagrams could not be read".** The request did not reach your server, or it answered with an error. In development, check the proxy in `vite.config.ts` and that your server is running.
+- **The bar says "Not saved" at once.** Your server answered the save with an error. Look at its log. On a host with no disk, replace `server/diagram-store.ts` with your database.
+- **Going back to a diagram shows it as it was before your changes.** The request for it was made once and kept. Make a new request each time it is opened, as `open` does.
+
+## On a server
+
+Your server answers three requests with the functions in `server/diagrams.ts`. Each takes a web `Request` and gives back a `Response`, so any server that hands you a web request runs them as they are.
+
+`list`, in <Lines example='save-and-load-server' file='server/diagrams.ts' mark='list' />, answers `GET /api/diagrams` with the ids kept. `read`, in <Lines example='save-and-load-server' file='server/diagrams.ts' mark='read' />, answers `GET /api/diagrams/<id>` with one diagram. `save`, in <Lines example='save-and-load-server' file='server/diagrams.ts' mark='save' />, answers `PUT /api/diagrams/<id>`: it checks the id and repairs the body with `coerceDoc` before it is stored. Each reads the id from the end of the address.
+
+<Example name='save-and-load-server' />
+
+`server/diagram-store.ts` keeps each diagram under its id, as a JSON file in `.data/diagrams`. It stands in for your database. Keep its three functions and what they take, in <Lines example='save-and-load-server' file='server/diagram-store.ts' mark='list' /> and <Lines example='save-and-load-server' file='server/diagram-store.ts' mark='read' />, and `server/diagrams.ts` stays as it is. Here an id becomes a file name, so `isDiagramId` lets only plain ids through.
+
+## In Next.js
+
+In a Next.js app each diagram gets its own address, such as `/diagrams/order-flow`, and its page reads it on your server before the editor starts. These pages take the place of `src/App.tsx`. The list page reads the ids and links to each. The editor page reads the diagram for the id in its address, in <Lines example='save-and-load-next' file='src/app/diagrams/[id]/page.tsx' mark='load' />. `connection()` makes Next.js read it again on every visit, and `notFound()` answers an id the store refuses. The two route files answer the requests with the same functions, in <Lines example='save-and-load-next' file='src/app/api/diagrams/[id]/route.ts' mark='route' />, so there is no proxy to set.
+
+<Example name='save-and-load-next' />
+
+`src/diagram-editor.tsx` and the two files under `server/` stay as they are. If the build stops with "Next.js encountered uncached or runtime data during prerendering", a page reads the store or its `params` outside `Suspense`. Keep the read in a component of its own inside `Suspense`, as both pages here do.
 
 ## Options
 
@@ -74,8 +100,15 @@ Four files are new: the list at `app/diagrams/page.tsx`, the editor page and its
 ## What this does not do
 
 - It does not handle two people editing one diagram at once. The last save wins.
-- It does not check who may save. Add your own check to the route before `writeDiagram`.
+- It does not check who may save. Add your own check to `save` before `writeDiagram`.
+- It does not put the id in the address in a Vite app. A router of your choice does, and `open` stays the same.
 - A line left to the editor's routing is routed again when the diagram opens, so it may come back a little different from how it was drawn. Stages, and lines with their bends saved, come back exactly.
+
+## You now have
+
+- `src/App.tsx`, which lists the diagrams on your server and opens one.
+- `src/diagram-editor.tsx`, an editor that saves, says whether it saved, and offers to try again.
+- `server/diagrams.ts`, which lists, reads and stores diagrams by id.
 
 ## Reference used
 

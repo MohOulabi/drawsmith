@@ -9,7 +9,7 @@ import {
   moveBy,
 } from '@drawsmith/core/edit';
 import { fromMermaid } from '@drawsmith/core/mermaid';
-import { createTheme } from '@drawsmith/core/svg';
+import { createTheme } from '@drawsmith/core/theme';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { attachClipboard } from '../clipboard';
 import { DEFAULT_LABELS } from '../labels';
@@ -1150,6 +1150,26 @@ describe('teardown', () => {
     expect(store.getState().doc).toBe(doc);
     expect(svg.hasAttribute('tabindex')).toBe(false);
     removed.mockRestore();
+  });
+
+  it('sizes an element given no size as a canvas given none, and gives it back', () => {
+    const store = createDiagramStore({ doc: DOC });
+    const bare = createEditor(svg, { store, worker: false });
+    expect(svg.getAttribute('width')).toBe('100%');
+    expect(svg.getAttribute('height')).toBe('480');
+    bare.destroy();
+    expect(svg.hasAttribute('width')).toBe(false);
+    expect(svg.hasAttribute('height')).toBe(false);
+    // A side the host sizes, in an attribute or its own style, is its own.
+    svg.setAttribute('width', '640');
+    svg.style.height = '300px';
+    const sized = createEditor(svg, { store, worker: false });
+    expect(svg.getAttribute('width')).toBe('640');
+    expect(svg.hasAttribute('height')).toBe(false);
+    sized.destroy();
+    expect(svg.getAttribute('width')).toBe('640');
+    svg.removeAttribute('width');
+    svg.style.height = '';
   });
 
   it('takes back a drag still going', async () => {

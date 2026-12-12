@@ -23,6 +23,7 @@ import type {
   TextRun,
 } from '../../model/types';
 import type { DefaultLayout } from '../../parts/layouts';
+import { registryOf } from '../../shapes/given';
 import type { ShapeRegistry } from '../../shapes/registry';
 import { minSizeOf } from '../../shapes/registry';
 import type { ShapeBox, ShapeDefinition } from '../../shapes/types';
@@ -230,8 +231,11 @@ type FontNote = Measured['notes'][number];
 
 /** What sizing reads besides the document. */
 export interface MeasureOptions {
-  /** The shapes the document is drawn with. */
-  shapes: ShapeRegistry;
+  /** The shapes the document is drawn with: a registry from
+   *  `shapeRegistry`, or the host's list of definitions, which is made
+   *  into one (once per array). A list that cannot be used throws a
+   *  `DefinitionsError`. */
+  shapes: ShapeRegistry | readonly ShapeDefinition[];
   /** Measures text. Pass the table measurer from `@drawsmith/core/text` for
    *  sizes that are the same in every engine. */
   measurer: TextMeasurer;
@@ -1209,7 +1213,7 @@ export function measure(given: DiagramDoc, options: MeasureOptions): Measured {
   const theme = options.theme ?? DEFAULT_THEME;
   const ctx: Ctx = {
     doc,
-    shapes: options.shapes,
+    shapes: registryOf(options.shapes),
     measurer: remember(fontMeasurer(options.measurer, theme)),
     theme,
     font: defaultFont(theme),
@@ -1540,6 +1544,7 @@ function fontReport(
   for (const [name, { key, ids }] of missing)
     notes.push({
       code: 'font-not-measured',
+      severity: 'warning',
       message: key
         ? `No face was given to measure the ${name} font (${idList(ids)}), so its text is drawn in the default font, as it was measured.`
         : `No face was given to measure "${name}" (${idList(ids)}), so its text was measured with the default font: it is drawn in "${name}" where the reader has that font, and may not fit its box there, and in the default font where not.`,
@@ -1548,6 +1553,7 @@ function fontReport(
   for (const [face, ids] of faceless)
     notes.push({
       code: 'font-face-missing',
+      severity: 'warning',
       message: `${face} (${idList(ids)}).`,
       id: ids[0] as Id,
     });

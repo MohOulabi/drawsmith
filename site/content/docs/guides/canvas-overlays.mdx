@@ -1,0 +1,72 @@
+---
+title: Restyle the canvas's handles and outlines
+description: Draw the resize handles, connection points and other marks the canvas puts over the diagram your own way, give them a class, or take one away, while the press and the keys stay the editor's.
+layer: react
+hosts: [react]
+---
+
+By the end of this page your editor's resize handles are small rounded squares that fill when the pointer is on them, its connection points are arrows pointing out of each side, and it shows no turn handle.
+
+## Is this the one you want?
+
+- **Use this** for the marks the canvas draws over the diagram while people edit: the selection's outline, the handles, the connection points, the guides and the rest.
+- **The diagram's own colours and corners?** [Colours, dark mode and your brand](/docs/guides/theme).
+- **A part of your own beside the selection, such as a toolbar?** [Toolbars and cards that follow the selection](/docs/guides/floating).
+- **People should not turn stages at all?** `abilities={{ rotate: false }}` takes the turn away everywhere ([Limit what people can change](/docs/guides/permissions)). Taking away its handle, as here, leaves the commands for a control of yours.
+
+## What you need
+
+- An editor built from `EditorRoot` and `Canvas`, as in [Build your own editor](/docs/guides/own-editor).
+- Nothing new to install.
+
+## The example
+
+<Example name='canvas-overlays' />
+
+Only `src/order-editor.tsx` changes.
+
+## Steps
+
+**1. Put the overlay's component inside the canvas.** Each mark the canvas draws over the diagram has a component of `Canvas` that goes inside `<Canvas>`: `Selection` for the outline, `ResizeHandles`, `ConnectPoints` and the rest, each read on `Canvas` as the example does. A canvas with none of them looks as it always did.
+
+**2. Draw each item yourself.** Give the component a function as its child. It gets one item at a time and gives back what to draw, in <Lines example='canvas-overlays' file='src/order-editor.tsx' mark='handles' />. A handle is drawn about its own middle, in screen pixels, so it keeps its size at every zoom. The canvas puts it in place, finds the press on it, and keeps its keys and what a screen reader hears. The item says its state: `hovered`, `pressed`, and `touch` when the last pointer was a finger.
+
+**3. Keep the editor's look where you want it.** `item.default` is the editor's own drawing of that item. The connection points in <Lines example='canvas-overlays' file='src/order-editor.tsx' mark='points' /> are arrows on the four sides and the editor's own dots on any port a shape of yours names.
+
+**4. Take one away.** `show={false}` removes an overlay, in <Lines example='canvas-overlays' file='src/order-editor.tsx' mark='off' />. It is not drawn and takes no press. Here the turn handle goes, while a control of yours can still turn a stage through the commands.
+
+## Check it works
+
+1. Start your app with `npm run dev`, open the address it prints and click a stage. Its resize handles are rounded squares, and there is no turn handle above it.
+2. Point at a handle. It fills with the selection's colour.
+3. Drag a square. The stage resizes as it would with the editor's own handles, and snaps the same way.
+4. Point at another stage. Arrows point out of its four sides. Drag from one to a third stage, and a line is drawn.
+
+## If it does not work
+
+- **Your handles are drawn far from the stage.** A handle is drawn about its own middle. Draw it round 0, 0, as the squares are, not at the item's `x` and `y`.
+- **Your drawing does not change on hover.** The function must read the state from the item it is given each time, as `handle.hovered` is read here.
+
+## Options
+
+- **A class.** Every component takes `className`, put on everything that overlay draws. Every item drawn carries `data-drawsmith-overlay` with the overlay's name and `data-drawsmith-state` with words such as `hovered` and `pressed`, so a stylesheet of yours reaches it as well.
+- **Boxes and lines.** An outline, the marquee and a region's frame are drawn in the diagram's units, not in screen pixels. Divide a stroke width by `item.zoom` to keep it the same on screen.
+- **Every overlay.** `Selection`, `SelectedRow`, `Marquee`, `Guides`, `ResizeHandles`, `RotateHandle`, `LineHandles`, `ConnectPoints`, `ConnectPreview`, `DropMarks`, `Regions`, `KindHandles`, `Hint` and `HoldRing` take a function, and so does the ghost drawn while a node is placed. The text field and the status line only show, hide and take a class ([every component](/docs/reference/react-edit/canvas#OverlayComponents)).
+- **No marks round a region.** `Regions` with `show={false}` draws no line and no chip round a mind map or a sequence diagram on a free canvas. People still reach the region with Escape from something inside it, or from the element list.
+- **The ready-made editor.** `Editor` takes `overlays`, with the same names, to turn each one off.
+- **With no framework.** `createEditor` takes `overlays` to turn each off, and `drawOverlays` from `@drawsmith/dom/overlay/draw` takes looks of your own ([An editor without React](/docs/guides/no-react)).
+
+## What this does not do
+
+- It changes how a mark looks, not where it is or what a press on it does. To start one of the canvas's own drags from an element of yours, use `useCanvasControls` ([Toolbars and cards that follow the selection](/docs/guides/floating)).
+- It does not change the diagram's own drawing. For that, see [Colours, dark mode and your brand](/docs/guides/theme) and [Shapes of your own](/docs/guides/custom-shapes).
+
+## Reference used
+
+- [`OverlayComponents`](/docs/reference/react-edit/canvas#OverlayComponents), every component, and [`OverlayProps`](/docs/reference/react-edit/canvas#OverlayProps)
+- [`ResizeHandleItem`](/docs/reference/react-edit/canvas#ResizeHandleItem) and [`ConnectPointItem`](/docs/reference/react-edit/canvas#ConnectPointItem), what each item gives
+
+## Next
+
+- **A toolbar of your own above the selection:** [Toolbars and cards that follow the selection](/docs/guides/floating).
+- **Change how hands work on the canvas:** [Write an editor extension](/docs/guides/extensions).

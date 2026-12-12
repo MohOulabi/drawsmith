@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { createTheme } from '@drawsmith/core/svg';
+import { createTheme } from '@drawsmith/core/theme';
 import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { Diagram } from '../diagram/diagram';
@@ -50,12 +50,12 @@ describe('drawing on a server', () => {
       nodes: ['h', 'a', 'b', 'c'].map(id => ({ id, label: id })),
       edges: ['a', 'b', 'c'].map(id => ({ id: `e${id}`, from: 'h', to: id })),
     };
-    const p = await prepareDiagram({ doc }, { stackLeaves: 2 });
+    const p = await prepareDiagram({ doc }, { stackLeavesOver: 2 });
     expect(p.key).toBe(inputFingerprint(undefined, doc, undefined, 2));
     expect(p.key).not.toBe(inputFingerprint(undefined, doc));
     // Shown at once by a viewer given the same number, not by another.
     const same = renderToString(
-      <Diagram doc={doc} stackLeaves={2} prepared={p} />
+      <Diagram doc={doc} stackLeavesOver={2} prepared={p} />
     );
     expect(same).toContain('data-drawsmith-status="ok"');
     const other = renderToString(<Diagram doc={doc} prepared={p} />);

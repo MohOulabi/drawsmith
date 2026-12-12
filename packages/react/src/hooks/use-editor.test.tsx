@@ -8,7 +8,7 @@ import {
   withCorners,
 } from '@drawsmith/core';
 import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
-import { createTheme } from '@drawsmith/core/svg';
+import { createTheme } from '@drawsmith/core/theme';
 import type { Viewport } from '@drawsmith/dom';
 import type { ContextMenuRequest, EditorSession } from '@drawsmith/dom/edit';
 import {
@@ -22,13 +22,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Canvas } from '../canvas';
 import { EditorRoot } from '../parts';
 import {
+  type CanvasControlsValue,
   type ContextMenuValue,
-  type EditorValue,
   type NewNodeRequestValue,
   type PlaceValue,
   type ToolValue,
+  useCanvasControls,
   useContextMenu,
-  useEditor,
   useEditorSession,
   useNewNodeRequest,
   usePlace,
@@ -57,7 +57,7 @@ const seen: {
   ask?: NewNodeRequestValue;
   view?: ViewportValue;
   shapes?: readonly ShapeOption[];
-  takeover?: EditorValue;
+  takeover?: CanvasControlsValue;
 } = {};
 
 function Editor_() {
@@ -202,7 +202,7 @@ describe('usePlace', () => {
 
 /** A resize knob of the host's own, outside the canvas. */
 function Knob() {
-  const editor = useEditor();
+  const editor = useCanvasControls();
   seen.takeover = editor;
   return (
     <button
@@ -213,7 +213,7 @@ function Knob() {
   );
 }
 
-describe('useEditor', () => {
+describe('useCanvasControls', () => {
   it("starts the canvas's resize from a host's element", async () => {
     const { container, getByTestId, store } = setup(
       <>

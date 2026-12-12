@@ -110,8 +110,11 @@ export class StyleText {
     return this;
   }
 
-  has(key: string): boolean {
-    return this.values.has(key);
+  /** Whether `key` is set, and to `value` when one is given. */
+  has(key: string, value?: string): boolean {
+    return value === undefined
+      ? this.values.has(key)
+      : this.values.get(key) === value;
   }
 
   toString(): string {

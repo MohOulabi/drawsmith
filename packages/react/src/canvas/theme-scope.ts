@@ -5,7 +5,7 @@ import {
   fontSetTheme,
   scopedThemeCss,
   type Theme,
-} from '@drawsmith/core/svg';
+} from '@drawsmith/core/theme';
 import { themeScope, viewerThemeKey } from '@drawsmith/react';
 import { useMemo } from 'react';
 

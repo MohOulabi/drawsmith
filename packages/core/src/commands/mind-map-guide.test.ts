@@ -11,7 +11,7 @@ const PAGE = readText(
   here('../../../../site/content/docs/guides/mind-maps.mdx')
 );
 const EXAMPLE = readText(
-  here('../../../../site/examples/type-mind-map/app/page.tsx')
+  here('../../../../site/examples/type-mind-map/src/App.tsx')
 );
 
 /** The Mermaid the example draws: its template string. */

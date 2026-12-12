@@ -1,6 +1,7 @@
 ---
 title: Export SVG and PNG in the browser
 description: Let people choose the size, the colours and the background of a picture, export only what they selected, and know what a PNG keeps of what they see.
+hosts: [react]
 ---
 
 By the end of this page your editor has an export panel: people choose the scale, light or dark colours and the background, tick "Only the selection", and download the picture as PNG or SVG.
@@ -13,9 +14,12 @@ By the end of this page your editor has an export panel: people choose the scale
 - **A PDF?** [Export a PDF](/docs/guides/export-pdf).
 - **Using the ready-made editor?** Its export dialog has these choices already. [Add export formats to the editor](/docs/guides/editor-export) adds PNG to it.
 
+Everything here runs in the browser, so no server is needed.
+
 ## What you need
 
-- An app with an editor, as in [Let people edit it](/docs/learn/edit): `EditorRoot` and `Canvas` from `@drawsmith/react/edit`.
+- An app with an editor, as in [Let people edit it](/docs/learn/edit): a React app made with Vite, with `EditorRoot` and `Canvas` from `@drawsmith/react/edit`.
+- Using Next.js? [The same app in Next.js](/docs/learn/nextjs) shows where its page file and stylesheets go. The panel's files stay as they are.
 
 ## Install
 
@@ -29,30 +33,30 @@ You have it already if you followed [Export a picture](/docs/learn/export).
 
 <Example name='export-choices' />
 
-`app/export/export-panel.tsx` is the panel. It reads the editor, so it goes inside `EditorRoot`, as `picture-editor.tsx` shows. In your own editor, put it where the download buttons from [Export a picture](/docs/learn/export) were.
+`src/export-panel.tsx` is the panel. It reads the editor, so it goes inside `EditorRoot`, as `src/picture-editor.tsx` shows. `src/App.tsx` opens the editor with the order flow from `src/order-flow.json`. In your own editor, put the panel where the download buttons from [Export a picture](/docs/learn/export) were.
 
 ## Steps
 
-**1. Take the picture, or only the selection.** `getScene()` gives the picture on the canvas now. With "Only the selection" ticked, `selectionScene` cuts it down to the selected elements with a margin round them, in <Lines example='export-choices' file='app/export/export-panel.tsx' mark='picture' />. A selected frame brings what is inside it. A line comes along when both its ends are selected, or when it is selected itself. With nothing drawn in the selection, it gives `null`, and the panel says to select something.
+**1. Take the picture, or only the selection.** `getScene()` gives the picture on the canvas now. With "Only the selection" ticked, `selectionScene` cuts it down to the selected elements with a margin round them, in <Lines example='export-choices' file='src/export-panel.tsx' mark='picture' />. A selected frame brings what is inside it. A line comes along when both its ends are selected, or when it is selected itself. With nothing drawn in the selection, it gives `null`, and the panel says to select something.
 
-**2. Say what the background is.** `background` takes `true` for the diagram's own ground, `false` for none, so the PNG has a see-through ground, or any CSS colour, in <Lines example='export-choices' file='app/export/export-panel.tsx' mark='grounds' />.
+**2. Say what the background is.** `background` takes `true` for the diagram's own ground, `false` for none, so the PNG has a see-through ground, or any CSS colour, in <Lines example='export-choices' file='src/export-panel.tsx' mark='grounds' />.
 
-**3. Draw the PNG.** `renderPng` from `@drawsmith/export/browser` draws the SVG into an image in the browser and gives a PNG `Blob`, in <Lines example='export-choices' file='app/export/export-panel.tsx' mark='png' />. `scale` is pixels per unit of the diagram, so 2 is twice the size on screen. `colors` is `light` or `dark`, whatever the page shows. It throws when the picture would pass 40 million pixels or 16,384 on a side, so the click catches that and says so. The PNG is also shown under the buttons, on a checked pattern where its ground is see-through.
+**3. Draw the PNG.** `renderPng` from `@drawsmith/export/browser` draws the SVG into an image in the browser and gives a PNG `Blob`, in <Lines example='export-choices' file='src/export-panel.tsx' mark='png' />. `scale` is pixels per unit of the diagram, so 2 is twice the size on screen. `colors` is `light` or `dark`, whatever the page shows. It throws when the picture would pass 40 million pixels or 16,384 on a side, so the click catches that and says so. The PNG is also shown under the buttons, on a checked pattern where its ground is see-through.
 
-**4. Write the SVG with the same choices.** `flattenSvg` from `@drawsmith/export` turns the SVG into a plain one, in <Lines example='export-choices' file='app/export/export-panel.tsx' mark='svg' />. Every theme variable and `color-mix()` is worked out to a colour, the stylesheet and classes are left out, the bundled family is named with a face for every weight, and right to left lines are anchored so any renderer draws them. It takes the same `colors` and `background`, so the SVG looks as the PNG does in any program that opens it. It is a string in and a string out, with the same bytes in Node, Bun and browsers. The flat SVG keeps a node's link and every opacity.
+**4. Write the SVG with the same choices.** `flattenSvg` from `@drawsmith/export` turns the SVG into a plain one, in <Lines example='export-choices' file='src/export-panel.tsx' mark='svg' />. Every theme variable and `color-mix()` is worked out to a colour, the stylesheet and classes are left out, the bundled family is named with a face for every weight, and right to left lines are anchored so any renderer draws them. It takes the same `colors` and `background`, so the SVG looks as the PNG does in any program that opens it. It is a string in and a string out, with the same bytes in Node, Bun and browsers. The flat SVG keeps a node's link and every opacity.
 
-**5. Put the panel inside the editor.** One line inside `EditorRoot`, in <Lines example='export-choices' file='app/export/picture-editor.tsx' mark='panel' />. The canvas here has `pressToPan`, so the docs page keeps scrolling under it. An editor that fills the page drops it.
+**5. Put the panel inside the editor.** One line inside `EditorRoot`, in <Lines example='export-choices' file='src/picture-editor.tsx' mark='panel' />. The canvas here has `pressToPan`, so the docs page keeps scrolling under it. An editor that fills the page drops it.
 
 ## Check it works
 
-1. Open the page with the panel. Choose **3x**, **Dark** and **None**, and press **Download PNG**. Your browser downloads `order-flow.png` in dark colours on a see-through ground, three times the size on screen, and the line beside the buttons says "Downloaded order-flow.png" with its size. The same picture is shown under the buttons, the checked pattern showing through its ground.
+1. Run `npm run dev` and open the address it prints. Choose **3x**, **Dark** and **None**, and press **Download PNG**. Your browser downloads `order-flow.png` in dark colours on a see-through ground, three times the size on screen, and the line beside the buttons says "Downloaded order-flow.png" with its size. The same picture is shown under the buttons, the checked pattern showing through its ground.
 2. Click **Card payment**, then hold Shift and click **Order placed**. Tick **Only the selection** and press **Download PNG**. The picture under the buttons holds the two stages and the line between them.
 3. Untick it, choose **White**, and press **Download SVG**. Open `order-flow.svg` in another program. It has a white ground and the colours you chose.
 4. With **Only the selection** ticked and nothing selected, press a Download button. The panel says "Select something first."
 
 ## If it does not work
 
-- **The page could not load, or the build stopped, with "useEditorSession was called outside an EditorRoot".** Under `npm run dev` the page says "This page couldn't load", and Next.js shows the message over it and in your terminal. `npm run build` stops with the same message. The panel is beside `EditorRoot`, not inside it. Move it inside, as in step 5.
+- **The page could not load, or the build stopped, with "useEditorSession was called outside an EditorRoot".** The page is blank and the browser's console shows the message. In Next.js the page says "This page couldn't load", and `npm run build` stops with the same message. The panel is beside `EditorRoot`, not inside it. Move it inside, as in step 5.
 - **The panel says "Select something first."** "Only the selection" is ticked and nothing is selected. Click a stage first, or untick it.
 
 ## What a PNG keeps
@@ -73,6 +77,11 @@ A picture is drawn from the scene, a plain list of what to draw made from the do
 - `renderPng` from `@drawsmith/export/browser` needs a page. In a worker, at the edge or on a server, use the entries in [Export PNG on a server or at the edge](/docs/guides/export-server).
 - It draws no React content and no rule from your page's stylesheet, as [What a PNG keeps](#what-a-png-keeps) says.
 - The SVG names its fonts and does not carry them. A machine without them draws the text in another font. For a picture that looks the same everywhere, give people the PNG or a [PDF](/docs/guides/export-pdf).
+
+## You now have
+
+- `src/export-panel.tsx`, a panel with the scale, the colours, the ground and the selection, which downloads PNG and SVG.
+- `src/picture-editor.tsx`, the editor with the panel inside `EditorRoot`.
 
 ## Reference used
 

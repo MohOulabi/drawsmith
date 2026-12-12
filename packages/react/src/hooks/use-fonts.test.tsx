@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { createFontSet } from '@drawsmith/core/font-set';
-import { createTheme } from '@drawsmith/core/svg';
 import { FUSTAT_700 } from '@drawsmith/core/text/faces/700';
+import { createTheme } from '@drawsmith/core/theme';
 import { cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { withStore } from './test-root';

@@ -9,6 +9,10 @@
     "turned nodes, light, 2x": "2118x1554 ac879755224f8c49",
     "sequence spaced by hand, light, 2x": "1192x1212 a840a4d83c80aebf",
     "rich text, light, 2x": "1232x656 36f6c159710b5632",
-    "dashes and dots, light, 2x": "766x780 c6e7418c7cd46b4d"
+    "dashes and dots, light, 2x": "766x780 c6e7418c7cd46b4d",
+    "label grounds, light, 2x": "2930x346 d213a6b876dee8bb",
+    "gradients, light, 2x": "3772x348 3d1c45f05c21d44e",
+    "gradients, dark, 1x": "1886x174 08e70615ddb7f076",
+    "line jumps, light, 2x": "3360x640 f0be2fb11f85ef6a"
   }
 }

@@ -45,6 +45,7 @@ const PARTS: Record<string, SceneItem['kind']> = {
   background: 'background',
   frame: 'group',
   'frame-title': 'group',
+  rail: 'group',
   collapsed: 'group',
   band: 'node',
   stem: 'node',

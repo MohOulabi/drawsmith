@@ -47,6 +47,24 @@ const AR_ELEMENTS: ArabicForms = {
   other: '# عنصر',
 };
 
+/** Elements, as what a verb leaves out. */
+const AR_ELEMENTS_LEFT: ArabicForms = {
+  one: 'عنصرًا واحدًا',
+  two: 'عنصرين',
+  few: '# عناصر',
+  many: '# عنصرًا',
+  other: '# عنصر',
+};
+
+/** Fields, as what a verb leaves out. */
+const AR_FIELDS_LEFT: ArabicForms = {
+  one: 'حقلًا واحدًا',
+  two: 'حقلين',
+  few: '# حقول',
+  many: '# حقلًا',
+  other: '# حقل',
+};
+
 /** Times something happens, as the subject of a sentence. */
 const AR_TIMES: ArabicForms = {
   one: 'مرة واحدة',
@@ -160,6 +178,8 @@ const IMPORT_NOTES_AR: EditorLabels['importWarningCodes'] = {
       : 'غُيّر معرّف أطول مما يسمح به المستند أو مكرر',
   'parent-cycle': () => 'يقع داخل نفسه عبر من يضمه، فقُرئ في المستوى الأعلى',
   'unsafe-link': () => 'الرابط ليس http أو https أو mailto أو نسبيًا، فتُرك',
+  'extra-links': () =>
+    'له أكثر من رابط، فصار الأول رابطه وبقيت الروابط الأخرى على كلماتها',
   'unsupported-feature': n =>
     `فيه من ${formatName(n.format)} ما لا يحمله المستند، فلم يُنقل كما هو`,
   'value-clamped': () => 'موضع أو حجم يتجاوز حدود المستند، فأُعيد إلى داخلها',
@@ -302,6 +322,10 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   addLane: 'إضافة مسار',
   laneEarlier: 'تقديم المسار خطوة',
   laneLater: 'تأخير المسار خطوة',
+  addInside: 'إضافة بداخله',
+  addNext: 'إضافة التالي',
+  turnEarlier: 'تقديم في الترتيب',
+  turnLater: 'تأخير في الترتيب',
   connectBelow: 'إضافة عقدة موصولة في الأسفل',
   searchShapes: 'ابحث عن شكل',
   noShapes: 'لا يوجد شكل بهذا الاسم.',
@@ -481,7 +505,17 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   axisH: 'H',
   outline: 'الحدّ الخارجي',
   fill: 'التعبئة',
+  gradient: 'يتدرّج إلى',
+  noGradient: 'بلا تدرّج',
+  gradientDirection: 'نحو',
+  gradientDirections: {
+    bottom: 'الأسفل',
+    right: 'اليمين',
+    top: 'الأعلى',
+    left: 'اليسار',
+  },
   textColour: 'لون النص',
+  labelFill: 'خلفية التسمية',
   opacity: 'الشفافية',
   shadow: 'الظل',
   noShadow: 'بدون',
@@ -521,6 +555,8 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   routings: { straight: 'مستقيم', orthogonal: 'بزوايا قائمة', curved: 'منحنٍ' },
   pattern: 'النمط',
   patterns: { solid: 'متّصل', dashed: 'متقطّع', dotted: 'منقّط' },
+  lineJumps: 'قفزات الخط',
+  jumpStyles: { arc: 'قوس', gap: 'فجوة', none: 'بدون' },
   startHead: 'البداية',
   endHead: 'النهاية',
   lineEnds: 'الطرفان',
@@ -708,6 +744,14 @@ export const EDITOR_LABELS_AR: EditorLabels = {
     journey: 'رحلة مستخدم',
     kanban: 'لوحة كانبان',
   },
+  mermaidTypeWhole: 'يحفظ كل ما يسعه Mermaid',
+  mermaidTypeLeaves: (elements, fields) =>
+    `يُسقط ${[
+      elements ? arabicCount(elements, AR_ELEMENTS_LEFT) : '',
+      fields ? arabicCount(fields, AR_FIELDS_LEFT) : '',
+    ]
+      .filter(Boolean)
+      .join(' و')}`,
   formatDrawio: 'ملف draw.io',
   formatSvg: 'صورة SVG',
   exportScope: 'ما الذي يُصدَّر',
@@ -757,6 +801,68 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   exportTooLarge: t =>
     `بحجم ${arabicNumber(t.scale)}× تكون الصورة ${arabicNumber(t.width)} × ${arabicNumber(t.height)} بكسل، أكثر مما تقبله هذه الصيغة (${t.side !== undefined ? `${arabicNumber(t.side)} بكسل للضلع` : `${arabicNumber(t.limit)} بكسل`}). ${t.fits !== null ? `تتسع بحجم ${arabicNumber(t.fits)}×.` : 'لا تتسع بأي حجم: صدّر جزءًا محدَّدًا، أو SVG.'}`,
   close: 'إغلاق',
+  shortcuts: 'اختصارات لوحة المفاتيح',
+  shortcutsDescription:
+    'ما يفعله كل مفتاح في هذا المحرر. المفتاح الذي لا يفعل شيئًا حيث التحديد الآن يظهر باهتًا.',
+  shortcutsFilter: 'تصفية الاختصارات',
+  shortcutsFilterPlaceholder: 'صفِّ بالاسم أو بالمفتاح',
+  shortcutsNone: typed => `لا يطابق أي اختصار «${typed}».`,
+  shortcutsFound: n =>
+    arabicCount(n, {
+      one: 'اختصار واحد',
+      two: 'اختصاران',
+      few: '# اختصارات',
+      many: '# اختصارًا',
+      other: '# اختصار',
+    }),
+  shortcutsNotHere: 'لا يفعل شيئًا هنا الآن',
+  shortcutsOr: 'أو',
+  shortcutGroups: {
+    general: 'عام',
+    edit: 'التحرير',
+    select: 'التحديد',
+    arrange: 'النقل والحجم',
+    lines: 'الخطوط',
+    tools: 'الأدوات',
+    view: 'العرض',
+    rows: 'صفوف الجدول',
+  },
+  shortcutsOfKind: kind => `مفاتيح ${kind}`,
+  keyNames: {
+    Control: 'كنترول',
+    Command: 'كوماند',
+    Option: 'أوبشن',
+    Alt: 'ألت',
+    Shift: 'شيفت',
+    Meta: 'ميتا',
+    ArrowLeft: 'سهم اليسار',
+    ArrowRight: 'سهم اليمين',
+    ArrowUp: 'سهم الأعلى',
+    ArrowDown: 'سهم الأسفل',
+    Enter: 'إدخال',
+    Escape: 'هروب',
+    Delete: 'حذف',
+    Backspace: 'مسح للخلف',
+    Tab: 'جدولة',
+    Space: 'مسافة',
+    ContextMenu: 'مفتاح القائمة',
+    '[': 'قوس مربع أيسر',
+    ']': 'قوس مربع أيمن',
+    '.': 'نقطة',
+    ',': 'فاصلة',
+    '?': 'علامة استفهام',
+    '/': 'شرطة مائلة',
+  },
+  keyActions: {
+    commandPalette: 'فتح لوحة الأوامر',
+    find: 'البحث في العناصر',
+    shortcuts: 'عرض اختصارات لوحة المفاتيح',
+    contextMenu: 'فتح القائمة',
+    fit: 'ملاءمة العرض',
+    nextRegion: 'الانتقال إلى الجزء التالي من المحرر',
+    previousRegion: 'الانتقال إلى الجزء السابق من المحرر',
+    focusFloating: 'الانتقال إلى الشريط بجانب التحديد',
+  },
   import: 'استيراد',
   importTitle: 'استيراد مخطط',
   importDescription:
@@ -884,6 +990,7 @@ export const EDITOR_LABELS_AR: EditorLabels = {
   elementCard: name => `عن ${name}`,
   nothingToArrange:
     'التخطيط أو الأعمدة المرتّبة تضع كل شيء هنا في مكانه، فلا شيء يُرتَّب.',
+  lanesKept: 'المسارات موضوعة يدويًا، فيتركها الترتيب والتخطيط التلقائي كما هي.',
   pages: 'الصفحات',
   pageName: n => `الصفحة ${arabicNumber(n)}`,
   pageTab: (at, count) => `${arabicNumber(at)} من ${arabicNumber(count)}`,

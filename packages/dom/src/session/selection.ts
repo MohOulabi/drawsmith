@@ -5,18 +5,23 @@
 // inside an entered group the child holding it); these functions only
 // decide when to ask it.
 
-import type { DiagramDoc, DiagramGroup, Id, Point } from '@drawsmith/core';
+import type {
+  DiagramDoc,
+  DiagramGroup,
+  Id,
+  Point,
+  RowRef,
+} from '@drawsmith/core';
 import type { ElementRef } from '@drawsmith/core/diagram-index';
 import {
-  ancestors,
-  childrenOf,
-  lookup,
-  type RowRef,
-  unitOf,
-} from '@drawsmith/core/edit';
-import { readRows, regionOf, seatsMembers, stackOf } from '@drawsmith/core/svg';
+  readRows,
+  regionOf,
+  seatsMembers,
+  stackOf,
+} from '@drawsmith/core/document';
+import { ancestors, childrenOf, lookup, unitOf } from '@drawsmith/core/edit';
 import {
-  countKinds,
+  countElements,
   DEFAULT_LABELS,
   type Labels,
   regionWords,
@@ -248,7 +253,7 @@ export function describeSelection(
       : only?.kind === 'group' && only.el.frame === false
         ? labels.groupSelected(childrenOf(doc, only.el.id).length)
         : labels.selection(
-            countKinds(selection, id => {
+            countElements(selection, id => {
               const found = lookup(doc, id);
               if (found?.kind !== 'group') return found?.kind;
               return found.el.frame === false ? 'group' : 'frame';

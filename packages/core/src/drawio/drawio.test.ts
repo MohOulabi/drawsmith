@@ -252,7 +252,11 @@ describe('looks', () => {
       opacity: 0.7,
     });
     expect(codesOf(result, 'desk')).toEqual([]);
-    expect(edge(doc, 'go').style).toEqual({ opacity: 0.6 });
+    // The label's ground is the line's own.
+    expect(edge(doc, 'go').style).toEqual({
+      opacity: 0.6,
+      labelFill: '#cccccc',
+    });
     expect(codesOf(result, 'go')).toEqual([]);
     // A line has no shadow, so it is still named.
     expect(edge(doc, 'weigh').style?.opacity).toBeUndefined();
@@ -278,10 +282,14 @@ describe('looks', () => {
       result.warnings
         .filter(w => w.id === id)
         .map(w => [w.code, w.message.slice(w.message.indexOf(': ') + 2)]);
+    // A fill that fades into a second colour is the node's own.
     for (const id of ['plan', 'shop', 'think'])
-      expect(said(id), id).toEqual([
-        ['style-dropped', 'the gradient is not carried.'],
-      ]);
+      expect(said(id), id).toEqual([]);
+    expect(node(result.doc, 'plan').style).toMatchObject({
+      fill: '#dae8fc',
+      gradient: '#7ea6e0',
+    });
+    expect(node(result.doc, 'plan').style?.gradientDirection).toBeUndefined();
     // draw.io's italic is the style's own now
     expect(said('aside')).toEqual([]);
     expect(node(result.doc, 'aside').style?.italic).toBe(true);
@@ -291,6 +299,47 @@ describe('looks', () => {
     expect(result.warnings.some(w => /Recursive|font/i.test(w.message))).toBe(
       false
     );
+  });
+
+  it('reads each way a fill fades, and names what it cannot keep', async () => {
+    const result = await readOk('gradients.drawio');
+    const { doc } = result;
+    const said = (id: string) =>
+      result.warnings
+        .filter(w => w.id === id)
+        .map(w => w.message.slice(w.message.indexOf(': ') + 2));
+    expect(node(doc, 'down').style).toMatchObject({
+      fill: '#dae8fc',
+      gradient: '#7ea6e0',
+    });
+    expect(node(doc, 'down').style?.gradientDirection).toBeUndefined();
+    expect(node(doc, 'up').style?.gradientDirection).toBe('top');
+    expect(node(doc, 'across').style?.gradientDirection).toBe('right');
+    expect(node(doc, 'back').style?.gradientDirection).toBe('left');
+    // The fill's opacity is the second colour's too.
+    expect(node(doc, 'see-through').style).toMatchObject({
+      fill: '#d5e8d480',
+      gradient: '#97d07780',
+    });
+    // Nothing filled, nothing faded.
+    expect(node(doc, 'bare').style?.gradient).toBeUndefined();
+    for (const id of ['down', 'up', 'across', 'back', 'see-through', 'bare'])
+      expect(said(id), id).toEqual([]);
+    // A round gradient is drawn top to bottom and named.
+    expect(node(doc, 'round').style?.gradient).toBe('#ffd966');
+    expect(said('round')).toEqual(['gradientDirection=radial is not carried.']);
+    // A plain container fades; a swimlane's band and a line do not.
+    expect(doc.groups?.find(g => g.id === 'box')?.style).toMatchObject({
+      fill: '#f5f5f5',
+      gradient: '#b3b3b3',
+      gradientDirection: 'right',
+    });
+    expect(said('box')).toEqual([]);
+    expect(
+      doc.groups?.find(g => g.id === 'lane')?.style?.gradient
+    ).toBeUndefined();
+    expect(said('lane')).toEqual(['the gradient is not carried.']);
+    expect(said('line')).toEqual(['the gradient is not carried.']);
   });
 
   it('reads a group of draw.io round the whole page as a plain group that is not drawn', async () => {
@@ -476,6 +525,20 @@ describe('HTML labels', () => {
     expect(codesOf(result, 'docs')).toEqual(['unsupported-feature']);
     expect(node(doc, 'bad-link').link).toBeUndefined();
     expect(codesOf(result, 'bad-link')).toEqual(['unsafe-link']);
+  });
+
+  it('gives a node the first link of its label and says of the others', async () => {
+    const value =
+      '&lt;a href=&quot;https://example.com/a&quot;&gt;A&lt;/a&gt; or &lt;a href=&quot;https://example.com/b&quot;&gt;B&lt;/a&gt;';
+    const result = (await read(
+      `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="two" value="${value}" style="html=1;" vertex="1" parent="1"><mxGeometry width="80" height="40" as="geometry"/></mxCell></root></mxGraphModel>`
+    )) as DrawioImported;
+    expect(node(result.doc, 'two').link).toBe('https://example.com/a');
+    expect(node(result.doc, 'two').labelRuns).toEqual([
+      { text: 'A or ' },
+      { text: 'B', link: 'https://example.com/b' },
+    ]);
+    expect(codesOf(result, 'two')).toEqual(['extra-links']);
   });
 });
 

@@ -7,6 +7,7 @@ import { mdxComponents } from '~/components/mdx';
 import { Forward, movedMetadata } from '~/components/moved';
 import { PageMenu } from '~/components/page-menu';
 import { OnThisPage, PageAnchors } from '~/components/toc';
+import { isHidden } from '~/lib/hidden';
 import { markdownUrl } from '~/lib/markdown/address';
 import { MOVED, movedFrom } from '~/lib/moved';
 import { neighboursOf, placeOf } from '~/lib/nav';
@@ -49,7 +50,7 @@ function facts(page: DocsPage): { label: string; value: ReactNode }[] {
   if (page.data.runs) out.push({ label: 'Runs', value: page.data.runs });
   out.push({
     label: 'Status',
-    value: <Link href='/docs/learn/stability'>Beta, before 1.0</Link>,
+    value: 'Beta, before 1.0',
   });
   out.push({ label: 'Licence', value: 'MIT' });
   return out;
@@ -177,6 +178,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: page.data.title,
     description: page.data.description,
+    robots: isHidden(page.url) ? { index: false, follow: false } : undefined,
     alternates: {
       canonical: page.url,
       // The page as Markdown, for a reader that wants the text alone.

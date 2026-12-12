@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 import type { DiagramDoc, Id } from '@drawsmith/core';
 import type { DiagramStore } from '@drawsmith/core/edit';
-import { fromMermaid } from '@drawsmith/core/mermaid';
 import {
   mergeArriving,
   type StreamBase,
   startBase,
   tookPlaces,
-} from '@drawsmith/core/stream';
+} from '@drawsmith/core/internal/stream';
+import { fromMermaid } from '@drawsmith/core/mermaid';
 import { describe, expect, it, vi } from 'vitest';
 import type { EditorSession } from '../session/session';
 import { setUpSessions } from '../session/test-session';

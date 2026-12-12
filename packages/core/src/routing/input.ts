@@ -69,9 +69,11 @@ import {
   type RouteInput,
   type RouterOptions,
 } from '../router';
+import { registryOf } from '../shapes/given';
 import { DEFAULT_STROKE, headsOf, headWidth } from '../shapes/heads';
 import { distanceToOutline, type OutlinePolygon } from '../shapes/outline';
 import { type ShapeRegistry, shapeRegistry } from '../shapes/registry';
+import type { ShapeDefinition } from '../shapes/types';
 import { roundPx } from '../text/rules';
 import { type Branch, branchBetween, trimInside } from './branch';
 import { busesOf, busRuns, type EdgeBuses } from './bus';
@@ -112,8 +114,11 @@ export type RoutingSizes = Pick<Sizes, 'edgeLabels' | 'groupTitles'> &
 
 /** Options for routing a document. All optional. */
 export interface RoutingOptions {
-  /** Where node shapes are looked up. Absent: the built-ins. */
-  shapes?: ShapeRegistry;
+  /** Where node shapes are looked up: a registry from `shapeRegistry`, or
+   *  the host's list of definitions, made into one (once per array).
+   *  Absent: the built-ins. A list that cannot be used throws a
+   *  `DefinitionsError`. */
+  shapes?: ShapeRegistry | readonly ShapeDefinition[] | undefined;
   /** Tuning passed to the router. Absent: its defaults, with the corner
    *  radius the scene draws. */
   router?: RouterOptions;
@@ -289,7 +294,7 @@ export class DocRouting {
     doc = laidOutAs(doc, options);
     this.doc = doc;
     this.clearFrames = options.clearFrames === true;
-    this.shapes = options.shapes ?? shapeRegistry();
+    this.shapes = registryOf(options.shapes);
     this.options = {
       cornerRadius: ROUTER_DEFAULTS.cornerRadius,
       ...options.router,

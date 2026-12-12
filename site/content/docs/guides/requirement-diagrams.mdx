@@ -1,6 +1,7 @@
 ---
 title: Requirement diagrams
 description: Draw what a system must do and what meets, checks or refines each need, from a few lines of text, and edit it as an ordinary diagram.
+hosts: [react]
 ---
 
 By the end of this page your app shows the needs of a password reset as a requirement diagram. It has two requirements, the service that meets the first, the test that checks it, and the need that refines it.
@@ -14,7 +15,9 @@ A requirement diagram shows what a system must do and what meets, checks or refi
 
 ## What you need
 
-The app from [Show a diagram](/docs/learn/show-a-diagram): `@drawsmith/react` and `@drawsmith/core` installed, and the two stylesheets in your root layout.
+The app from [Show a diagram](/docs/learn/show-a-diagram): a React app made with Vite, with `@drawsmith/react` and `@drawsmith/core` installed and the two stylesheets loaded in `src/main.tsx`.
+
+Using Next.js? The files are the same. [The same app in Next.js](/docs/learn/nextjs) says where they go.
 
 ## Install
 
@@ -24,11 +27,11 @@ Nothing new.
 
 <Example name='type-requirement' />
 
-Replace your `app/page.tsx` with the one above, or put the same lines in any page of yours.
+Replace your `src/App.tsx` with the one above.
 
 ## Steps
 
-**1. Write the needs as text.** The diagram is the text in <Lines example='type-requirement' file='app/page.tsx' mark='text' />. The first line, `requirementDiagram`, says what kind of diagram follows.
+**1. Write the needs as text.** The diagram is the text in <Lines example='type-requirement' file='src/App.tsx' mark='text' />. The first line, `requirementDiagram`, says what kind of diagram follows.
 
 `functionalRequirement reset { ... }` is a box for one need, named `reset`. Its kind is written above the name, here «Functional Requirement». The lines inside the braces are its fields. `id`, `text`, `risk` and `verifymethod` become the rows Id, Text, Risk and Verification. `risk` is low, medium or high, and `verifymethod` is analysis, inspection, test or demonstration.
 
@@ -36,7 +39,7 @@ Replace your `app/page.tsx` with the one above, or put the same lines in any pag
 
 The last three lines are the lines between the boxes. `mailer - satisfies -> reset` is a dashed line from `mailer` to `reset`, labelled «satisfies». The word in the middle is the relation, and it is one of contains, copies, derives, satisfies, verifies, refines and traces.
 
-**2. Hand the text to `Diagram`.** In <Lines example='type-requirement' file='app/page.tsx' mark='diagram' />, `Diagram` lays the boxes out in layers for you, as it lays out a class diagram. You never give a box a place.
+**2. Hand the text to `Diagram`.** In <Lines example='type-requirement' file='src/App.tsx' mark='diagram' />, `Diagram` lays the boxes out in layers for you, as it lays out a class diagram. You never give a box a place.
 
 ## Make it editable
 
@@ -44,28 +47,32 @@ Below, the same diagram opens in an editor. A requirement diagram has no editing
 
 <Example name='type-requirement-edit' />
 
-Two new files: an edit page at `app/edit/page.tsx`, and the editor it shows.
+Two files: `src/App.tsx`, which reads the text, and the editor it shows, `src/password-reset-editor.tsx`.
 
-**1. Read the text on your server.** An editor changes a document, the JSON a diagram is made of, never Mermaid text. So the edit page reads the same text with `fromMermaid` from `@drawsmith/core/mermaid`, in <Lines example='type-requirement-edit' file='app/edit/page.tsx' mark='read' />, and passes the document on when its `status` is `'ok'`. The document is plain JSON, so it travels from your server to the editor as a prop.
+**1. Read the text into a document.** An editor changes a document, the JSON a diagram is made of, never Mermaid text. So `App` reads the same text with `fromMermaid` from `@drawsmith/core/mermaid`, in <Lines example='type-requirement-edit' file='src/App.tsx' mark='read' />, and hands the document to the editor when its `status` is `'ok'`.
 
-**2. Give the document to an editor.** `EditorRoot` holds the document and the undo history, and `Canvas` draws it and takes every gesture, in <Lines example='type-requirement-edit' file='app/edit/password-reset-editor.tsx' mark='editor' />. `defaultDoc` is what it opens with. Give the canvas a height, or it is 480 pixels tall. `pressToPan` leaves the mouse wheel to your page until someone presses the canvas, and an editor that fills the page leaves it out. The toolbar sits inside `EditorRoot`, since the hooks it calls read the editor from above them.
+**2. Give the document to an editor.** `EditorRoot` holds the document and the undo history, and `Canvas` draws it and takes every gesture, in <Lines example='type-requirement-edit' file='src/password-reset-editor.tsx' mark='editor' />. `defaultDoc` is what it opens with. Give the canvas a height, or it is 480 pixels tall. `pressToPan` leaves the mouse wheel to your page until someone presses the canvas, and an editor that fills the page leaves it out. The toolbar sits inside `EditorRoot`, since the hooks it calls read the editor from above them.
 
-**3. Copy and delete with the general commands.** `useCommand` gives a command by name, with whether it can run now, in <Lines example='type-requirement-edit' file='app/edit/password-reset-editor.tsx' mark='commands' />. `duplicate` copies the selected box with every row it holds, and `deleteElements` deletes what is selected. Each button is turned off while its command cannot run, in <Lines example='type-requirement-edit' file='app/edit/password-reset-editor.tsx' mark='buttons' />. Nothing on this page is special to requirements. The same toolbar works on any diagram.
+**3. Copy and delete with the general commands.** `useCommand` gives a command by name, with whether it can run now, in <Lines example='type-requirement-edit' file='src/password-reset-editor.tsx' mark='commands' />. `duplicate` copies the selected box with every row it holds, and `deleteElements` deletes what is selected. Each button is turned off while its command cannot run, in <Lines example='type-requirement-edit' file='src/password-reset-editor.tsx' mark='buttons' />. Nothing on this page is special to requirements. The same toolbar works on any diagram.
 
 This is [Build your own editor](/docs/guides/own-editor) cut down to one diagram. [Add the ready-made editor to your app](/docs/guides/ready-made-editor) gives a whole editor in one go. In the ready-made editor people can also paste the text into **Import**.
 
 A requirement diagram is an ordinary diagram to the editor, with nothing of its own. Every general tool works on it. People move boxes, draw lines between them and change a label. The editor knows nothing of the relations. A line drawn by hand has no relation until its label names one.
 
+## The names used
+
+<Signature of='DuplicateArgs.offset' entry='@drawsmith/core/edit' />
+
 ## Check it works
 
-1. Start your app with `npm run dev` and open the page.
+1. Start your app with `npm run dev` and open the address it prints.
 2. You see four boxes. reset says «Functional Requirement» above its name, with its four rows under it.
 3. Three dashed lines run into reset, labelled «satisfies», «verifies» and «refines».
-4. Open `/edit`. Click the AUTH-5 box, then **Copy the selected box**. A copy appears and the count goes up by one. **Delete it** takes the copy away, and **Undo** brings it back.
+4. In the editor, click the AUTH-5 box, then **Copy the selected box**. A copy appears and the count goes up by one. **Delete it** takes the copy away, and **Undo** brings it back.
 
 ## If it does not work
 
-Each cause below comes with a warning that names its line. To read them, call `fromMermaid(text)` on your server and look at its `warnings`, or pass `onStateChange` to `Diagram` from a client file.
+Each cause below comes with a warning that names its line. To read them, call `fromMermaid(text)` and look at its `warnings`, or pass `onStateChange` to `Diagram`.
 
 - **A box appears with no fields, named after something you meant to declare.** A line names a box no block declares, often a typing slip. It is drawn as an element. The warning is `unknown-target`.
 - **A line has your word as its label but no relation.** The word in the middle is not a relation, such as `satisfy` for `satisfies`. It is kept as the label. The warning is `invalid-value`.

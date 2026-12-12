@@ -56,4 +56,24 @@ describe('a frame fitted while things move', () => {
       h: 48,
     });
   });
+
+  it('grows a stack read from the right to the left for its title, as layout seats it', () => {
+    const stacked = (direction?: 'RL'): DiagramDoc => ({
+      ...doc(),
+      ...(direction ? { direction } : {}),
+      groups: [{ id: 'g', label: 'Wide', layout: { name: 'stack' } }],
+    });
+    const title = [{ id: 'g', w: 400, h: 20 }];
+    const ltr = fitFrame(frameTree(stacked(), title), 'g', BOXES);
+    const rtl = fitFrame(frameTree(stacked('RL'), title), 'g', BOXES);
+    if (!ltr || !rtl) throw new Error('no frame');
+    expect(rtl.w).toBe(ltr.w);
+    expect(rtl.w).toBeGreaterThan(272);
+    expect(ltr.x).toBe(84);
+    // Its right side stays the room's width past the last member.
+    expect(rtl.x + rtl.w).toBe(356);
+    // A plain group is fitted from the left either way.
+    const plain = { ...doc(), direction: 'RL' as const };
+    expect(fitFrame(frameTree(plain, title), 'g', BOXES)?.x).toBe(84);
+  });
 });

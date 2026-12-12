@@ -16,6 +16,8 @@ export interface MeasureNote {
     | 'angle-not-drawn'
     | 'flip-not-drawn'
     | 'not-drawn';
+  /** Always `warning`: something named is not drawn as named. */
+  severity: 'warning';
   message: string;
   id?: Id;
 }
@@ -42,6 +44,7 @@ export function notDrawn(field: string, id?: Id): MeasureNote {
     id === undefined ? `The document's "${field}"` : `"${field}" on ${id}`;
   const note: MeasureNote = {
     code: 'not-drawn',
+    severity: 'warning',
     message: `${what} is read and kept, but this release does not draw it yet.`,
   };
   if (id !== undefined) note.id = id;

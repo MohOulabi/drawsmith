@@ -1,5 +1,11 @@
 import { PALETTE_KEYS } from '../model/constants';
-import type { FontKey, FontWeight, Padding, PaletteKey } from '../model/types';
+import type {
+  EdgeJumps,
+  FontKey,
+  FontWeight,
+  Padding,
+  PaletteKey,
+} from '../model/types';
 import { DEFAULT_CORNERS, type ShapeCorners } from '../shapes/corners';
 import { alphaOf, contrast, mixOklab, over } from './color';
 import type { MarkStyle } from './marks';
@@ -18,7 +24,7 @@ import type { Shadow } from './shadows';
 
 /** One mode's colours. Every value is a hex colour. */
 export interface ThemeColors {
-  /** The canvas behind everything (`--drawsmith-bg`). */
+  /** The canvas behind everything (`--drawsmith-background`). */
   background: string;
   /** The surface tints are mixed into (`--drawsmith-surface`). */
   surface: string;
@@ -39,7 +45,7 @@ export interface ThemeColors {
   guide: string;
   /** The palette (`--drawsmith-<key>`). */
   palette: Record<PaletteKey, string>;
-  /** The backing behind an edge's label (`--drawsmith-label-bg`). Absent,
+  /** The backing behind an edge's label (`--drawsmith-label-background`). Absent,
    *  as in the default theme, a label's backing is the ground it sits on
    *  (the background, or the fill of the frame it is in), so the line
    *  simply breaks for it. Label text stays in the ink, so a backing given
@@ -125,6 +131,13 @@ export interface EdgeTheme extends TextRole {
   maxMessageWidth: number;
   /** Arrowhead size, as a multiple of the built-in size. */
   arrowScale: number;
+  /** How every line is drawn where it crosses a line painted before it,
+   *  where the line says nothing itself (`style.jumps`): `arc`, `gap` or
+   *  `none`. */
+  jumps: EdgeJumps;
+  /** How wide a line jump is along the line, in canvas units; an arc
+   *  rises half as far. */
+  jumpSize: number;
 }
 
 /** Group frames and collapsed groups. */
@@ -356,6 +369,8 @@ export const DEFAULT_THEME: Theme = {
     maxLabelWidth: 160,
     maxMessageWidth: 260,
     arrowScale: 0.9,
+    jumps: 'none',
+    jumpSize: 10,
   },
   frame: {
     fontSize: 12.5,

@@ -4,7 +4,9 @@ export {
   detectPlatform,
   type FormatOptions,
   formatKeys,
+  type KeyCap,
   type KeyEventFields,
+  keyCaps,
   type Platform,
   parseKeys,
 } from './chord';
@@ -35,3 +37,13 @@ export {
   toolActionName,
   unbindKeys,
 } from './keymap';
+export {
+  type KeyShortcut,
+  listShortcuts,
+  SHORTCUT_GROUPS,
+  type ShortcutGroup,
+  type ShortcutOptions,
+  type ShortcutPlace,
+  type ShownChord,
+  shortcutPlace,
+} from './shortcuts';

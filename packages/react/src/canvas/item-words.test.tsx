@@ -41,7 +41,7 @@ const SCENE: Scene = {
 };
 
 const GROUP =
-  '<g class="drawsmith-node" data-drawsmith-kind="node" data-drawsmith-id="a" opacity="0.4">' +
+  '<g data-drawsmith-part="node" data-drawsmith-kind="node" data-drawsmith-id="a" opacity="0.4">' +
   '<path d="M0,0 H10 V10 H0 Z" fill="none" stroke="#000" opacity="0.5"></path></g>';
 
 describe('an item with an opacity, in every React writer', () => {
@@ -76,9 +76,9 @@ describe('an item with an opacity, in every React writer', () => {
         drawing={builder.build({ ...SCENE, items: [FRAME, shifted] })}
       />
     );
-    expect(html).toContain('<g class="drawsmith-frame" opacity="0.3">');
+    expect(html).toContain('<g data-drawsmith-part="frame" opacity="0.3">');
     expect(html).toContain(
-      '<g transform="translate(5 0)"><g class="drawsmith-node" opacity="0.4">'
+      '<g transform="translate(5 0)"><g data-drawsmith-part="node" opacity="0.4">'
     );
     expect(html).not.toContain('data-drawsmith-kind');
     expect(html).not.toContain('image');

@@ -16,17 +16,21 @@ import type {
   Point,
 } from '@drawsmith/core';
 import {
+  editingOf,
+  kindWithin,
+  lockedBy,
+  regionOf,
+} from '@drawsmith/core/document';
+import {
   type Ability,
   applyOps,
   type Command,
   contextFor,
-  editingOf,
   kindUnit,
   lookup,
   policyRefusal,
   wordsWithNumbers,
 } from '@drawsmith/core/edit';
-import { kindWithin, lockedBy, regionOf } from '@drawsmith/core/svg';
 import { stepLabel } from '../labels/labels';
 import type { SnapGuide } from '../snap';
 import type { GestureContext, LiveEdit } from './gestures/types';

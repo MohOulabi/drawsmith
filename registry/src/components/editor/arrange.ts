@@ -1,11 +1,11 @@
 import type { DiagramDoc, Id } from '@drawsmith/core';
+import { lockedBy, placesByHand } from '@drawsmith/core/document';
 import {
   type DiagramStore,
+  laneRefusal,
   lookup,
   patch,
-  placesByHand,
 } from '@drawsmith/core/edit';
-import { lockedBy } from '@drawsmith/core/svg';
 import {
   type CommandCall,
   type Labels,
@@ -151,6 +151,27 @@ export const TREE_CALLS: readonly NamedCall[] = [
   {
     id: 'move-later',
     word: 'moveLater',
+    name: 'moveSibling',
+    args: { dir: 'after' },
+  },
+];
+
+/** The tree commands as a stack's rows, in words that say what each adds
+ *  or moves: on a member of a stack, the next member like it; on a stack
+ *  held by a stack, a member inside it and the next stack; and either
+ *  moved one turn earlier or later in the stack that holds it. */
+export const STACK_CALLS: readonly NamedCall[] = [
+  { id: 'add-inside', word: 'addInside', name: 'addChild' },
+  { id: 'add-next', word: 'addNext', name: 'addSibling' },
+  {
+    id: 'turn-earlier',
+    word: 'turnEarlier',
+    name: 'moveSibling',
+    args: { dir: 'before' },
+  },
+  {
+    id: 'turn-later',
+    word: 'turnLater',
     name: 'moveSibling',
     args: { dir: 'after' },
   },
@@ -399,11 +420,23 @@ export const ARRANGING: ReadonlySet<string> = new Set([
 
 /** Why Tidy up and Auto layout do nothing, when it is that no node of the
  *  diagram is placed by hand (`placesByHand`: its layout or its stacks
- *  place every one); null otherwise. */
-export function useArrangeRefusal(): string | null {
+ *  place every one), or that it has swimlanes, which they would take
+ *  apart (`laneRefusal`, for the whole diagram or, with `whole` false,
+ *  for the selection); null otherwise. */
+export function useArrangeRefusal(whole = true): string | null {
   const words = useEditorLabels();
-  const placed = useRead(s => placesByHand(s.doc, s));
-  return placed ? null : words.nothingToArrange;
+  const why = useRead(s =>
+    !placesByHand(s.doc, s)
+      ? 'placed'
+      : laneRefusal(s.doc, whole ? undefined : s.selection)
+        ? 'lanes'
+        : null
+  );
+  return why === 'placed'
+    ? words.nothingToArrange
+    : why === 'lanes'
+      ? words.lanesKept
+      : null;
 }
 
 /** The name of the group whose lock holds element `id` of `doc` still,

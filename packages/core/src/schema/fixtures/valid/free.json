@@ -16,6 +16,8 @@
       "style": {
         "color": "#0f172a",
         "fill": "#ffffff",
+        "gradient": "#f1f5f9",
+        "gradientDirection": "bottom",
         "strokeWidth": 0,
         "dash": false,
         "dashStyle": "dashed",
@@ -89,6 +91,8 @@
         "color": "slate",
         "opacity": 0.5,
         "textColor": "#334155",
+        "labelFill": "amber",
+        "jumps": "gap",
         "font": "serif",
         "fontSize": 12,
         "fontWeight": 600
@@ -108,6 +112,7 @@
       "id": "ideas",
       "label": "Ideas",
       "name": "Idea pile",
+      "style": { "header": true, "rail": "dashed" },
       "meta": { "acme": { "owner": "product" } }
     },
     { "id": "flow", "label": "Selection group", "frame": false },
@@ -115,7 +120,12 @@
       "id": "parking",
       "locked": true,
       "label": "Parking lot (drawn empty)",
-      "style": { "dash": true, "dashStyle": "dotted" },
+      "style": {
+        "dash": true,
+        "dashStyle": "dotted",
+        "gradient": "slate",
+        "gradientDirection": "right"
+      },
       "x": 520,
       "y": 300,
       "w": 280,

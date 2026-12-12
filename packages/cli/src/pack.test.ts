@@ -109,6 +109,11 @@ describe('--pack', () => {
       join(dir, 'broken.mjs'),
       'export default { shapes: [{ name: "hex" }] };\n'
     );
+    writeFileSync(
+      join(dir, 'stand-in.mjs'),
+      PARTS.replace("standIn: 'hexagon'", "standIn: 'hexgon'") +
+        'export default { shapes: [hex] };\n'
+    );
   });
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -297,5 +302,12 @@ describe('--pack', () => {
       await run(['check', 'col.json', '--pack', 'broken.mjs'], broken)
     ).toBe(2);
     expect(broken.err()).toContain('shapes[0]: the name "hex" is not custom:');
+    const standIn = world(dir);
+    expect(
+      await run(['render', 'col.json', '--pack', 'stand-in.mjs'], standIn)
+    ).toBe(2);
+    expect(standIn.err()).toContain(
+      'shapes[0]: standIn "hexgon" is not a built-in shape; the nearest is "hexagon"'
+    );
   });
 });

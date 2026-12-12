@@ -41,6 +41,7 @@ import { EditorToolbar } from '@/components/editor/document-bar';
 import {
   ExportDialog,
   type ExportDialogProps,
+  type ExportSettings,
 } from '@/components/editor/export-dialog';
 import {
   type FindField,
@@ -62,6 +63,10 @@ import {
 import { NodePicker } from '@/components/editor/node-picker';
 import { PagesFrameContext } from '@/components/editor/pages';
 import { SelectionBar } from '@/components/editor/selection-bar';
+import {
+  SHORTCUTS_ACTION,
+  ShortcutsDialog,
+} from '@/components/editor/shortcuts-dialog';
 import {
   type EditorTemplate,
   EmptyCanvas,
@@ -221,6 +226,12 @@ export interface EditorShellProps extends Omit<EditorRootProps, 'children'> {
   nodePicker?: SlotContent;
   /** The command palette, opened by Mod+K and by its button in the bar. */
   commandPalette?: SlotContent;
+  /** The keyboard shortcuts dialog, opened by ? while the keys are on
+   *  the canvas or the bars, and from a row of the command palette:
+   *  absent for the registry's `ShortcutsDialog`, false for none (and ?
+   *  then types nothing), or an element of the host's own, which opens
+   *  itself on the `shortcuts` host action (`useKeyAction`). */
+  shortcuts?: SlotContent;
   /** The bar of actions that floats by the selection: absent or false for
    *  none (the default, since not every editor wants one), true for the
    *  registry's `SelectionBar`, or an element of the host's own. While it
@@ -275,6 +286,16 @@ export interface EditorShellProps extends Omit<EditorRootProps, 'children'> {
   /** The name an export is saved under, without its extension. Default
    *  `diagram`. */
   exportFileName?: string;
+  /** What the export dialog remembers (the format last chosen, the
+   *  picture's choices and each format's own inputs), held by the host,
+   *  with `onExportSettingsChange`. They belong to the person exporting,
+   *  not to the diagram, so they are never written into the document.
+   *  Absent: the shell keeps them for as long as it is mounted. */
+  exportSettings?: ExportSettings;
+  /** Called with the export dialog's settings each time a choice in it
+   *  changes, for a host that keeps them (in its own storage, say) and
+   *  passes them back as `exportSettings`. */
+  onExportSettingsChange?: (settings: ExportSettings) => void;
   /** Opens the host's own import from the bar's button, in place of the
    *  shell's import dialog. */
   openImport?: () => void;
@@ -355,12 +376,14 @@ function slotOf(given: SlotContent | undefined, made: () => React.ReactNode) {
   return given;
 }
 
-/** The host's keys with F6 and Shift+F6 bound to the region actions, and
+/** The host's keys with F6 and Shift+F6 bound to the region actions,
  *  with parts floating over the canvas Alt+F10 bound to reaching them,
- *  unless the host bound those actions to keys of its own. */
+ *  and with a shortcuts dialog ? bound to opening it, unless the host
+ *  bound those actions to keys of its own. */
 function withRegionKeys(
   bindings: EditorRootProps['bindings'],
-  floating: boolean
+  floating: boolean,
+  shortcuts: boolean
 ): (defaults: readonly KeyBinding[]) => readonly KeyBinding[] {
   return defaults => {
     const list =
@@ -386,6 +409,13 @@ function withRegionKeys(
       add.push({
         keys: 'Alt+F10',
         action: { type: 'host', name: FLOATING_ACTION },
+      });
+    // ? on every keyboard that types it with Shift, read by the character
+    // so it follows the layout.
+    if (shortcuts && !bound(SHORTCUTS_ACTION))
+      add.push({
+        keys: 'Shift+?',
+        action: { type: 'host', name: SHORTCUTS_ACTION },
       });
     return add.length ? [...list, ...add] : list;
   };
@@ -457,7 +487,7 @@ const SHELL_ACTIONS: ReadonlySet<string> = new Set(['undo', 'redo']);
 
 /** The canvas's ground: the page's, as the drawing's own. */
 const CANVAS_GROUND = {
-  '--drawsmith-bg': 'var(--lw-ground)',
+  '--drawsmith-background': 'var(--lw-ground)',
 } as React.CSSProperties;
 
 /** The shape a double click places before any other has been added. */
@@ -559,6 +589,11 @@ function Frame(props: EditorShellProps): React.JSX.Element {
   const [exportOpen, setExportOpen] = React.useState(false);
   const [importOpen, setImportOpen] = React.useState(false);
   const [templatesOpen, setTemplatesOpen] = React.useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = React.useState(false);
+  // The shell's own shortcuts dialog, unless the host gives its own or
+  // none.
+  const ownShortcuts =
+    props.shortcuts === undefined || props.shortcuts === true;
   const templates = props.templates?.length ? props.templates : null;
   // The shell's own dialogs, unless the host opens its own or puts its
   // own control in the bar.
@@ -655,6 +690,11 @@ function Frame(props: EditorShellProps): React.JSX.Element {
     if (findAsked > 0) finders.current[0]?.focus();
   }, [findAsked]);
   useKeyAction(FIND_ACTION, startFind);
+  useKeyAction(SHORTCUTS_ACTION, () => {
+    if (!ownShortcuts) return false;
+    setShortcutsOpen(true);
+    return true;
+  });
 
   // A node that is its icon is added to have its icon chosen next, so the
   // panels column, where the icon picker is, opens if it is shut.
@@ -775,6 +815,13 @@ function Frame(props: EditorShellProps): React.JSX.Element {
     } else if (name === COMMAND_PALETTE_ACTION && !typesText(target)) {
       e.preventDefault();
       setPaletteOpen(true);
+    } else if (
+      name === SHORTCUTS_ACTION &&
+      ownShortcuts &&
+      !typesText(target)
+    ) {
+      e.preventDefault();
+      setShortcutsOpen(true);
     } else if (e.key === 'Escape' && over) {
       e.preventDefault();
       toCanvas();
@@ -788,6 +835,18 @@ function Frame(props: EditorShellProps): React.JSX.Element {
         aria: ariaKeys(paletteShortcut, { platform }),
       }
     : undefined;
+
+  const shortcutsBound = keymap.actionShortcut(SHORTCUTS_ACTION);
+  const shortcutsKeys = React.useMemo(
+    () =>
+      shortcutsBound
+        ? {
+            label: formatKeys(shortcutsBound, { platform }),
+            aria: ariaKeys(shortcutsBound, { platform }),
+          }
+        : undefined,
+    [shortcutsBound, platform]
+  );
 
   const listsId = `${id}-lists`;
   const canvasId = `${id}-canvas`;
@@ -826,24 +885,40 @@ function Frame(props: EditorShellProps): React.JSX.Element {
     />
   ));
   const { readOnly } = useAbilities();
-  const templateEntries = React.useCallback(
+  const paletteEntries = React.useCallback(
     (defaults: readonly PaletteEntry[]): readonly PaletteEntry[] => [
       ...defaults,
-      {
-        id: 'templates',
-        label: words.templates,
-        group: 'edit',
-        enabled: !readOnly,
-        run: () => setTemplatesOpen(true),
-      },
+      ...(templates
+        ? [
+            {
+              id: 'templates',
+              label: words.templates,
+              group: 'edit' as const,
+              enabled: !readOnly,
+              run: () => setTemplatesOpen(true),
+            },
+          ]
+        : []),
+      ...(ownShortcuts
+        ? [
+            {
+              id: 'shortcuts',
+              label: words.keyActions.shortcuts ?? words.shortcuts,
+              also: [words.shortcuts],
+              group: 'view' as const,
+              ...(shortcutsKeys ? { shortcut: shortcutsKeys } : {}),
+              run: () => setShortcutsOpen(true),
+            },
+          ]
+        : []),
     ],
-    [words, readOnly]
+    [words, readOnly, templates, ownShortcuts, shortcutsKeys]
   );
   const palette = slotOf(props.commandPalette, () => (
     <CommandPalette
       open={paletteOpen}
       onOpenChange={setPaletteOpen}
-      {...(templates ? { entries: templateEntries } : {})}
+      {...(templates || ownShortcuts ? { entries: paletteEntries } : {})}
     />
   ));
   const toolbar = slotOf(props.toolbar, () => (
@@ -1092,11 +1167,25 @@ function Frame(props: EditorShellProps): React.JSX.Element {
               {...(props.exportFileName
                 ? { fileName: props.exportFileName }
                 : {})}
+              {...(props.exportSettings
+                ? { settings: props.exportSettings }
+                : {})}
+              {...(props.onExportSettingsChange
+                ? { onSettingsChange: props.onExportSettingsChange }
+                : {})}
             />
           ) : null}
           {ownImport ? (
             <ImportDialog open={importOpen} onOpenChange={setImportOpen} />
           ) : null}
+          {ownShortcuts ? (
+            <ShortcutsDialog
+              open={shortcutsOpen}
+              onOpenChange={setShortcutsOpen}
+            />
+          ) : (
+            slotOf(props.shortcuts, () => null)
+          )}
           {templates ? (
             <TemplateDialog
               open={templatesOpen}
@@ -1121,6 +1210,7 @@ const ROOT_PROPS = Object.keys({
   onChange: true,
   onOps: true,
   onSelectionChange: true,
+  onExported: true,
   historyLimit: true,
   idFactory: true,
   platform: true,
@@ -1132,6 +1222,7 @@ const ROOT_PROPS = Object.keys({
   onExport: true,
   onMove: true,
   onResize: true,
+  canChange: true,
   source: true,
   streaming: true,
   read: true,
@@ -1148,7 +1239,7 @@ const ROOT_PROPS = Object.keys({
   defaultLayout: true,
   transformScene: true,
   nodeSize: true,
-  stackLeaves: true,
+  stackLeavesOver: true,
   rules: true,
   commands: true,
   extensions: true,
@@ -1244,9 +1335,10 @@ function ShellBody(props: EditorShellProps): React.JSX.Element {
     isOn(props.hoverCard) ||
     isOn(props.topicButtons) ||
     isOn(props.sequenceButtons);
+  const shortcuts = props.shortcuts !== false && props.shortcuts !== null;
   const keys = React.useMemo(
-    () => withRegionKeys(bindings, floating),
-    [bindings, floating]
+    () => withRegionKeys(bindings, floating, shortcuts),
+    [bindings, floating, shortcuts]
   );
   const mode = useThemeOf(colors);
   // The plus handles are the library's mind map and sequence kinds':

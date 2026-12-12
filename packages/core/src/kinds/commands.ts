@@ -107,11 +107,10 @@ export interface KindCommands {
 
 /**
  * The parts of a kind only an editor or the drawing steps call, typed as
- * they are given: write a kind as `defineKind<KindTypes>({ ... })`, and
- * its `look` is given a `KindLookContext`, its `canConnect` is a
- * `CanConnect`, and its `commands` are `KindCommands`, each with no cast.
- * The library's `mindMap` and `sequence` are made so, and a kind started
- * from one of them takes these types with no argument.
+ * they are given: a kind made with `defineKind` has its `look` given a
+ * `KindLookContext`, its `canConnect` is a `CanConnect`, and its
+ * `commands` are `KindCommands`, each with no cast and no type argument.
+ * `defineKind<KindTypes>({ ... })` says the same in so many words.
  */
 export interface KindTypes extends AnyKindTypes {
   /** `Kind.look`, given the unit it is asked in. */

@@ -5,6 +5,7 @@
 
 import type { Id, Rect } from '@drawsmith/core';
 import {
+  gradientId,
   itemAttributes,
   itemLink,
   itemRotation,
@@ -15,6 +16,7 @@ import {
   type SceneItem,
   type SceneKind,
   type SceneTextRun,
+  scopedPaint,
 } from '@drawsmith/core/svg';
 import {
   type ComponentType,
@@ -24,6 +26,7 @@ import {
   type ReactNode,
   type Ref,
   type SVGProps,
+  useId,
 } from 'react';
 import { clipEdgeElements } from './clip-line';
 
@@ -57,6 +60,15 @@ export function groupProps(
   for (const [name, value] of attributes)
     out[name === 'class' ? 'className' : name] = value;
   return out;
+}
+
+/** A prefix of the drawing's own for the ids of the gradients it draws
+ *  and every reference to them (`SceneItemsProps.paintScope`), made from a
+ *  React id, the same on the server and in the page. A server component
+ *  may call it, since `useId` is the one hook it has.
+ *  @internal */
+export function usePaintScope(): string {
+  return `drawsmith-${useId().replace(/[^A-Za-z0-9_-]/g, '')}-`;
 }
 
 /** Lines under or through words are drawn solid across the letters, as
@@ -97,11 +109,14 @@ export function SceneNode({
   el,
   spaced,
   links = true,
+  scope = '',
 }: {
   el: SceneElement;
   spaced?: ReadonlySet<SceneElement> | undefined;
   /** Whether a run's link is drawn as one. Default true. */
   links?: boolean;
+  /** The drawing's prefix for gradient ids (`usePaintScope`). */
+  scope?: string;
 }): ReactElement | null {
   switch (el.type) {
     case 'g': {
@@ -110,8 +125,14 @@ export function SceneNode({
         <g {...props}>
           {children.map((child, i) => (
             // Children never reorder: a scene is rebuilt, not edited.
-            // biome-ignore lint/suspicious/noArrayIndexKey: see above
-            <SceneNode key={i} el={child} spaced={spaced} links={links} />
+            <SceneNode
+              // biome-ignore lint/suspicious/noArrayIndexKey: see above
+              key={i}
+              el={child}
+              spaced={spaced}
+              links={links}
+              scope={scope}
+            />
           ))}
         </g>
       );
@@ -128,7 +149,20 @@ export function SceneNode({
     }
     case 'path': {
       const { type: _, ...props } = el;
-      return <path {...props} />;
+      return <path {...props} fill={scopedPaint(props.fill, scope)} />;
+    }
+    case 'linearGradient': {
+      const { type: _, id, children, ...props } = el;
+      const scoped = gradientId(id, scope);
+      if (scoped === undefined) return null;
+      return (
+        <linearGradient id={scoped} {...props}>
+          {children.map((stop, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: stops never reorder
+            <stop key={i} offset={stop.offset} stopColor={stop.stopColor} />
+          ))}
+        </linearGradient>
+      );
     }
     case 'line': {
       const { type: _, ...props } = el;
@@ -170,6 +204,12 @@ export interface SceneItemsProps {
   swap?: ((item: SceneItem) => SceneItem) | undefined;
   /** Draws each item's group in place of a plain `<g>`. */
   group?: ItemGroup | undefined;
+  /** The prefix before the ids of the gradients the items draw, and in
+   *  every reference to them, so two drawings on a page never paint with
+   *  each other's (see `SceneGradient`). Absent: the scene's own ids.
+   *  `SceneSvg` gives one of its own (`usePaintScope`).
+   *  @internal */
+  paintScope?: string;
 }
 
 /** How one node is reached by keyboard and announced. */
@@ -232,13 +272,24 @@ interface ItemProps {
   group: ItemGroup | undefined;
   /** Whether the links of runs of text are drawn as links. */
   links: boolean;
+  /** The drawing's prefix for gradient ids. */
+  scope: string;
 }
 
 /** One item. Memoised, so a view that draws again when the set of items in
  *  sight changes only creates the items that came into it. */
 const Item = memo(
   function Item(props: ItemProps): ReactElement {
-    const { item, href, pointer, reach, hidden, group: Group, links } = props;
+    const {
+      item,
+      href,
+      pointer,
+      reach,
+      hidden,
+      group: Group,
+      links,
+      scope,
+    } = props;
     // A node a keyboard reaches is named by its words: its lines are kept
     // apart in what it shows, so that name holds them as they read.
     const spaced = reach
@@ -249,8 +300,14 @@ const Item = memo(
     const turn = itemRotation(item);
     const drawn = (els: readonly SceneElement[]): ReactNode => {
       const nodes = els.map((el, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: records never reorder
-        <SceneNode key={i} el={el} spaced={spaced} links={links} />
+        <SceneNode
+          // biome-ignore lint/suspicious/noArrayIndexKey: records never reorder
+          key={i}
+          el={el}
+          spaced={spaced}
+          links={links}
+          scope={scope}
+        />
       ));
       return turn === undefined || els.length === 0 ? (
         nodes
@@ -306,6 +363,7 @@ const Item = memo(
     a.hidden === b.hidden &&
     a.group === b.group &&
     a.links === b.links &&
+    a.scope === b.scope &&
     a.reach?.label === b.reach?.label &&
     a.reach?.tabIndex === b.reach?.tabIndex &&
     a.reach?.role === b.reach?.role
@@ -345,6 +403,7 @@ export function SceneItems(props: SceneItemsProps): ReactElement {
         hidden={focus !== undefined && reach === undefined}
         group={props.group}
         links={props.withLinks !== false}
+        scope={props.paintScope ?? ''}
       />
     );
   });
@@ -370,6 +429,7 @@ export interface SceneSvgProps extends SceneItemsProps {
  */
 export function SceneSvg(props: SceneSvgProps): ReactElement {
   const { scene, className, style, title, ref, ...items } = props;
+  const own = usePaintScope();
   const vb = scene.viewBox;
   return (
     <svg
@@ -386,7 +446,11 @@ export function SceneSvg(props: SceneSvgProps): ReactElement {
       style={{ ...SCENE_STYLE, ...style }}
     >
       <desc>{scene.description}</desc>
-      <SceneItems scene={scene} {...items} />
+      <SceneItems
+        scene={scene}
+        {...items}
+        paintScope={items.paintScope ?? own}
+      />
     </svg>
   );
 }

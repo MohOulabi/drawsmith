@@ -1,5 +1,5 @@
 import type { FontSet } from '@drawsmith/core/font-set';
-import type { ColorMode, Colors, Theme } from '@drawsmith/core/svg';
+import type { ColorMode, Colors, Theme } from '@drawsmith/core/theme';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { themeScope, viewerThemeKey } from './input-key';
 
@@ -65,14 +65,14 @@ export function useViewerTheme(
   useEffect(() => {
     if (!key || ready) return;
     let live = true;
-    import('@drawsmith/core/svg').then(
-      svg => {
+    import('@drawsmith/core/theme').then(
+      made => {
         const now = latest.current;
-        const base = now.theme ?? svg.DEFAULT_THEME;
+        const base = now.theme ?? made.DEFAULT_THEME;
         // through the entry loaded here, so the viewer never loads it up front
-        const own = now.fontSet ? svg.fontSetTheme(now.fontSet, base) : base;
+        const own = now.fontSet ? made.fontSetTheme(now.fontSet, base) : base;
         if (live)
-          setMade({ key, css: svg.scopedThemeCss(own, themeScope(key)) });
+          setMade({ key, css: made.scopedThemeCss(own, themeScope(key)) });
       },
       () => {}
     );

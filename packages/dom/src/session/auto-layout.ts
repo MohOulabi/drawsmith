@@ -23,6 +23,7 @@ import type {
   ShapeRegistry,
   Sizes,
 } from '@drawsmith/core';
+import { backdropIds } from '@drawsmith/core/document';
 import {
   type AutoLayoutArgs,
   type AutoLayoutRequest,
@@ -35,7 +36,7 @@ import {
   type LayoutWorkerFactory,
   layoutDoc,
 } from '@drawsmith/core/layout';
-import { backdropIds, sameBox } from '@drawsmith/core/svg';
+import { sameBox } from '@drawsmith/core/svg';
 import { geometryBounds } from './picture';
 
 /** What an auto layout found. */
@@ -72,8 +73,8 @@ export interface AutoLayoutOptions {
    *  room: a selection among frames that stay, or the whole diagram round
    *  its locked nodes. Nothing then changes. */
   noRoom?: string;
-  /** Tree layouts only: see `LayoutDocOptions.stackLeaves`. */
-  stackLeaves?: number;
+  /** Tree layouts only: see `LayoutDocOptions.stackLeavesOver`. */
+  stackLeavesOver?: number;
   /** The host's own layouts, for a document that asks for one; see
    *  `LayoutDocOptions.layouts`. */
   layouts?: LayoutDocOptions['layouts'];
@@ -150,7 +151,9 @@ export async function layOutAgain(
     shapes: o.shapes,
     signal: o.signal,
     ...(o.worker !== undefined ? { worker: o.worker } : {}),
-    ...(o.stackLeaves !== undefined ? { stackLeaves: o.stackLeaves } : {}),
+    ...(o.stackLeavesOver !== undefined
+      ? { stackLeavesOver: o.stackLeavesOver }
+      : {}),
     ...(o.layouts ? { layouts: o.layouts } : {}),
     ...(o.defaultLayout ? { defaultLayout: o.defaultLayout } : {}),
     ...(o.kinds ? { kinds: o.kinds } : {}),

@@ -1,0 +1,100 @@
+---
+title: Build an editor with UI SDK
+description: A canvas, a toolbar, a menu on each stage and an inspector, with UI SDK's components and a stylesheet of your own.
+layer: react
+hosts: [react]
+---
+
+By the end of this page your app has a small diagram editor made of UI SDK components: a toolbar with Add, Connect, Delete, Undo and Redo, a menu that opens where you right-click a stage, and an inspector that renames and colours the selected stage. Drawsmith does every change to the diagram. UI SDK gives the controls their keys and focus. It ships behaviour with no look, so the example brings its own small stylesheet, and every rule in it is scoped under one class on the editor's root.
+
+These files are an example to copy. Drawsmith installs nothing for the kit, and the look is yours to change.
+
+## Is this the one you want?
+
+- **Use this** when your app uses UI SDK, or when you want accessible controls with no look of their own and plain CSS.
+- **The same editor with shadcn** is [Build an editor with shadcn](/docs/guides/editor-shadcn), and **with Ariakit** is [Build an editor with Ariakit](/docs/guides/editor-ariakit).
+- **The same editor with plain buttons** is [Build your own editor](/docs/guides/own-editor), and the menu alone is [Add a right-click menu](/docs/guides/context-menu).
+
+## What you need
+
+- A React app made with Vite, with React 19, as [Show a diagram](/docs/learn/show-a-diagram) sets up. Its `src/main.tsx` already loads the diagram's two stylesheets.
+
+## Install
+
+UI SDK is in beta. This page was written against `0.1.0-beta.25`, so install that version of both its packages:
+
+```npm
+npm install @drawsmith/react @drawsmith/core @ui-sdk/react@0.1.0-beta.25 @ui-sdk/core@0.1.0-beta.25
+```
+
+## The example
+
+<Example name='kit-uisdk' />
+
+You write the first six files. `src/App.tsx` puts the parts inside `EditorRoot`. `toolbar.tsx`, `node-menu.tsx` and `inspector.tsx` draw them with UI SDK. `editor-parts.ts` holds everything they ask of the diagram, in three hooks of your own, so the three files hold only what UI SDK changes. It is the same file as on the [shadcn page](/docs/guides/editor-shadcn) and the [Ariakit page](/docs/guides/editor-ariakit), word for word. `editor.css` is the whole look. In `src/main.tsx` you add the two marked lines, and `order-flow.json` is the diagram it opens with.
+
+## Steps
+
+**1. Keep every part inside `EditorRoot`.** `EditorRoot` holds the diagram, what is selected and the undo history, and every hook reads the `EditorRoot` above it. The toolbar, the canvas, the menu and the inspector sit inside it, in <Lines example='kit-uisdk' file='src/App.tsx' mark='root' />. Every rule in `editor.css` starts with the `kit-uisdk` class on the root, so the rest of your app looks as it did. The stylesheet is loaded where your other stylesheets are, in <Lines example='kit-uisdk' file='src/main.tsx' mark='styles' />. UI SDK's own `layer.css`, in <Lines example='kit-uisdk' file='src/main.tsx' mark='layer' />, is the little CSS its parts need to work, such as keeping a closed menu hidden. It gives them no look.
+
+**2. Gather what the toolbar can do.** `useToolbarActions` turns Drawsmith's hooks into five actions, each with its words, whether it can run now and what it runs, in <Lines example='kit-uisdk' file='src/editor/editor-parts.ts' mark='toolbar' />. `usePlace` adds a stage, `useHistory` undoes and redoes, and `useCommand` gives Delete and Connect, each knowing when it would change nothing.
+
+**3. Draw the toolbar.** UI SDK's `Toolbar` gives the keys: Tab reaches it once, and the arrow keys move along its buttons, in <Lines example='kit-uisdk' file='src/editor/toolbar.tsx' mark='toolbar' />. A button is off while its action cannot run. UI SDK keeps an off button in the arrow keys' path, marked with `aria-disabled`, so people can still find it. Pressing it does nothing.
+
+**4. Ask for the menu.** `useNodeMenu` listens for a menu with `useContextMenu`, in <Lines example='kit-uisdk' file='src/editor/editor-parts.ts' mark='menu' />. A right click, a long press, the ContextMenu key or Shift+F10 asks for one, and the stage under the pointer is selected first. `at` is where the pointer was, and `actions` are Rename, Duplicate and Delete.
+
+**5. Open UI SDK's menu there.** UI SDK opens a menu at a point through a controller, which `createMenuController` makes once, in <Lines example='kit-uisdk' file='src/editor/node-menu.tsx' mark='open' />. When the canvas asks for a menu, `controller.open` opens it with `anchor` at the pointer and `focus: 'first'`, so the first row has focus. No trigger is needed. The menu is drawn in the browser's top layer, in place inside the root, so the root's stylesheet reaches it.
+
+**6. Put focus where people expect it.** When the menu closes, `onOpenChange` tells the canvas, in <Lines example='kit-uisdk' file='src/editor/node-menu.tsx' mark='menu' />. UI SDK would put focus back where it was before the right click. `finalFocus='none'` stops that, and once the menu is gone `returnFocus` puts focus on the canvas with `useEditorSession().focus()`, so the arrow keys and Delete work at once. After Rename it goes to the label field, with its words selected for typing. Each row runs its action from `onSelect`, and an off row stays in the menu, marked with `aria-disabled`, in <Lines example='kit-uisdk' file='src/editor/node-menu.tsx' mark='items' />.
+
+**7. Rename and colour the stage.** `useInspected` gives the selected stage, its colour and the theme's palette, in <Lines example='kit-uisdk' file='src/editor/editor-parts.ts' mark='inspector' />. The label field is a small form, in <Lines example='kit-uisdk' file='src/editor/inspector.tsx' mark='label' />. UI SDK's `Field` ties the label to the input and gives the input its name. Its `key` changes with the stage and its label, so React gives it a fresh field when someone selects another stage or renames it on the canvas. The colours are a `RadioGroup`, one tab stop with the arrow keys inside, each radio drawn as a swatch, in <Lines example='kit-uisdk' file='src/editor/inspector.tsx' mark='colour' />. Each change is one step in the undo history.
+
+## The names used
+
+<Signature of='useContextMenu' />
+
+<Signature of='useEditorSession' />
+
+<Signature of='usePlace' />
+
+<Signature of='useCommand' />
+
+<Signature of='useHistory' />
+
+<Signature of='useStyle' />
+
+## What UI SDK gave and what you wrote
+
+- **From UI SDK:** the keys and focus of the toolbar, the menu and the colour radios, the menu's place from a point, focus on its first row, closing it on Escape or a press outside, and the label tied to its field. It gives no look.
+- **Written for the editor:** `editor.css`, opening the menu when the canvas asks, and focus back on the canvas or in the label field when the menu closes.
+- **From Drawsmith:** every change to the diagram, whether each action can run now, the menu's place and the selection it acts on, and the undo history.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open the address it prints. You see the order flow, with the toolbar above it and "Select one stage to change it." below.
+2. Press **Add**. A stage called New stage appears with its text field open. Type a name and press Enter.
+3. Right-click Card payment. The menu opens at the pointer, with Rename focused. Press Escape. The menu closes and the canvas has focus, so the arrow keys move the selection.
+4. Right-click Card payment again and choose **Rename**. The label field below the canvas takes focus with the name selected. Type a new one and press Enter. The stage is drawn with it.
+5. Pick a colour, then press **Undo** twice. The colour goes, then the old name comes back.
+6. Press Shift and Tab from the canvas. Focus moves to the toolbar. The arrow keys move along it, and Tab goes straight back to the canvas.
+
+## If it does not work
+
+- **The toolbar and the inspector are plain browser buttons.** `editor.css` is not loaded, or the root has no `kit-uisdk` class. Check the line in `src/main.tsx` and the class in `src/App.tsx`.
+- **The menu has a border and a ground of the browser's own.** The menu's content has no `kit-menu` class, or `editor.css` is not loaded. A menu in the top layer keeps the browser's look until a stylesheet replaces it.
+- **The browser's own menu opens over the canvas.** `NodeMenu` is outside `EditorRoot`, or not on the page. The canvas keeps the browser's menu shut only while a component inside `EditorRoot` uses `useContextMenu`.
+- **After Escape, the arrow keys scroll the page.** Focus went somewhere other than the canvas. Check that `MenuContent` has `finalFocus='none'` and that `onOpenChangeComplete` calls `returnFocus`.
+- **The build says a UI SDK name is not exported.** Another version of UI SDK is installed. It is in beta and its names may change, so install the version on this page.
+
+## What this does not do
+
+- It has no menu for a line or for empty canvas. The menu shows the same three rows wherever it opens, and each row is off where it would change nothing.
+- The colours are the theme's palette. A colour picker of your own can pass any hex colour to `setStyle`.
+
+## Next
+
+- **The same editor with shadcn:** [Build an editor with shadcn](/docs/guides/editor-shadcn).
+- **The same editor with Ariakit:** [Build an editor with Ariakit](/docs/guides/editor-ariakit).
+- **More rows for the menu:** [Add a right-click menu](/docs/guides/context-menu).
+- **Keyboard shortcuts for your buttons:** [Keyboard shortcuts](/docs/guides/shortcuts).
+- **Save every change:** [Save and load a diagram](/docs/guides/save-and-load).

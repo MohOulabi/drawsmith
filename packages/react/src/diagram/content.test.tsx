@@ -662,7 +662,7 @@ describe('Diagram with content', () => {
         doc={doc}
         prepared={prepared}
         renderNode={renderNode}
-        mode='full-page'
+        viewportMode='full-page'
       />
     );
     await waitFor(() =>
@@ -690,7 +690,7 @@ describe('Diagram with content', () => {
         doc={doc}
         prepared={prepared}
         renderNode={renderNode}
-        mode='full-page'
+        viewportMode='full-page'
       />
     );
     await waitFor(() =>
@@ -749,7 +749,7 @@ describe('Diagram with content', () => {
           ref={ref}
           doc={big.doc}
           prepared={big.prepared}
-          mode='full-page'
+          viewportMode='full-page'
           renderNode={() => 'x'}
         />
       );

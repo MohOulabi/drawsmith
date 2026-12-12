@@ -31,6 +31,7 @@ import type { Op } from '../ops/types';
 import type { EdgeBuses } from '../routing/bus';
 import { mergedPlaces } from '../routing/merged';
 import type { TargetArgs } from './elements';
+import { laneRefusal } from './lanes';
 import { ancestors, isLocked, lookup, targets, withDescendants } from './model';
 import { allows } from './policy';
 import { sequenceOf } from './sequence';
@@ -255,7 +256,9 @@ function inScope(
  * Null when there is nothing to lay out: no node free to move, or fewer
  * than two in a selection, or a policy that keeps things from moving;
  * and where no node is placed by hand (`placesByHand`: the layout or a
- * stack places every node).
+ * stack places every node). Null too for a diagram with swimlanes, or a
+ * selection that reaches one (`laneRefusal` says why), until a layout
+ * for lanes exists.
  * @internal
  */
 export function autoLayoutRequest(
@@ -264,6 +267,7 @@ export function autoLayoutRequest(
   args: AutoLayoutSelectionArgs = {}
 ): AutoLayoutRequest | null {
   if (!allows(ctx, 'move')) return null;
+  if (refused(ctx, whole, args.ids)) return null;
   const spacing = spacingOps(ctx, whole, args.ids);
   const doc = unspaced(ctx.doc, spacing);
   const spacedOnly: AutoLayoutRequest | null =
@@ -337,6 +341,17 @@ export function autoLayoutRequest(
   return { doc: out, nodes: laid, pinned: [] };
 }
 
+/** Whether the swimlanes of the document keep it from being laid out
+ *  (`laneRefusal`): the whole of it, or what the selection (or `ids`)
+ *  reaches. */
+function refused(
+  ctx: CommandContext,
+  whole: boolean,
+  ids?: readonly Id[]
+): boolean {
+  return laneRefusal(ctx.doc, whole ? undefined : targets(ctx, ids)) !== null;
+}
+
 /* `n` to 0.01, as the places of turned nodes are kept. */
 function round2(n: number): number {
   return Math.round(n * 100) / 100 + 0;
@@ -389,10 +404,11 @@ function write(
  * what moves, and with
  * `direction` sets the document's direction. `places` comes from laying
  * out `autoLayoutRequest(ctx, true, args).doc`; without it there is nothing to
- * do.
+ * do. A diagram with swimlanes is left as it is (`laneRefusal`), until a
+ * layout for lanes exists.
  */
 export const autoLayout: Command<AutoLayoutArgs> = (ctx, args) => {
-  if (!args.places) return NOTHING;
+  if (!args.places || refused(ctx, true)) return NOTHING;
   if (Object.keys(args.places).length === 0)
     return { ops: spacingOps(ctx, true) };
   const ops = write(ctx, scopeOf(ctx, true), true, args.places);
@@ -416,13 +432,14 @@ export const autoLayout: Command<AutoLayoutArgs> = (ctx, args) => {
  * region's), and clears the bounds of frames that hold only them.
  * Nothing else moves. `places` comes from laying out
  * `autoLayoutRequest(ctx, false, args).doc` and moving the result to where the
- * selection was; without it there is nothing to do.
+ * selection was; without it there is nothing to do. A selection that
+ * reaches a swimlane is left as it is (`laneRefusal`).
  */
 export const autoLayoutSelection: Command<AutoLayoutSelectionArgs> = (
   ctx,
   args
 ) =>
-  !args.places
+  !args.places || refused(ctx, false, args.ids)
     ? NOTHING
     : Object.keys(args.places).length === 0
       ? { ops: spacingOps(ctx, false, args.ids) }

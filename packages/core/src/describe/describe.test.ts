@@ -362,3 +362,28 @@ describe('a hidden region', () => {
     expect(said.text).not.toContain('Root');
   });
 });
+
+describe('timelines and user journeys described', () => {
+  it('tells a timeline by its sections, periods and events', () => {
+    const d = describeDoc(
+      docOf('timeline\n  title Plan\n  1999 : a\n  section S\n    2000 : b : c')
+    );
+    expect(d.title).toBe('Timeline');
+    expect(d.summary).toBe('Timeline with 4 events, 1 section and 2 periods.');
+    expect(d.lines).toEqual([
+      'Plan.',
+      'Period 1999 holds a.',
+      'Section S holds the 2000 period.',
+      'Period 2000 holds, in order, b and c.',
+    ]);
+    // Known by its form, read from nowhere.
+    const { notation: _, ...plain } = docOf('timeline\n  1999 : a');
+    expect(describeDoc(plain).title).toBe('Timeline');
+  });
+
+  it('tells a user journey by its stages and tasks', () => {
+    const d = describeDoc(docOf('journey\n  section Morning\n    Tea: 5: Me'));
+    expect(d.summary).toBe('User journey with 1 task and 1 stage.');
+    expect(d.lines).toEqual(['Stage Morning holds Tea 5/5 Me.']);
+  });
+});

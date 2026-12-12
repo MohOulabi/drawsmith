@@ -79,7 +79,7 @@ function corpusTrees(): Case[] {
       cases.push({
         name: `${name} tree, leaves stacked over 2${what}`,
         doc: { ...free, layout: 'tree' },
-        options: { stackLeaves: 2 },
+        options: { stackLeavesOver: 2 },
       });
     }
   return cases;
@@ -91,7 +91,7 @@ for (const [name, doc] of treeFixtures())
     cases.push({
       name: `fixture ${name} ${direction}`,
       doc: { ...doc, direction },
-      ...(name === 'stacked leaves' ? { options: { stackLeaves: 3 } } : {}),
+      ...(name === 'stacked leaves' ? { options: { stackLeavesOver: 3 } } : {}),
     });
 const curved = treeFixtures().find(([n]) => n === 'groups')?.[1] as DiagramDoc;
 for (const routing of ['curved', 'straight'] as const)
@@ -104,7 +104,7 @@ for (const [name, doc] of generatedTrees())
 cases.push({
   name: 'generated wide, leaves stacked over 3',
   doc: makeTree({ n: 120, window: 40, seed: 23 }),
-  options: { stackLeaves: 3 },
+  options: { stackLeavesOver: 3 },
 });
 
 function escapeHtml(s: string): string {

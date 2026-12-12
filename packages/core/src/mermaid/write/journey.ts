@@ -1,10 +1,11 @@
 /**
- * A tree document as a Mermaid user journey: the title, then each section
- * with its tasks in order. A root drawn as a section (`stadium`) is a
- * section; any other root is a task before the first section. A card's
- * lines are its name, its score (`4/5`, or the text as written) and its
- * actors; a node under a task, however deep, is written as one more task
- * of its section, depth first.
+ * A journey document as a Mermaid user journey, the reverse of how the
+ * import reads one: the title, then each stage with its tasks in order. On
+ * the board each group is a stage, and the nodes it holds, at any depth,
+ * are its tasks in the order they are seated; a first stage with no title
+ * holds the tasks written before the first section, and a node on the
+ * board in no stage is a task of the stage before it. A card's lines are
+ * its name, its score (`4/5`, or the text as written) and its actors.
  */
 import type { DiagramDoc, DiagramNode } from '../../model/types';
 import {
@@ -14,10 +15,14 @@ import {
   type Notes,
   nodeFields,
 } from './common';
-import { lineText, readOutline, SCORE_COLOURS, SECTION_SHAPE } from './outline';
-
-/** The shapes a journey's nodes are drawn with. */
-const OWN_SHAPES: ReadonlySet<string> = new Set([SECTION_SHAPE, 'rect']);
+import {
+  BOARD_GAP,
+  BOARD_ID,
+  lineText,
+  nodesIn,
+  readBoard,
+  SCORE_COLOURS,
+} from './outline';
 
 /** Any colon would end the name or the score, so each is a code. */
 const COLON = /:/g;
@@ -30,23 +35,24 @@ const text = (label: string, first: boolean): string =>
   lineText(label, first, COLON, ENDING);
 
 export function writeJourney(doc: DiagramDoc, notes: Notes): string {
-  if (doc.layout !== undefined && doc.layout !== 'tree')
-    notes.dropped('The layout name');
+  if (doc.layout !== undefined) notes.dropped('The layout name');
   if (doc.background !== undefined) notes.dropped('The background colour');
   if (doc.meta !== undefined) notes.dropped('Host data (meta)');
   if (doc.direction !== undefined)
-    notes.dropped(`The direction ${doc.direction}`);
+    notes.droppedShown(`The direction ${doc.direction}`);
 
-  for (const g of doc.groups ?? []) {
-    groupFields(g, notes);
-    notes.dropped('A group (a user journey has none)', g.id);
+  const { title, wrappers, parts } = readBoard(doc, notes, 'a user journey');
+  const board = wrappers[wrappers.length - 1];
+  for (const w of wrappers) {
+    groupFields(w, notes, ['layout', 'frame', 'group']);
+    if (w.label !== undefined) notes.dropped('A board title', w.id);
+    if (w.style !== undefined) notes.dropped('A board style', w.id);
   }
-
-  const { byId, children, roots, title } = readOutline(
-    doc,
-    notes,
-    'a user journey'
-  );
+  if (board) {
+    if (board.id !== BOARD_ID) notes.renumbered('boards', board.id, BOARD_ID);
+    if ((board.layout?.gap ?? 16) !== BOARD_GAP)
+      notes.dropped('A space between stages', board.id);
+  }
 
   for (const n of doc.nodes) {
     if (n === title?.node) continue;
@@ -54,8 +60,8 @@ export function writeJourney(doc: DiagramDoc, notes: Notes): string {
     droppedFields(n, [['icon', 'A journey icon']], notes);
     for (const k of ['link', 'compartments', 'stereotype'] as const)
       if (n[k] !== undefined) notes.dropped(`A journey node's "${k}"`, n.id);
-    if (n.shape !== undefined && !OWN_SHAPES.has(n.shape))
-      notes.approx('A user journey draws only its own two shapes', n.id);
+    if (n.shape !== undefined && n.shape !== 'rect')
+      notes.approx('A user journey draws its tasks as cards', n.id);
     const s = n.style;
     if (s) {
       const plain =
@@ -74,12 +80,13 @@ export function writeJourney(doc: DiagramDoc, notes: Notes): string {
   /** Counts for the ids the import would give. */
   let sections = 0;
   let tasks = 0;
-  const expect = (n: DiagramNode, as: string, what: string): void => {
-    if (n.id !== as) notes.renumbered(what, n.id, as);
+  const expect = (id: string, as: string, what: string): void => {
+    if (id !== as) notes.renumbered(what, id, as);
   };
+  const body = (s: string): void => out.line(s);
 
   const task = (n: DiagramNode): void => {
-    expect(n, `task:${tasks++}`, 'journey tasks');
+    expect(n.id, `task:${tasks++}`, 'journey tasks');
     const [name = '', score, ...rest] = (n.label ?? '').split('\n');
     const actors = rest
       .join(',')
@@ -113,34 +120,40 @@ export function writeJourney(doc: DiagramDoc, notes: Notes): string {
       line += `: ${actors.map(a => text(a, false)).join(', ')}`;
     out.line(line);
   };
-  const walk = (id: string): void => {
-    for (const c of children.get(id) ?? []) {
-      task(byId.get(c) as DiagramNode);
-      walk(c);
-    }
-  };
-
   let open = false;
-  for (const r of roots) {
-    if (r.shape === SECTION_SHAPE) {
-      const label = (r.label ?? '').trim();
-      if (label === '')
-        notes.approx('A section with no text is written as "-"', r.id);
-      expect(r, `section:${sections++}`, 'journey sections');
-      out.line(`section ${label === '' ? '-' : text(label, false)}`);
-      open = true;
-      out.indent(1);
-      walk(r.id);
-      out.indent(-1);
-    } else {
+  for (const p of parts) {
+    if ('node' in p) {
       if (open)
         notes.approx(
-          'A task outside a section after a section is written inside it',
-          r.id
+          'A task outside a stage after a stage is written in the stage before it',
+          p.node.id
         );
-      task(r);
-      walk(r.id);
+      else if (sections === 0) sections = 1;
+      task(p.node);
+      continue;
     }
+    const g = p.group;
+    groupFields(g, notes, ['layout', 'group']);
+    const style = g.style ?? {};
+    if (Object.keys(style).some(k => k !== 'header'))
+      notes.dropped('A stage style', g.id);
+    if (g.layout?.gap !== undefined)
+      notes.dropped('A space between tasks', g.id);
+    const label = (g.label ?? '').trim();
+    const leading = !open && sections === 0 && g.label === undefined;
+    expect(g.id, `section:${sections++}`, 'journey sections');
+    if (!leading) {
+      if (label === '')
+        notes.approx('A stage with no text is written as "-"', g.id);
+      body(`section ${label === '' ? '-' : text(label, false)}`);
+      open = true;
+    }
+    if (open) out.indent(1);
+    for (const q of p.parts) {
+      if (!('node' in q)) notes.dropped('A group inside a stage', q.group.id);
+      for (const n of nodesIn(q)) task(n);
+    }
+    if (open) out.indent(-1);
   }
   return out.text();
 }

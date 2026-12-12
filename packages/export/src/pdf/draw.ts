@@ -9,7 +9,9 @@
  * alpha and `fill-opacity` or `stroke-opacity` multiply into the
  * graphics state's alpha, and an element's `opacity` that covers more
  * than one paint is drawn as a transparency group, so overlaps inside it
- * do not show through, as in a browser.
+ * do not show through, as in a browser. A fill that names a straight
+ * gradient (`linearGradient` in user space) is an axial shading painted
+ * through the path as a clip, the colours blended as SVG blends them.
  */
 import { isUsableLink } from '@drawsmith/core';
 import { parseColor, type Rgba } from '../flatten/color';
@@ -92,11 +94,21 @@ export interface Form {
   bbox: [number, number, number, number];
 }
 
-/** The resources the page and its forms share: graphics states, forms
- *  and fonts, each named once. */
+/** An axial shading: from `c0` at (x0, y0) to `c1` at (x1, y1), each
+ *  colour held past its end. */
+export interface Shading {
+  name: string;
+  coords: [number, number, number, number];
+  c0: Rgba;
+  c1: Rgba;
+}
+
+/** The resources the page and its forms share: graphics states, shadings,
+ *  forms and fonts, each named once. */
 export class Resources {
   readonly states: Map<string, { name: string; ca: number; CA: number }> =
     new Map();
+  readonly shadings: Map<string, Shading> = new Map();
   readonly forms: Form[] = [];
   readonly fonts: Map<string, { name: string; key: string }> = new Map();
 
@@ -108,6 +120,17 @@ export class Resources {
     if (!s) {
       s = { name: `GS${this.states.size}`, ca, CA };
       this.states.set(key, s);
+    }
+    return s.name;
+  }
+
+  /** The name of the shading for one gradient, by its line and colours. */
+  shading(coords: Shading['coords'], c0: Rgba, c1: Rgba): string {
+    const key = `${nums(coords)} ${colorOps(c0, false)} ${colorOps(c1, false)}`;
+    let s = this.shadings.get(key);
+    if (!s) {
+      s = { name: `Sh${this.shadings.size}`, coords, c0, c1 };
+      this.shadings.set(key, s);
     }
     return s.name;
   }
@@ -163,6 +186,9 @@ function pageBoxIn(
 
 interface Paint {
   fill: Rgba | null;
+  /** The id of the gradient the fill names, `fill` holding the colour
+   *  painted where there is none. */
+  gradient?: string;
   fillOpacity: number;
   stroke: Rgba | null;
   strokeOpacity: number;
@@ -226,8 +252,14 @@ function propsOf(el: XmlElement): Map<string, string> {
 
 function inherit(paint: Paint, props: ReadonlyMap<string, string>): Paint {
   const out: Paint = { ...paint, text: { ...paint.text } };
-  const fill = colorOf(props.get('fill'));
+  const given = props.get('fill');
+  const ref = given === undefined ? null : GRADIENT_REF.exec(given);
+  const fill = colorOf(ref ? given?.slice(ref[0].length) || 'none' : given);
   if (fill !== undefined) out.fill = fill;
+  if (given !== undefined) {
+    if (ref) out.gradient = ref[1];
+    else delete out.gradient;
+  }
   const stroke = colorOf(props.get('stroke'));
   if (stroke !== undefined) out.stroke = stroke;
   const fo = unit(props.get('fill-opacity'));
@@ -277,6 +309,75 @@ function inherit(paint: Paint, props: ReadonlyMap<string, string>): Paint {
   return out;
 }
 
+/** A paint that names a gradient, with its id. */
+const GRADIENT_REF = /^\s*url\(#([^)]*)\)\s*/;
+
+/** A straight gradient as the drawing reads it: its line in the user
+ *  space of what paints with it, and its stops in order. */
+interface LinearGradient {
+  line: [number, number, number, number];
+  stops: { offset: number; color: Rgba }[];
+}
+
+/** The straight gradients in user space under `root`, by id. */
+function gradientsIn(root: XmlElement): Map<string, LinearGradient> {
+  const out = new Map<string, LinearGradient>();
+  const walk = (el: XmlElement): void => {
+    const id = attr(el, 'id');
+    if (
+      el.name === 'linearGradient' &&
+      id &&
+      attr(el, 'gradientUnits') === 'userSpaceOnUse'
+    ) {
+      const line = ['x1', 'y1', 'x2', 'y2'].map(
+        a => unit(attr(el, a)) ?? 0
+      ) as LinearGradient['line'];
+      const stops: LinearGradient['stops'] = [];
+      for (const c of el.children) {
+        if (c.kind !== 'element' || c.name !== 'stop') continue;
+        const props = propsOf(c);
+        const color = colorOf(props.get('stop-color'));
+        const offset = clamp01(unit(attr(c, 'offset')) ?? 0);
+        const alpha = clamp01(unit(props.get('stop-opacity')) ?? 1);
+        if (color)
+          stops.push({
+            offset: Math.max(offset, stops.at(-1)?.offset ?? 0),
+            color: { ...color, a: color.a * alpha },
+          });
+      }
+      if (stops.length > 0) out.set(id, { line, stops });
+    }
+    for (const c of el.children) if (c.kind === 'element') walk(c);
+  };
+  walk(root);
+  return out;
+}
+
+/** Fills the path just written with `gradient`, through it as a clip, at
+ *  the fill's alpha `ca` times its first stop's. The shading spans the
+ *  first stop to the last, each colour held past its end, which is what
+ *  two stops draw; stops between them are not drawn. */
+function shade(
+  gradient: LinearGradient,
+  ca: number,
+  evenOdd: boolean,
+  out: Content,
+  walk: Walk
+): void {
+  const first = gradient.stops[0] as LinearGradient['stops'][number];
+  const last = gradient.stops.at(-1) ?? first;
+  const [x1, y1, x2, y2] = gradient.line;
+  const at = (t: number): [number, number] => [
+    x1 + (x2 - x1) * t,
+    y1 + (y2 - y1) * t,
+  ];
+  const coords = [...at(first.offset), ...at(last.offset)] as Shading['coords'];
+  out.op(evenOdd ? 'W* n' : 'W n');
+  const alpha = ca * first.color.a;
+  if (alpha !== 1) out.op(`/${walk.resources.state(alpha, 1)} gs`);
+  out.op(`/${walk.resources.shading(coords, first.color, last.color)} sh`);
+}
+
 function clamp01(n: number): number {
   return Math.min(1, Math.max(0, n));
 }
@@ -304,6 +405,8 @@ interface Walk {
    *  browser does not open a link from them. */
   inert: number;
   page: readonly [number, number];
+  /** The drawing's gradients, by id. */
+  gradients: ReadonlyMap<string, LinearGradient>;
 }
 
 function addPoint(walk: Walk, ctm: Matrix, x: number, y: number): void {
@@ -398,7 +501,7 @@ function drawShape(
     ];
   }
   if (segments.length === 0) return;
-  const fill =
+  let fill =
     closedShape &&
     paint.fill !== null &&
     paint.fill.a * paint.fillOpacity * opacity > 0;
@@ -407,12 +510,24 @@ function drawShape(
     paint.strokeWidth > 0 &&
     paint.stroke.a * paint.strokeOpacity * opacity > 0;
   if (!fill && !stroke) return;
+  const gradient =
+    fill && paint.gradient !== undefined
+      ? walk.gradients.get(paint.gradient)
+      : undefined;
   for (const s of segments)
     if (s.op === 'C') {
       addPoint(walk, out.ctm, s.x1, s.y1);
       addPoint(walk, out.ctm, s.x2, s.y2);
       addPoint(walk, out.ctm, s.x, s.y);
     } else if (s.op !== 'Z') addPoint(walk, out.ctm, s.x, s.y);
+  if (gradient) {
+    out.op('q');
+    pathOps(segments, out);
+    shade(gradient, paint.fillOpacity * opacity, paint.evenOdd, out, walk);
+    out.op('Q');
+    if (!stroke) return;
+    fill = false;
+  }
   const needsState =
     (fill && paint.fill && paint.fill.a * paint.fillOpacity * opacity !== 1) ||
     (stroke &&
@@ -609,6 +724,7 @@ export function drawSvg(
     boxes: [],
     inert: 0,
     page,
+    gradients: gradientsIn(root),
   };
   content.op(`${nums(base)} cm`);
   // SVG's miter limit; PDF's own is 10

@@ -9,7 +9,10 @@ import type { ShapeDefinition } from '@drawsmith/core';
 import { renderDiagram } from '@drawsmith/core/render';
 import {
   dashes,
+  gradients,
   hostShapes,
+  labelFills,
+  lineJumps,
   richText,
   rotated,
   sceneWords,
@@ -95,6 +98,34 @@ export const PIXEL_CASES: readonly PixelCase[] = [
     // draw nothing.
     name: 'dashes and dots, light, 2x',
     source: JSON.stringify(dashes().doc),
+    options: { scale: 2 },
+  },
+  {
+    // Line labels on grounds of their own: palette and hex colours, a
+    // faded line, a translucent ground over a frame and labels at both
+    // ends.
+    name: 'label grounds, light, 2x',
+    source: JSON.stringify(labelFills().doc),
+    options: { scale: 2 },
+  },
+  {
+    // Fills fading into a second colour every way: palette and hex
+    // colours, from a soft tint, mirrored, turned, a frame across with a
+    // line's label over it.
+    name: 'gradients, light, 2x',
+    source: JSON.stringify(gradients().doc),
+    options: { scale: 2 },
+  },
+  {
+    name: 'gradients, dark, 1x',
+    source: JSON.stringify(gradients().doc),
+    options: { colors: 'dark' },
+  },
+  {
+    // Lines that jump the lines painted before them: an arc, a gap and
+    // two crossings drawn as one arc.
+    name: 'line jumps, light, 2x',
+    source: JSON.stringify(lineJumps().doc),
     options: { scale: 2 },
   },
 ];

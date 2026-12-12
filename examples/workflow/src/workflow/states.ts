@@ -10,8 +10,8 @@
 // theme with `marks`, so the canvas and every picture exported during a
 // run show the same thing.
 
-import type { DiagramDoc, Id } from '@drawsmith/core';
-import type { MarkStyle, Marks } from '@drawsmith/core/svg';
+import type { DiagramDoc, Id, Marks } from '@drawsmith/core';
+import type { MarkStyle } from '@drawsmith/core/theme';
 import { eventMarks, type RunEvent, runMarks } from '@drawsmith/workflow/run';
 import { isOff, type OrderStepTypes } from './step-types';
 

@@ -1,6 +1,8 @@
 ---
 title: Draw what an AI model writes
 description: Stream a model's reply from your server and draw the diagram in it as the text arrives, with nothing half written on screen and a list of what could not be kept.
+layer: react
+hosts: [server, react]
 ---
 
 By the end of this page a button in your app asks for a reply, and the diagram inside it grows on screen as the text arrives. When the reply ends, the page lists anything the diagram could not keep.
@@ -9,6 +11,7 @@ By the end of this page a button in your app asks for a reply, and the diagram i
 
 - **Use this** when the diagram comes from a model, a few characters at a time.
 - **The whole text is there at once,** from a model or anywhere else. [Show a diagram in React](/docs/guides/diagram) is all you need.
+- **The answer should land in an editor people use.** [Write a model's answer into the editor](/docs/guides/editor-model-answer) writes it into the canvas as it arrives.
 - **The model should change a diagram people edit.** The model can write changes as a list of operations. [Change a diagram from code](/docs/guides/change-in-code) applies them.
 
 ## What you need
@@ -55,7 +58,7 @@ Four files. `app/diagram-reply.tsx` and the route are new, `app/page.tsx` replac
 ## Options
 
 - **No `streaming` prop at all.** Text that only grows at its end is taken as arriving until it has not changed for `settleAfter` milliseconds, one second by default. Beside a box where people type Mermaid, pass `streaming={false}`, so a character typed at the end is drawn at once.
-- **Let the model write the document instead.** For JSON, give the model the JSON Schema the package publishes, `@drawsmith/core/schema.json`, which describes every field and its default in plain words. Check what comes back with `validateDoc` from `@drawsmith/core/validate`, which lists every issue, or let `coerceDoc` repair it and say what it changed.
+- **Let the model write the document instead.** A `source` that starts with `{` is read as a document written as JSON, and it grows on screen as Mermaid does: each stage and line is drawn once it is whole, and text that stops being JSON is an `error`. Give the model the JSON Schema the package publishes, `@drawsmith/core/schema.json`, which describes every field and its default in plain words. To read such text yourself, `fromJson(text, { streaming })` from `@drawsmith/core/json` gives the document so far. Check what comes back with `validateDoc` from `@drawsmith/core/validate`, which lists every issue, or let `coerceDoc` repair it and say what it changed.
 - **Your own words while it loads.** Prose before the diagram, or a fence with only its first line, keeps the diagram in its loading state, never "no diagram". `renderLoading` can say something of your own meanwhile.
 - **A type that is not drawn.** A Mermaid type `Diagram` does not draw yet shows as unsupported as soon as its first line is complete. `renderUnsupported` is given the Mermaid text for another renderer.
 - **Warning codes.** Every warning has a stable `code` beside its sentence, listed in [Warning codes](/docs/reference/warnings).
@@ -66,6 +69,14 @@ Four files. `app/diagram-reply.tsx` and the route are new, `app/page.tsx` replac
 - It does not animate for a reader who prefers reduced motion. Each drawing replaces the last at once.
 - Drawings of more than about 1,500 parts are swapped, not animated, since moving that many at once costs frames.
 - An entity diagram whose entities are named before they are filled in may move a few boxes more than once. Ask the model to write each entity whole, or use `settle='keep'`.
+
+## In a Vite app
+
+The part in the browser is the same in a React app made with Vite. Read this if your app is made with Vite and a server of yours answers its `/api` requests, since the model's key still has to stay on that server.
+
+- `app/diagram-reply.tsx` runs as it is. Put it in `src/diagram-reply.tsx` and render `<DiagramReply settle='fresh' />` from `src/App.tsx`, as `app/page.tsx` does here.
+- The function in `app/api/reply/route.ts` takes nothing from Next.js. It is a `POST` that takes a web `Request` and gives back a streamed `Response`, so any server that hands you a web request runs it as it is. Answer `/api/reply` with it.
+- While you develop, Vite's dev server passes `/api` on to your server, as [Add the ready-made editor to your app](/docs/guides/ready-made-editor) sets up in its `vite.config.ts`.
 
 ## Reference used
 

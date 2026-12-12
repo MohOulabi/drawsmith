@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Rect } from '../geometry/types';
+import { fromMermaid } from '../mermaid';
 import type { DiagramDoc, Id } from '../model/types';
 import { frameInsets } from '../routing/frames';
 import { shapeRegistry } from '../shapes/registry';
@@ -130,8 +131,63 @@ describe('seatStacks', () => {
     expect(box(rtl, 'todo-2').y).toBeGreaterThan(box(rtl, 'todo-1').y);
   });
 
+  it('stands a column’s members at its right side in an RL document', () => {
+    const ltr = seated(stackedBoard());
+    const rtl = seated(stackedBoard('RL'));
+    for (const [column, ids] of [
+      ['todo', ['todo-1', 'todo-2', 'todo-3']],
+      ['done', ['done-1']],
+    ] as const) {
+      const frame = box(rtl, column);
+      // Every column keeps its size.
+      expect(frame.w).toBe(box(ltr, column).w);
+      expect(frame.h).toBe(box(ltr, column).h);
+      for (const id of ids) {
+        const b = box(rtl, id);
+        expect(b.x + b.w, id).toBe(frame.x + frame.w - 16);
+        expect(b.y, id).toBe(box(ltr, id).y);
+      }
+    }
+    // The column whose title is wider than its card leaves the spare room
+    // on its left, where the line it reads along ends.
+    expect(box(rtl, 'done-1').x).toBeGreaterThan(box(rtl, 'done').x + 16);
+  });
+
+  it('starts a row at its right side when its frame is wider', () => {
+    const doc: DiagramDoc = {
+      version: 1,
+      direction: 'RL',
+      nodes: [
+        { id: 'a', label: 'A', group: 'row' },
+        { id: 'b', label: 'B', group: 'row' },
+      ],
+      edges: [],
+      groups: [
+        {
+          id: 'row',
+          label: 'A row whose title is far wider than both its members',
+          layout: { name: 'stack', axis: 'across' },
+        },
+      ],
+    };
+    const boxes = seated(doc);
+    const row = box(boxes, 'row');
+    const a = box(boxes, 'a');
+    const b = box(boxes, 'b');
+    expect(a.x + a.w).toBe(row.x + row.w - 16);
+    expect(b.x + b.w).toBe(a.x - STACK_GAP);
+    expect(b.x).toBeGreaterThan(row.x + 16);
+    const ltr = seated({ ...doc, direction: undefined });
+    expect(row).toEqual(box(ltr, 'row'));
+  });
+
   it('gives the frame fitFrames gives round the seated members', () => {
-    for (const doc of [stackedBoard(), stackedBoard('RL'), stacksAround()]) {
+    for (const doc of [
+      stackedBoard(),
+      stackedBoard('RL'),
+      stacksAround(),
+      { ...stacksAround(), direction: 'RL' as const },
+    ]) {
       const p = prepare(doc, testSizes(doc, shapes), shapes, []);
       const boxes = seated(doc);
       // Fit again from the members alone. The seat's own boxes are given
@@ -231,6 +287,38 @@ describe('layoutDoc with stacks', () => {
         box(boxes, g.id).w,
         box(boxes, g.id).h,
       ]);
+  });
+
+  it('stands a timeline’s and a journey’s title over the board’s start', async () => {
+    const texts = [
+      'timeline\n  title The history of the web\n  1991 : The first site\n  1995 : JavaScript\n  2008 : Chrome',
+      'journey\n  title A day at work\n  section Morning\n    Coffee: 5: Me\n  section Noon\n    Lunch: 3: Me, Sam',
+    ];
+    for (const text of texts) {
+      const read = fromMermaid(text);
+      if (read.status !== 'ok') throw new Error(read.status);
+      // The undrawn board leaves its room round the parts, so the title
+      // stands that far out past the first part, on whichever side it is.
+      let out = 0;
+      for (const direction of [undefined, 'RL'] as const) {
+        const doc: DiagramDoc = { ...read.doc, direction };
+        const laid = await layoutDoc(doc, testSizes(doc, shapes));
+        if (!laid.ok) throw new Error('not laid out');
+        const title = laid.geometry.nodes.find(n => n.id === 'title');
+        const parts = laid.geometry.groups;
+        if (!title || parts.length === 0) throw new Error('nothing drawn');
+        const left = Math.min(...parts.map(g => g.x));
+        const right = Math.max(...parts.map(g => g.x + g.w));
+        if (direction === 'RL') {
+          expect(title.x + title.w - right).toBe(out);
+          expect(title.x).toBeGreaterThan(left);
+        } else {
+          out = left - title.x;
+          expect(out).toBeGreaterThanOrEqual(0);
+          expect(title.x + title.w).toBeLessThan(right);
+        }
+      }
+    }
   });
 
   it('takes a stack frame bounds as where it stands only', async () => {

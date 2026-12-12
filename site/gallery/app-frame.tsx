@@ -69,9 +69,20 @@ function holdScroll(
   };
 }
 
+/** The frame's two pairs of pictures: the card's, and the frame as it
+ *  first shows at a phone's width, which stands in while the frame is as
+ *  narrow as the app's own compact view (see examples.css). Only the
+ *  pair and the mode shown are loaded, since a hidden lazy picture never
+ *  is. */
+const SIZES = [
+  { size: 'wide', suffix: '', width: 720, height: 450 },
+  { size: 'phone', suffix: '-phone', width: 712, height: 1580 },
+] as const;
+
 /**
  * A whole app of the gallery, live in a frame. Until it loads, the card's
- * pictures of it stand in its place, so the page shows the app at once
+ * pictures of it (or at a phone's width, its own phone pictures) stand in
+ * its place, so the page shows the app at once
  * and the app's own code waits: the frame is given its address only once
  * the page itself has loaded and the frame is near the view, and nothing
  * in it moves until the reader does something. Without scripts the
@@ -141,17 +152,22 @@ export function AppFrame({
       data-app-held={shown && held ? '' : undefined}
     >
       <span className='app-frame-picture gallery-picture' aria-hidden='true'>
-        {(['light', 'dark'] as const).map(mode => (
-          // biome-ignore lint/performance/noImgElement: a static export serves pictures as files, with no image service
-          <img
-            key={mode}
-            className={`gallery-shot-${mode}`}
-            src={`/gallery/${name}-${mode}.webp`}
-            alt=''
-            width={720}
-            height={450}
-            decoding='async'
-          />
+        {SIZES.map(({ size, suffix, width, height }) => (
+          <span key={size} className={`app-frame-${size}`}>
+            {(['light', 'dark'] as const).map(mode => (
+              // biome-ignore lint/performance/noImgElement: a static export serves pictures as files, with no image service
+              <img
+                key={mode}
+                className={`gallery-shot-${mode}`}
+                src={`/gallery/${name}-${mode}${suffix}.webp`}
+                alt=''
+                width={width}
+                height={height}
+                loading='lazy'
+                decoding='async'
+              />
+            ))}
+          </span>
         ))}
       </span>
       {src ? (

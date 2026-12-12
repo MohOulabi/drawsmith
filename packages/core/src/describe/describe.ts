@@ -6,6 +6,7 @@
  */
 
 import { type Kind, kindLabel } from '../kinds/kind';
+import { isTimelineDoc } from '../model/timeline';
 import type {
   ArrowHead,
   DiagramDoc,
@@ -66,6 +67,8 @@ const TITLES: Record<string, string> = {
   mindmap: 'Mind map',
   org: 'Organisation chart',
   network: 'Network diagram',
+  timeline: 'Timeline',
+  journey: 'User journey',
   free: 'Diagram',
 };
 
@@ -78,8 +81,25 @@ const NOUNS: Record<string, [string, string, string, string]> = {
   mindmap: ['topic', 'topics', 'branch', 'branches'],
   org: ['person', 'people', 'reporting line', 'reporting lines'],
   network: ['device', 'devices', 'link', 'links'],
+  timeline: ['event', 'events', 'connection', 'connections'],
+  journey: ['task', 'tasks', 'connection', 'connections'],
   free: ['shape', 'shapes', 'connection', 'connections'],
 };
+
+/** The groups of a timeline and a user journey, one and many. */
+const LIST_GROUPS: Record<string, [string, string]> = {
+  section: ['section', 'sections'],
+  period: ['period', 'periods'],
+  stage: ['stage', 'stages'],
+};
+
+/** Whether a document is told as a timeline or a user journey: read from
+ *  one, or, for a timeline, in the form one is read into. */
+function listKind(doc: DiagramDoc): 'timeline' | 'journey' | undefined {
+  const type = doc.notation?.name === 'mermaid' ? doc.notation.type : undefined;
+  if (type === 'journey') return 'journey';
+  return type === 'timeline' || isTimelineDoc(doc) ? 'timeline' : undefined;
+}
 
 const DEFAULT_MAX_LINES = 150;
 
@@ -131,6 +151,8 @@ function isSequence(doc: DiagramDoc): boolean {
 
 interface Ctx {
   doc: DiagramDoc;
+  /** A timeline or a user journey, told in its own words. */
+  list?: 'timeline' | 'journey' | undefined;
   nodes: Map<Id, DiagramNode>;
   groups: Map<Id, DiagramGroup>;
 }
@@ -163,9 +185,15 @@ function nameOf(ctx: Ctx, id: Id): string {
   return id;
 }
 
-/** What a group is called: a stack by the way it runs, a column down or
- *  a row across. */
+/** What a group is called: in a timeline a section or a period, in a
+ *  user journey a stage, else a stack by the way it runs, a column down
+ *  or a row across. */
 function groupNoun(ctx: Ctx, g: DiagramGroup): string {
+  if (ctx.list === 'journey') return 'stage';
+  if (ctx.list === 'timeline')
+    return [...ctx.groups.values()].some(c => c.group === g.id)
+      ? 'section'
+      : 'period';
   if (isStack(g)) return g.layout?.axis === 'across' ? 'row' : 'column';
   return ctx.doc.kind === 'state' ? 'state' : 'group';
 }
@@ -395,16 +423,21 @@ function describeGraph(
     ...(some(things.length)
       ? [count(things.length, one ?? 'shape', many ?? 'shapes')]
       : []),
-    ...(frames.length
-      ? [
-          count(
-            frames.length,
-            kind === 'state' ? 'composite state' : 'group',
-            kind === 'state' ? 'composite states' : 'groups'
-          ),
-        ]
-      : []),
-    ...(some(edges.length)
+    ...(ctx.list
+      ? Object.entries(LIST_GROUPS).flatMap(([noun, [a, b]]) => {
+          const n = frames.filter(g => groupNoun(ctx, g) === noun).length;
+          return n ? [count(n, a, b)] : [];
+        })
+      : frames.length
+        ? [
+            count(
+              frames.length,
+              kind === 'state' ? 'composite state' : 'group',
+              kind === 'state' ? 'composite states' : 'groups'
+            ),
+          ]
+        : []),
+    ...(some(edges.length) && (edges.length > 0 || !ctx.list)
       ? [count(edges.length, link ?? 'connection', links ?? 'connections')]
       : []),
     ...(notes.length ? [count(notes.length, 'note', 'notes')] : []),
@@ -487,12 +520,16 @@ function describeGraph(
       ...inner.map(n => nameOf(ctx, n.id)),
       ...sub.map(c => nameOf(ctx, c.id)),
     ];
-    if (!g.hidden) {
-      const noun = isStack(g)
-        ? capital(groupNoun(ctx, g))
-        : kind === 'state'
-          ? 'Composite state'
-          : 'Group';
+    // The board of a timeline or a journey, and the stack round it and
+    // its title, are not drawn: what they hold is said for itself.
+    const told = !g.hidden && !(ctx.list && g.frame === false);
+    if (told) {
+      const noun =
+        isStack(g) || ctx.list
+          ? capital(groupNoun(ctx, g))
+          : kind === 'state'
+            ? 'Composite state'
+            : 'Group';
       const label = clean(g.label) || clean(g.name) || g.id;
       // A stack's members are said in the order it places them.
       const verb = isStack(g)
@@ -517,7 +554,8 @@ function describeGraph(
     }
     for (const n of inner) {
       order.push(n);
-      const line = nodeLine(n, true);
+      // A member of a group not told is named on a line of its own.
+      const line = nodeLine(n, told || g.hidden === true);
       if (line) lines.push(line);
     }
     for (const c of sub) emitGroup(c);
@@ -728,7 +766,10 @@ function describePart(
     groups: new Map((whole.groups ?? []).map(g => [g.id, g])),
   };
   for (const n of part.nodes) ctx.nodes.set(n.id, n);
-  const kind = isSequence(part) ? 'sequence' : (part.kind ?? 'flowchart');
+  ctx.list = listKind(part);
+  const kind = isSequence(part)
+    ? 'sequence'
+    : (ctx.list ?? part.kind ?? 'flowchart');
   return kind === 'sequence'
     ? describeSequence(ctx)
     : describeGraph(ctx, kind, regions);
@@ -857,7 +898,9 @@ function describeRegions(
  * and their transitions. A group with `stack` is said as a column or a row
  * holding its members in the order it places them, as a kanban board's
  * columns and cards are, and a line says that places written on such
- * members are ignored, since the stack places them. A turned node's line
+ * members are ignored, since the stack places them. A timeline is told
+ * as sections, periods and events, and a user journey as stages and
+ * tasks, their undrawn board left unsaid. A turned node's line
  * says how far it is turned ("turned 30 degrees"), where it is drawn
  * turned. A mind map or a sequence diagram on a canvas (a region, as an
  * editor makes of one) is told as that diagram: the canvas's own elements

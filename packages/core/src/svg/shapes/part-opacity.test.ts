@@ -73,7 +73,7 @@ describe("a shape part's opacity", () => {
     expect(r.warnings).toEqual([]);
     // The node's own opacity is on its group, each part's on the part.
     expect(r.svg).toMatch(
-      /<g class="drawsmith-node"[^>]* opacity="0\.5"><g class="drawsmith-shape" data-drawsmith-shape="custom:card"/
+      /<g data-drawsmith-part="node"[^>]* opacity="0\.5"><g class="drawsmith-shape" data-drawsmith-shape="custom:card"/
     );
     expect(r.svg.match(/ opacity="[^"]+"/g)).toEqual([
       ' opacity="0.5"',

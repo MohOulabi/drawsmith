@@ -5,7 +5,7 @@
 // is a bare list of facts. The sections are listed in
 // `lib/reference/standard.ts`, so the next one is added there by a line.
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isCodeFile } from '../lib/example-files.ts';
 import { FINISHED } from '../lib/reference/catalog.ts';
@@ -13,10 +13,12 @@ import { referenceData } from '../lib/reference/data.ts';
 import { defaultStillWritten } from '../lib/reference/defaults.ts';
 import {
   FOREIGN_NAMES,
+  hasEntry,
   linkFor,
   looksLikeApi,
   nameIn,
 } from '../lib/reference/names.ts';
+import { pageNames } from '../lib/reference/page-names.ts';
 import { GUIDE_PARTS, REBUILT_SECTIONS } from '../lib/reference/standard.ts';
 import { madeWith, referenceHash } from './reference-data.ts';
 
@@ -297,6 +299,14 @@ function proseCode(html: string): { code: string; linked: boolean }[] {
   return out;
 }
 
+/** A docs page's MDX source, by its address, or nothing. */
+function sourceOf(address: string): string {
+  const at = join(CONTENT, address.replace(/^\/docs\/?/, ''));
+  for (const file of [`${at}.mdx`, join(at, 'index.mdx')])
+    if (existsSync(file)) return readFileSync(file, 'utf8');
+  return '';
+}
+
 function namesLinked(pages: Map<string, string>): StandardResult[] {
   return REBUILT_SECTIONS.flatMap(section => {
     const unlinked: string[] = [];
@@ -311,11 +321,14 @@ function namesLinked(pages: Map<string, string>): StandardResult[] {
             []
         )
       );
+      // The names the page has in view, read from its source as its build
+      // read them.
+      const near = pageNames(sourceOf(address));
       for (const { code, linked } of proseCode(html)) {
         if (!looksLikeApi(code)) continue;
         const name = nameIn(code) ?? code;
         if (FOREIGN_NAMES.has(name)) continue;
-        const href = linkFor(code, address);
+        const href = linkFor(code, address, near);
         // A name a code block's own list already links has its entry.
         if (linked) continue;
         // A name the page's own example declares or imports from another
@@ -323,6 +336,9 @@ function namesLinked(pages: Map<string, string>): StandardResult[] {
         // entry for every export of ours, so one with no entry that the
         // example shows is not ours to link.
         if (!href && shown.has(name.replace(/\(\)$/, ''))) continue;
+        // A member whose owner the page does not have in view links to
+        // none of its owners, and still has its entry.
+        if (!href && hasEntry(code)) continue;
         if (!href) unknown.push(`${address}: ${code}`);
         else unlinked.push(`${address}: ${code}`);
       }

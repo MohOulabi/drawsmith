@@ -445,8 +445,15 @@ export function unpack(packed: Packed, doc: DiagramDoc): Op[] {
       if (drop)
         for (const key of drop) {
           const at = split(key);
-          if (at) delete own(el, at[0], copied)[at[1]];
-          else if (!GROUPS.has(key)) delete el[key];
+          if (at) {
+            // A group the step's key was the last of goes, as the ops
+            // take off a `style` or `meta` an unset leaves empty: what
+            // was there before was written over or taken since.
+            if (!isRec(el[at[0]])) continue;
+            const g = own(el, at[0], copied);
+            delete g[at[1]];
+            if (Object.keys(g).length === 0) delete el[at[0]];
+          } else if (!GROUPS.has(key)) delete el[key];
           else {
             const g = el[key];
             if (!isRec(g) || Object.keys(g).length === 0) delete el[key];

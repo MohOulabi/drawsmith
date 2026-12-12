@@ -1,16 +1,19 @@
 ---
 title: Show a diagram
-description: Put a flowchart on a page of your Next.js app, from two packages and two files.
+description: Put a flowchart in a React app made with Vite, from two packages and a few lines.
+layer: react
+hosts: [react]
 ---
 
-In ten minutes your Next.js app will show an order flow that people can zoom into and move around.
+In ten minutes your app will show an order flow that people can zoom into and move around. It is the first step of the path, and the app you make here is the one every later step adds to.
 
 ## What you need
 
-- A Next.js app with the App Router. A new one from `npx create-next-app@latest` is fine.
-- React 19. A new Next.js app already has it, and the packages need it.
+- A React app made with Vite, with React 19. A new one from `npm create vite@latest` with the React and TypeScript template is fine, and already has React 19.
 
-Using Vite instead of Next.js? [Show a diagram in a Vite app](/docs/learn/vite) is this page for Vite.
+Every page of the docs shows its code in such an app, with the files at the paths a new app has them: `src/App.tsx`, `src/main.tsx`, `index.html` and `vite.config.ts`.
+
+Using Next.js? The files are the same. [The same app in Next.js](/docs/learn/nextjs) says where they go.
 
 ## Install
 
@@ -18,43 +21,57 @@ Using Vite instead of Next.js? [Show a diagram in a Vite app](/docs/learn/vite) 
 npm install @drawsmith/react @drawsmith/core
 ```
 
-`@drawsmith/react` gives you the `Diagram` component. `@drawsmith/core` holds the two stylesheets your layout loads in step 1. Next.js needs nothing else: no change to `next.config.ts` and no wrapper round the component.
+`@drawsmith/react` gives you the `Diagram` component. `@drawsmith/core` holds the two stylesheets `src/main.tsx` loads in step 1.
 
 ## The example
 
 <Example name='show-a-diagram' />
 
-These are the two files you touch. Replace your `app/page.tsx` with the one above. In `app/layout.tsx`, add only the two marked lines at the top and keep the rest of your layout as it is.
+Replace your `src/App.tsx` with the one above. In `src/main.tsx` and `vite.config.ts`, add only the marked lines and keep the rest of each file as it is. `index.html` is shown as your new app has it, so you can see where `src/main.tsx` is loaded. You change nothing in it.
 
 ## Steps
 
-**1. Load the diagram's styles once, in your root layout.** Every diagram needs its colours and its font, on every page that shows one. The root layout is the one file every page goes through, so the two lines go there, in <Lines example='show-a-diagram' file='app/layout.tsx' mark='styles' />. `theme.css` holds every colour the diagram is drawn in. `fonts.css` loads the font the diagram was sized for. Each box is made to fit its words in that font, so without it the words sit wrong in their boxes.
+**1. Load the diagram's styles once.** Every diagram needs its colours and its font. `src/main.tsx` runs once for the whole app, so the two lines go there, in <Lines example='show-a-diagram' file='src/main.tsx' mark='styles' />. [`theme.css`](/docs/reference/theme-variables) holds every colour the diagram is drawn in. [`fonts.css`](/docs/guides/fonts) loads the font the diagram was sized for. Each box is made to fit its words in that font, so without it the words sit wrong in their boxes. Load these and any other stylesheet from `src/main.tsx` only, so that `App` and the files it imports stay the same in every app.
 
-**2. Write the diagram as text.** The diagram is the Mermaid text in <Lines example='show-a-diagram' file='app/page.tsx' mark='mermaid' />. Mermaid is a short text format for diagrams, and Drawsmith reads it. The first line says this is a flowchart that runs left to right. Each line after it joins two stages of the order. `cart([Cart])` is a rounded stage named Cart. `pay{Pay now?}` is a decision. `-->|now|` is a line labelled now.
+**2. Keep the dev server from moving the layout's helper.** Drawsmith lays a diagram out in a Web Worker, a script that runs beside the page so the page never freezes. Its file sits next to the rest of `@drawsmith/core`. Vite's dev server copies packages into a cache of its own, and the worker's file is not copied with them. The lines in <Lines example='show-a-diagram' file='vite.config.ts' mark='optimize' /> leave `@drawsmith/core` where it is, and let Vite prepare `elkjs`, the layout engine it loads, in its place. A production build needs neither line. Without them the diagram still draws, but in development its layout runs on the page's own thread, where a large diagram can hold the page still while it is laid out.
 
-**3. Hand the text to `Diagram`.** `Diagram` turns the text into a drawing that people can zoom and move, in <Lines example='show-a-diagram' file='app/page.tsx' mark='diagram' />. You give it the text as `source`. `title` is what a screen reader says for the picture, since a reader who cannot see it still needs its name. `colors='system'` makes the diagram light or dark with the computer it is shown on, as a new Next.js page is. Leave it out and the diagram takes its colours from the page instead: light, or dark under a parent with the class `dark` or `data-theme='dark'`. `'light'` and `'dark'` fix one or the other.
+**3. Write the diagram as text.** The diagram is the Mermaid text in <Lines example='show-a-diagram' file='src/App.tsx' mark='mermaid' />. Mermaid is a short text format for diagrams, and Drawsmith reads it. The first line says this is a flowchart that runs left to right. Each line after it joins two stages of the order. `cart([Cart])` is a rounded stage named Cart. `pay{Pay now?}` is a decision. `-->|now|` is a line labelled now.
 
-The page needs no `'use client'` line. Everything you hand to `Diagram` here is plain text, and plain text can travel from your server to the browser.
+**4. Hand the text to `Diagram`.** `Diagram` turns the text into a drawing that people can zoom and move, in <Lines example='show-a-diagram' file='src/App.tsx' mark='diagram' />. You give it the text as [`source`](/docs/reference/react/diagram#DiagramProps.source). [`title`](/docs/reference/react/diagram#DiagramProps.title) is what a screen reader says for the picture, since a reader who cannot see it still needs its name. `colors='system'` makes the diagram light or dark with the computer it is shown on, as Vite's starter page is.
+
+**5. Give the diagram a width.** `Diagram` is as wide as the box it is in, and Vite's starter styles make `#root` a column that shrinks a centred box to its content. So the box round the diagram in <Lines example='show-a-diagram' file='src/App.tsx' mark='width' /> says `width: '100%'`, and the diagram spans the column. Without it the box shrinks to the diagram, which is then drawn at its own width, never wider than the page.
+
+## The names used
+
+<Signature of='DiagramProps.source' />
+
+<Signature of='DiagramProps.title' />
+
+<Signature of='DiagramProps.colors' />
 
 ## Check it works
 
-1. Start your app with `npm run dev` and open its home page.
+1. Start your app with `npm run dev` and open the address it prints.
 2. You see the order flow: five stages, from Cart to Order placed, with a decision in between.
 3. Hold Ctrl and scroll over the diagram. It zooms in.
 4. Drag it. Once you have zoomed in, it moves with your pointer.
+5. Run `npm run build`, then `npm run preview`, and open that address. The same diagram shows.
 
 ## If it does not work
 
-- **A black box where the diagram should be.** `theme.css` is not loaded, so every shape is filled with plain black. Add the first marked line to `app/layout.tsx`.
+- **A black box where the diagram should be.** `theme.css` is not loaded, so every shape is filled with plain black. Add the first marked line to `src/main.tsx`.
 - **The words are in a plain system font and press against the edges of their boxes.** `fonts.css` is not loaded. Add the second marked line.
-- **Your page is dark, and the diagram is a white box on it.** The diagram has no `colors='system'`. Without it the diagram stays light while a new Next.js page turns dark with your computer.
-- **The build stops with "Event handlers cannot be passed to Client Component props".** You gave `Diagram` a function, such as `onNodeClick`, in `app/page.tsx`. That page runs on your server, and a function cannot travel to the browser. Move the `Diagram` into a file of its own that starts with `'use client'`, and render that file from the page.
-- **It says "Drawing the diagram" and, after 20 seconds, that the page's script has not started.** You opened the dev server under another name for your computer than the one `npm run dev` printed, such as `127.0.0.1`. Next.js blocks its own live connection from that name, so the page never starts and nothing can draw. Your terminal says `Blocked cross-origin request to Next.js dev resource`. Open the address it printed, or add the name to `next.config.ts` and start the dev server again: `allowedDevOrigins: ['127.0.0.1'],`. A production build is not affected.
+- **Your page is dark, and the diagram is a white box on it.** The diagram has no `colors='system'`. Without it the diagram takes its colours from the page: light, or dark under a parent with the class `dark` or `data-theme='dark'`.
+- **The diagram is small and does not reach the sides of the page.** The box round it has no width. Give it `width: '100%'` as in step 5.
+- **The browser's console says the layout ran on the page's main thread.** `vite.config.ts` lacks the two lines of step 2. Add them and start the dev server again.
+
+[Troubleshooting](/docs/learn/troubleshooting) gathers what can go wrong on every step.
 
 ## You now have
 
-- `app/layout.tsx` loading the diagram's colours and font. Every diagram you add to your app from now on uses them.
-- `app/page.tsx` showing the order flow, which people can zoom and move.
+- `src/main.tsx` loading the diagram's colours and font. Every diagram you add to your app from now on uses them.
+- `vite.config.ts` keeping the layout's worker where it belongs in development.
+- `src/App.tsx` showing the order flow, which people can zoom and move.
 
 ## Next
 

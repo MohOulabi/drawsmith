@@ -8,8 +8,8 @@ import type { Matrix } from './matrix';
 /** A sheet of paper. */
 export interface PaperSize {
   /** `a4` (210 by 297 mm), `letter` (8.5 by 11 in) or `a3` (297 by 420
-   *  mm). */
-  size: 'a4' | 'letter' | 'a3';
+   *  mm), the names of `PAPER_SIZES`. */
+  size: keyof typeof PAPER_SIZES;
   /** Absent: the way the diagram is longer, so a wide diagram gets a
    *  landscape sheet. */
   orientation?: 'portrait' | 'landscape';
@@ -18,13 +18,14 @@ export interface PaperSize {
   margin?: number;
 }
 
-/** The paper: `fit` (a page the diagram's own size) or a sheet of a
- *  known size. */
-export type PdfPaper = 'fit' | PaperSize;
+/** The paper: `fit` (a page the diagram's own size), a sheet by its
+ *  name alone, or a sheet with its orientation and margin. */
+export type PdfPaper = 'fit' | PaperSize['size'] | PaperSize;
 
-/** Paper sizes in points, portrait. */
+/** Paper sizes in points, portrait, by name: the one list of sheets, in
+ *  the order they are offered. */
 export const PAPER_SIZES: Readonly<
-  Record<PaperSize['size'], readonly [number, number]>
+  Record<'a4' | 'letter' | 'a3', readonly [number, number]>
 > = {
   a4: [595.28, 841.89],
   letter: [612, 792],
@@ -74,14 +75,17 @@ export function layoutPage(
     dx = 0;
     dy = 0;
   } else {
-    const sheet = PAPER_SIZES[paper.size];
-    if (!sheet) throw new RangeError(`renderPdf: no paper size ${paper.size}`);
+    const sheetPaper: PaperSize =
+      typeof paper === 'string' ? { size: paper } : paper;
+    const sheet = PAPER_SIZES[sheetPaper.size];
+    if (!sheet)
+      throw new RangeError(`renderPdf: no paper size ${sheetPaper.size}`);
     const wide =
-      paper.orientation === undefined
+      sheetPaper.orientation === undefined
         ? w > h
-        : paper.orientation === 'landscape';
+        : sheetPaper.orientation === 'landscape';
     [pageW, pageH] = wide ? [sheet[1], sheet[0]] : [sheet[0], sheet[1]];
-    const margin = paper.margin ?? 36;
+    const margin = sheetPaper.margin ?? 36;
     if (!(Number.isFinite(margin) && margin >= 0))
       throw new RangeError(
         `renderPdf: the margin must be a number of points from 0, not ${margin}`

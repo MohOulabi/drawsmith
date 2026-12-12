@@ -6,7 +6,7 @@
 import { defineKind, type Id, type Kind } from '@drawsmith/core';
 import type { CanConnect } from '@drawsmith/core/edit';
 import { findLoop } from '@drawsmith/workflow';
-import { joinedDelete } from '@drawsmith/workflow/edit';
+import { deleteAndJoinKindCommand } from '@drawsmith/workflow/edit';
 import { createRunner, type Runner } from '@/components/workflow/run-panel';
 import { MOST_STEPS, orderRules } from './workflow/play';
 import { orderLines, START_LINE } from './workflow/run-log';
@@ -55,7 +55,7 @@ export function orderKind(
     extends: kind,
     name: kind.name,
     canConnect: orderCanConnect(stepTypes, words.loop),
-    commands: { deleteElements: joinedDelete },
+    commands: { deleteElements: deleteAndJoinKindCommand },
     nodes: Object.fromEntries(
       Object.keys(kind.nodes ?? {}).map(t => [t, null])
     ),

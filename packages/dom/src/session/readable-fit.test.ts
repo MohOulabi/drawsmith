@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { DiagramDoc } from '@drawsmith/core';
-import { DEFAULT_THEME } from '@drawsmith/core/svg';
+import { DEFAULT_THEME } from '@drawsmith/core/theme';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_LABEL_SIZE } from '../viewport';
 import { setUpSessions } from './test-session';

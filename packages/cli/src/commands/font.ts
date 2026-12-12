@@ -201,7 +201,7 @@ export async function font(
       lines.push(
         `  ${shown(earlier)}, written before, is left as it was: import ${shown(out)} in its place`
       );
-    else if (built.reports.some(r => r.info.axes.length))
+    else if (!instances.length && built.reports.some(r => r.info.axes.length))
       lines.push(
         '  a PNG renderer draws a variable font at its default instance only: add --instance for a static file of this weight'
       );

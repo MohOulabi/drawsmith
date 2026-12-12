@@ -9,7 +9,7 @@ import type {
   DiagramNode,
   Id,
 } from '@drawsmith/core';
-import { backdropIds, stackOf } from '@drawsmith/core/svg';
+import { backdropIds, stackOf } from '@drawsmith/core/document';
 import { DEFAULT_LABELS, type Labels, regionWords } from '../labels';
 
 /** One row of an element list. */
@@ -72,8 +72,27 @@ export interface ElementTreeOptions {
   memory?: ElementListMemory;
 }
 
+/** Whether a group is a stack no one sees or names: not drawn
+ *  (`frame: false`), with no `name` or label, as the board round a
+ *  timeline's periods or a board's columns. It only stands its members in
+ *  turn, so it is no row of its own: what it holds is listed where it
+ *  would stand. A plain group that is not drawn stays a row, since it is
+ *  how a person picks the things it holds as one (the Group command makes
+ *  one), and a region is called by what its rule draws. */
+function unseenStack(g: DiagramGroup): boolean {
+  return (
+    g.layout?.name === 'stack' &&
+    g.frame === false &&
+    g.name === undefined &&
+    g.label === undefined
+  );
+}
+
 /** The element tree of a document, in paint order, but for the members
- *  of a stack, which are in stack order (see `ElementListItem.stack`). */
+ *  of a stack, which are in stack order (see `ElementListItem.stack`). A
+ *  stack no one sees or names (`unseenStack`) is left out, what it holds
+ *  standing in its place, last member first where the list is in paint
+ *  order. */
 export function elementTree(
   doc: DiagramDoc,
   selection: readonly Id[],
@@ -157,17 +176,26 @@ export function elementTree(
   const stacks = new Set<Id>();
   for (const g of doc.groups ?? [])
     if (g.layout?.name === 'stack') stacks.add(g.id);
+  // What an unseen stack holds stands in its place. In a list in paint
+  // order it is given last member first: members of a stack never overlap,
+  // so a panel that shows such a list front first reads them in turn.
+  const groupsIn = (key: Id): ElementListItem[] =>
+    (groups.get(key) ?? []).flatMap(g => {
+      if (!unseenStack(g)) return [item('group', g, inside(g.id))];
+      const held = inside(g.id);
+      return stacks.has(key) ? held : held.reverse();
+    });
   const inside = (key: Id): ElementListItem[] => {
     const held = nodes.get(key) ?? [];
     if (stacks.has(key))
       return [
         ...held.filter(n => stackOf(doc, n.id)).map(n => item('node', n, [])),
-        ...(groups.get(key) ?? []).map(g => item('group', g, inside(g.id))),
+        ...groupsIn(key),
         ...held.filter(n => !stackOf(doc, n.id)).map(n => item('node', n, [])),
       ];
     return [
       ...held.filter(n => backdrops.has(n.id)).map(n => item('node', n, [])),
-      ...(groups.get(key) ?? []).map(g => item('group', g, inside(g.id))),
+      ...groupsIn(key),
       ...(key === '' ? doc.edges.map(e => item('edge', e, [])) : []),
       ...held.filter(n => !backdrops.has(n.id)).map(n => item('node', n, [])),
     ];

@@ -79,9 +79,9 @@ export interface DrawingOptions {
   nodeSize?: NodeSizer | undefined;
   /** Tree layouts only: a parent with more leaf children than this sets
    *  them in a column under it, joined to a trunk, which keeps wide org
-   *  charts narrow; see `LayoutDocOptions.stackLeaves`. Absent: leaves
+   *  charts narrow; see `LayoutDocOptions.stackLeavesOver`. Absent: leaves
    *  stay in their row. */
-  stackLeaves?: number | undefined;
+  stackLeavesOver?: number | undefined;
 }
 
 /** Marks by element id: a host's own words on drawn elements, for live

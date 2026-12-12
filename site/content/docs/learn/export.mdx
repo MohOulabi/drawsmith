@@ -1,9 +1,13 @@
 ---
 title: Export a picture
-description: Download the diagram from your editor as SVG and PNG, and draw a PNG of the saved diagram on your server in a route.
+description: Download the diagram from your editor as SVG and PNG, and have your server draw a PNG of the saved diagram at an address.
+layer: react
+hosts: [react, next]
 ---
 
-By the end of this page your editor has SVG and PNG buttons that download the diagram as people see it, and `/api/diagram/png` gives a PNG of the saved diagram to anyone who asks.
+By the end of this page your editor has SVG and PNG buttons that download the diagram as people see it, and your server gives a PNG of the saved diagram at `/api/diagram/png` to anyone who asks. It is step 5, the last of the path.
+
+The buttons run in the browser and need no server. The PNG at an address is one more function on your server, under [On a server](#on-a-server). Using Next.js? Its route file and its one setting are under [In Next.js](#in-nextjs).
 
 ## Is this the one you want?
 
@@ -13,7 +17,7 @@ By the end of this page your editor has SVG and PNG buttons that download the di
 
 ## What you need
 
-- The app from [Save it to your server](/docs/learn/save-to-your-server): the editor at `/edit`, saving through `app/api/diagram/route.ts` into `lib/diagram-store.ts`.
+- The app from [Save it to your server](/docs/learn/save-to-your-server): `src/order-editor.tsx`, saving to your server, and `server/diagram-store.ts` there.
 
 ## Install
 
@@ -21,42 +25,57 @@ By the end of this page your editor has SVG and PNG buttons that download the di
 npm install @drawsmith/export
 ```
 
-`@drawsmith/export` turns a diagram into a PNG, in the browser and on your server.
+`@drawsmith/export` turns a diagram into a PNG, in the browser and on your server. Install it in your app, and in your server's project if that is a project of its own.
 
 ## The example
 
 <Example name='export' />
 
-Make the two new files. In `app/edit/order-editor.tsx`, add the two marked lines. In your `next.config.ts`, add the marked line and keep the rest. `app/order-flow.json` and `lib/diagram-store.ts` are the files from step 4, unchanged.
+Make the new file `src/download-buttons.tsx`. In `src/order-editor.tsx`, add the two marked lines. `src/App.tsx` and `src/order-flow.json` are the files from step 4, unchanged.
 
 ## Steps
 
-**1. Take the picture on the canvas.** The buttons draw what people see, with every change they made, saved or not. `useEditorSession` gives the editor that the canvas runs, and its `getScene()` gives the picture on the canvas. `renderSvg` writes that picture as a complete SVG file, in <Lines example='export' file='app/edit/download-buttons.tsx' mark='svg' />. Before the canvas has drawn, there is no picture yet, so the buttons start switched off.
+**1. Take the picture on the canvas.** The buttons draw what people see, with every change they made, saved or not. [`useEditorSession`](/docs/reference/react-edit/hooks#useEditorSession) gives the editor that the canvas runs, and its `getScene()` gives the picture on the canvas. [`renderSvg`](/docs/reference/core/drawing#renderSvg) writes that picture as a complete SVG file, in <Lines example='export' file='src/download-buttons.tsx' mark='svg' />. Before the canvas has drawn, there is no picture yet, so the buttons start switched off.
 
-**2. Download it as SVG.** The SVG is text, so it goes straight into a file, in <Lines example='export' file='app/edit/download-buttons.tsx' mark='svg-file' />. `saveFile` makes the browser download it, in <Lines example='export' file='app/edit/download-buttons.tsx' mark='save-file' />. The SVG holds the colours of light and dark, and shows the ones that match the computer it is opened on.
+**2. Download it as SVG.** The SVG is text, so it goes straight into a file, in <Lines example='export' file='src/download-buttons.tsx' mark='svg-file' />. `saveFile` makes the browser download it, in <Lines example='export' file='src/download-buttons.tsx' mark='save-file' />. The SVG holds the colours of light and dark, and shows the ones that match the computer it is opened on.
 
-**3. Turn it into a PNG.** `renderPng` draws the SVG into an image in the browser, with the diagram's font inside it, in <Lines example='export' file='app/edit/download-buttons.tsx' mark='png' />. `scale: 2` makes it twice the size on screen. It throws when it cannot make the picture, for example when the picture would be too large, so the click handler catches that and says so. The PNG is drawn in light colours unless you pass `colors: 'dark'`.
+**3. Turn it into a PNG.** [`renderPng`](/docs/reference/export/browser#renderPng) draws the SVG into an image in the browser, with the diagram's font inside it, in <Lines example='export' file='src/download-buttons.tsx' mark='png' />. `scale: 2` makes it twice the size on screen. It throws when it cannot make the picture, for example when the picture would be too large, so the click handler catches that and says so. The PNG is drawn in light colours unless you pass `colors: 'dark'`.
 
-**4. Put the buttons in the editor.** `DownloadButtons` reads the editor, so it goes inside `EditorRoot`, beside the other buttons. That is one import, in <Lines example='export' file='app/edit/order-editor.tsx' mark='import' />, and one line in `Toolbar`, in <Lines example='export' file='app/edit/order-editor.tsx' mark='buttons' />.
-
-**5. Draw a PNG on your server.** Other programs, such as an email or a chat message, need a picture at an address. The route reads the saved diagram and draws it with `renderDiagramPng`, in <Lines example='export' file='app/api/diagram/png/route.ts' mark='route' />. `renderDiagramPng` never throws. It gives back `status: 'ok'` with the PNG, or another status that says why there is no picture.
-
-**6. Tell Next.js to leave the PNG renderer alone.** On a server, the PNG is drawn by a renderer written in native code. Next.js cannot bundle native code, so the line in <Lines example='export' file='next.config.ts' mark='config' /> tells it to load that package from `node_modules` as it is. With `next build --webpack` and pnpm, also run `pnpm add @resvg/resvg-js@2.6.2`, so your app itself can load it.
+**4. Put the buttons in the editor.** `DownloadButtons` reads the editor, so it goes inside `EditorRoot`, beside the other buttons. That is one import, in <Lines example='export' file='src/order-editor.tsx' mark='import' />, and one line in `Toolbar`, in <Lines example='export' file='src/order-editor.tsx' mark='buttons' />.
 
 ## Check it works
 
-1. Run `npm run build`, then `npm start`, and open `/edit`.
+1. Start your server, then your app with `npm run dev`, and open the address it prints.
 2. Press Add. A new stage appears, and the word beside Redo says "Saved".
 3. Press SVG. Your browser downloads `order-flow.svg`. Open it in the browser. It shows the new stage.
 4. Press PNG. Your browser downloads `order-flow.png`, twice the size of the diagram on screen.
-5. Open `/api/diagram/png`. You see the saved diagram as a PNG, new stage included.
+5. Once your server has the function under On a server, open `/api/diagram/png` at your app's address. You see the saved diagram as a PNG, new stage included.
 
 ## If it does not work
 
-- **The build stops with "non-ecmascript placeable asset" and names `resvgjs` with a `.node` file.** Next.js tried to bundle the PNG renderer. Add the line to `next.config.ts`, as in step 6. With `next build --webpack` the same mistake reads "Module parse failed: Unexpected character" and names the same file.
-- **The PNG button shows "The PNG could not be made."** `renderPng` threw. The usual reason is a picture over its size limit of 40 million pixels. Pass a smaller `scale`.
+- **The PNG button shows "The PNG could not be made."** `renderPng` threw. The usual reason is a picture over the export package's limit of 40 million pixels. Pass a smaller `scale`, or raise the limit with `maxPixels`.
+- **The SVG and PNG buttons stay switched off.** `DownloadButtons` is outside `EditorRoot`, so it finds no editor. Keep it in `Toolbar`, as in step 4.
+- **`/api/diagram/png` answers with "The diagram could not be drawn."** `renderDiagramPng` gave back a status other than `ok`. Log `result.status` and its message on your server to see why.
 
 [Troubleshooting](/docs/learn/troubleshooting) gathers what can go wrong on every step.
+
+## On a server
+
+Other programs, such as an email or a chat message, need a picture at an address. Your server draws one with the function in <Lines example='export-server' file='server/diagram-png.ts' mark='png' />. It reads the saved diagram from the same store as step 4 and draws it with [`renderDiagramPng`](/docs/reference/export/node#renderDiagramPng). `renderDiagramPng` never throws. It gives back `status: 'ok'` with the PNG, or another status that says why there is no picture. Answer `GET /api/diagram/png` with it, as you answer `/api/diagram` with the functions from step 4. The proxy in your `vite.config.ts` already passes the address on in development.
+
+<Example name='export-server' />
+
+On a server, the PNG is drawn by a renderer written in native code, so the function runs in Node.js and Bun. It does not run on an edge host, which runs your code near each visitor without Node.js, or in a worker. There, use `@drawsmith/export/wasm`, shown in [Export PNG on a server or at the edge](/docs/guides/export-server). `server/diagram-store.ts` is the file from step 4, unchanged.
+
+The function does not cache the PNG, so each request draws it again. Add your own cache in front of it if many people ask for it. It does not check who may see the picture either. Add your own check, as you would for any address.
+
+## In Next.js
+
+The same function answers from a route file at `/api/diagram/png`. Next.js bundles your server's code, and it cannot bundle the PNG renderer's native code. So `next.config.ts` tells it to load that package from `node_modules` as it is. Without the line, `next build` stops with "non-ecmascript placeable asset" and names `resvgjs` with a `.node` file. With `next build --webpack` the same mistake reads "Module parse failed: Unexpected character", and with pnpm you also run `pnpm add @resvg/resvg-js@2.6.2`, so your app itself can load it.
+
+<Example name='export-next' />
+
+`src/download-buttons.tsx` and `src/order-editor.tsx` are the same in Next.js. [The same app in Next.js](/docs/learn/nextjs) gathers what differs on every step.
 
 ## Options
 
@@ -65,29 +84,16 @@ Make the two new files. In `app/edit/order-editor.tsx`, add the two marked lines
 - **Only what is selected.** [Export SVG and PNG in the browser](/docs/guides/export-browser#steps) draws the selected stages alone.
 - **A PDF.** [Export a PDF](/docs/guides/export-pdf).
 
-## What this does not do
-
-- It does not run at the edge. The route needs Node.js, because the renderer is native code. At the edge or in a worker, use `@drawsmith/export/wasm`, shown in [Export PNG on a server or at the edge](/docs/guides/export-server).
-- It does not cache the PNG. Each request draws it again. Add your own cache in front of the route if many people ask for it.
-- It does not check who may see the picture. Add your own check to the route, as you would for any route.
-
-## Reference used
-
-- [`useEditorSession`](/docs/reference/react-edit/hooks#useEditorSession), from `@drawsmith/react/edit`
-- [`renderSvg`](/docs/reference/core/drawing#renderSvg), from `@drawsmith/core/svg`
-- [`renderPng`](/docs/reference/export/browser#renderPng), from `@drawsmith/export/browser`
-- [`renderDiagramPng`](/docs/reference/export/node#renderDiagramPng), from `@drawsmith/export/node`
-
 ## You now have
 
-- `app/edit/download-buttons.tsx`, SVG and PNG buttons for your editor.
-- `app/api/diagram/png/route.ts`, a PNG of the saved diagram at an address.
-- `next.config.ts`, which leaves the PNG renderer to Node.js.
+- `src/download-buttons.tsx`, SVG and PNG buttons for your editor.
+- `server/diagram-png.ts`, a PNG of the saved diagram at an address.
 
 That is the whole path: your app shows, edits, saves and exports one diagram.
 
 ## Next
 
-- [Colours, dark mode and your brand](/docs/guides/theme) and [Use your own fonts](/docs/guides/fonts), for your own colours and fonts.
-- [Shapes of your own](/docs/guides/custom-shapes), for stages drawn your way.
-- [Add the ready-made editor to your app](/docs/guides/ready-made-editor), to swap your three buttons for a whole editor on the same route.
+- **Using Next.js?** [The same app in Next.js](/docs/learn/nextjs) gathers every difference of the path in one place.
+- **Your own look:** [Colours, dark mode and your brand](/docs/guides/theme) and [Use your own fonts](/docs/guides/fonts).
+- **Stages drawn your way:** [Shapes of your own](/docs/guides/custom-shapes).
+- **A whole editor on the same server:** [Add the ready-made editor to your app](/docs/guides/ready-made-editor) swaps your three buttons for one.

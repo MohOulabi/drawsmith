@@ -10,6 +10,7 @@
 import {
   coerceDoc,
   type DiagramDoc,
+  type IconSet,
   type ShapeDefinition,
   shapeRegistry,
 } from '@drawsmith/core';
@@ -17,7 +18,6 @@ import { layoutDoc } from '@drawsmith/core/layout';
 import { fromMermaid } from '@drawsmith/core/mermaid';
 import {
   buildScene,
-  type IconSet,
   measure,
   type RenderSvgOptions,
   renderSvg,

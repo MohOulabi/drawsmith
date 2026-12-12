@@ -1,18 +1,31 @@
 /**
  * What the writers of the sectioned types (timelines and user journeys)
- * share: reading a document laid out as a tree into its title and its
- * roots, and the escaping of the text of one line.
+ * share: reading a document of stacks into its title and the parts its
+ * board holds, and the escaping of the text of one line.
  */
-import type { DiagramDoc, DiagramNode, PaletteKey } from '../../model/types';
-import { edgeFields, escapeText, type Notes } from './common';
+import type {
+  DiagramDoc,
+  DiagramGroup,
+  DiagramNode,
+  PaletteKey,
+} from '../../model/types';
+import { edgeFields, escapeText, groupTree, type Notes } from './common';
 
-/** The shape of a section's node: what marks a root as a section. The
- *  reader has its own copy, since `toMermaid` must load nothing the readers
- *  load; a test holds the two equal. */
-export const SECTION_SHAPE = 'stadium';
+/* What the readers (`mermaid/headings.ts`) are built on, kept here as well
+   so that the writers share no module with them; a test holds the two
+   equal. */
+
+/** The id of the group that stacks a timeline's or a journey's parts. */
+export const BOARD_ID = 'board';
+
+/** Space between the parts a board holds. */
+export const BOARD_GAP = 32;
+
+/** How wide every event of a timeline is. */
+export const EVENT_WIDTH = 160;
 
 /** The colour of a user journey's card for each score, 1 first, as the
- *  reader gives it (a test holds the two equal). */
+ *  reader gives it. */
 export const SCORE_COLOURS: readonly PaletteKey[] = [
   'rose',
   'amber',
@@ -21,16 +34,27 @@ export const SCORE_COLOURS: readonly PaletteKey[] = [
   'emerald',
 ];
 
-/** A document read as an outline. */
-export interface Outline {
-  byId: Map<string, DiagramNode>;
-  /** The nodes under each node, in the order of the edges. */
-  children: Map<string, string[]>;
-  /** The nodes no branch leads to, the title left out. */
-  roots: DiagramNode[];
-  /** The title: the first root, when it is a node of words alone with
-   *  nothing under it. */
+/** One thing a group holds: a node, or a group with what it holds. */
+export type Part =
+  | { node: DiagramNode }
+  | { group: DiagramGroup; parts: Part[] };
+
+/** A document read as a board. */
+export interface Board {
+  /** The title: the first node of words alone before the board. */
   title?: { node: DiagramNode; text: string };
+  /** The groups not drawn that wrap the board, outer first: with a
+   *  title, `timeline` or `journey`, then the board itself. */
+  wrappers: DiagramGroup[];
+  /** What the board holds, in the order a stack seats it: nodes in
+   *  `nodes` order, then groups in `groups` order. */
+  parts: Part[];
+}
+
+/** Every node a part holds, at any depth, in the order seated. */
+export function nodesIn(part: Part): DiagramNode[] {
+  if ('node' in part) return [part.node];
+  return part.parts.flatMap(nodesIn);
 }
 
 /** A label as the text of one line: line breaks and the characters Mermaid
@@ -54,62 +78,49 @@ export function lineText(
 }
 
 /**
- * Reads the edges of `doc` as a tree, with a note for each one that is not
- * a branch of it (`what` names the type in the note), and finds the title.
+ * Reads `doc` as a board: the groups not drawn that hold nothing but one
+ * more group (and the title) are unwrapped, and what is left is the
+ * board's parts, each a node or a group with its own. Every line is
+ * reported as left out, since `what` (the type, named in the note) has
+ * none.
  */
-export function readOutline(
-  doc: DiagramDoc,
-  notes: Notes,
-  what: string
-): Outline {
-  const byId = new Map(doc.nodes.map(n => [n.id, n]));
-  const parent = new Map<string, string>();
-  const children = new Map<string, string[]>();
-  const reaches = (from: string, to: string): boolean => {
-    for (let p: string | undefined = to; p !== undefined; p = parent.get(p))
-      if (p === from) return true;
-    return false;
-  };
-  for (const e of doc.edges) {
-    edgeFields(e, notes);
-    if (!byId.has(e.from) || !byId.has(e.to)) {
-      notes.add(
-        'skipped',
-        `Edge "${e.id}" does not join two nodes; it was left out.`,
-        e.id
-      );
-      continue;
+export function readBoard(doc: DiagramDoc, notes: Notes, what: string): Board {
+  const tree = groupTree(doc.groups ?? []);
+  const known = new Set((doc.groups ?? []).map(g => g.id));
+  const nodesOf = new Map<string | undefined, DiagramNode[]>();
+  for (const n of doc.nodes) {
+    const at =
+      n.group !== undefined && known.has(n.group) ? n.group : undefined;
+    nodesOf.set(at, [...(nodesOf.get(at) ?? []), n]);
+  }
+  const partsOf = (id: string | undefined): Part[] => [
+    ...(nodesOf.get(id) ?? []).map(node => ({ node })),
+    ...(tree.get(id) ?? []).map(group => ({
+      group,
+      parts: partsOf(group.id),
+    })),
+  ];
+
+  let parts = partsOf(undefined);
+  let title: Board['title'];
+  const wrappers: DiagramGroup[] = [];
+  for (;;) {
+    const first = parts[0];
+    if (!title && first && 'node' in first && first.node.shape === 'text') {
+      title = { node: first.node, text: first.node.label ?? '' };
+      parts = parts.slice(1);
     }
-    if (parent.has(e.to) || e.from === e.to || reaches(e.to, e.from)) {
-      notes.add(
-        'skipped',
-        `Edge "${e.id}" is not a branch of the tree (a second parent, a loop or a cycle); ${what} holds only the tree, so it was left out.`,
-        e.id
-      );
-      continue;
-    }
-    parent.set(e.to, e.from);
-    children.set(e.from, [...(children.get(e.from) ?? []), e.to]);
-    if (
-      e.label !== undefined ||
-      e.fromLabel !== undefined ||
-      e.toLabel !== undefined
-    )
-      notes.dropped('A line label', e.id);
-    if ((e.toHead ?? 'solid') !== 'none' || (e.fromHead ?? 'none') !== 'none')
-      notes.dropped('An arrowhead', e.id);
+    const only = parts[0];
+    if (parts.length !== 1 || !only || 'node' in only) break;
+    if (only.group.frame !== false) break;
+    wrappers.push(only.group);
+    parts = only.parts;
   }
 
-  let roots = doc.nodes.filter(n => !parent.has(n.id));
-  const head = roots[0];
-  if (head?.shape === 'text' && !children.has(head.id)) {
-    roots = roots.slice(1);
-    return {
-      byId,
-      children,
-      roots,
-      title: { node: head, text: head.label ?? '' },
-    };
+  for (const e of doc.edges) {
+    edgeFields(e, notes);
+    notes.dropped(`A line (${what} has none)`, e.id);
+    if (e.label !== undefined) notes.dropped('A line label', e.id);
   }
-  return { byId, children, roots };
+  return { ...(title ? { title } : {}), wrappers, parts };
 }

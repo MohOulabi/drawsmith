@@ -28,10 +28,13 @@ export default defineConfig({
       },
       { find: '@drawsmith/core/edit', replacement: core('edit.ts') },
       {
-        find: '@drawsmith/core/stream/extend',
+        find: '@drawsmith/core/internal/stream/extend',
         replacement: core('stream/extend.ts'),
       },
-      { find: '@drawsmith/core/stream', replacement: core('stream/index.ts') },
+      {
+        find: '@drawsmith/core/internal/stream',
+        replacement: core('stream/index.ts'),
+      },
       {
         find: '@drawsmith/core/kinds',
         replacement: core('kinds/own/index.ts'),
@@ -70,7 +73,16 @@ export default defineConfig({
         find: '@drawsmith/core/mermaid',
         replacement: core('mermaid/index.ts'),
       },
+      {
+        find: '@drawsmith/core/svg/selection',
+        replacement: core('svg/selection.ts'),
+      },
       { find: '@drawsmith/core/svg', replacement: core('svg/index.ts') },
+      { find: '@drawsmith/core/theme', replacement: core('theme/public.ts') },
+      {
+        find: '@drawsmith/core/document',
+        replacement: core('document/index.ts'),
+      },
       { find: '@drawsmith/core/json', replacement: core('json/index.ts') },
       {
         find: '@drawsmith/core/text/build',
@@ -104,15 +116,15 @@ export default defineConfig({
         ),
       },
       {
-        find: '@drawsmith/dom/looks',
+        find: /^@drawsmith\/dom\/overlay$/,
         replacement: fileURLToPath(
-          new URL('../dom/src/looks.ts', import.meta.url)
+          new URL('../dom/src/overlay.ts', import.meta.url)
         ),
       },
       {
-        find: '@drawsmith/dom/overlay',
+        find: '@drawsmith/dom/overlay/draw',
         replacement: fileURLToPath(
-          new URL('../dom/src/overlay.ts', import.meta.url)
+          new URL('../dom/src/overlay/draw.ts', import.meta.url)
         ),
       },
       {

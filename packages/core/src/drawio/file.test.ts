@@ -67,7 +67,9 @@ describe('fromDrawioFile', () => {
 
   it('gives each page what fromDrawio gives for it', async () => {
     for (const name of DRAWIO_FIXTURES) {
-      if (name === 'page-links.drawio') continue;
+      // Links between pages are kept only when the file is read whole.
+      if (name === 'page-links.drawio' || name === 'label-links.drawio')
+        continue;
       const text = fixture(name);
       const whole = await readFile(text);
       for (const [i, page] of whole.file.pages.entries()) {

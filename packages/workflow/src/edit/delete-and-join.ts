@@ -28,7 +28,7 @@ import {
 import { type GraphLink, readGraph } from '@drawsmith/core/graph';
 
 /** The command's name, for a host's `commands` and its key bindings. */
-export const DELETE_AND_JOIN = 'custom:workflow/delete-and-join' as const;
+export const DELETE_AND_JOIN = 'custom:workflow/deleteAndJoin' as const;
 
 /** Whether `canConnect` says yes; a rule that throws counts as yes, as it
  *  does everywhere in the editor. */
@@ -50,7 +50,7 @@ function allowed(
  * flow across each deleted chain of nodes with one line in and one line
  * out. Opt in by listing it in `commands` with `needs: ['delete']`, so the
  * delete switch governs it as it does the built-in delete, and bind the
- * delete keys to it, or give the workflow's kind `joinedDelete`.
+ * delete keys to it, or give the workflow's kind `deleteAndJoinKindCommand`.
  */
 export const deleteAndJoin: Command<TargetArgs> = (ctx, args) => {
   const plain = deleteElements(ctx, args);
@@ -143,10 +143,10 @@ export const deleteAndJoin: Command<TargetArgs> = (ctx, args) => {
  * const kind = defineKind({
  *   extends: steps.kind,
  *   name: steps.kind.name,
- *   commands: { deleteElements: joinedDelete },
+ *   commands: { deleteElements: deleteAndJoinKindCommand },
  * });
  * ```
  */
-export const joinedDelete: KindCommand<DeleteArgs> = {
+export const deleteAndJoinKindCommand: KindCommand<DeleteArgs> = {
   run: (ctx, args) => deleteAndJoin(ctx, args),
 };

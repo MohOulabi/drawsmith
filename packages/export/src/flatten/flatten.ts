@@ -3,7 +3,7 @@ import {
   shadowVariables,
   type Theme,
   themeVariables,
-} from '@drawsmith/core/svg';
+} from '@drawsmith/core/theme';
 import { needsMixing, parseColor, writeColor } from './color';
 import {
   type Declaration,
@@ -195,6 +195,11 @@ function collectStyles(nodes: XmlNode[], out: string[]): void {
 }
 
 function colorValue(value: string): string {
+  /* A paint that names a gradient keeps the reference and works out the
+     colour after it, painted where the gradient is not found. */
+  const ref = /^url\([^)]*\)\s*/.exec(value);
+  if (ref && ref[0].length < value.length)
+    return `${ref[0]}${colorValue(value.slice(ref[0].length))}`;
   if (!needsMixing(value)) return value;
   const c = parseColor(value);
   if (!c) throw new Error(`flattenSvg: cannot work out the colour ${value}`);
@@ -411,7 +416,7 @@ function isBackground(n: XmlNode): n is XmlElement {
   return (
     n.kind === 'element' &&
     n.name === 'g' &&
-    (attr(n, 'class') ?? '').split(/\s+/).includes('drawsmith-background')
+    attr(n, 'data-drawsmith-part') === 'background'
   );
 }
 

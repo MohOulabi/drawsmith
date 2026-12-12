@@ -106,6 +106,7 @@ describe('drawsmith font add', () => {
       expect(io.out()).toContain(
         'static instance for PNG export: fustat-brand-600.ttf'
       );
+      expect(io.out()).not.toContain('add --instance');
       const ttf = new Uint8Array(
         readFileSync(join(dir, 'fustat-brand-600.ttf'))
       );

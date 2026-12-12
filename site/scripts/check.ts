@@ -8,6 +8,8 @@
 //   nothing on them in light or dark;
 // - every link inside the site resolves to a built file, and every
 //   `#anchor` to an element on its page;
+// - no line of a code block in a language the site colours is left in one
+//   plain span, on any page (`check-plain-code.ts`);
 // - every code block on those pages has more than one token colour, and
 //   every token reads at 4.5 to 1 on the code's ground, in light and dark;
 // - a Mermaid fence is drawn by the Markdown plugin as an inline SVG;
@@ -63,6 +65,7 @@ import {
   CODE_RULE_PAGES,
   cloneOnlyWords,
   codeRuleProblems,
+  hostProblems,
   isForwarder,
   linesProblems,
   machinePaths,
@@ -74,12 +77,14 @@ import { exportLimitsProblems } from './check-export-limits.ts';
 import { checkGalleryBuild, checkGalleryLive } from './check-gallery.ts';
 import { checkHomeBuild, checkHomeData, checkHomeLive } from './check-home.ts';
 import {
+  llmsFullProblems,
   llmsPartSizes,
   llmsProblems,
   markdownLinkProblems,
   markdownPagesOf,
   markdownProblems,
 } from './check-markdown.ts';
+import { plainCodeProblems } from './check-plain-code.ts';
 import { standardResults } from './check-standard.ts';
 import { placeApps } from './place-apps.ts';
 import { placeMarkdown } from './place-markdown.ts';
@@ -274,6 +279,14 @@ function checkBuild(pages: Map<string, string>): void {
     shares.length === docs.length && missingImages.length === 0,
     `${shares.length} of ${docs.length}; ${missingImages.slice(0, 4).join(', ')}`
   );
+  // A line Shiki could not read in time is left in one plain span, which
+  // made a block coloured in one build and plain in the next.
+  const plain = plainCodeProblems(OUT);
+  check(
+    `no line of the ${plain.blocks} code blocks of a coloured language is left in one plain span`,
+    plain.blocks > 0 && plain.problems.length === 0,
+    plain.problems.slice(0, 8).join('\n     ')
+  );
 }
 
 function shareFile(path: string): string {
@@ -356,6 +369,12 @@ function checkMarkdown(pages: Map<string, string>): void {
     llms.length === 0,
     llms.slice(0, 10).join('\n     ')
   );
+  const full = llmsFullProblems(paths);
+  check(
+    `llms-full.txt holds each of the ${paths.length} pages once, each after a page break, at the size it states (${full.bytes} bytes), and llms.txt names it`,
+    full.problems.length === 0,
+    full.problems.slice(0, 10).join('\n     ')
+  );
 }
 
 function checkMermaid(pages: Map<string, string>): void {
@@ -391,6 +410,12 @@ function checkStructure(pages: Map<string, string>): void {
     'no built page names a machine path',
     local.length === 0,
     local.slice(0, 6).join(', ')
+  );
+  const hosts = hostProblems(CONTENT, pages);
+  check(
+    `the ${hosts.count} pages that say which app their code is for lead with a Vite app unless their feature needs a server, and show Next.js files only under In Next.js on the pages listed for it`,
+    hosts.problems.length === 0,
+    hosts.problems.slice(0, 8).join('\n     ')
   );
   const found = structureProblems(pages);
   check(
@@ -439,7 +464,7 @@ const PAGES = [
   { path: '/docs/guides/workflow-run', name: 'guide' },
   { path: '/docs/reference/react/diagram', name: 'reference' },
   { path: '/docs/learn/stability', name: 'compatibility' },
-  { path: '/docs/learn/vite', name: 'learn-vite' },
+  { path: '/docs/learn/nextjs', name: 'learn-nextjs' },
   { path: '/docs/learn/export', name: 'learn-export' },
   { path: '/docs/guides/editor-in-your-app', name: 'start-editing' },
   { path: '/docs/reference', name: 'packages' },
@@ -832,7 +857,7 @@ async function main(): Promise<void> {
         for (const path of [
           '/',
           '/docs',
-          '/docs/learn/vite',
+          '/docs/learn/nextjs',
           '/docs/learn/export',
           '/docs/guides/diagram',
           '/docs/guides/editor-in-your-app',
@@ -864,7 +889,7 @@ async function main(): Promise<void> {
         scale: 1,
         mobile: true,
       });
-      await open('/docs/learn/vite');
+      await open('/docs/learn/nextjs');
       const shut = await browser.evaluate<boolean>(
         "getComputedStyle(document.getElementById('docs-nav')).display === 'none'"
       );

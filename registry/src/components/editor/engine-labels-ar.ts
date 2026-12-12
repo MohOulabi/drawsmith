@@ -285,7 +285,7 @@ export const EDITOR_AR: Labels = {
     relabel: 'إعادة التسمية',
     removeRow: 'حذف الصف',
     removeWaypoint: 'حذف الانحناءة',
-    renameGroup: 'إعادة تسمية المجموعة',
+    relabelGroup: 'إعادة تسمية المجموعة',
     reorderElement: 'إعادة ترتيب العنصر',
     resize: 'تغيير الحجم',
     resizeBy: 'تكبير أو تصغير',
@@ -460,7 +460,7 @@ export const EDITOR_AR: Labels = {
       w.value ? `إعادة التسمية إلى ${w.value}` : `مسح نص ${els(w)}`,
     removeRow: w => `حذف صف من ${w.name || 'صندوق'}`,
     removeWaypoint: () => 'حذف انحناءة',
-    renameGroup: w =>
+    relabelGroup: w =>
       w.value ? `إعادة التسمية إلى ${w.value}` : `مسح عنوان ${els(w)}`,
     reorderElement: w => `إعادة ترتيب ${els(w)}`,
     resize: w =>

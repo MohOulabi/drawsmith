@@ -14,7 +14,9 @@ import {
   PAGE_BREAK,
   type PartPage,
   partFiles,
+  sizeWords,
   slugOf,
+  wholeFile,
 } from '../site/lib/markdown/llms-parts';
 
 const WORDS = { name: 'Docs', index: 'https://example.dev/llms.txt' };
@@ -118,5 +120,48 @@ describe('the files of whole pages', () => {
   it('name a group by its title', () => {
     expect(slugOf('@drawsmith/react/edit')).toBe('react-edit');
     expect(slugOf('Build an editor')).toBe('build-an-editor');
+  });
+});
+
+describe('the one file of every page', () => {
+  const long = (n: number) =>
+    `## Part ${n}\n\n${'A sentence that fills the page. '.repeat(200)}`;
+  const groups = [
+    { slug: 'learn', title: 'Learn', pages: [page('Start', FILE)] },
+    {
+      slug: 'guides-layout',
+      title: 'Guides: Layout',
+      pages: [
+        page('Layout', FILE),
+        page('Stability', [1, 2, 3, 4, 5, 6, 7, 8].map(long).join('\n\n')),
+      ],
+    },
+  ];
+  const file = wholeFile(groups, WORDS);
+
+  it('holds every page once, in order, each after a page break', () => {
+    expect(file.pages).toEqual(['Start', 'Layout', 'Stability']);
+    expect(file.text.split(PAGE_BREAK)).toHaveLength(4);
+    for (const slug of ['start', 'layout', 'stability'])
+      expect(
+        file.text.split(`\nAddress: https://example.dev/docs/${slug} (`)
+      ).toHaveLength(2);
+    expect(file.text).toContain(
+      '### Guides: Layout\n\n- Layout: https://example.dev/docs/layout\n- Stability: https://example.dev/docs/stability'
+    );
+  });
+
+  it('keeps a long page whole and a repeated file once', () => {
+    expect(file.text).toContain('"Part 8"'.slice(1, -1));
+    expect(file.text).not.toContain('The rest of this page');
+    expect(file.text.split('export const line').length).toBe(31);
+    expect(file.text).toContain('The same file as on the page "Start" above.');
+  });
+
+  it('states its own size', () => {
+    const bytes = Buffer.byteLength(file.text);
+    expect(file.text).toContain(`3 pages, ${sizeWords(bytes)}.`);
+    expect(sizeWords(1_234_567)).toBe('1.2 MB');
+    expect(sizeWords(840_001)).toBe('841 KB');
   });
 });

@@ -1,7 +1,7 @@
 import type { FontKey } from '@drawsmith/core';
 import type { FontSet } from '@drawsmith/core/font-set';
 import type { LayoutNote } from '@drawsmith/core/layout';
-import { DEFAULT_THEME, type Theme } from '@drawsmith/core/svg';
+import { DEFAULT_THEME, type Theme } from '@drawsmith/core/theme';
 import { useMemo } from 'react';
 import { useRootContext } from './context';
 import { useEditorValue, useSessionOf } from './use-editor';

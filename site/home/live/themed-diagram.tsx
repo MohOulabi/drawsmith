@@ -4,7 +4,7 @@
 // the shop's checkout drawn in the theme chosen. The two themes of a
 // host's own are the very ones the section shows the code of.
 
-import type { Theme } from '@drawsmith/core/svg';
+import type { Theme } from '@drawsmith/core/theme';
 import { Diagram } from '@drawsmith/react';
 import * as React from 'react';
 import { LINEWEIGHT_THEME } from '@/lib/lineweight-theme';

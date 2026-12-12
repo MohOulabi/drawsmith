@@ -124,14 +124,11 @@ describe('a document edited past the type it was read from', () => {
     if (!first || !second) throw new Error('no nodes');
     const edited: DiagramDoc = {
       ...timeline,
-      nodes: timeline.nodes.map(n =>
-        n.id === second.id ? { ...n, group: 'frame' } : n
-      ),
-      groups: [{ id: 'frame', label: 'A frame' }],
+      edges: [{ id: 'joined', from: first.id, to: second.id, label: 'Then' }],
     };
     const written = toMermaid(edited);
     expect(written.type).toBe('flowchart');
-    expect(written.text).toContain('A frame');
+    expect(written.text).toContain('Then');
     const said = written.warnings.filter(w => w.code === 'written-as');
     expect(said.map(w => w.message)).toEqual([
       'The document was read from a timeline diagram and now holds what one cannot say; it is written as a flowchart diagram.',
@@ -139,7 +136,7 @@ describe('a document edited past the type it was read from', () => {
     // Asked for by name, the timeline is written, and says what it lost.
     const asked = toMermaid(edited, { type: 'timeline' });
     expect(asked.type).toBe('timeline');
-    expect(asked.text).not.toContain('A frame');
+    expect(asked.text).not.toContain('Then');
     expect(asked.warnings.map(w => w.code)).toContain('dropped');
   });
 

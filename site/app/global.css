@@ -876,7 +876,7 @@ figure.drawsmith {
   padding: var(--lw-space-4);
   border: var(--lw-stroke-hair) solid var(--lw-rule-strong);
   border-radius: var(--lw-radius-soft);
-  background: var(--drawsmith-bg);
+  background: var(--drawsmith-background);
   max-width: 880px;
   display: grid;
   place-items: center;
@@ -911,7 +911,7 @@ figure.drawsmith svg {
   font-weight: 600;
 }
 .example-result {
-  background: var(--drawsmith-bg);
+  background: var(--drawsmith-background);
   padding: var(--lw-space-4);
   min-height: 120px;
 }

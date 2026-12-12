@@ -6,7 +6,7 @@ import type { Point } from '../model/types';
 import type { Rect } from './types';
 
 /** The middle of `r`. */
-export function centre(r: Rect): Point {
+export function center(r: Rect): Point {
   return { x: r.x + r.w / 2, y: r.y + r.h / 2 };
 }
 

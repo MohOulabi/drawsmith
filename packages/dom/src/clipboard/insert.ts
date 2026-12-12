@@ -140,6 +140,8 @@ export async function addBeside(
     options.step ? { step: options.step } : {}
   );
   if (!out.ok) return { status: 'error', message: refusal(out) };
+  // The store's `canChange` said no.
+  if (out.refusal) return REFUSED;
   return { status: 'ok', ...addedCounts(store.getState().doc, before) };
 }
 
@@ -226,11 +228,17 @@ export async function replaceDoc(
         store.apply([op]);
       }
       const { nodes, edges, groups = [] } = next;
-      const out = store.run(paste, {
-        elements: { nodes, edges, groups },
-        offset: { x: 0, y: 0 },
-        keepIds: true,
-      });
+      // A document put in the diagram's place is never refused by the
+      // store's `canChange`, as a load is not.
+      const out = store.run(
+        paste,
+        {
+          elements: { nodes, edges, groups },
+          offset: { x: 0, y: 0 },
+          keepIds: true,
+        },
+        { ignorePolicy: true }
+      );
       if (!out.ok) failed = refusal(out);
       store.clearSelection();
     },

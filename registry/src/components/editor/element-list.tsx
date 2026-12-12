@@ -1,7 +1,7 @@
 'use client';
 
 import type { Id } from '@drawsmith/core';
-import { relabel, renameGroup } from '@drawsmith/core/edit';
+import { relabel, relabelGroup } from '@drawsmith/core/edit';
 import {
   type ElementListItem,
   type ElementListValue,
@@ -924,7 +924,7 @@ export function ElementList({
         if (item.ownName || (item.kind === 'group' && !item.frame))
           now.current.list.rename(item.id, text);
         else if (item.kind === 'group')
-          store.run(renameGroup, { id: item.id, label: text });
+          store.run(relabelGroup, { id: item.id, label: text });
         else store.run(relabel, { id: item.id, label: text });
       },
       startRename(key) {

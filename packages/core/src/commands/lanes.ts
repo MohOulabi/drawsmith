@@ -10,11 +10,12 @@
 
 import type { MovedBox } from '../geometry/bends';
 import type { Rect } from '../geometry/types';
+import type { LayoutNote } from '../layout/notes';
 import type { DiagramDoc, DiagramGroup, Id, Point } from '../model/types';
 import type { Op } from '../ops/types';
 import { bendOps } from './bends';
 import { boxOf, type DrawnBoxes, type DrawnBoxesArgs } from './boxes';
-import { isLocked, lookup, withDescendants } from './model';
+import { ancestors, isLocked, lookup, withDescendants } from './model';
 import type { Command, CommandContext, CommandResult } from './types';
 
 const NOTHING: CommandResult = { ops: [] };
@@ -103,6 +104,83 @@ export function lanesOf(doc: DiagramDoc, id: Id): LaneSet | undefined {
     if (lanes.length > 1) return { axis, lanes };
   }
   return undefined;
+}
+
+/** Whether two frames placed by hand meet edge to edge in line, as
+ *  broad: neighbours in a set of lanes. */
+function neighbours(a: Rect, b: Rect): boolean {
+  const down =
+    near(a.x, b.x) &&
+    near(a.w, b.w) &&
+    (near(a.y + a.h, b.y) || near(b.y + b.h, a.y));
+  const across =
+    near(a.y, b.y) &&
+    near(a.h, b.h) &&
+    (near(a.x + a.w, b.x) || near(b.x + b.w, a.x));
+  return down || across;
+}
+
+const LANES = new WeakMap<readonly DiagramGroup[], ReadonlySet<Id>>();
+
+/** The frames of `doc` that are lanes, each one of a set `lanesOf` finds:
+ *  a frame is when a sibling frame meets it as its neighbour. Read once
+ *  per list of groups. */
+function laneIds(doc: DiagramDoc): ReadonlySet<Id> {
+  const groups = doc.groups ?? [];
+  const known = LANES.get(groups);
+  if (known) return known;
+  const out = new Set<Id>();
+  const byParent = new Map<Id | undefined, (DiagramGroup & Rect)[]>();
+  for (const g of groups) {
+    if (!laneLike(g)) continue;
+    const list = byParent.get(g.group);
+    if (list) list.push(g);
+    else byParent.set(g.group, [g]);
+  }
+  for (const list of byParent.values())
+    for (let i = 0; i < list.length; i++)
+      for (let j = i + 1; j < list.length; j++) {
+        const a = list[i] as DiagramGroup & Rect;
+        const b = list[j] as DiagramGroup & Rect;
+        if (neighbours(a, b)) out.add(a.id).add(b.id);
+      }
+  LANES.set(groups, out);
+  return out;
+}
+
+/**
+ * Why Auto layout and Tidy up leave `doc` as it is because of its
+ * swimlanes, as a note with the code `lanes-kept`, or null where they may
+ * go ahead. Laying out takes the stored bounds off the frames round what
+ * it places, and tidying fits each frame round its members, so either
+ * would take the lanes apart: they are placed by hand, and no layout
+ * places lanes yet. For the whole diagram (`ids` absent) it is refused
+ * while the document holds a set of lanes anywhere; for a selection
+ * (`ids`), while what it reaches holds a lane or lies inside one. This
+ * holds until a layout for lanes exists, which will lay them out in place
+ * of refusing.
+ */
+export function laneRefusal(
+  doc: DiagramDoc,
+  ids?: readonly Id[]
+): LayoutNote | null {
+  const lanes = laneIds(doc);
+  if (lanes.size === 0) return null;
+  let refused = ids === undefined;
+  if (ids !== undefined) {
+    const reach = withDescendants(doc, ids);
+    refused = reach.some(
+      id => lanes.has(id) || ancestors(doc, id).some(a => lanes.has(a))
+    );
+  }
+  return refused
+    ? {
+        code: 'lanes-kept',
+        severity: 'info',
+        message:
+          'The swimlanes are placed by hand and no layout places lanes yet, so the diagram was left as it is.',
+      }
+    : null;
 }
 
 /** A lane's size along its set's axis. */
@@ -247,6 +325,136 @@ export function closeLanes(
     }
   }
   return moveLanes(ctx, steps, boxes);
+}
+
+/** The least a lane neighbouring one resized keeps along the axis, in
+ *  canvas units, where it holds nothing: room for its title. */
+const LEAST_LANE = 24;
+
+/** The box round what lane `id` holds, or undefined when it holds
+ *  nothing with a box. */
+function heldBox(
+  ctx: CommandContext,
+  id: Id,
+  boxes: DrawnBoxes | undefined
+): Rect | undefined {
+  let out: { l: number; t: number; r: number; b: number } | undefined;
+  for (const d of withDescendants(ctx.doc, [id])) {
+    if (d === id) continue;
+    const b = boxOf(ctx.doc, boxes, d);
+    if (!b) continue;
+    out = out
+      ? {
+          l: Math.min(out.l, b.x),
+          t: Math.min(out.t, b.y),
+          r: Math.max(out.r, b.x + b.w),
+          b: Math.max(out.b, b.y + b.h),
+        }
+      : { l: b.x, t: b.y, r: b.x + b.w, b: b.y + b.h };
+  }
+  return out && { x: out.l, y: out.t, w: out.r - out.l, h: out.b - out.t };
+}
+
+/**
+ * What a resize of lane `id` to `box` does to its set, so the set stays a
+ * set: the box the lane takes and the ops that change its neighbours.
+ * Undefined when `id` is no lane (`lanesOf`). Only edges
+ * the lanes share move the others: the edge between the lane and the
+ * lane before or after it moves for both, the neighbour keeping its far
+ * edge and whatever it holds; and the two edges along the set, which
+ * every lane has in line, move for every lane. The far edge of the first
+ * or the last lane is the lane's own and moves it alone, as the edges of
+ * any frame do. A shared edge stops where a neighbour would no longer
+ * hold its steps, or where it would be less than `LEAST_LANE` deep, and
+ * stays where it is when a lane it would change is locked or holds
+ * something locked. `resize` runs this for a frame. @internal
+ */
+export function laneResize(
+  ctx: CommandContext,
+  id: Id,
+  box: Rect,
+  boxes?: DrawnBoxes
+): { box: Rect; ops: Op[] } | undefined {
+  const set = lanesOf(ctx.doc, id);
+  if (!set) return undefined;
+  const lanes = set.lanes as readonly (DiagramGroup & Rect)[];
+  const lane = lanes.find(l => l.id === id) as DiagramGroup & Rect;
+  const index = lanes.indexOf(lane);
+  const down = set.axis === 'down';
+  // Along the set (`a`) and across it (`b`), as start and end.
+  const a = (r: Rect) => (down ? [r.y, r.y + r.h] : [r.x, r.x + r.w]);
+  const b = (r: Rect) => (down ? [r.x, r.x + r.w] : [r.y, r.y + r.h]);
+  const rect = (along: number[], across: number[]): Rect => {
+    const [a0, a1] = along as [number, number];
+    const [b0, b1] = across as [number, number];
+    return down
+      ? { x: b0, y: a0, w: b1 - b0, h: a1 - a0 }
+      : { x: a0, y: b0, w: a1 - a0, h: b1 - b0 };
+  };
+  const [was0, was1] = a(lane) as [number, number];
+  let [to0, to1] = a(box) as [number, number];
+  let [across0, across1] = b(box) as [number, number];
+  // The edge shared with the lane before.
+  const before = lanes[index - 1];
+  if (before && to0 !== was0) {
+    if (!free(ctx, before.id)) to0 = was0;
+    else {
+      const [b0] = a(before) as [number, number];
+      const held = heldBox(ctx, before.id, boxes);
+      const least = Math.max(
+        b0 + LEAST_LANE,
+        held ? (a(held)[1] as number) : Number.NEGATIVE_INFINITY
+      );
+      to0 = Math.max(Math.min(to0, to1 - 1), Math.ceil(least));
+    }
+  }
+  // The edge shared with the lane after.
+  const next = lanes[index + 1];
+  if (next && to1 !== was1) {
+    if (!free(ctx, next.id)) to1 = was1;
+    else {
+      const [, n1] = a(next) as [number, number];
+      const held = heldBox(ctx, next.id, boxes);
+      const most = Math.min(
+        n1 - LEAST_LANE,
+        held ? (a(held)[0] as number) : Number.POSITIVE_INFINITY
+      );
+      to1 = Math.min(Math.max(to1, to0 + 1), Math.floor(most));
+    }
+  }
+  // The edges along the set: every lane takes them, each still holding
+  // what it holds.
+  const [old0, old1] = b(lane) as [number, number];
+  if (across0 !== old0 || across1 !== old1) {
+    const others = lanes.filter(l => l !== lane);
+    if (others.some(l => !free(ctx, l.id))) {
+      across0 = old0;
+      across1 = old1;
+    } else
+      for (const l of others) {
+        const held = heldBox(ctx, l.id, boxes);
+        if (!held) continue;
+        const [h0, h1] = b(held) as [number, number];
+        across0 = Math.min(across0, Math.floor(h0));
+        across1 = Math.max(across1, Math.ceil(h1));
+      }
+  }
+  // Every lane that changes, by its new box.
+  const to = new Map<Id, Rect>();
+  if (across0 !== old0 || across1 !== old1)
+    for (const l of lanes) to.set(l.id, rect(a(l), [across0, across1]));
+  if (before && to0 !== was0)
+    to.set(before.id, rect([a(before)[0] as number, to0], [across0, across1]));
+  if (next && to1 !== was1)
+    to.set(next.id, rect([to1, a(next)[1] as number], [across0, across1]));
+  const ops: Op[] = [];
+  for (const l of lanes) {
+    const r = to.get(l.id);
+    if (l === lane || !r) continue;
+    if (r.x !== l.x || r.y !== l.y || r.w !== l.w || r.h !== l.h)
+      ops.push({ op: 'update', id: l.id, set: { ...r } });
+  }
+  return { box: rect([to0, to1], [across0, across1]), ops };
 }
 
 /** Arguments of `moveLane`. */

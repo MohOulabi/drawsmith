@@ -106,7 +106,7 @@
   padding: var(--lw-space-3);
   border: var(--lw-stroke-hair) solid var(--lw-rule);
   border-radius: var(--lw-radius-soft);
-  background: var(--drawsmith-bg);
+  background: var(--drawsmith-background);
   font-size: var(--lw-type-meta);
   color: var(--lw-ink-soft);
   scroll-margin-top: 76px;

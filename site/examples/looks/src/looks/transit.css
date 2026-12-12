@@ -1,0 +1,50 @@
+/* A transit map's sheet: the title over a bar in the colours of the
+   lines, and captions as line names. */
+.looks[data-look='transit'] .looks-sheet {
+  background: #fbfaf7;
+  color: #1c1c1c;
+  border-radius: 6px;
+}
+
+.dark .looks[data-look='transit'] .looks-sheet {
+  background: #15181c;
+  color: #f1f1f1;
+}
+
+.looks[data-look='transit'] .looks-head {
+  padding-bottom: 14px;
+  background:
+    linear-gradient(
+      90deg,
+      #00843d 0 25%,
+      #dc241f 25% 50%,
+      #7a3b9b 50% 75%,
+      #0072bc 75%
+    )
+    bottom / 100% 8px no-repeat;
+}
+
+.looks[data-look='transit'] .looks-head h2 {
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.looks[data-look='transit'] figcaption {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+
+.looks[data-look='transit'] figcaption::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border: 3.5px solid currentColor;
+  border-radius: 50%;
+}
+
+/* A map reads across, so each diagram takes the whole width. */
+.looks[data-look='transit'] .looks-grid {
+  grid-template-columns: minmax(0, 1fr);
+}

@@ -7,14 +7,13 @@ import {
   type ShapeDefinition,
   type ShapeDraws,
   type ShapeName,
-  type ShapePreview,
   type ShapeSize,
   shapeDraws,
-  shapePreview,
   shapeRegistry,
   withCorners,
 } from '@drawsmith/core';
-import { DEFAULT_THEME } from '@drawsmith/core/svg';
+import { type ShapePreview, shapePreview } from '@drawsmith/core/svg';
+import { DEFAULT_THEME } from '@drawsmith/core/theme';
 import { ariaKeys, formatKeys, toolActionName } from '@drawsmith/dom/edit';
 import { useMemo } from 'react';
 import { type Shortcut, useRootContext } from './context';

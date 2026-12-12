@@ -5,10 +5,11 @@
 export type {
   HostShapeLoss,
   MermaidWriteWarning,
-  WriteWarningCode,
+  MermaidWriteWarningCode,
 } from './common';
-export { WRITE_WARNING_CODES } from './common';
+export { MERMAID_WRITE_WARNING_CODES } from './common';
 export type {
+  MermaidLeftOut,
   MermaidWriteType,
   ToMermaidOptions,
   ToMermaidResult,

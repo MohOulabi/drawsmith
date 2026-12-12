@@ -11,8 +11,8 @@
 // off.
 
 import type { Id, Point, Rect } from '@drawsmith/core';
+import { regionOf } from '@drawsmith/core/document';
 import { lookup } from '@drawsmith/core/edit';
-import { regionOf } from '@drawsmith/core/svg';
 import { regionWords } from '../../labels';
 import {
   REGION_CHIP,

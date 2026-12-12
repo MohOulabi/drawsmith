@@ -7,10 +7,13 @@
  *   const scene = buildScene(doc, measured, geometry, { shapes });
  *   const svg = renderSvg(scene);
  *
- * fmt, round2, drawsIcon, ReadGlyph, TitleCut, TextBlock, TextRole,
+ * The theme these steps take is made with `@drawsmith/core/theme`, and
+ * the questions they ask of a document are `@drawsmith/core/document`.
+ *
+ * fmt, round2, drawsIcon, ReadGlyph, TitleCut, TextBlock,
  * BlockRun, RunLook, linkParts, runLink,
  * LABEL_BELOW, innerBox, visibility, elementToSvg, and the turning
- * arithmetic with `angleOf`, `anglesOf` and `mayTurn`, are the drawing's own working
+ * arithmetic, are the drawing's own working
  * parts, which the editing entry and the content layer reach
  * through this one; they are not for hosts, so each is tagged @internal
  * and left out of the declaration files.
@@ -41,89 +44,15 @@ export {
   pageToContent,
   sameFlips,
 } from '../geometry/flip';
-export {
-  angleOf,
-  anglesOf,
-  type FlipShapes,
-  flipOf,
-  flipsOf,
-  mayTurn,
-  type TurnRefusal,
-  turnRefusal,
-} from '../model/angle';
-export { backdropIds, isBackdrop } from '../model/backdrop';
-export { lockedBy } from '../model/locked';
-export {
-  hasSeatingRegions,
-  regionLines,
-  regionOf,
-  seatsMembers,
-} from '../model/region';
-export { kindWithin } from '../model/region-doc';
-export {
-  type ColumnRole,
-  type Member,
-  type RowRef,
-  type Rows,
-  readMember,
-  readRows,
-  rowName,
-  writeMember,
-  writeRows,
-} from '../model/rows';
-export { isSeated, stackOf } from '../model/stack';
 export { mirroredPath } from '../shapes/mirror';
-export {
-  type ColorMode,
-  type Colors,
-  type CompartmentTheme,
-  createTheme,
-  DEFAULT_THEME,
-  type DeepPartial,
-  type EdgeTheme,
-  embeddedCss,
-  type FrameTheme,
-  fontSetTheme,
-  type MarkPiece,
-  type MarkStyle,
-  markCss,
-  type NodeTheme,
-  type SequenceTheme,
-  type Shadow,
-  type Swatch,
-  type SwatchColors,
-  scopedThemeCss,
-  shadowLooks,
-  shadowVariables,
-  type TextRole,
-  type Theme,
-  type ThemeColors,
-  type ThemeOverrides,
-  themeCss,
-  themeSwatches,
-  themeVariables,
-} from '../theme';
-export type {
-  DrawingOptions,
-  MarkOptions,
-  MarkStore,
-  Marks,
-  NodeSizer,
-  ShowingOptions,
-} from './drawing-options';
 export { fmt, round2 } from './format';
 export {
   combineIcons,
-  docIconSet,
   drawsIcon,
-  type IconGlyph,
-  type IconPath,
-  type IconSet,
   type ReadGlyph,
 } from './icons';
 export { innerBox } from './measure/fit';
 export {
-  type KindLookContext,
   kindLookOf,
   shapeByKind,
 } from './measure/kind-look';
@@ -143,14 +72,16 @@ export {
 export type { MeasureNote } from './measure/not-drawn';
 export type { BlockRun, RunLook } from './measure/rich';
 export type { TextBlock, TextFont } from './measure/text-block';
-export { combinePacks, type Pack } from './packs';
+export { combinePacks } from './packs';
 export {
+  gradientId,
   type ItemTags,
   itemAttributes,
   itemLink,
   itemRotation,
   linkParts,
   runLink,
+  scopedPaint,
 } from './render/item';
 export {
   elementToSvg,
@@ -163,8 +94,10 @@ export {
   type BuildSceneOptions,
   buildScene,
   buildSceneItems,
+  sceneJumps,
 } from './scene/build';
 export { isShadowCopies, ownElements } from './scene/copies';
+export type { LineJumps } from './scene/jumps';
 export { markScene, marksOf } from './scene/marks';
 export { type RowBox, rowAtPoint, rowBoxes } from './scene/rows';
 export { castShadows } from './scene/shadow';
@@ -176,6 +109,7 @@ export {
 export type {
   Scene,
   SceneElement,
+  SceneGradient,
   SceneGroup,
   SceneItem,
   SceneKind,
@@ -184,6 +118,7 @@ export type {
   ScenePath,
   SceneRotation,
   SceneShadow,
+  SceneStop,
   SceneText,
   SceneTextDecoration,
   SceneTextRun,

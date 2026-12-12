@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, statSync } from 'node:fs';
+import { dirname, join, normalize } from 'node:path';
 import { asMarkdown, md, renderToMarkdown } from 'fumadocs-core/server';
 import {
   type ComponentType,
@@ -8,7 +8,12 @@ import {
   type ReactNode,
 } from 'react';
 import { KIND, pageOfEntry, readGroups, usedIn } from '~/components/api';
-import { type CodeTab, tabsFor, tabsOfEntry } from '~/components/example';
+import {
+  type CodeTab,
+  HOST_WORDS,
+  tabsFor,
+  tabsOfEntry,
+} from '~/components/example';
 import { Lines } from '~/components/lines';
 import { EntryTable, PackageTable } from '~/components/mdx';
 import {
@@ -274,6 +279,42 @@ function liveAddress(name: string, page: string): string {
   return shown ? `${SITE.url}/examples/${shown.name}` : `${SITE.url}${page}`;
 }
 
+/** The files of the example's own folder that a Next.js entry's files
+ *  import, outside `src/app` (or `own`, the folder of a TanStack Start
+ *  entry's routes), by their paths in the folder: `src/App.tsx` for most,
+ *  or the components and server files a page reads with. */
+function importedByNext(
+  tabs: CodeTab[],
+  folder: string,
+  own = 'src/app/'
+): string[] {
+  const root = join(process.cwd(), 'examples', folder);
+  const found = new Set<string>();
+  for (const tab of tabs) {
+    if (!tab.file) continue;
+    const at = join(process.cwd(), 'examples', tab.file);
+    const raw = readFileSync(at, 'utf8');
+    for (const [, spec] of raw.matchAll(/from '(\.{1,2}\/[^']+)'/g)) {
+      const base = normalize(join(dirname(at), spec as string));
+      const file = ['', '.tsx', '.ts', '.json']
+        .map(ext => base + ext)
+        .find(path => statSync(path, { throwIfNoEntry: false })?.isFile());
+      if (!file?.startsWith(`${root}/`)) continue;
+      const inFolder = file.slice(root.length + 1);
+      if (!inFolder.startsWith(own)) found.add(inFolder);
+    }
+  }
+  return [...found].sort();
+}
+
+/** A list of file names as words: `a`, `a` and `b`, `a`, `b` and `c`. */
+function namesInWords(files: readonly string[]): string {
+  const named = files.map(f => `\`${f}\``);
+  return named.length > 1
+    ? `${named.slice(0, -1).join(', ')} and ${named.at(-1)}`
+    : (named[0] ?? '');
+}
+
 async function example(
   { name }: { name: string; open?: string },
   ctx: PageContext
@@ -286,9 +327,59 @@ async function example(
       .filter(f => f.standIn)
       .map(f => [f.path, f.standIn as string])
   );
+  if (entry.in && entry.host === 'server')
+    return block(
+      [
+        `**On a server, code only: ${entry.title}.** These files run on your server, outside \`src/\`, and answer the requests the example above makes. They do not run on this page.`,
+        await printTabs(tabs, standIns, ctx),
+      ].join('\n\n')
+    );
+  if (entry.in && entry.host === 'vite')
+    return block(
+      [
+        `**In a Vite app, code only: ${entry.title}.** These files are a React app made with Vite that calls the server code above. They do not run on this page.`,
+        await printTabs(tabs, standIns, ctx),
+      ].join('\n\n')
+    );
+  if (entry.in && entry.host === 'tanstack') {
+    const imported = importedByNext(tabs, entry.in, 'src/routes/');
+    const which = imported.length
+      ? ` They import ${namesInWords(imported)}, which ${imported.length > 1 ? 'stay' : 'stays'} as ${imported.length > 1 ? 'they are' : 'it is'}.`
+      : '';
+    return block(
+      [
+        `**TanStack Start, code only: ${entry.title}.** These files go in a TanStack Start app made with its starter, under \`src/routes/\`.${which} They do not run on this page.`,
+        await printTabs(tabs, standIns, ctx),
+      ].join('\n\n')
+    );
+  }
+  if (entry.in && EXAMPLES[entry.in]?.host === 'server')
+    return block(
+      [
+        `**In Next.js, code only: ${entry.title}.** These files go in a Next.js app beside the server files above, which they import. They do not run on this page.`,
+        await printTabs(tabs, standIns, ctx),
+      ].join('\n\n')
+    );
+  if (entry.in) {
+    const imported = importedByNext(tabs, entry.in);
+    const app = `the same app as the example "${EXAMPLES[entry.in]?.title ?? entry.in}"`;
+    const which =
+      imported.length === 0
+        ? `These files go in ${app}.`
+        : imported.length === 1 && imported[0] === 'src/App.tsx'
+          ? `These files go in ${app}, beside its \`src/App.tsx\`, which they import.`
+          : `These files go in ${app}, and import its ${namesInWords(imported)}.`;
+    return block(
+      [
+        `**In Next.js, code only: ${entry.title}.** ${which} Use them in place of \`index.html\`, \`src/main.tsx\` and \`vite.config.ts\`, which Next.js does not read. Every other file stays the same.`,
+        await printTabs(tabs, standIns, ctx),
+      ].join('\n\n')
+    );
+  }
+  const host = entry.host ? ` (${HOST_WORDS[entry.host]})` : '';
   return block(
     [
-      `**Example: ${entry.title}.** Live, running ${entry.runs}, at <${liveAddress(name, ctx.page)}>.`,
+      `**Example${host}: ${entry.title}.** Live, running ${entry.runs}, at <${liveAddress(name, ctx.page)}>.`,
       entry.try ? `What to try: ${entry.try}` : '',
       entry.full
         ? `Shown whole at [${entry.full.label}](${markdownHref(entry.full.href)}).`

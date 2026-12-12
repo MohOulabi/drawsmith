@@ -72,6 +72,10 @@ export interface Prepared {
    *  that is not mirrored is absent. A mirror changes no box, so only the
    *  boxes handed on carry it. */
   flips: Map<Id, Flips>;
+  /** Whether the document reads right to left (`direction: 'RL'`), so a
+   *  stack stands its members from its right side and its frame is fitted
+   *  from there: a frame wider than what it holds grows to the left. */
+  fromRight: boolean;
 }
 
 /** `box` with the angle its node is turned by and the flips it is
@@ -237,5 +241,6 @@ export function prepare(
     underline: new Set(sizes.nodes.filter(s => s.underline).map(s => s.id)),
     angles: anglesOf(doc, nodes, host),
     flips: flipsOf(doc, nodes, host, shapes),
+    fromRight: doc.direction === 'RL',
   };
 }

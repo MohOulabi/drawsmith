@@ -2,11 +2,15 @@
 
 Fifteen small diagrams of front end patterns, such as a streamed render, islands, an edge cache and a queue in between, written once as data and drawn twice. The poster at `/` shows each pattern as a card drawn by `Diagram`, in four looks and in English and Arabic. The editor at `/editor/` opens all fifteen as one document, a frame per card, in the design system's editor, where every box can be moved, restyled and exported.
 
+From a clone of the repository, run `bun install` and `bun run build` at its root first: the example imports the packages' built files. Then:
+
 ```sh
-bun run dev     # http://localhost:3157, the editor at /editor/
-bun run test    # the documents, checked with no browser
-bun run check   # the tests, then both pages in headless Chrome
+bun run --cwd examples/wall dev     # http://localhost:3157, the editor at /editor/
+bun run --cwd examples/wall test    # the documents, checked with no browser
+bun run --cwd examples/wall check   # the tests, then both pages in headless Chrome
 ```
+
+To start your own app from it, copy the folder and change each `workspace:*` version in `package.json` to the version you installed from npm. The editor is the design system's, which the example reads from the repository through the `@/` alias in `vite.config.ts`. In your own app, add it with shadcn as [registry/README.md](../../registry/README.md) says, and point `@/` at your own `src`.
 
 Add `?look=blueprint` (or `paper`, `contrast`) and `?lang=ar` to either address. On the editor, `?card=6` opens close up on the sixth card.
 
@@ -50,33 +54,46 @@ editor/index.html       the editor
 
 A card in `cards.ts` looks like this:
 
+<!-- check: excerpt src/wall/cards.ts -->
 ```ts
 {
   id: 'edge-cache',
   title: { en: 'Edge cache', ar: 'ذاكرة مؤقتة على الحافة' },
-  caption: { en: 'Responses are kept close to the visitor. ...', ar: '...' },
+  caption: {
+    en: 'Responses are kept close to the visitor. Only a miss travels on to the origin.',
+    ar: 'تُحفظ الاستجابات قريبًا من الزائر، ولا يذهب إلى الخادم الأصلي إلا ما لم يُعثر عليه.',
+  },
   nodes: [
-    { id: 'visitor', label: { en: 'visitor', ar: 'الزائر' }, at: [0, 0], shape: 'stadium' },
-    { id: 'edge', label: { en: 'edge cache', ar: 'ذاكرة الحافة' }, at: [1, 0], accent: true },
-    ...
+    {
+      id: 'visitor',
+      label: { en: 'visitor', ar: 'الزائر' },
+      at: [0, 0],
+      shape: 'stadium',
+    },
+    {
+      id: 'edge',
+      label: { en: 'edge cache', ar: 'ذاكرة الحافة' },
+      at: [1, 0],
+      accent: true,
+    },
+    // ...
   ],
-  edges: [{ from: 'visitor', to: 'edge' }, ...],
-}
 ```
 
-`documents.ts` turns `at` into places on the grid, `accent` into the palette keys `emerald` and `teal`, and `planned` into `style.dash`. The poster hands each card's document to `Diagram` with the look's theme and the font set:
+`documents.ts` turns `at` into places on the grid, `accent` into the palette keys `emerald` and `teal`, and `planned` into `style.dash`. The poster makes each card's document once with `cardDoc` and hands it to `Diagram` with the look's theme and the font set:
 
+<!-- check: excerpt src/poster/app.tsx -->
 ```tsx
 <Diagram
-  doc={cardDoc(card, lang)}
-  theme={look.theme}
+  doc={DOCS[lang][index]}
+  theme={theme}
   fontSet={WALL_FONTS}
   interactive={false}
   title={card.title[lang]}
 />
 ```
 
-The editor page hands the whole wall to the registry's `Editor` the same way, with `defaultDoc={wallDoc(lang)}`, and adds PNG and PDF to its export dialog with `pngExporter` and `pdfExporter` from `@drawsmith/export`.
+The editor page hands the whole wall to the registry's `Editor` the same way, with the document `wallDoc(lang)` makes, and adds PNG and PDF to its export dialog with `pngExporter` and `pdfExporter` from `@drawsmith/export`.
 
 ## The check
 

@@ -1,6 +1,6 @@
 'use client';
 
-import type { NodeSizer } from '@drawsmith/core/svg';
+import type { NodeSizer } from '@drawsmith/core';
 import { createMarks, Diagram, type RenderNode } from '@drawsmith/react';
 import { useMemo } from 'react';
 import './content.css';

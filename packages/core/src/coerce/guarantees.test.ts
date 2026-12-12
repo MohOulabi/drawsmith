@@ -18,7 +18,7 @@ import {
   NOTATION,
   TEXT_RUN,
 } from './fields';
-import { mulberry32, validDoc } from './test-docs';
+import { LIST_FIELDS, mulberry32, validDoc, withBadItems } from './test-docs';
 
 /* The promises coerceDoc makes about valid input: it comes back unchanged,
    with no notes, and coercing twice changes nothing. */
@@ -41,8 +41,10 @@ const GENERATED = Array.from({ length: 1_500 }, () =>
     regions: true,
     shadows: true,
     outlines: true,
+    gradients: true,
     stacks: true,
     runs: true,
+    rails: true,
   })
 );
 
@@ -128,6 +130,41 @@ describe('coercion is idempotent and deterministic', () => {
       expect(twice.notes).toEqual([]);
       expect(JSON.stringify(twice.doc)).toBe(JSON.stringify(once));
     }
+  });
+
+  it('so it does, with a valid document, for bad items in every list field', () => {
+    const spoil = mulberry32(20261212);
+    for (const doc of GENERATED) {
+      const once = coerceDoc(withBadItems(spoil, doc)).doc;
+      const valid = validateDoc(once);
+      expect(valid.ok ? [] : valid.issues).toEqual([]);
+      const twice = coerceDoc(once);
+      expect(twice.notes).toEqual([]);
+      expect(JSON.stringify(twice.doc)).toBe(JSON.stringify(once));
+    }
+  });
+
+  it('the bad items reach every list field of the format', () => {
+    const lists = new Set<string>();
+    for (const spec of [
+      DOC,
+      NODE,
+      EDGE,
+      GROUP,
+      DOC_ICON,
+      NODE_STYLE,
+      EDGE_STYLE,
+      GROUP_STYLE,
+      GROUP_LAYOUT,
+      ICON_PATH,
+      NOTATION,
+      TEXT_RUN,
+    ])
+      for (const [key, read] of Object.entries(spec))
+        if (read.list) lists.add(key);
+    // `compartments` is a list of rows, read as one value when lifted.
+    expect(LIST_FIELDS).toEqual(expect.arrayContaining([...lists]));
+    expect(LIST_FIELDS).toContain('compartments');
   });
 
   it('the same input gives the same bytes', () => {

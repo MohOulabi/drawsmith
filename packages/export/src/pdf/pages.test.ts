@@ -99,6 +99,7 @@ describe('a PDF of several pages', () => {
         {
           from: 'pdf',
           code: 'page-link-missing',
+          severity: 'warning',
           message:
             'A link to the page "gone" was left out: the PDF has no page with that id.',
           page: 'overview',

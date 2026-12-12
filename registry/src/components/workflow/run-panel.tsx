@@ -8,8 +8,7 @@
 // log's lines as plain data are in run-log.ts beside it, which a script
 // with no page can import.
 
-import type { DiagramDoc, DiagramNode, Id, Rule } from '@drawsmith/core';
-import type { Marks } from '@drawsmith/core/svg';
+import type { DiagramDoc, DiagramNode, Id, Marks, Rule } from '@drawsmith/core';
 import type { MarkStore } from '@drawsmith/react';
 import {
   useDiagramStore,

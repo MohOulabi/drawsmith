@@ -1,10 +1,10 @@
 'use client';
 
-import './theme/app/brand.css';
-import { BrandDiagrams } from './theme/app/brand-diagrams';
+import './theme/src/brand.css';
+import App from './theme/src/App';
 
 /** The theme page's diagrams, with the brand's stylesheet loaded as the
- *  reader's layout loads it. */
+ *  reader's `src/main.tsx` loads it. */
 export function ThemeLive() {
-  return <BrandDiagrams />;
+  return <App />;
 }

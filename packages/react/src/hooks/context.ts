@@ -9,7 +9,8 @@ import type {
   StoreState,
 } from '@drawsmith/core/edit';
 import type { FontSet } from '@drawsmith/core/font-set';
-import type { SceneTransform, Theme } from '@drawsmith/core/svg';
+import type { SceneTransform } from '@drawsmith/core/svg';
+import type { Theme } from '@drawsmith/core/theme';
 import type { MarkStore } from '@drawsmith/dom';
 import type {
   EditorBaseOptions,
@@ -27,6 +28,7 @@ import {
 } from 'react';
 import type { RootStreaming } from '../parts/stream';
 import type { EditorSlot } from './editor-slot';
+import type { ExportMade } from './use-export';
 
 /** A command's keyboard shortcut, in the forms a control needs. */
 export interface Shortcut {
@@ -85,6 +87,8 @@ export interface RootContextValue {
   /** The root's writing of text that arrives, which `useStreaming`
    *  reports and the action `stopStreaming` stops. */
   readonly streaming: RootStreaming;
+  /** Tells the root's `onExported` that a file left the editor. */
+  readonly exported: (made: ExportMade) => void;
 }
 
 /** The context `EditorRoot` fills. Exported for `EditorRoot` only; hosts read it through

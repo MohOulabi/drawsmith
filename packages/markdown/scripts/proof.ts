@@ -35,7 +35,7 @@ header { display: flex; justify-content: flex-end; }
 button {
   font: inherit;
   color: inherit;
-  background: var(--drawsmith-bg);
+  background: var(--drawsmith-background);
   border: 1px solid var(--drawsmith-muted);
   border-radius: 6px;
   padding: 4px 12px;
@@ -44,7 +44,7 @@ button {
 figure.drawsmith { margin: 24px 0; }
 figure.drawsmith svg { display: block; border-radius: 8px; }
 .drawsmith-note { color: var(--drawsmith-muted); font-size: 14px; }
-pre { background: var(--drawsmith-bg); padding: 12px; border-radius: 8px; overflow: auto; }
+pre { background: var(--drawsmith-background); padding: 12px; border-radius: 8px; overflow: auto; }
 code { font-family: var(--drawsmith-font-mono); }
 `;
 

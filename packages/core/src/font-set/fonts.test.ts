@@ -5,6 +5,7 @@ import { measure } from '../svg';
 import { createTableMeasurer } from '../text';
 import { FUSTAT_700 } from '../text/faces/700';
 import { DEFAULT_FACES } from '../text/faces/default';
+import { fontSetTheme } from '../theme';
 import { DEFAULT_THEME } from '../theme/theme';
 import {
   createFontSet,
@@ -13,7 +14,6 @@ import {
   fontSetFamilies,
   fontSetForPage,
   fontSetMeasurer,
-  fontSetTheme,
 } from '.';
 import { fustatFace, fustatUnits } from './test-fustat';
 

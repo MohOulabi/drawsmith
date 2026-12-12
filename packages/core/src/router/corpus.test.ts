@@ -26,13 +26,12 @@ const SUITE = fixtureNames().filter(n => n !== 'services-500');
    or a stress diagram whose thousands of crossings leave no room. A
    count may fall; it may not rise. */
 const CLOSE: Record<string, number> = {
-  'cycles-claims-150': 1,
-  'erd-300': 2300,
-  'erd-300-placed': 6820,
+  'erd-300': 1324,
+  'erd-300-placed': 5985,
   'fan-out-300': 10134,
-  'services-200': 642,
+  'services-200': 640,
 };
-const CROWDED: Record<string, number> = { 'services-200': 3 };
+const CROWDED: Record<string, number> = { 'services-200': 1 };
 
 describe('routing the corpus', () => {
   it.each(SUITE)(

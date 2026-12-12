@@ -12,6 +12,7 @@ import { formatPath } from '../schema/issues';
 import type { Kind } from './content';
 import {
   applySet,
+  dropKeptLists,
   readElement,
   settleRuns,
   unsetPath,
@@ -803,6 +804,7 @@ function update(s: State, raw: Rec, i: number): void {
   }
   syncRuns(next, set, unset);
   settleRuns(next, kind, [i, 'set'], s.copy);
+  dropKeptLists(old, next, kind);
   check(
     s,
     kind,

@@ -8,7 +8,7 @@
   --drawsmith-font-serif: Fustat, 'Inter Arabic', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --drawsmith-font-mono: 'Cascadia Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --drawsmith-font-rounded: Fustat, 'Inter Arabic', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --drawsmith-bg: #fffefe;
+  --drawsmith-background: #fffefe;
   --drawsmith-surface: #fffefe;
   --drawsmith-ink: #191514;
   --drawsmith-muted: #575150;
@@ -61,7 +61,7 @@
 .dark,
 [data-theme="dark"],
 [data-drawsmith-mode="dark"] {
-  --drawsmith-bg: #1d1817;
+  --drawsmith-background: #1d1817;
   --drawsmith-surface: #1d1817;
   --drawsmith-ink: #ece8e8;
   --drawsmith-muted: #b5b0af;
@@ -116,7 +116,7 @@
   --drawsmith-font-serif: Fustat, 'Inter Arabic', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --drawsmith-font-mono: 'Cascadia Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --drawsmith-font-rounded: Fustat, 'Inter Arabic', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --drawsmith-bg: #fffefe;
+  --drawsmith-background: #fffefe;
   --drawsmith-surface: #fffefe;
   --drawsmith-ink: #191514;
   --drawsmith-muted: #575150;
@@ -168,7 +168,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :where([data-drawsmith-mode="system"]) {
-    --drawsmith-bg: #1d1817;
+    --drawsmith-background: #1d1817;
     --drawsmith-surface: #1d1817;
     --drawsmith-ink: #ece8e8;
     --drawsmith-muted: #b5b0af;

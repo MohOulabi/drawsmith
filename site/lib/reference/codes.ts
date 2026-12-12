@@ -37,16 +37,16 @@ export const CODE_LISTS: readonly CodeList[] = [
   {
     id: 'mermaid-import',
     title: 'Reading Mermaid: what the document cannot hold',
-    from: 'fromMermaid and loadMermaid, after the parser, each with a line and column. The array is IMPORT_WARNING_CODES in @drawsmith/core/mermaid.',
+    from: 'fromMermaid and loadMermaid, after the parser, each with a line and column. The array MERMAID_WARNING_CODES in @drawsmith/core/mermaid holds these and the parser codes above.',
     file: 'mermaid/warnings.ts',
-    name: 'IMPORT_WARNING_CODES',
+    name: 'ADAPTER_WARNING_CODES',
   },
   {
     id: 'mermaid-write',
     title: 'Writing Mermaid',
-    from: 'toMermaid, each naming the element it is about. The array is WRITE_WARNING_CODES in @drawsmith/core/mermaid/write.',
+    from: 'toMermaid, each naming the element it is about. The array is MERMAID_WRITE_WARNING_CODES in @drawsmith/core/mermaid/write.',
     file: 'mermaid/write/common.ts',
-    name: 'WRITE_WARNING_CODES',
+    name: 'MERMAID_WRITE_WARNING_CODES',
   },
   {
     id: 'plantuml',

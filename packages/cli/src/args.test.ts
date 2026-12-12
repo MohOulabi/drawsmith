@@ -1,13 +1,22 @@
 import { MERMAID_WRITE_TYPES } from '@drawsmith/core/mermaid/write';
+import { PAPER_SIZES } from '@drawsmith/export/pdf';
 import { describe, expect, it } from 'vitest';
 import {
   helpText,
   MERMAID_TYPES,
+  PAPERS,
   parseColors,
   parseCommandLine,
   UsageError,
 } from './args';
-import { CHECK_HELP, RENDER_HELP, TOOL_HELP } from './help';
+import { INPUT_FORMATS } from './files';
+import {
+  CHECK_HELP,
+  CONVERT_HELP,
+  LAYOUT_HELP,
+  RENDER_HELP,
+  TOOL_HELP,
+} from './help';
 
 function usage(argv: string[]): string {
   try {
@@ -22,6 +31,36 @@ function usage(argv: string[]): string {
 describe('the Mermaid types --type takes', () => {
   it('are the ones toMermaid writes', () => {
     expect([...MERMAID_TYPES]).toEqual([...MERMAID_WRITE_TYPES]);
+  });
+});
+
+describe('the papers --paper takes', () => {
+  it('are fit and the sheets the PDF writer has', () => {
+    expect([...PAPERS]).toEqual(['fit', ...Object.keys(PAPER_SIZES)]);
+  });
+});
+
+describe('--from', () => {
+  it('reads the same formats on every command', () => {
+    for (const command of ['render', 'convert', 'check', 'layout'])
+      for (const from of INPUT_FORMATS) {
+        const argv = [command, 'a.txt', '--from', from];
+        if (command === 'convert') argv.push('--to', 'json');
+        expect(parseCommandLine(argv)).toMatchObject({ command, from });
+      }
+  });
+
+  it('refuses a name that is not a format, naming the formats', () => {
+    for (const command of ['render', 'check', 'layout'])
+      expect(usage([command, 'a.txt', '--from', 'visio'])).toBe(
+        `--from must be one of ${INPUT_FORMATS.join(', ')}, not "visio".`
+      );
+  });
+
+  it('is described once, among the options for every command', () => {
+    expect(TOOL_HELP).toContain('--from <format>');
+    for (const help of [RENDER_HELP, CONVERT_HELP, CHECK_HELP, LAYOUT_HELP])
+      expect(help).not.toContain('--from');
   });
 });
 

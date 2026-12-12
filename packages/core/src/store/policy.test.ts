@@ -223,7 +223,7 @@ const SAMPLES: Record<string, Sample> = {
   relabel: { args: { id: 'a', label: 'Z' } },
   removeRow: { args: { id: 'k', compartment: 0, row: 0 } },
   removeWaypoint: { args: { id: 'e', index: 0 } },
-  renameGroup: { args: { id: 'g', label: 'H' } },
+  relabelGroup: { args: { id: 'g', label: 'H' } },
   reorderElement: { args: { id: 'a', over: 'b' } },
   resize: { args: { id: 'a', box: { x: 0, y: 0, w: 120, h: 50 } } },
   resizeBy: { args: { ids: ['a'], by: { x: 5, y: 0 } } },

@@ -49,15 +49,52 @@ function sizeProblem(size: unknown, what: string): string | undefined {
   return undefined;
 }
 
+/** How many single letters must change to turn `a` into `b`. */
+function distance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++)
+      next[j] = Math.min(
+        (row[j] ?? 0) + 1,
+        (next[j - 1] ?? 0) + 1,
+        (row[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1)
+      );
+    row = next;
+  }
+  return row[b.length] ?? 0;
+}
+
+/** What to write in place of a stand-in that is not a built-in shape: the
+ *  built-in it most likely means (the same name in other letter cases, a
+ *  name it starts or ends with, or one a letter or two away), else every
+ *  name allowed. */
+function standInHint(given: unknown): string {
+  const g = typeof given === 'string' ? given.toLowerCase() : '';
+  let best: string | undefined;
+  let least = Infinity;
+  for (const name of BUILTIN_SHAPES) {
+    const n = name.toLowerCase();
+    const d =
+      n === g
+        ? 0
+        : n.length >= 3 && (g.startsWith(n) || g.endsWith(n) || n.startsWith(g))
+          ? 1
+          : distance(g, n);
+    if (d < least) [best, least] = [name, d];
+  }
+  return best && g.length >= 3 && least <= Math.max(2, g.length / 3)
+    ? `the nearest is ${JSON.stringify(best)}`
+    : `use one of ${BUILTIN_SHAPES.join(', ')}`;
+}
+
 /**
  * Why a definition cannot be one of a host's shapes, or undefined when it can. It calls
  * the definition's functions once at its default size, with a node that has
  * only an id and the shape, to catch outlines that are not closed and ports
  * that break the naming rules.
  */
-export function shapeDefinitionProblem(
-  definition: ShapeDefinition
-): string | undefined {
+export function shapeProblem(definition: ShapeDefinition): string | undefined {
   const d = definition as Partial<ShapeDefinition> | undefined;
   if (!d || typeof d !== 'object') return 'the definition is not an object';
   if (typeof d.name !== 'string' || !CUSTOM_NAME_RE.test(d.name))
@@ -87,7 +124,7 @@ export function shapeDefinitionProblem(
     d.standIn !== undefined &&
     !(BUILTIN_SHAPES as readonly unknown[]).includes(d.standIn)
   )
-    return `standIn ${JSON.stringify(d.standIn)} is not a built-in shape`;
+    return `standIn ${JSON.stringify(d.standIn)} is not a built-in shape; ${standInHint(d.standIn)}`;
   const { w, h } = d.size as ShapeSize;
   const node: DiagramNode = {
     id: 'probe',
@@ -135,7 +172,7 @@ export function shapeListProblems(list: unknown): string[] {
     const problem =
       typeof name === 'string' && BUILTINS.has(name)
         ? `${name} is a built-in shape; host shapes are named custom:<name>`
-        : (shapeDefinitionProblem(definition) ??
+        : (shapeProblem(definition) ??
           (seen.has(name) ? `${String(name)} appears twice` : undefined));
     if (problem) out.push(`shapes[${i}]: ${problem}`);
     seen.add(name);

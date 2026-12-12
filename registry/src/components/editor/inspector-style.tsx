@@ -3,13 +3,16 @@
 // The inspector's sections for how the selection looks: its colours, its
 // text, its line with the arrowheads, and a line's ends.
 
-import type {
-  ArrowHead,
-  Color,
-  DiagramNode,
-  FontWeight,
-  Id,
-  Routing,
+import {
+  type ArrowHead,
+  type Color,
+  type DiagramNode,
+  type EdgeJumps,
+  type FontWeight,
+  GRADIENT_DIRECTIONS,
+  type GradientDirection,
+  type Id,
+  type Routing,
 } from '@drawsmith/core';
 import {
   isSide,
@@ -197,10 +200,12 @@ export function ColourSection({
     color: 'color' in values && draws.outline,
     fill: 'fill' in values && draws.fill,
     textColor: 'textColor' in values,
+    // Only lines have labels on a ground of their own.
+    labelFill: 'labelFill' in values && lines,
   };
   if (!has.color && !has.fill && !has.textColor && !('opacity' in values))
     return null;
-  const value = (key: 'color' | 'fill' | 'textColor') =>
+  const value = (key: 'color' | 'fill' | 'textColor' | 'labelFill') =>
     (values[key] ?? null) as Color | null | Mixed;
   return (
     <InspectorSection title={words.colour} data-section='colour'>
@@ -222,6 +227,9 @@ export function ColourSection({
           onChange={(fill, more) => set({ fill }, more)}
         />
       ) : null}
+      {has.fill && 'gradient' in values ? (
+        <GradientFields colorPicker={colorPicker} />
+      ) : null}
       {has.textColor ? (
         <ColourField
           field='textColor'
@@ -231,9 +239,83 @@ export function ColourSection({
           onChange={(textColor, more) => set({ textColor }, more)}
         />
       ) : null}
+      {has.labelFill ? (
+        <ColourField
+          field='labelFill'
+          label={words.labelFill}
+          value={value('labelFill')}
+          colorPicker={colorPicker}
+          onChange={(labelFill, more) => set({ labelFill }, more)}
+        />
+      ) : null}
       <OpacityField />
       <ShadowField fill={draws.fill} />
     </InspectorSection>
+  );
+}
+
+/** A fill that fades: the second colour, and while one is set the side
+ *  it reaches. Taking the colour away takes the side with it. */
+function GradientFields({
+  colorPicker,
+}: {
+  colorPicker: React.ComponentType<ColorPickerProps> | undefined;
+}): React.JSX.Element {
+  const words = useEditorLabels();
+  const { values } = useStyle();
+  const set = useSetStyle();
+  const sideId = React.useId();
+  const gradient = (values.gradient ?? null) as Color | null | Mixed;
+  const direction = values.gradientDirection;
+  return (
+    <>
+      <ColourField
+        field='gradient'
+        label={words.gradient}
+        unset={words.noGradient}
+        value={gradient}
+        colorPicker={colorPicker}
+        onChange={(next, more) =>
+          set(
+            next === null
+              ? { gradient: null, gradientDirection: null }
+              : { gradient: next },
+            more
+          )
+        }
+      />
+      {gradient !== null ? (
+        <div className='grid gap-1' data-field='gradientDirection'>
+          <span id={sideId} className='text-meta leading-snug text-ink-soft'>
+            {words.gradientDirection}
+          </span>
+          <ToggleGroup
+            type='single'
+            aria-labelledby={sideId}
+            value={direction === MIXED ? '' : (direction ?? 'bottom')}
+            onValueChange={next => {
+              if (next)
+                set({
+                  gradientDirection:
+                    next === 'bottom' ? null : (next as GradientDirection),
+                });
+            }}
+            className='w-full'
+          >
+            {GRADIENT_DIRECTIONS.map(d => (
+              <ToggleGroupItem
+                key={d}
+                value={d}
+                data-value={d}
+                className='h-[30px] px-1.5 text-meta'
+              >
+                {words.gradientDirections[d]}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -510,6 +592,10 @@ const HEADS: readonly HeadName[] = [
   'zeroOrMany',
 ];
 
+/** How a line may be drawn where it crosses a line drawn before it, in
+ *  the order offered after the theme's own. */
+const JUMPS: readonly EdgeJumps[] = ['arc', 'gap', 'none'];
+
 /** How a line or an outline may be drawn, in the order offered. */
 const PATTERNS = ['solid', 'dashed', 'dotted'] as const;
 
@@ -640,6 +726,17 @@ export function LineSection(): React.JSX.Element | null {
             ))}
           </ToggleGroup>
         </div>
+      ) : null}
+      {/* A sequence diagram's messages never jump. */}
+      {'jumps' in values && !('messageType' in values) ? (
+        <ChoiceField
+          field='jumps'
+          label={words.lineJumps}
+          value={values.jumps as EdgeJumps | null | Mixed}
+          byDefault={words.byDefault}
+          options={JUMPS.map(j => ({ value: j, label: words.jumpStyles[j] }))}
+          onChange={jumps => set({ jumps })}
+        />
       ) : null}
       {'fromHead' in values || 'toHead' in values ? (
         <div className='grid grid-cols-2 gap-2'>

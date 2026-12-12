@@ -50,13 +50,13 @@ export async function corpusGeometry(): Promise<string> {
     ...treeFixtures(),
     ['mixed-400', makeTree({ n: 400, mixed: true, seed: 3 })] as const,
   ]) {
-    for (const stackLeaves of [undefined, 2]) {
+    for (const stackLeavesOver of [undefined, 2]) {
       const out = await layoutDoc(
         doc,
         testSizes(doc),
-        stackLeaves === undefined ? {} : { stackLeaves }
+        stackLeavesOver === undefined ? {} : { stackLeavesOver }
       );
-      lines.push(`tree/${name}/${stackLeaves} ${JSON.stringify(out)}`);
+      lines.push(`tree/${name}/${stackLeavesOver} ${JSON.stringify(out)}`);
     }
   }
   for (const file of listFiles(`${CORPUS}/json`, '.json')) {

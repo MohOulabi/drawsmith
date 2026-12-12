@@ -1,8 +1,7 @@
 {
   "name": "@drawsmith/cli",
-  "version": "0.0.0",
-  "private": true,
-  "description": "Drawsmith on the command line: render, convert, check and layout for files and globs.",
+  "version": "0.4.3",
+  "description": "Render, convert, check and lay out Drawsmith and Mermaid diagrams from the command line.",
   "license": "MIT",
   "author": "Mohammed AlOulabi",
   "repository": {

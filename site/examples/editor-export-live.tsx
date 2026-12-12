@@ -1,11 +1,7 @@
 'use client';
 
 import './page-answers-saves';
-import { coerceDoc } from '@drawsmith/core';
-import { DiagramEditor } from './editor-export-guide/app/editor/diagram-editor';
-import doc from './ready-made-editor/lib/order-flow.json';
-
-const initialDoc = coerceDoc(doc).doc;
+import App from './editor-export-guide/src/App';
 
 /** The ready-made editor with more export formats, with its saves answered
  *  in the page, in a box narrower than the width at which it docks its
@@ -13,7 +9,7 @@ const initialDoc = coerceDoc(doc).doc;
 export function EditorExportLive() {
   return (
     <div style={{ maxWidth: 700, marginInline: 'auto' }}>
-      <DiagramEditor initialDoc={initialDoc} />
+      <App />
     </div>
   );
 }

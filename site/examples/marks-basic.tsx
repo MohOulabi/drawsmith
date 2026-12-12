@@ -1,6 +1,6 @@
 'use client';
 
-import { createTheme } from '@drawsmith/core/svg';
+import { createTheme } from '@drawsmith/core/theme';
 import { createMarks, Diagram } from '@drawsmith/react';
 import { useMemo } from 'react';
 

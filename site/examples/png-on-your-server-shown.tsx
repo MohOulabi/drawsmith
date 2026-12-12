@@ -1,4 +1,4 @@
-import { GET } from './png-on-your-server/app/api/shipping/png/route';
+import { GET } from './png-on-your-server/server/shipping-png';
 import { type MadePng, PngAddresses } from './png-on-your-server-addresses';
 
 /** The two addresses the PNG page asks for, drawn by the example's own

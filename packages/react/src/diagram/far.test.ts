@@ -1,6 +1,6 @@
 import { type DiagramDoc, type Geometry, shapeRegistry } from '@drawsmith/core';
+import { backdropIds } from '@drawsmith/core/document';
 import {
-  backdropIds,
   buildScene,
   measure,
   type Scene,
@@ -402,7 +402,7 @@ describe('createFarBuilder', () => {
     );
     // Cells of 200 units: the line starts in the first and runs to the
     // fifteenth, but a straight line is one stretch, in the cell it starts.
-    expect(keys).toEqual(['5:edge:0:0']);
+    expect(keys).toEqual(['6:edge:0:0']);
     const bent = {
       ...long,
       elements: [
@@ -418,7 +418,7 @@ describe('createFarBuilder', () => {
     const cut = createFarBuilder()
       .build(sceneOf([bent]))
       .entries.flatMap(e => (e.type === 'chunk' ? [e.chunk.key] : []));
-    expect(cut).toEqual(['5:edge:0:0', '5:edge:5:0', '5:edge:5:5']);
+    expect(cut).toEqual(['6:edge:0:0', '6:edge:5:0', '6:edge:5:5']);
   });
 
   it('divides another diagram of another size afresh', () => {
@@ -433,7 +433,7 @@ describe('createFarBuilder', () => {
       .build(large)
       .entries.filter(e => e.type === 'chunk')
       .map(e => (e.type === 'chunk' ? e.chunk.key : ''));
-    expect(chunks).toEqual(['8:node:0:0', '8:node:15:7']);
+    expect(chunks).toEqual(['9:node:0:0', '9:node:15:7']);
   });
 
   it('leaves out what is gone', () => {

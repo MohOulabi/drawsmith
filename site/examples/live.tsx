@@ -5,43 +5,25 @@ import { type ComponentType, useState } from 'react';
 import { EDITOR_GUIDE_LIVE } from './editor-guides-live';
 import { FILES_GUIDE_LIVE } from './files-guides-live';
 import { KIND_GUIDE_LIVE } from './kind-guides-live';
+import { KIT_GUIDE_LIVE } from './kit-guides-live';
+import { LAYOUT_GUIDE_LIVE } from './layout-guides-live';
+import { LEARN_GUIDE_LIVE } from './learn-guides-live';
+import { LOOKS_GUIDE_LIVE } from './looks-guides-live';
+import { SHOW_GUIDE_LIVE } from './show-guides-live';
 
 /* The examples that run in the browser, each loaded only by a page that
    shows it: every docs page is one route, and a plain import here would
    send the editor's code to a page that only shows a table. Each is still
    drawn into the HTML when the site is built. */
 const LIVE: Record<string, ComponentType> = {
-  ...EDITOR_GUIDE_LIVE,
+  ...LEARN_GUIDE_LIVE,
+  ...SHOW_GUIDE_LIVE,
   ...FILES_GUIDE_LIVE,
+  ...EDITOR_GUIDE_LIVE,
+  ...KIT_GUIDE_LIVE,
+  ...LAYOUT_GUIDE_LIVE,
   ...KIND_GUIDE_LIVE,
-  'ready-made-editor': dynamic(() =>
-    import('./ready-made-editor-live').then(m => m.ReadyMadeEditorLive)
-  ),
-  'draw-model-output': dynamic(() =>
-    import('./draw-model-output-live').then(m => m.DrawModelOutputLive)
-  ),
-  'large-service-map': dynamic(() =>
-    import('./large-service-map-live').then(m => m.LargeServiceMapLive)
-  ),
-  'save-to-your-server': dynamic(() =>
-    import('./save-to-your-server-live').then(m => m.SaveToYourServerLive)
-  ),
-  'use-a-document': dynamic(() =>
-    import('./use-a-document/app/order-flow').then(m => m.OrderFlow)
-  ),
-  edit: dynamic(() =>
-    import('./edit/app/edit/order-editor').then(m => m.OrderEditor)
-  ),
-  export: dynamic(() => import('./export-live').then(m => m.ExportLive)),
-  'drawing-steps': dynamic(() =>
-    import('./drawing-steps').then(m => m.DrawingSteps)
-  ),
-  'newer-document': dynamic(() =>
-    import('./newer-document').then(m => m.NewerDocument)
-  ),
-  'who-holds-the-document': dynamic(() =>
-    import('./who-holds-the-document').then(m => m.WhoHoldsTheDocument)
-  ),
+  ...LOOKS_GUIDE_LIVE,
   'first-diagram': dynamic(() =>
     import('./first-diagram').then(m => m.FirstDiagram)
   ),
@@ -117,30 +99,11 @@ const LIVE: Record<string, ComponentType> = {
   'dom-editor': dynamic(() =>
     import('./dom-editor-page').then(m => m.DomEditor)
   ),
-  'make-room': dynamic(() => import('./make-room').then(m => m.MakeRoom)),
   'port-click-picker': dynamic(() =>
     import('./port-click-picker').then(m => m.PortClickPicker)
   ),
   'new-node-request': dynamic(() =>
     import('./new-node-request').then(m => m.NewNodeRequest)
-  ),
-  'workflow-builder': dynamic(() =>
-    import('./workflow-live-examples').then(m => m.WorkflowBuilderLive)
-  ),
-  'workflow-run': dynamic(() =>
-    import('./workflow-live-examples').then(m => m.WorkflowRunLive)
-  ),
-  'workflow-steps': dynamic(() =>
-    import('./workflow-live-examples').then(m => m.WorkflowStepsLive)
-  ),
-  'workflow-connections': dynamic(() =>
-    import('./workflow-live-examples').then(m => m.WorkflowConnectionsLive)
-  ),
-  'workflow-live': dynamic(() =>
-    import('./workflow-live-examples').then(m => m.WorkflowLiveLive)
-  ),
-  'workflow-save': dynamic(() =>
-    import('./workflow-live-examples').then(m => m.WorkflowSaveLive)
   ),
   'layout-switch': dynamic(() =>
     import('./layout-switch').then(m => m.LayoutSwitch)
@@ -168,52 +131,9 @@ const LIVE: Record<string, ComponentType> = {
     import('./theme-switch').then(m => m.ThemeSwitch)
   ),
   'editor-png': dynamic(() => import('./editor-png').then(m => m.EditorPng)),
-  'choose-layout': dynamic(() =>
-    import('./choose-layout/app/edit/order-editor').then(m => m.OrderEditor)
-  ),
-  'custom-layout': dynamic(() =>
-    import('./custom-layout/app/steps/steps').then(m => m.Steps)
-  ),
-  'layout-dagre': dynamic(() =>
-    import('./layout-dagre/app/services/services').then(m => m.Services)
-  ),
-  'layout-d3-hierarchy': dynamic(() =>
-    import('./layout-d3-hierarchy/app/team/team').then(m => m.Team)
-  ),
-  'layout-elk': dynamic(() =>
-    import('./layout-elk/app/network/network').then(m => m.Network)
-  ),
-  'layout-d3-force': dynamic(() =>
-    import('./layout-d3-force/app/people/people').then(m => m.People)
-  ),
-  edges: dynamic(() =>
-    import('./edges/app/edit/order-editor').then(m => m.OrderEditor)
-  ),
-  rotate: dynamic(() =>
-    import('./rotate/app/edit/order-editor').then(m => m.OrderEditor)
-  ),
-  'several-diagrams': dynamic(() =>
-    import('./several-diagrams/app/edit/order-editor').then(m => m.OrderEditor)
-  ),
-  trees: dynamic(() =>
-    import('./trees/app/org/org-chart').then(m => m.OrgChart)
-  ),
-  icons: dynamic(() => import('./icons-live').then(m => m.IconsLive)),
-  'custom-shapes': dynamic(() =>
-    import('./custom-shapes-live').then(m => m.CustomShapesLive)
-  ),
-  rtl: dynamic(() => import('./rtl-live').then(m => m.RtlLive)),
-  theme: dynamic(() => import('./theme-live').then(m => m.ThemeLive)),
-  'read-on-a-phone': dynamic(() =>
-    import('./read-on-a-phone-live').then(m => m.ReadOnAPhoneLive)
-  ),
-  'mono-font-set': dynamic(() =>
-    import('./mono-font-set-live').then(m => m.MonoFontSetLive)
-  ),
   'dash-styles': dynamic(() =>
     import('./dash-styles/app/outlines').then(m => m.Outlines)
   ),
-  fonts: dynamic(() => import('./fonts-live').then(m => m.FontsLive)),
 };
 
 /** The names of the examples that run in the browser. */

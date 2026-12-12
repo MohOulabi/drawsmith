@@ -1,0 +1,102 @@
+---
+title: The same app in TanStack Start
+description: Where the path's files go when your app is made with TanStack Start, from the root route that loads the stylesheets to a diagram drawn on your server.
+layer: react
+---
+
+Every page of the path shows a React app made with Vite. This page is for a reader whose app is made with TanStack Start instead. Most files are the same: `src/App.tsx` and everything it imports run in both. What differs is where the stylesheets load, which file renders `App`, and how a drawing is made on your server. Each is below, with the files that differ shown whole.
+
+## What you need
+
+- A TanStack Start app with React 19. A new one from `npx @tanstack/cli create` with React has both, and the files this page names: `src/routes/__root.tsx`, `src/routes/index.tsx` and `vite.config.ts`.
+- The same two packages as step 1, `@drawsmith/react` and `@drawsmith/core`.
+
+```npm
+npm install @drawsmith/react @drawsmith/core
+```
+
+TanStack Start does not read `index.html` or `src/main.tsx`, so you skip the lines the path adds to them. It is built with Vite, so `vite.config.ts` stays, and the two lines step 1 adds to it go in yours too.
+
+## The stylesheets go in the root route
+
+A Vite app loads the diagram's two stylesheets, `theme.css` and `fonts.css`, once in `src/main.tsx`. In TanStack Start the root route, `src/routes/__root.tsx`, is the shell of every page, so the same two lines go at its top, in <Lines example='show-a-diagram-tanstack' file='src/routes/__root.tsx' mark='styles' />. TanStack Start puts a link to every stylesheet the root route imports in the head of the HTML it sends, in development and in a build, so the diagram is never drawn without its colours. Any other stylesheet the path names, such as the ready-made editor's, is imported there too.
+
+<Example name='show-a-diagram-tanstack' />
+
+Add the marked lines to your `src/routes/__root.tsx` and keep the rest of it as your starter wrote it. Replace your `src/routes/index.tsx` with the one above. `src/App.tsx` is the file from [Show a diagram](/docs/learn/show-a-diagram), unchanged.
+
+## A route renders `App`
+
+A Vite app has one page, which `src/main.tsx` fills with `App`. In TanStack Start each file under `src/routes` is an address, and `src/routes/index.tsx` is the home page. It renders `App`, in <Lines example='show-a-diagram-tanstack' file='src/routes/index.tsx' mark='page' />. Steps 2 and 3 of the path change only `src/App.tsx` and the files beside it, so this route stays as step 1 left it.
+
+To put the editor from [Let people edit it](/docs/learn/edit) at an address of its own, such as `/edit`, make a route file named for that address that renders it, in <Lines example='edit-tanstack' file='src/routes/edit.tsx' mark='route' />.
+
+<Example name='edit-tanstack' />
+
+`src/order-editor.tsx` and `src/order-flow.json` are the files from step 3, unchanged. TanStack Start writes `src/routeTree.gen.ts`, the list of your routes, each time the dev server or a build sees a new route file. Until it has, the type check says that `'/edit'` is not assignable.
+
+## The layout's helper in `vite.config.ts`
+
+Step 1 adds two lines to `vite.config.ts`, so that Vite's dev server leaves the layout's helper where it is. TanStack Start runs on Vite's dev server, so it needs the same lines. Add them inside `defineConfig`, beside `plugins`, and keep the rest of the file as your starter wrote it:
+
+```ts
+optimizeDeps: {
+  exclude: ['@drawsmith/core'],
+  include: ['@drawsmith/core > elkjs/lib/elk.bundled.js'],
+},
+```
+
+A production build needs neither line. Without them the diagram still draws, and the browser's console says the layout ran on the page's main thread.
+
+## What runs in the browser
+
+TanStack Start renders a page on your server first, then renders it again in the browser, where it takes over the HTML. It has no Server Components, so no file needs a line saying where it runs. The path's files that start with `'use client'` keep it: Vite ignores the line, so the same file runs in TanStack Start, in a Vite app and in Next.js.
+
+Nothing in steps 1 to 3 needs to be kept from your server. `Diagram`, `EditorRoot` and `Canvas` render there as a place for the picture, and draw it once the page's script runs in the browser. The editor reads the page only in the browser, so it needs no wrapper to stop it rendering on your server.
+
+## The picture is drawn in the browser
+
+`Diagram` lays the diagram out and draws it in the browser. The HTML your server sends holds a place for it, and the picture appears once the page's script runs. That is the same in a Vite app and in TanStack Start. For a picture inside the HTML itself, draw it on your server, as the next section shows.
+
+## Draw on your server
+
+[Draw on the server](/docs/guides/server) draws its release flow on your server in three ways. Two of them work in TanStack Start: a drawing prepared on your server and shown by `Diagram`, which still answers clicks, and an SVG file at an address of its own.
+
+<Example name='draw-on-the-server-tanstack' />
+
+Make the two route files. They read the release flow's text from `lib/release-flow.ts` of Draw on the server, which you keep at the root of your app, beside `src/`.
+
+**1. Prepare the drawing in a server function.** A route's `loader` runs on your server for the first page, and in the browser when someone follows a link inside your app. `prepareDiagram` must run on your server, so it sits in a server function made with `createServerFn`, in <Lines example='draw-on-the-server-tanstack' file='src/routes/release.tsx' mark='prepare' />, and the loader calls that. From the browser the call becomes a request to your server. TanStack Start leaves the function's body out of what the browser downloads, so `prepareDiagram` adds nothing there.
+
+**2. Hand the drawing to `Diagram`.** The drawing is plain JSON, so it travels with the page. The route's component reads it with `Route.useLoaderData()` and gives it to `Diagram` as `prepared`, with the same text as `source`, in <Lines example='draw-on-the-server-tanstack' file='src/routes/release.tsx' mark='client' />. The HTML your server sends holds the finished picture, and in the browser `Diagram` adds zoom, moving and clicks to it and draws nothing again.
+
+**3. Answer `/api/release` with an SVG file.** A route file whose route has `server.handlers` and no component answers requests with a `Response` of its own. Its `GET` draws the text with `renderDiagram`, in <Lines example='draw-on-the-server-tanstack' file='src/routes/api/release.ts' mark='svg' />, as the route of [Draw on the server](/docs/guides/server) does.
+
+`ServerDiagram` and `StaticDiagram` do not work here. Both are Server Components, which wait for the drawing while your server renders the page, and TanStack Start renders every route in the browser too, where React cannot wait in a component. The first page shows the picture. Following a link to the page inside your app leaves it blank, and the console says `ServerDiagram` "is an async Client Component". This is a limit of TanStack Start, which has no Server Components. Prepare the drawing as in step 1 instead.
+
+## The path, step by step
+
+| Step | What differs in TanStack Start |
+| --- | --- |
+| 1. [Show a diagram](/docs/learn/show-a-diagram) | The stylesheets in `src/routes/__root.tsx`, a home route that renders `App`, and the same two lines in `vite.config.ts` |
+| 2. [Use a document](/docs/learn/use-a-document) | Nothing |
+| 3. [Let people edit it](/docs/learn/edit) | Nothing. A route file of its own puts the editor at `/edit` |
+| 4. [Save it to your server](/docs/learn/save-to-your-server) | Not covered on this page |
+| 5. [Export a picture](/docs/learn/export) | Not covered on this page |
+
+Steps 4 and 5 read the saved diagram with a request that `src/App.tsx` makes when it is first loaded. In TanStack Start that file is loaded on your server too, where the request has no address to go to. Your server logs "Failed to parse URL from /api/diagram" on every page it renders, and the browser makes the request again and opens the editor, with an error from React in its console. This page does not show those two steps in TanStack Start.
+
+## If it does not work
+
+- **A black box where the diagram should be.** `theme.css` is not loaded, so every shape is filled with plain black. Add the first marked line to `src/routes/__root.tsx`.
+- **The words are in a plain system font and press against the edges of their boxes.** `fonts.css` is not loaded. Add the second marked line.
+- **The type check says `'/edit'` is not assignable.** TanStack Start has not yet written the new route into `src/routeTree.gen.ts`. Start the dev server or run a build once, and it does.
+- **The browser's console says the layout ran on the page's main thread.** `vite.config.ts` lacks the two lines of step 1. Add them and start the dev server again.
+- **A page with `ServerDiagram` goes blank when you reach it by a link.** TanStack Start has no Server Components. Prepare the drawing in a server function, as in step 1 of Draw on your server.
+
+[Troubleshooting](/docs/learn/troubleshooting) gathers what can go wrong on every step.
+
+## Next
+
+- **Starting the path?** [Show a diagram](/docs/learn/show-a-diagram) is step 1.
+- **Using Next.js?** [The same app in Next.js](/docs/learn/nextjs) says where the same files go there.

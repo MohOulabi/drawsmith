@@ -1,9 +1,11 @@
 ---
 title: Build a diagram from your own data
-description: Turn rows from your own API into a diagram on your server, let the library lay it out, then keep the places people saved.
+description: Turn rows from your own API into a diagram, let the library lay it out, then keep the places people saved.
+layer: react
+hosts: [react, next]
 ---
 
-By the end of this page your app reads services and what each depends on from your own API, turns them into a diagram on your server and draws it twice: once laid out by the library, and once with the places you saved.
+By the end of this page your app reads services and what each depends on from your own API, turns them into a diagram and draws it twice: once laid out by the library, and once with the places you saved.
 
 ## Is this the one you want?
 
@@ -12,7 +14,10 @@ By the end of this page your app reads services and what each depends on from yo
 
 ## What you need
 
-The app from [Show a diagram](/docs/learn/show-a-diagram). `lib/services-api.ts` stands in for your API. It gives back rows the way a database would.
+- A React app made with Vite, with React 19, as [Show a diagram](/docs/learn/show-a-diagram) sets up. React 19 gives you `use`, which this page reads your API with.
+- Rows from your own API. `src/services-api.ts` stands in for it here. It gives back rows the way a database would.
+
+Using Next.js? The page can read your API on your server instead, and [In Next.js](#in-nextjs) shows how.
 
 ## Install
 
@@ -22,32 +27,38 @@ Nothing new.
 
 <Example name='from-your-data' />
 
-Three files. `lib/to-diagram.ts` and the page at `app/services/page.tsx` are new. `lib/services-api.ts` stands in for your API.
+Four files. `src/App.tsx` replaces the one you have. `src/service-maps.tsx` and `src/to-diagram.ts` are new. `src/services-api.ts` stands in for your API.
 
 ## Steps
 
-**1. Write one function from your rows to a document.** A document is the JSON a diagram is made of. [What is a document?](/docs/learn/document) walks through one. `servicesToDiagram` makes it from your rows, in <Lines example='from-your-data' file='lib/to-diagram.ts' mark='nodes' />. Each service becomes a node with an `id`, a `label` for its words, and a colour for its team. Keep the ids your rows already have, so a node is the same service from one request to the next.
+**1. Write one function from your rows to a document.** A document is the JSON a diagram is made of. [What is a document?](/docs/learn/document) walks through one. `servicesToDiagram` makes it from your rows, in <Lines example='from-your-data' file='src/to-diagram.ts' mark='nodes' />. Each service becomes a node with an `id`, a `label` for its words, and a colour for its team. Keep the ids your rows already have, so a node is the same service from one request to the next.
 
-**2. Make a line for each dependency.** Each entry of `dependsOn` becomes a line from the service to what it needs, in <Lines example='from-your-data' file='lib/to-diagram.ts' mark='edges' />. A line is an edge: it has `from` and `to`, the ids of its two nodes, and an `id` of its own. One made from its two ends, such as `api->orders`, stays the same between requests. `direction: 'LR'`, in <Lines example='from-your-data' file='lib/to-diagram.ts' mark='direction' />, lays the services out from left to right.
+**2. Make a line for each dependency.** Each entry of `dependsOn` becomes a line from the service to what it needs, in <Lines example='from-your-data' file='src/to-diagram.ts' mark='edges' />. A line is an edge: it has `from` and `to`, the ids of its two nodes, and an `id` of its own. One made from its two ends, such as `api->orders`, stays the same between requests. `direction: 'LR'`, in <Lines example='from-your-data' file='src/to-diagram.ts' mark='direction' />, lays the services out from left to right.
 
-**3. Read your API on your server, then draw.** The page reads the rows and turns them into a document on your server, in <Lines example='from-your-data' file='app/services/page.tsx' mark='read' />. `connection()` tells Next.js to read your API again on every visit, and `Suspense` shows "Loading the services…" while it does. The document is plain JSON, so the page hands it to `Diagram` with no `'use client'` file.
+**3. Ask your API once, when the app loads.** The promise in <Lines example='from-your-data' file='src/App.tsx' mark='read' /> asks for the rows and the saved places together. It is made outside the component, so it is asked once and not again each time React renders. In your app, each function in `src/services-api.ts` is a `fetch` to your API.
 
-**4. Let the library place everything.** The first `Diagram`, in <Lines example='from-your-data' file='app/services/page.tsx' mark='fresh' />, draws a document with no positions at all. The library chooses where each service goes and how each line runs. You write no coordinates.
+**4. Wait for the rows with `use`.** `use(servicesRead)`, in <Lines example='from-your-data' file='src/App.tsx' mark='use' />, gives the rows once they arrive. Until then the component waits, and the `Suspense` round it, in <Lines example='from-your-data' file='src/App.tsx' mark='wait' />, shows "Loading the services…". There is no `useEffect` and no loading flag of your own.
 
-**5. Keep the places you saved.** Once people have arranged the diagram, you keep each node's `x` and `y` beside your rows. `getPositions` stands for that store, in <Lines example='from-your-data' file='lib/services-api.ts' mark='positions' />. The second `Diagram`, in <Lines example='from-your-data' file='app/services/page.tsx' mark='kept' />, draws the same rows with those places. Every node with a place stays exactly there. Ledger has none, so the library places it beside the service that needs it and moves nothing else.
+**5. Let the library place everything.** The first `Diagram`, in <Lines example='from-your-data' file='src/service-maps.tsx' mark='fresh' />, draws a document with no positions at all. The library chooses where each service goes and how each line runs. You write no coordinates.
+
+**6. Keep the places you saved.** Once people have arranged the diagram, you keep each node's `x` and `y` beside your rows. `getPositions` stands for that store, in <Lines example='from-your-data' file='src/services-api.ts' mark='positions' />. The second `Diagram`, in <Lines example='from-your-data' file='src/service-maps.tsx' mark='kept' />, draws the same rows with those places. Every node with a place stays exactly there. Ledger has none, so the library places it beside the service that needs it and moves nothing else.
+
+## The names used
+
+<Signature of='DiagramProps.doc' />
 
 ## Check it works
 
-1. Start your app with `npm run dev` and open `/services`.
+1. Start your app with `npm run dev` and open the address it prints.
 2. Under "Laid out for you", eight services run from Web app on the left to Ledger on the right, coloured by team.
 3. Under "Where you placed them", the same services stand where `getPositions` says. Ledger stands to the right of Payments.
-4. Change a row in `lib/services-api.ts`, such as a new entry in `dependsOn`, and reload. The new line is there.
+4. Change a row in `src/services-api.ts`, such as a new entry in `dependsOn`, and reload. The new line is there.
 
 ## If it does not work
 
 - **Some lines are missing.** A line names an id that no row has, such as a typo in `dependsOn`. A line to a node that does not exist is left out when the document is repaired, and the warnings say so with the code `dropped-edge`. Check the ids in your rows.
-- **The build stops with "Next.js encountered uncached or runtime data during prerendering".** The page reads your API outside `Suspense`. Put the read in a component of its own inside `Suspense`, as `ServiceMaps` is here.
-- **After a deploy the page shows old rows.** The page has no `await connection()`, so Next.js read your API once, when the app was built. Add the line before the read.
+- **The page asks your API again and again, and never stops loading.** The promise is made inside a component, so every render makes a new one and waits for it. Make it once, outside the component, as `servicesRead` is.
+- **React says a component suspended while rendering, but no fallback was found.** The component that calls `use` has no `Suspense` round it. Keep `Suspense` in the component above it, as `App` does.
 
 ## Options
 
@@ -61,6 +72,20 @@ Three files. `lib/to-diagram.ts` and the page at `app/services/page.tsx` are new
 
 - It does not save anything. Where you keep the places, and when you write them, is up to your app. [Save it to your server](/docs/learn/save-to-your-server) shows one way.
 - It places only the nodes that have no place. A node's `x` and `y` are kept exactly as you give them.
+
+## In Next.js
+
+In a Next.js app the page can read your API on your server, so the rows never pass through the browser and the first HTML already holds both diagrams' documents. `src/service-maps.tsx`, `src/to-diagram.ts` and `src/services-api.ts` stay as they are. In place of `App`, a page of its own reads the rows in an async Server Component, in <Lines example='from-your-data-next' file='src/app/services/page.tsx' mark='server' />, and hands them to `ServiceMaps`. Neither file needs `'use client'`: the documents are plain JSON, and plain JSON travels from your server to the browser. The root layout loads the two stylesheets, as [The same app in Next.js](/docs/learn/nextjs#the-stylesheets-go-in-the-root-layout) shows.
+
+`connection()`, in <Lines example='from-your-data-next' file='src/app/services/page.tsx' mark='connection' />, tells Next.js to read your API again on every visit. Leave it out and Next.js reads it once, when the app is built, so after a deploy the page shows old rows. The read stays inside `Suspense`. Outside it, the build stops with "Next.js encountered uncached or runtime data during prerendering".
+
+<Example name='from-your-data-next' />
+
+## You now have
+
+- `src/to-diagram.ts`, one function from your rows to a document.
+- `src/App.tsx`, reading your API once and waiting for it with `use` and `Suspense`.
+- `src/service-maps.tsx`, the services drawn twice: laid out by the library, and where you placed them.
 
 ## Reference used
 

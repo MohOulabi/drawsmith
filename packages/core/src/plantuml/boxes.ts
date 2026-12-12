@@ -85,6 +85,22 @@ const NOTE_ON =
 const NOTE_NAMED =
   /^note\s+"([^"]*)"\s+as\s+(\S+)\s*(#\S+)?$|^note\s+as\s+(\S+)\s*(#\S+)?$/i;
 
+/** The name an inline end writes, without its brackets and quotes, and the
+ *  kind its brackets say: `[Db]` a component, `()` an interface, `(Pay)` a
+ *  use case, `:Clerk:` an actor. An empty name names nothing. */
+function nameOf(raw: string): { name: string; kind?: string } {
+  const inner = raw.trim();
+  if (/^\[.*\]$/s.test(inner))
+    return { name: unquote(inner.slice(1, -1)), kind: 'component' };
+  if (/^\(\)/.test(inner))
+    return { name: unquote(inner.slice(2).trim()), kind: 'interface' };
+  if (/^\(.*\)$/s.test(inner))
+    return { name: unquote(inner.slice(1, -1)), kind: 'usecase' };
+  if (/^:.*:$/s.test(inner))
+    return { name: unquote(inner.slice(1, -1)), kind: 'actor' };
+  return { name: unquote(inner) };
+}
+
 /** How an end mark is drawn. */
 function headOf(mark: string): { head: ArrowHead; near?: true } {
   switch (mark) {
@@ -152,22 +168,9 @@ export function plantBoxesToDoc(
     shown?: string,
     given?: string
   ): DiagramNode | string => {
-    let kind = word;
-    let inner = raw.trim();
-    if (/^\[.*\]$/s.test(inner)) {
-      inner = inner.slice(1, -1);
-      kind ??= 'component';
-    } else if (/^\(\)/.test(inner)) {
-      inner = inner.slice(2).trim();
-      kind ??= 'interface';
-    } else if (/^\(.*\)$/s.test(inner)) {
-      inner = inner.slice(1, -1);
-      kind ??= 'usecase';
-    } else if (/^:.*:$/s.test(inner)) {
-      inner = inner.slice(1, -1);
-      kind ??= 'actor';
-    }
-    inner = unquote(inner);
+    const named = nameOf(raw);
+    const kind = word ?? named.kind;
+    const inner = named.name;
     const id = given ?? shownAs.get(inner) ?? inner;
     if (!word) {
       const g = groupIds.get(id);
@@ -384,6 +387,10 @@ export function plantBoxesToDoc(
 
     const link = readLink(w, line, END);
     if (link) {
+      if (!nameOf(link.from).name || !nameOf(link.to).name) {
+        invalid(w, line, type === 'usecase' ? 'use case' : type);
+        continue;
+      }
       const noteA = named.get(link.from);
       const noteB = named.get(link.to);
       if (noteA || noteB) {
@@ -458,7 +465,10 @@ export function plantBoxesToDoc(
       /^(\[[^\]]+\]|\((?!\))[^()]+\)|:[^:]+:|\(\)\s*(?:"[^"]*"|\S+))(?:\s+as\s+("[^"]*"|\S+))?\s*(#\S+)?$/.exec(
         t
       );
-    if (aliased) {
+    if (
+      aliased &&
+      (aliased[2] !== undefined || nameOf(aliased[1] as string).name)
+    ) {
       const node = element(
         aliased[1] as string,
         line.span,

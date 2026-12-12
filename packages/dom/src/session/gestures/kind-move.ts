@@ -29,8 +29,9 @@ import type {
   Point,
   Way,
 } from '@drawsmith/core';
+import { lockedBy } from '@drawsmith/core/document';
 import { type Ability, editorGrid, lookup } from '@drawsmith/core/edit';
-import { lockedBy, mirroredPath } from '@drawsmith/core/svg';
+import { mirroredPath } from '@drawsmith/core/svg';
 import { endSetting } from '../ends';
 import { type ShownHandle, shownHandles } from '../kind-handles';
 import {

@@ -130,6 +130,7 @@ describe("an element's shadow in the scene", () => {
     expect(measured.notes).toEqual([
       {
         code: 'shadow-not-drawn',
+        severity: 'warning',
         message:
           'The theme defines no shadow "nowhere" (c, d), so none is drawn.',
         id: 'c',

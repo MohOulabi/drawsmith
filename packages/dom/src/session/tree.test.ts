@@ -85,7 +85,7 @@ describe('a tree document in the editor', () => {
   });
 
   it('stacks leaves when asked', async () => {
-    const { editor } = await s.open(ORG, { stackLeaves: 2 });
+    const { editor } = await s.open(ORG, { stackLeavesOver: 2 });
     // Three reports under A stand in a column; two under B stay in a row.
     expect(box(editor, 'a1')?.x).toBe(box(editor, 'a3')?.x);
     expect((box(editor, 'a3')?.y ?? 0) > (box(editor, 'a1')?.y ?? 0)).toBe(

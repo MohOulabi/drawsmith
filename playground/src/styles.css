@@ -1,0 +1,339 @@
+/* The page takes its colours from the same variables as the diagrams
+   (theme.css), so one class on <html> switches both. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  background: var(--drawsmith-background);
+  color: var(--drawsmith-ink);
+  font:
+    15px / 1.6 var(--drawsmith-font),
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+textarea,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 24px;
+  background: color-mix(in oklab, var(--drawsmith-background) 88%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid
+    color-mix(in oklab, var(--drawsmith-ink) 10%, transparent);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand h1 {
+  margin: 0;
+  font-size: inherit;
+  line-height: inherit;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.logo {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--drawsmith-teal);
+  box-shadow: 6px 6px 0 -2px var(--drawsmith-teal-soft);
+}
+
+.tagline {
+  color: var(--drawsmith-muted);
+  font-size: 13.5px;
+}
+
+.jump {
+  margin-left: auto;
+  margin-right: 16px;
+  color: var(--drawsmith-muted);
+  font-size: 13.5px;
+  text-decoration: none;
+}
+
+.jump:hover {
+  color: var(--drawsmith-ink);
+  text-decoration: underline;
+}
+
+.segmented {
+  display: inline-flex;
+  margin: 0;
+  padding: 3px;
+  border: 0;
+  border-radius: 9px;
+  background: color-mix(in oklab, var(--drawsmith-ink) 7%, transparent);
+}
+
+.segmented label {
+  padding: 4px 12px;
+  border-radius: 7px;
+  font-size: 13px;
+  color: var(--drawsmith-ink);
+  cursor: pointer;
+}
+
+.segmented label.on {
+  background: var(--drawsmith-surface);
+  color: var(--drawsmith-ink);
+  box-shadow: 0 1px 2px
+    color-mix(in oklab, var(--drawsmith-ink) 18%, transparent);
+}
+
+.segmented input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.segmented label:has(input:focus-visible) {
+  outline: 2px solid var(--drawsmith-teal);
+}
+
+.playground {
+  display: grid;
+  grid-template-columns: minmax(300px, 400px) 1fr;
+  gap: 20px;
+  padding: 20px 24px;
+  height: calc(100vh - 57px);
+  min-height: 520px;
+}
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.samples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  padding: 4px 10px;
+  border: 1px solid color-mix(in oklab, var(--drawsmith-ink) 14%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  font-size: 12.5px;
+  color: var(--drawsmith-muted);
+  cursor: pointer;
+}
+
+.chip:hover {
+  color: var(--drawsmith-ink);
+}
+
+.chip.on {
+  border-color: var(--drawsmith-teal);
+  background: var(--drawsmith-teal-faint);
+  color: var(--drawsmith-ink);
+}
+
+textarea {
+  flex: 1;
+  min-height: 200px;
+  width: 100%;
+  padding: 14px;
+  resize: none;
+  border: 1px solid color-mix(in oklab, var(--drawsmith-ink) 12%, transparent);
+  border-radius: 12px;
+  background: var(--drawsmith-surface);
+  font:
+    13px / 1.6 var(--drawsmith-font-mono),
+    monospace;
+  tab-size: 4;
+}
+
+textarea:focus {
+  outline: 2px solid color-mix(in oklab, var(--drawsmith-teal) 60%, transparent);
+  outline-offset: -1px;
+}
+
+.status {
+  font-size: 12.5px;
+  color: var(--drawsmith-muted);
+}
+
+.warnings {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 140px;
+  overflow: auto;
+  list-style: none;
+  border-radius: 10px;
+  background: var(--drawsmith-amber-faint);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.warnings code {
+  font: 11.5px var(--drawsmith-font-mono);
+  color: var(--drawsmith-muted);
+  margin-right: 4px;
+}
+
+.canvas {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The host gives the playground diagram a height, so it fills the box and
+   fits the drawing inside. */
+.canvas-diagram {
+  height: 100%;
+  border: 1px solid color-mix(in oklab, var(--drawsmith-ink) 10%, transparent);
+  border-radius: 14px;
+}
+
+.zoom {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--drawsmith-surface);
+  box-shadow:
+    0 1px 2px color-mix(in oklab, var(--drawsmith-ink) 15%, transparent),
+    0 4px 16px color-mix(in oklab, var(--drawsmith-ink) 8%, transparent);
+}
+
+.zoom[hidden] {
+  display: none;
+}
+
+.zoom button {
+  min-width: 30px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.zoom button:hover {
+  background: color-mix(in oklab, var(--drawsmith-ink) 7%, transparent);
+}
+
+.zoom .percent {
+  min-width: 52px;
+  color: var(--drawsmith-muted);
+}
+
+.article {
+  max-width: 720px;
+  margin: 48px auto 120px;
+  padding: 0 24px;
+}
+
+.article h2 {
+  margin: 0 0 16px;
+  font-size: 30px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}
+
+.eyebrow {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--drawsmith-muted);
+}
+
+.article p {
+  margin: 0 0 16px;
+}
+
+.filler {
+  color: var(--drawsmith-muted);
+}
+
+/* In the article the diagrams size themselves, up to a height the page
+   chooses: a tall one is drawn smaller to fit, and the reader can zoom. */
+.inline {
+  margin: 28px 0;
+  max-height: min(560px, 70vh);
+  border-radius: 12px;
+}
+
+@media (max-width: 760px) {
+  .playground {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+
+  .canvas {
+    height: 70vh;
+  }
+
+  .tagline {
+    display: none;
+  }
+}
+.stream {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--drawsmith-muted);
+}
+.stream label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.stream select {
+  font: inherit;
+  color: var(--drawsmith-ink);
+  background: transparent;
+  border: 1px solid color-mix(in oklab, var(--drawsmith-ink) 14%, transparent);
+  border-radius: 6px;
+  padding: 3px 6px;
+}
+.chip:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

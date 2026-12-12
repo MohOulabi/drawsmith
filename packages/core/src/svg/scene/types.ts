@@ -161,8 +161,49 @@ export interface SceneGroup {
   children: SceneElement[];
 }
 
+/**
+ * A straight blend between two colours, which a path paints with by naming
+ * it in its `fill` as `url(#<id>) <colour>`: the colour after the reference
+ * is the first stop, which a writer that cannot paint a blend (or does not
+ * find it) paints instead. It draws nothing itself, and lies in the item
+ * whose paths name it, so an item drawn alone brings its own. Its id is a
+ * function of what it holds; a writer puts the scope of its own drawing
+ * before it, in the record and in every reference (`gradientId`,
+ * `scopedPaint`), so two drawings on one page that hold the same blend in
+ * different colour variables never paint with each other's.
+ */
+export interface SceneGradient {
+  type: 'linearGradient';
+  /** Letters, digits, `-` and `_`. */
+  id: string;
+  /** Always `userSpaceOnUse`: the points below are in the coordinates of
+   *  the paths that paint with it. */
+  gradientUnits: 'userSpaceOnUse';
+  /** Where the first stop is. */
+  x1: number;
+  y1: number;
+  /** Where the last stop is. */
+  x2: number;
+  y2: number;
+  /** The stops, at least two, from 0 to 1. */
+  children: SceneStop[];
+}
+
+/** One colour of a gradient, at a share of the way along it. */
+export interface SceneStop {
+  type: 'stop';
+  /** From 0 to 1. */
+  offset: number;
+  stopColor: string;
+}
+
 /** Any element record. */
-export type SceneElement = ScenePath | SceneLine | SceneText | SceneGroup;
+export type SceneElement =
+  | ScenePath
+  | SceneLine
+  | SceneText
+  | SceneGroup
+  | SceneGradient;
 
 /** What kind of document element an item draws. */
 export type SceneKind = 'background' | 'group' | 'edge' | 'node';
@@ -174,6 +215,7 @@ export type ScenePart =
   | 'frame-title'
   | 'band'
   | 'stem'
+  | 'rail'
   | 'collapsed'
   | 'edge'
   | 'edge-label'

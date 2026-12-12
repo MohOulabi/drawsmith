@@ -1,0 +1,31 @@
+{
+  "name": "@drawsmith/example-atlas",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Atlas, a live map of a platform's services: cards with live figures, lines weighted by traffic, search, details, blast radius, three views and SVG and PNG export, in a viewer with its own plain CSS (port 3174).",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "type-check": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@drawsmith/core": "workspace:*",
+    "@drawsmith/export": "workspace:*",
+    "@drawsmith/icons": "workspace:*",
+    "@drawsmith/react": "workspace:*",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.8",
+    "vitest": "^4.1.10"
+  }
+}

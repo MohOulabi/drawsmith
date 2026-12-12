@@ -138,13 +138,23 @@ export async function writeDocument(
       w.put(n, `<</Type /ExtGState /ca ${num(s.ca)} /CA ${num(s.CA)}>>`);
       return `${name(s.name)} ${ref(n)}`;
     });
+    const shadings = [...drawn.resources.shadings.values()].map(sh => {
+      const n = w.alloc();
+      const rgb = (c: { r: number; g: number; b: number }) =>
+        nums([c.r, c.g, c.b].map(v => Math.min(1, Math.max(0, v))));
+      w.put(
+        n,
+        `<</ShadingType 2 /ColorSpace /DeviceRGB /Coords [${nums(sh.coords)}] /Function <</FunctionType 2 /Domain [0 1] /C0 [${rgb(sh.c0)}] /C1 [${rgb(sh.c1)}] /N 1>> /Extend [true true]>>`
+      );
+      return `${name(sh.name)} ${ref(n)}`;
+    });
     const fontEntries: string[] = [];
     if (fonts)
       for (const f of drawn.resources.fonts.values())
         fontEntries.push(`${name(f.name)} ${ref(fonts.write(w, f.key))}`);
     w.put(
       resources,
-      `<<${states.length ? `/ExtGState <<${states.join(' ')}>> ` : ''}${forms.length ? `/XObject <<${forms.join(' ')}>> ` : ''}${fontEntries.length ? `/Font <<${fontEntries.join(' ')}>> ` : ''}/ProcSet [/PDF /Text]>>`
+      `<<${states.length ? `/ExtGState <<${states.join(' ')}>> ` : ''}${shadings.length ? `/Shading <<${shadings.join(' ')}>> ` : ''}${forms.length ? `/XObject <<${forms.join(' ')}>> ` : ''}${fontEntries.length ? `/Font <<${fontEntries.join(' ')}>> ` : ''}/ProcSet [/PDF /Text]>>`
     );
     const annots: string[] = [];
     for (const l of drawn.links) {

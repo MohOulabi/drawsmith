@@ -211,8 +211,8 @@ export function usePlace(): PlaceValue {
   );
 }
 
-/** What `useEditor` returns. */
-export interface EditorValue {
+/** What `useCanvasControls` returns. */
+export interface CanvasControlsValue {
   /** Hands the press on a host's own element to the canvas's gesture for
    *  `action` (`resize`, `rotate`, `connect`, `reconnect`, `bend`, or
    *  `move` for a kind's grip), as a press on the library's control for
@@ -240,8 +240,8 @@ export interface EditorValue {
  * library's. A host that runs commands with `live` keeps the keys and
  * words of its control itself.
  */
-export function useEditor(): EditorValue {
-  const editor = useSessionOf('useEditor');
+export function useCanvasControls(): CanvasControlsValue {
+  const editor = useSessionOf('useCanvasControls');
   return useMemo(
     () => ({
       begin: (action, item, event) =>

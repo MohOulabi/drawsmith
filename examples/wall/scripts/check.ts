@@ -32,7 +32,7 @@ import {
   js,
   KNOWN_IN_WEBKIT,
 } from '@drawsmith/checks/page-checks';
-import { themeSwatches } from '@drawsmith/core/svg';
+import { themeSwatches } from '@drawsmith/core/theme';
 import { CARDS } from '../src/wall/cards.ts';
 import { LOOKS } from '../src/wall/looks.ts';
 import { CARD_COUNT, DRAWN_CARDS, SESSION, STORE, wallPage } from './page.ts';
@@ -75,7 +75,7 @@ const CUT = `[...document.querySelectorAll('.card')].flatMap(card =>
 const PRINTS = `[...document.querySelectorAll('.card .drawsmith-view')].map(v => v.dataset.drawsmithTheme)`;
 
 /** The colour the page's root draws its ground in, for one card. */
-const GROUND = `getComputedStyle(document.querySelector('.card .drawsmith-view')).getPropertyValue('--drawsmith-bg').trim()`;
+const GROUND = `getComputedStyle(document.querySelector('.card .drawsmith-view')).getPropertyValue('--drawsmith-background').trim()`;
 
 /** The boxes drawn with a dashed outline in every card, as
  *  `<card>-<box>`, read from how each path is painted. */
@@ -216,6 +216,21 @@ try {
       over
     );
     await picture(`poster-${look}-390`, 390);
+    // The compact header picks the look from a list, as the frame on the
+    // site's Examples page does: picking one draws every card again.
+    const beforePick = browser.errors.length;
+    const printsThen = await evaluate<string[]>(PRINTS);
+    await evaluate(
+      `(() => { const s = document.querySelector('.look-pick select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'paper'); s.dispatchEvent(new Event('change', { bubbles: true })); })()`
+    );
+    const picked = await page.until(
+      `(() => { const p = ${PRINTS}; return document.querySelector('[data-look]')?.getAttribute('data-look') === 'paper' && p.length === ${CARD_COUNT} && p.every(x => x !== ${JSON.stringify(printsThen[0])}) && ${DRAWN_CARDS} === ${CARD_COUNT}; })()`
+    );
+    check(
+      `picking a look from the compact list draws every card again: ${look}`,
+      picked && errorsSince(beforePick).length === 0,
+      errorsSince(beforePick).slice(0, 2).join(' | ')
+    );
     await browser.setScreen(null);
   }
 

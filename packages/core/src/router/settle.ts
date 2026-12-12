@@ -9,11 +9,13 @@
    that run the same way, overlap along it and lie in the same channel (the
    free space between the nearest obstacles on either side). Each such set
    is spread `spacing` apart with the smallest total movement (pool adjacent
-   violators), then held inside each segment's own channel. The order
+   violators), then held inside each segment's own channel; where the room
+   is too narrow for that, evenly at the widest gap it leaves. The order
    across the corridor follows where each segment turns at its two ends,
    which avoids most crossings it could otherwise add. A segment never
    moves so far that the stretches either side of it get shorter than a
-   corner's rounding, or an end's straight run shorter than it asked for.
+   corner's rounding (half the corner radius where that alone keeps the
+   spacing), or an end's straight run shorter than it asked for.
    End segments and the segments at a waypoint stay where they are: ports
    are spread before this pass, and waypoints are where the user put them. */
 
@@ -379,13 +381,27 @@ function nudgeAxis(
       continue;
     // Each segment's own bounds: inside its channel, a little off the
     // obstacles, and within what keeps its corners. When that leaves no
-    // room, corners may get tighter (never turning back) while ends still
-    // slide; when even that leaves none, the ends stay where spreading put
-    // them and the rest fit around them as well as they go.
+    // room at the full spacing, corners may get tighter (down to half the
+    // radius, never turning back) while ends still slide; when even that
+    // leaves none, the ends stay where spreading put them. Only when none
+    // of those fits the full spacing do the lines go closer, and evenly,
+    // at the widest gap their bounds allow: first with the ends held, so
+    // that ends spread along a small box are not drawn together, then
+    // with them sliding. All of that keeps the order that avoids
+    // crossings. Last, that order may not fit the bounds at all; the order
+    // of the bounds themselves might, at the full spacing or else at the
+    // widest gap, taken as well as it goes.
     let v: number[] | undefined;
     let entries: Entry[] = [];
     let order: number[] = [];
-    for (const mode of [0, 1, 2]) {
+    // Seven tries, by mode and whether at the full spacing: modes 0, 1
+    // and 2 at the full spacing, modes 2 and 1 at the widest even gap
+    // (mode 0 there would only bring the lines closer where tighter
+    // corners keep them apart), then mode 2 in the order of the bounds,
+    // at the full spacing and at the widest gap.
+    for (let pass = 0; pass < 7; pass++) {
+      const mode = [0, 1, 2, 2, 1, 2, 2][pass] as number;
+      const full = pass < 3 || pass === 5;
       const bounds = new Map<Seg, [number, number]>();
       for (const u of comp)
         for (const t of u.segs) {
@@ -399,9 +415,11 @@ function nudgeAxis(
               h = Math.min(h, t.range[1]);
             }
             for (const [far, need, isRun] of t.fars) {
-              // Corners may get tighter; an end's run, which may hold an
-              // arrowhead, never.
-              const keep = mode && !isRun ? Math.min(need, 1) : need;
+              // Corners may get tighter, to half the corner radius (a
+              // shorter stretch between two corners reads as one notch) or
+              // as they are; an end's run, which may hold an arrowhead,
+              // never.
+              const keep = mode && !isRun ? Math.min(need, radius / 2) : need;
               if (far < t.c) l = Math.max(l, far + keep);
               else h = Math.min(h, far - keep);
             }
@@ -413,37 +431,30 @@ function nudgeAxis(
       order = entries.map((_, i) => i);
       const lo = entries.map(e => e.l);
       const hi = entries.map(e => e.h);
-      v = place(
-        entries.map(e => e.c),
-        lo,
-        hi,
-        sep,
-        false
-      );
-      if (v) break;
-      if (mode < 2) continue;
-      // Last, the order that avoids crossings may not fit the bounds at
-      // all; the order of the bounds themselves might.
-      const by = entries
-        .map((_, i) => i)
-        .sort(
+      // The entries `ids` in that order, at the full spacing or at the
+      // widest even gap their bounds allow.
+      const tryAt = (ids: number[], force?: boolean) => {
+        const l = ids.map(i => lo[i] as number);
+        const h = ids.map(i => hi[i] as number);
+        return place(
+          ids.map(i => (entries[i] as Entry).c),
+          l,
+          h,
+          full ? sep : widestGap(l, h, sep),
+          force,
+          undefined,
+          [1]
+        );
+      };
+      if (pass > 4)
+        order.sort(
           (a, b) =>
             (lo[a] as number) +
               (hi[a] as number) -
               ((lo[b] as number) + (hi[b] as number)) || a - b
         );
-      const w = place(
-        by.map(i => (entries[i] as Entry).c),
-        by.map(i => lo[i] as number),
-        by.map(i => hi[i] as number),
-        sep,
-        mode === 2
-      );
-      if (w) {
-        order = by;
-        v = w;
-        break;
-      }
+      v = tryAt(order, pass === 6);
+      if (v) break;
     }
     if (!v) continue;
     for (let j = 0; j < entries.length; j++) {
@@ -542,21 +553,25 @@ function entriesOf(
   return out;
 }
 
-/** Positions for one corridor's segments (or one side's ports), in order,
- *  as close to where each wants to be as the spacing allows (least squares
- *  weighted by `weight`, by pooling adjacent violators), within each one's
- *  bounds. Tries smaller spacings when the room is narrow; undefined when
- *  even the smallest does not fit, unless `force`. */
+/** Positions for values in order (one corridor's segments, or one side's
+ *  ports), as close to where each wants to be as the spacing allows (least
+ *  squares weighted by `weight`, by pooling adjacent violators), within
+ *  each one's bounds. Tries the spacing divided by each of `steps` in turn
+ *  (half the spacing, a quarter and a sixteenth when the room is narrow);
+ *  undefined when even the last does not fit, unless `force`, which gives
+ *  them as near to it as the bounds let them be. */
 export function place(
   want: number[],
   lo: number[],
   hi: number[],
   sep: number,
-  force = false,
-  weight?: number[]
+  force?: boolean,
+  weight?: number[],
+  steps = [1, 2, 4, 16]
 ): number[] | undefined {
   const cn = want.length;
-  for (const gap of [sep, sep / 2, sep / 4, sep / 16]) {
+  for (const d of steps) {
+    const gap = sep / d;
     const blocks: { start: number; sum: number; w: number; n: number }[] = [];
     for (let i = 0; i < cn; i++) {
       const w = weight?.[i] ?? 1;
@@ -602,9 +617,22 @@ export function place(
     let ok = true;
     for (let i = 1; i < cn; i++)
       if ((v[i] as number) - (v[i - 1] as number) < gap - 1e-9) ok = false;
-    if (ok || (force && gap === sep / 16)) return v;
+    if (ok || (force && d === steps[steps.length - 1])) return v;
   }
   return undefined;
+}
+
+/** The widest even gap, up to `sep`, at which values in order fit their
+ *  bounds (each `lo[i]` at most `hi[i]`): the least, over every pair i < j,
+ *  of `(hi[j] - lo[i]) / (j - i)`, and never less than a sixteenth of
+ *  `sep`. Only subtraction, division and comparison, so it gives the same
+ *  bits in every engine. */
+export function widestGap(lo: number[], hi: number[], sep: number): number {
+  let most = sep;
+  for (let j = 1; j < hi.length; j++)
+    for (let i = 0; i < j; i++)
+      most = Math.min(most, ((hi[j] as number) - (lo[i] as number)) / (j - i));
+  return Math.max(most, sep / 16);
 }
 
 /** Nudges the routes in place: vertical runs, horizontal ones, then the

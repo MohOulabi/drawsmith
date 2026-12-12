@@ -67,6 +67,17 @@ const SMALLER: Record<string, { floor: number; why: string }> = {
     floor: 0.45,
     why: 'a board is four columns across, here on an editing canvas',
   },
+  // In a laptop's docs column an editing canvas is about 640 pixels
+  // across, where these rows are fitted whole a little under 60%: 59% for
+  // the timeline and 56% for the roadmap, measured on 12 December 2026.
+  'type-timeline-edit': {
+    floor: 0.55,
+    why: 'a timeline puts its periods side by side in one row, here on an editing canvas',
+  },
+  'kind-first': {
+    floor: 0.55,
+    why: 'a roadmap is one row of stages as long as their weeks, here on an editing canvas',
+  },
   'type-journey': {
     floor: 0.5,
     why: 'a user journey lays its six steps out in one row',
@@ -91,6 +102,18 @@ const NO_DRAWING: Record<string, string> = {
     'it draws once the reader opens a file or a sample, since the page is about opening files',
   'png-on-your-server':
     'it shows the PNG files its route drew when the site was built, which are pictures and not a drawing',
+  'editor-model-answer':
+    'its editor starts empty and the answer is written in when the reader presses Ask, since the page is about a reply that arrives',
+  'limits-svg':
+    'it shows the flat SVG its functions made when the site was built, which has no drawing of its own',
+  'limits-png':
+    'it shows the PNG its functions drew when the site was built, which is a picture and not a drawing',
+  'fallback-font':
+    'it shows the two PNG files its functions drew when the site was built, which are pictures and not a drawing',
+  'limits-pdf':
+    'it shows what its PDF functions gave when the site was built, as words',
+  'limits-text':
+    'it shows the text its functions wrote when the site was built, as words',
 };
 
 const checks = createChecks('chrome', {});

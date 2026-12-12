@@ -3,7 +3,7 @@
    editing entry, which reaches them through the package's name so a page
    that views and edits loads one copy; they are not for hosts. Each is
    tagged @internal, which leaves it out of the declaration files. */
-export type { Colors } from '@drawsmith/core/svg';
+export type { Colors } from '@drawsmith/core/theme';
 export {
   createMarks,
   isMark,
@@ -64,6 +64,7 @@ export {
   SceneNode,
   SceneSvg,
   type SceneSvgProps,
+  usePaintScope,
 } from './scene';
 export { useColorModeAttribute } from './theme';
 export {

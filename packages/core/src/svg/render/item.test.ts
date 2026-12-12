@@ -22,12 +22,12 @@ function scene(item: SceneItem): Scene {
 describe('what an item group carries', () => {
   it('writes the class, the kind and the id, in that order', () => {
     expect(itemAttributes({ kind: 'node', id: 'a', part: 'node' })).toEqual([
-      ['class', 'drawsmith-node'],
+      ['data-drawsmith-part', 'node'],
       ['data-drawsmith-kind', 'node'],
       ['data-drawsmith-id', 'a'],
     ]);
     expect(itemAttributes({ kind: 'background', part: 'background' })).toEqual([
-      ['class', 'drawsmith-background'],
+      ['data-drawsmith-part', 'background'],
       ['data-drawsmith-kind', 'background'],
     ]);
   });
@@ -36,7 +36,7 @@ describe('what an item group carries', () => {
     expect(
       itemAttributes({ kind: 'edge', id: 'e', part: 'edge', opacity: 0.4 })
     ).toEqual([
-      ['class', 'drawsmith-edge'],
+      ['data-drawsmith-part', 'edge'],
       ['data-drawsmith-kind', 'edge'],
       ['data-drawsmith-id', 'e'],
       ['opacity', '0.4'],
@@ -72,7 +72,7 @@ describe('the SVG string and the item words', () => {
       scene({ kind: 'node', id: 'a', part: 'node', elements: [BOX] })
     );
     expect(svg).toContain(
-      '<g class="drawsmith-node" data-drawsmith-kind="node" data-drawsmith-id="a"><path d="M0,0 H10 V10 H0 Z" fill="none" stroke="#000"/></g>'
+      '<g data-drawsmith-part="node" data-drawsmith-kind="node" data-drawsmith-id="a"><path d="M0,0 H10 V10 H0 Z" fill="none" stroke="#000"/></g>'
     );
   });
 
@@ -88,7 +88,7 @@ describe('the SVG string and the item words', () => {
       })
     );
     expect(svg).toContain(
-      '<g class="drawsmith-node" data-drawsmith-kind="node" data-drawsmith-id="a" opacity="0.5"><a href="https://example.com/?a=1&amp;b=2"><path '
+      '<g data-drawsmith-part="node" data-drawsmith-kind="node" data-drawsmith-id="a" opacity="0.5"><a href="https://example.com/?a=1&amp;b=2"><path '
     );
     expect(svg).toContain('/></a></g>');
   });

@@ -48,9 +48,14 @@ export interface OverlayPaint {
   paintOrder?: string | undefined;
 }
 
-/** A path. */
+/** An outline or a stroke of any form, drawn as SVG's `<path>`: the
+ *  selection's outline, a guide, a handle's glyph, a line's preview.
+ *  Painted by its `OverlayPaint` fields. */
 export interface OverlayPath extends OverlayRecordBase, OverlayPaint {
+  /** The tag, `path`. */
   type: 'path';
+  /** The path data in canvas units, as SVG's `d` reads it
+   *  (`M 0 0 L 10 0`). */
   d: string;
 }
 
@@ -76,7 +81,8 @@ export interface OverlayCircle extends OverlayRecordBase, OverlayPaint {
   fade?: number | undefined;
 }
 
-/** A straight line. */
+/** A straight line from one point to another, drawn as SVG's `<line>`,
+ *  as a snap guide or an insert line is. */
 export interface OverlayLine extends OverlayRecordBase, OverlayPaint {
   type: 'line';
   x1: number;
@@ -115,7 +121,8 @@ export interface OverlayText
   children?: readonly OverlayTspan[] | undefined;
 }
 
-/** A group of records. */
+/** Records drawn together as SVG's `<g>`, placed, painted and faded as
+ *  one by the group's own attributes. */
 export interface OverlayGroup extends OverlayRecordBase, OverlayPaint {
   type: 'g';
   children: readonly OverlayRecord[];

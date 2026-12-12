@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { placesByPosition } from '../commands/model';
-import { DIAGRAM_KINDS, LAYOUTS } from './constants';
+import { BUILTIN_KINDS, BUILTIN_LAYOUTS } from './constants';
 import { type DocEditing, editingOf } from './editing';
-import type { DiagramDoc, DiagramKind, LayoutName } from './types';
+import type { BuiltinKind, DiagramDoc, LayoutName } from './types';
 
 /* Two nodes and a line between them, of `kind` and with `layout`; an
    org chart with two lines into one node (`fan`) is not a forest. */
 function doc(
-  kind: DiagramKind | undefined,
+  kind: BuiltinKind | undefined,
   layout: LayoutName | undefined,
   fan = false
 ): DiagramDoc {
@@ -51,7 +51,11 @@ const SEQUENCE: DocEditing = {
 
 describe('editingOf', () => {
   it('reads a sequence diagram by its kind, a lifeline or a message', () => {
-    for (const layout of [undefined, ...LAYOUTS, 'custom:lanes'] as const)
+    for (const layout of [
+      undefined,
+      ...BUILTIN_LAYOUTS,
+      'custom:lanes',
+    ] as const)
       expect(editingOf(doc('sequence', layout), null)).toEqual(SEQUENCE);
     const lifeline = doc('flowchart', undefined);
     lifeline.nodes[0] = { id: 'a', shape: 'lifeline' };
@@ -62,7 +66,7 @@ describe('editingOf', () => {
   });
 
   it('reads every other document by its layout', () => {
-    for (const kind of DIAGRAM_KINDS) {
+    for (const kind of BUILTIN_KINDS) {
       if (kind === 'sequence') continue;
       expect(editingOf(doc(kind, 'layered'), null)).toEqual(PLAIN);
       expect(editingOf(doc(kind, 'radial'), null)).toEqual(MIND_MAP);
@@ -96,8 +100,8 @@ describe('editingOf', () => {
   });
 
   it('is what placesByPosition answers', () => {
-    for (const kind of [undefined, ...DIAGRAM_KINDS])
-      for (const layout of [undefined, ...LAYOUTS] as const) {
+    for (const kind of [undefined, ...BUILTIN_KINDS])
+      for (const layout of [undefined, ...BUILTIN_LAYOUTS] as const) {
         const d = doc(kind, layout);
         expect(placesByPosition(d, null)).toBe(editingOf(d, null).byPosition);
       }

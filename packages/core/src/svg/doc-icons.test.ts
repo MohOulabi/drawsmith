@@ -5,10 +5,11 @@
 import { describe, expect, it } from 'vitest';
 import { coerceDoc } from '../coerce/coerce';
 import { LIMITS } from '../model/constants';
+import { docIconSet } from '../model/icons';
 import type { DiagramDoc } from '../model/types';
 import { renderDiagram } from '../render/render';
 import { validateDoc } from '../schema/validate';
-import { docIconSet, type IconSet } from './icons';
+import type { IconSet } from './icons';
 import { measure } from './measure/measure';
 import { BOX_GLYPH } from './test-icons';
 import { drawDoc, MEASURER, SHAPES } from './test-setup';

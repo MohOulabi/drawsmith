@@ -1,9 +1,10 @@
 ---
 title: Build a workflow builder
-description: Put the ready-made editor in your Next.js app with step types of your own and a rule for which lines may join them, and draw an order workflow in it.
+description: Put the ready-made editor in your React app with step types of your own and a rule for which lines may join them, and draw an order workflow in it.
+hosts: [react]
 ---
 
-By the end of this page your app has a workflow builder at `/workflow`: an order workflow of three steps that people can change, where only the lines your steps allow can be drawn.
+By the end of this page your app opens a workflow builder: an order workflow of three steps that people can change, where only the lines your steps allow can be drawn.
 
 ## What a workflow builder is here
 
@@ -25,7 +26,9 @@ The six Workflows pages build one app. Each starts from the files of the page be
 
 ## What you need
 
-- The ready-made editor in your Next.js app, with its stylesheet loaded. [Add the ready-made editor to your app](/docs/guides/ready-made-editor) sets it up. This page uses no file from that page but its install.
+- The ready-made editor in your React app made with Vite, with its stylesheet loaded from `src/main.tsx`. [Add the ready-made editor to your app](/docs/guides/ready-made-editor) sets it up. This page uses nothing from that page but its install and its stylesheet.
+
+Using Next.js? The files are the same. [The same app in Next.js](/docs/learn/nextjs) says where they go.
 
 ## Install
 
@@ -39,25 +42,33 @@ npm install @drawsmith/workflow
 
 <Example name='workflow-builder' />
 
-Four new files. `workflow/step-types.ts` says what step types there are. `workflow/order-flow.json` is the order workflow. `app/workflow/workflow-editor.tsx` puts the editor on the page with the step types, and `app/workflow/page.tsx` is the page at `/workflow`.
+You change `src/App.tsx` to the one above: it opens the editor. Three files are new. `src/workflow/step-types.ts` says what step types there are, `src/workflow/order-flow.json` is the order workflow, and `src/workflow-editor.tsx` puts the editor on the page with the step types.
 
 ## Steps
 
-**1. Describe your step types.** Each step type lists its ins and its outs by name, in <Lines example='workflow-builder' file='workflow/step-types.ts' mark='types' />. A trigger has no ins, so it starts the flow. An end has no outs, so it finishes it. An action has one of each. `maxEdges: 1` lets one line leave by that out. `shape` gives each step type its size, and `standIn` is the built-in shape it is written as in a format that has no shapes of your own, such as Mermaid.
+**1. Describe your step types.** Each step type lists its ins and its outs by name, in <Lines example='workflow-builder' file='src/workflow/step-types.ts' mark='types' />. A trigger has no ins, so it starts the flow. An end has no outs, so it finishes it. An action has one of each. `maxEdges: 1` lets one line leave by that out. `shape` gives each step type its size, and `standIn` is the built-in shape it is written as in a format that has no shapes of your own, such as Mermaid.
 
-**2. Turn them into what the editor needs.** `defineSteps` takes the step types and gives back everything else, in <Lines example='workflow-builder' file='workflow/step-types.ts' mark='define' />. `labels` names each step type in your words. Make the step types once, outside any component, since the editor checks each list it is given once.
+**2. Turn them into what the editor needs.** `defineSteps` takes the step types and gives back everything else, in <Lines example='workflow-builder' file='src/workflow/step-types.ts' mark='define' />. `labels` names each step type in your words. Make the step types once, outside any component, since the editor checks each list it is given once.
 
-**3. Draw the order as steps.** In `workflow/order-flow.json` each step is a node whose `shape` is `custom:` and its type's name, so `custom:trigger` is a trigger. Each line names the out it leaves by in `fromPort` and the in it arrives at in `toPort`. The steps have no places. The editor lays them out when it opens.
+**3. Draw the order as steps.** In `src/workflow/order-flow.json` each step is a node whose `shape` is `custom:` and its type's name, so `custom:trigger` is a trigger. Each line names the out it leaves by in `fromPort` and the in it arrives at in `toPort`. The steps have no places. The editor lays them out when it opens.
 
-**4. Give the editor the step types.** In <Lines example='workflow-builder' file='app/workflow/workflow-editor.tsx' mark='editor' />, `stepTypes.pack` holds what the step types made for an editor, kept together. Its `shapes` are one shape per step type, so the editor can draw them. `canConnect` is the step types' rule, which the editor asks about every line while it is drawn. `templates={null}`, `lists={false}`, `panels={false}` and `minimap={false}` leave out the parts a workflow does not use yet. The box around the editor has a height, since the editor fills it, and `pressToPan` leaves the mouse wheel to your page until someone presses the canvas. For an editor that fills the screen, use `100dvh` and leave `pressToPan` out.
+**4. Give the editor the step types.** In <Lines example='workflow-builder' file='src/workflow-editor.tsx' mark='editor' />, `stepTypes.pack` holds what the step types made for an editor, kept together. Its `shapes` are one shape per step type, so the editor can draw them. `canConnect` is the step types' rule, which the editor asks about every line while it is drawn. `templates={null}`, `lists={false}`, `panels={false}` and `minimap={false}` leave out the parts a workflow does not use yet. The box around the editor has a height, since the editor fills it, and `pressToPan` leaves the mouse wheel to your page until someone presses the canvas. For an editor that fills the screen, use `100dvh` and leave `pressToPan` out.
 
-**5. Offer the step types in the rail.** People add a step from the rail on the left. In <Lines example='workflow-builder' file='app/workflow/workflow-editor.tsx' mark='rail' />, each `RailItem` adds a new step of its type, made by `stepTypes.newStep`. `RailItem` and the icons come with the editor you copied.
+**5. Offer the step types in the rail.** People add a step from the rail on the left. In <Lines example='workflow-builder' file='src/workflow-editor.tsx' mark='rail' />, each `RailItem` adds a new step of its type, made by `stepTypes.newStep`. `RailItem` and the icons come with the editor you copied.
 
-**6. Open the page.** `app/workflow/page.tsx` reads the JSON and hands it to the editor. `coerceDoc` turns the JSON into a typed diagram and repairs anything wrong in it.
+**6. Open the workflow.** `src/App.tsx` reads the JSON and hands it to the editor. `coerceDoc` turns the JSON into a typed diagram and repairs anything wrong in it.
+
+## The names used
+
+<Signature of='StepIn.accepts' entry='@drawsmith/workflow' />
+
+<Signature of='StepOut.type' entry='@drawsmith/workflow' />
+
+<Signature of='StepOut.maxEdges' entry='@drawsmith/workflow' />
 
 ## Check it works
 
-1. Start your app with `npm run dev` and open `/workflow` at the address it prints.
+1. Start your app with `npm run dev` and open the address it prints.
 2. You see three steps in a row: Order placed, Take payment and Order shipped, joined by two lines.
 3. Hover Order shipped, and drag from the point on its right to Take payment. The line is drawn refused, with "Order shipped is a final step, so no line leaves it." under it. Let go, and no line is made.
 4. Hover Order placed, and drag from the point on its right to Order shipped. The words under the line say "next on Order placed takes no more lines.", since next takes one line and has one.
@@ -82,6 +93,13 @@ Four new files. `workflow/step-types.ts` says what step types there are. `workfl
 - [`defineSteps`](/docs/reference/workflow/steps#defineSteps) and [what it gives back](/docs/reference/workflow/steps#StepTypes)
 - [The editor's props](/docs/reference/editor/editor#Editor), among them `shapes`, `canConnect`, `railItems` and `templates`
 - [`coerceDoc`](/docs/reference/core/documents#coerceDoc)
+
+## You now have
+
+- `src/workflow/step-types.ts`, the three step types and what `defineSteps` made of them.
+- `src/workflow/order-flow.json`, the order workflow of three steps.
+- `src/workflow-editor.tsx`, the ready-made editor with the step types and a rail that adds them.
+- `src/App.tsx`, which opens the order workflow in it.
 
 ## Next
 

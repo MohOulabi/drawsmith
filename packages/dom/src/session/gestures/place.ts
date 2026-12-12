@@ -24,14 +24,9 @@ import type {
   Point,
   Rect,
 } from '@drawsmith/core';
+import { lockedBy, stackOf } from '@drawsmith/core/document';
 import { addNode, freeSpot, lookup } from '@drawsmith/core/edit';
-import {
-  lockedBy,
-  normalAngle,
-  rotatedBounds,
-  stackOf,
-  visibility,
-} from '@drawsmith/core/svg';
+import { normalAngle, rotatedBounds, visibility } from '@drawsmith/core/svg';
 import { createSnap, type SnapGuide, type Snapper } from '../../snap';
 import { landingMarks } from '../kind-landing';
 import { type NodeSpec, specSize } from '../node-spec';

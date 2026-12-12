@@ -1,13 +1,9 @@
 'use client';
 
 import './page-answers-saves';
-import { coerceDoc } from '@drawsmith/core';
 import { useState } from 'react';
-import doc from './ready-made-editor/lib/order-flow.json';
-import { DiagramEditor } from './rtl/app/editor/diagram-editor';
-import { OrderFlow } from './rtl/app/order-flow';
-
-const initialDoc = coerceDoc(doc).doc;
+import App from './rtl/src/App';
+import { OrderFlow } from './rtl/src/order-flow';
 
 /** The Arabic page's two files that draw: the diagram, and the ready-made
  *  editor with its saves answered in the page, held under the width at
@@ -38,7 +34,7 @@ export function RtlLive() {
           <OrderFlow />
         ) : (
           <div style={{ maxWidth: 700, marginInline: 'auto' }}>
-            <DiagramEditor initialDoc={initialDoc} />
+            <App />
           </div>
         )}
       </div>

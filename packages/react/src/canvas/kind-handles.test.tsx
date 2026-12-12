@@ -5,7 +5,7 @@
 import type { DiagramDoc, Point } from '@drawsmith/core';
 import { createDiagramStore } from '@drawsmith/core/edit';
 import type { EditorSession } from '@drawsmith/dom/edit';
-import { drawOverlays } from '@drawsmith/dom/overlay';
+import { drawOverlays } from '@drawsmith/dom/overlay/draw';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { createRef, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

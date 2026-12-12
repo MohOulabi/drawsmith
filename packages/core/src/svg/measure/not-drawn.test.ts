@@ -57,12 +57,14 @@ describe('not-drawn', () => {
   it('names the element and the field', () => {
     expect(notDrawn('link', 'a')).toEqual({
       code: 'not-drawn',
+      severity: 'warning',
       message:
         '"link" on a is read and kept, but this release does not draw it yet.',
       id: 'a',
     });
     expect(notDrawn('direction')).toEqual({
       code: 'not-drawn',
+      severity: 'warning',
       message:
         'The document\'s "direction" is read and kept, but this release does not draw it yet.',
     });

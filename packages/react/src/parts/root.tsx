@@ -53,6 +53,7 @@ import {
   type ShortcutLookup,
 } from '../hooks/context';
 import { createEditorSlot } from '../hooks/editor-slot';
+import type { ExportMade } from '../hooks/use-export';
 import { givesPolicy, usePolicy, useStorePolicy } from './policy';
 import { createRootStreaming, type StreamingEndInfo } from './stream';
 
@@ -115,6 +116,12 @@ export interface EditorRootProps extends EditorBaseOptions, EditPolicy {
   onOps?: (event: OpsEvent) => void;
   /** Called whenever the selection or the entered group changes. */
   onSelectionChange?: (event: SelectionEvent) => void;
+  /** Called after a file leaves the editor, downloaded or copied from an
+   *  export dialog (`useExport`'s `exported`), with the exporter's id,
+   *  the choices and inputs it was given, the scope and what it made.
+   *  Never called for a preview, a refusal or a failure. The clipboard's
+   *  copy and cut are not exports and do not call it. */
+  onExported?: (event: ExportMade) => void;
   /** Most undo steps kept. Absent: 100. Read once. */
   historyLimit?: number;
   /** Where commands get ids for new elements. Read once. */
@@ -247,7 +254,7 @@ const PART_KEYS = Object.keys({
   defaultLayout: true,
   transformScene: true,
   nodeSize: true,
-  stackLeaves: true,
+  stackLeavesOver: true,
   rules: true,
   commands: true,
   extensions: true,
@@ -430,6 +437,10 @@ export function EditorRoot(props: EditorRootProps): ReactNode {
       for (const stop of heard.values()) stop();
     };
   }, [editors, streams]);
+  // A file that left, told to the host's latest `onExported`.
+  const [exported] = useState(
+    () => (made: ExportMade) => handlers.current.onExported?.(made)
+  );
   const { source, streaming = false, read, settle, extend } = props;
   useLayoutEffect(() => {
     streams.update({ source, streaming, read, settle, extend });
@@ -463,6 +474,7 @@ export function EditorRoot(props: EditorRootProps): ReactNode {
       fontSet,
       marks,
       streaming: streams,
+      exported,
     }),
     [
       store,
@@ -475,6 +487,7 @@ export function EditorRoot(props: EditorRootProps): ReactNode {
       fontSet,
       marks,
       streams,
+      exported,
     ]
   );
   return (

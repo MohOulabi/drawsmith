@@ -105,7 +105,7 @@ export function EditorPage({
           extensions={EXTENSIONS}
           header={
             <header className='editor-bar'>
-              <Link className='editor-back' href={rtl ? '/ar' : '/'}>
+              <Link className='editor-back' href='/'>
                 <Mark size={18} />
                 <span>{t.editorPage.back}</span>
               </Link>

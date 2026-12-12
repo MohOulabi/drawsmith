@@ -1,9 +1,13 @@
 ---
 title: Write an editor extension
 description: Change how people's hands work on the canvas with a small extension of your own, here one that adds a stage where someone clicks with Alt held.
+layer: react
+hosts: [react]
 ---
 
 By the end of this page your editor adds a new stage wherever someone holds Alt and clicks an empty part of the canvas. It does so through an extension: a small function you attach to the editor.
+
+An extension can also be a whole plugin, with a button of its own floating by the selection, a key it owns and a rule that refuses some changes. [Write a plugin](#write-a-plugin) builds one.
 
 ## Is this the one you want?
 
@@ -19,21 +23,21 @@ By the end of this page your editor adds a new stage wherever someone holds Alt 
 
 <Example name='extensions-guide' />
 
-`app/edit/add-on-alt-click.ts` is new. `app/edit/order-editor.tsx` gives it to the editor.
+`src/add-on-alt-click.ts` is new. `src/order-editor.tsx` gives it to the editor.
 
 ## Steps
 
-**1. Know what an extension is.** An extension is a function. It gets the canvas's `<svg>` element, the [store](/docs/learn/glossary#store) and a small context, sets up what it needs, and returns a function that takes it off again, in <Lines example='extensions-guide' file='app/edit/add-on-alt-click.ts' mark='extension' />. The editor calls it when the canvas starts and calls what it returned when the canvas stops.
+**1. Know what an extension is.** An extension is a function. It gets the canvas's `<svg>` element, the [store](/docs/learn/glossary#store) and a small context, sets up what it needs, and returns a function that takes it off again, in <Lines example='extensions-guide' file='src/add-on-alt-click.ts' mark='extension' />. The editor calls it when the canvas starts and calls what it returned when the canvas stops.
 
 **2. Listen on the element.** This one listens for clicks on the canvas's element. It does nothing unless Alt is held, and nothing over a stage or a line, which carry `data-drawsmith-kind`, so clicking them keeps its usual meaning.
 
-**3. Act through the context.** `ctx.toCanvas` turns the point on screen into a point on the diagram. `ctx.perform` runs `addNode` there as a key would, in <Lines example='extensions-guide' file='app/edit/add-on-alt-click.ts' mark='place' />. So it is one undo step, it obeys what people may do, and in a read-only editor it does nothing. The stage's top left corner lands where the click was.
+**3. Act through the context.** `ctx.toCanvas` turns the point on screen into a point on the diagram. `ctx.perform` runs `addNode` there as a key would, in <Lines example='extensions-guide' file='src/add-on-alt-click.ts' mark='place' />. So it is one undo step, it obeys what people may do, and in a read-only editor it does nothing. The stage's top left corner lands where the click was.
 
-**4. Give it to the editor.** `extensions` on `EditorRoot` takes a list, in <Lines example='extensions-guide' file='app/edit/order-editor.tsx' mark='editor' />. Make the list once, outside your components, in <Lines example='extensions-guide' file='app/edit/order-editor.tsx' mark='list' />. A changed list reaches the running editor in place: what was taken out is taken off and what was added is attached, and the selection, the history and the view stay.
+**4. Give it to the editor.** `extensions` on `EditorRoot` takes a list, in <Lines example='extensions-guide' file='src/order-editor.tsx' mark='editor' />. Make the list once, outside your components, in <Lines example='extensions-guide' file='src/order-editor.tsx' mark='list' />. A changed list reaches the running editor in place: what was taken out is taken off and what was added is attached, and the selection, the history and the view stay.
 
 ## Check it works
 
-1. Open `/edit`. Click an empty part of the canvas. Nothing is added.
+1. Start your app with `npm run dev` and open the address it prints. Click an empty part of the canvas. Nothing is added.
 2. Hold Alt and click an empty part. A stage called New stage appears there.
 3. Hold Alt and click a stage. Nothing is added.
 4. Press Mod+Z. The new stage goes, in one step.
@@ -45,14 +49,20 @@ What the context gives an extension:
 | Field | What it is |
 | --- | --- |
 | `toCanvas(x, y)` | A point on screen as a point on the diagram |
+| `toClient(x, y)` | A point on the diagram as a point on screen, in the page's own pixels |
 | `visibleRect()` | The part of the diagram in view |
 | `perform(action)` | Does what a key would, a command by name included |
 | `geometry()` | Where everything is drawn now, or `null` before the first picture |
 | `layoutContext()` | What the editor measures and lays out with now. Ask each time, since a theme given later changes it |
 | `onPortClick(listener, options)` | Each click or tap on a stage's connection point, with `{ ghost: true }` to show where a new stage would go |
 | `onShown(listener)` | Each picture the editor shows, with where everything is drawn in it |
+| `onView(listener)` | Each pan and zoom, at most once a frame, and the view as it is now at once |
+| `addPolicy(layer)` | Rules of the extension's own, asked beside yours. Returns what takes them off |
+
+What an extension listens to through the context, and every rule it adds, is let go of when the extension is taken off, whether or not it lets go itself. A context kept after that does nothing.
 
 - **Extensions that come with Drawsmith.** `connectedCopy` adds a copy of a stage beyond the connection point clicked, connected to it. `makeRoom` moves the shapes below a stage that grew, so they keep their gap. Both are off until you put them in `extensions`. The clipboard is an extension too, the one that is on by default.
+- **A clipboard of your own.** `clipboard={false}` on `EditorRoot` or `Canvas` turns the built-in copy, cut and paste off, so an extension of yours can take those events. `attachClipboard`, `addBeside` and `replaceDoc` from `@drawsmith/react/edit` are the parts the built-in one is made of. The setting is read when the editor starts.
 - **Requests you answer with a hook.** A line dropped on empty canvas, a double click on empty canvas and a right click are raised for whoever listens, with `useNewNodeRequest`, `useDoubleClick` and `useContextMenu`. With nobody listening they do what they always did.
 - **Snapping.** It is not an extension but an option: `snapping` on `EditorRoot` takes `{ distance, align, spacing, sameSize }`, or `false` for none.
 - **With no framework.** `createEditor` from `@drawsmith/dom/edit` takes the same list, and `session.setDefinitions({ extensions })` changes it on a running editor.
@@ -60,6 +70,51 @@ What the context gives an extension:
 Here is `makeRoom` on its own, in an editor that holds a column of steps placed by hand and a note beside them:
 
 <Example name='make-room' />
+
+## Write a plugin
+
+A plugin is an extension that brings a part of its own to the editor. This one puts a star button by the stage selected, and the key S does the same. Each fills the selected stages amber, or takes the fill off again. A starred stage cannot be deleted. A second extension puts every stage a person moves back on a grid of 20.
+
+<Example name='plugin-guide' />
+
+`src/star-button.ts` and `src/snap-to-grid.ts` are new. `src/order-editor.tsx` gives both to the editor.
+
+**1. Start from the shape.** An extension gets the canvas's `<svg>` element, the store and the context, in <Lines example='plugin-guide' file='src/star-button.ts' mark='shape' />. It returns the function that takes it off, in <Lines example='plugin-guide' file='src/star-button.ts' mark='off' />. Everything it put on the page or listened to on the store and the element is its own to let go of there.
+
+**2. Place a part by the selection.** `ctx.geometry()` says where each stage is drawn, and `ctx.toClient` turns a point on the diagram into the page's own pixels, in <Lines example='plugin-guide' file='src/star-button.ts' mark='place' />. The button follows the stage as it is drawn again, panned or zoomed, because `place` runs on each picture with `ctx.onShown` and on each pan and zoom with `ctx.onView`, in <Lines example='plugin-guide' file='src/star-button.ts' mark='listen' />.
+
+**3. Own a key.** Listen for `keydown` on the element with `capture: true`, and call `preventDefault()` on the key you take, in <Lines example='plugin-guide' file='src/star-button.ts' mark='key' />. The editor's own keys leave a key that was taken alone, so S stars the stage and does not start typing into it. A key you do not take keeps its usual meaning.
+
+### Refuse a change
+
+**4. Add a rule.** `ctx.addPolicy` adds rules of the extension's own, in <Lines example='plugin-guide' file='src/star-button.ts' mark='refuse' />. `canChange` is asked about every change a person makes, once it is worked out and before it lands: a key, a paste, a cut, a command run through the store, a drag once it ends, and an undo or a redo. It is told the document `doc`, the document `after` the change, the `ops` and `via`, which says `user`, `undo` or `redo`. It answers as `canConnect` does: `true`, `false`, or `{ allowed: false, reason }`. A refused change changes nothing: the document, the selection and the history stay as they were.
+
+What a refusal looks like depends on who asked:
+
+| Who made the change | What they get back |
+| --- | --- |
+| A command or a batch run through the store | `ApplyResult` with `refusal`: `{ by: 'canChange', reason }` |
+| Undo or redo | `false`, and the step stays where it was |
+| A drag or a resize | Taken back whole as it ends, as if cancelled |
+| A transaction | Everything in it taken back |
+
+Each extension's rules are asked in the order they were added, then yours. A yes or no question, as `canChange` and `canConnect` are, is refused by the first no. A question whose answer carries something, as `onMove`, `onResize`, `onImport` and `onExport` do, is passed from one to the next. `readOnly` and the switches of `abilities` stay yours alone. `canChange` given to `EditorRoot` or `Canvas` is your own rule of the same kind.
+
+Never asked: a document loaded or replaced, text that arrives through `createStream`, the places an editor writes for what it drew, and a program's own edits, `store.apply` from your code or a command run with `ignorePolicy`. A `canChange` that throws counts as yes, with one warning on the console.
+
+### Amend a change
+
+**5. Join a change of your own to a person's.** `store.onOps` hears each change, in <Lines example='plugin-guide' file='src/snap-to-grid.ts' mark='amend' />. A finished change made by a person, such as a key or a paste, has `transient` false and `source` `user`. A drag sends its frames with `transient` true and ends with no change of its own, so the grid also listens with `store.subscribe` for the state's `gesture` to turn false. The grid answers either once that change has landed, in a microtask, with `store.apply` and `merge: true`, which joins it to the person's own step, so one Undo takes back the move and the snap together. `ifVersion` drops the amend when something else changed first.
+
+### Order and failures
+
+**6. Give the editor the list.** `extensions` takes the plugins in the order they attach, in <Lines example='plugin-guide' file='src/order-editor.tsx' mark='list' />. They are matched by the function itself. When the list changes, the ones no longer in it are taken off, last first, and only then are the new ones attached, in list order. One still in the list stays attached.
+
+A plugin that throws while it is attached, in a listener, or while it is taken off is warned of once on the console, with its name, and the editor goes on without it.
+
+### What a pack holds
+
+A pack carries definitions only: `shapes`, `layouts`, `kinds`, `rules`, `commands` and `icons`. A plugin is code on one editor, so it goes in `extensions`, never in a pack. A library that brings both gives a pack and an extension, and the page passes each where it belongs.
 
 ## What this does not do
 
@@ -70,6 +125,7 @@ Here is `makeRoom` on its own, in an editor that holds a column of steps placed 
 
 - [`EditorRoot`](/docs/reference/react-edit/editor-root#EditorRoot): `extensions` and `snapping`
 - [Session and extensions](/docs/reference/dom/session), with `EditorExtension` and its context
+- [`EditorRoot`](/docs/reference/react-edit/editor-root#EditorRoot): `canChange`
 - [Built-in commands](/docs/reference/command-list), for what `perform` can run
 
 ## Next

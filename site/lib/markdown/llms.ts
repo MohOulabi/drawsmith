@@ -8,7 +8,10 @@ import {
   type PartGroup,
   type PartPage,
   partFiles,
+  sizeWords,
   slugOf,
+  type WholeFile,
+  wholeFile,
 } from './llms-parts';
 import { markdownBody, markdownPages } from './page';
 
@@ -17,11 +20,14 @@ import { markdownBody, markdownPages } from './page';
  * them by being in the sidebar and an area keeps its own name when it is
  * renamed:
  *
- * - `/llms.txt`: a title, a summary, the files of whole pages with a line
+ * - `/llms.txt`: a title, a summary, the one file of every page, the
+ *   files of whole pages with a line
  *   on what each holds, then a section for each of the four areas, Learn,
  *   Guides, Reference and Examples, with a heading for each group of its
  *   sidebar and one line per page, every link to the page's Markdown (the
  *   examples link to their pages, which have none);
+ * - `/llms-full.txt`: every page in one file, in the sidebar's order,
+ *   each page whole, made by `wholeFile` in `llms-parts.ts`;
  * - `/llms/<name>.txt`: the pages of one part of the docs in one file
  *   (Learn, each group of Guides, each package of the reference), made
  *   small enough to hand an assistant whole by `llms-parts.ts`;
@@ -151,6 +157,7 @@ function partLines(files: LlmsPartFile[]): string {
 /** The site's index of every page. */
 export async function llmsIndex(): Promise<string> {
   const files = await llmsParts();
+  const full = await llmsFull();
   const areas = docsNav();
   const packages = navPackages();
   const ai = markdownPages().find(p => p.url === '/docs/learn/ai');
@@ -162,7 +169,8 @@ export async function llmsIndex(): Promise<string> {
     [
       'Every docs page has a Markdown version at its own address with `.md` added, and every link below to a docs page goes to one.',
       'Examples there are whole files, each under the name it has in an app, so they can be copied as they are.',
-      'Every part of the docs is also in a file of its own, listed below, each small enough to hand an assistant whole.',
+      'A page whose first line says which app its code is for keeps the files for Next.js under a heading In Next.js, and the rest are a React app made with Vite.',
+      'Every page is also in one file, and every part of the docs in a file of its own, listed below, each small enough to hand an assistant whole.',
       ...(guide
         ? [
             `How to give these files to an assistant: [${guide.data.title}](${SITE.url}${markdownUrl(guide.url)}).`,
@@ -181,6 +189,7 @@ export async function llmsIndex(): Promise<string> {
             .join(', ')}.`,
         ]
       : []),
+    `## Every page in one file\n\n- [${SITE.name} docs: every page](${SITE.url}${FULL_URL}): ${sizeWords(Buffer.byteLength(full.text))}, ${full.pages.length} pages, every page whole in the sidebar's order. For an assistant that reads files from your project.`,
     `## Whole pages in files\n\nEach file holds every page of one part of the docs in the sidebar's order, as one text to attach to a chat or keep beside a project.\n\n${partLines(files)}`,
     ...pageGroups(areas).map(
       g =>
@@ -229,6 +238,22 @@ export interface LlmsPartFile extends PartFile {
 /** The address of a file of whole pages by its name. */
 export function partUrl(name: string): string {
   return `/llms/${name}.txt`;
+}
+
+/** The address of the one file of every page. */
+export const FULL_URL = '/llms-full.txt';
+
+let full: Promise<WholeFile> | undefined;
+
+/** Every page in one file, in the sidebar's order, made once. */
+export function llmsFull(): Promise<WholeFile> {
+  full ??= partGroups().then(groups =>
+    wholeFile(groups, {
+      name: `${SITE.name} docs`,
+      index: `${SITE.url}/llms.txt`,
+    })
+  );
+  return full;
 }
 
 /** The groups the files of whole pages are made from: Learn whole, each

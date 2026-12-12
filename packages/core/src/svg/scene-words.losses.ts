@@ -223,7 +223,7 @@ export const MERMAID_LOSSES: Record<string, MermaidLosses> = {
     warnings: {
       'written-as': 1,
       dropped: 9,
-      'not-reimported': 1,
+      'not-reimported': 2,
       approximate: 2,
     },
   },
@@ -352,4 +352,69 @@ export const RICH_TEXT_MERMAID: {
     { text: ' API\nv2 ' },
     { text: 'beta', italic: true },
   ],
+};
+
+/**
+ * The solid grounds the `labelFills` document's own label fills are drawn
+ * in, a palette key standing for its colour in the mode drawn: the amber
+ * line's, the dark and the light hex lines', and the violet line's, whose
+ * three labels share it. The translucent one is mixed over the frame
+ * behind it and is not listed. Every output keeps them: the tests of the
+ * SVG, the flat SVG and the PDF read them, and the PNG is held to its
+ * pixels.
+ */
+export const LABEL_FILL_GROUNDS: readonly string[] = [
+  'amber',
+  '#1e293b',
+  '#fde68a',
+  'violet',
+];
+
+/**
+ * What each output makes of the `gradients` document's fills that fade
+ * into a second colour: `keeps` the outputs that draw every gradient as
+ * the SVG does, and what the others do instead. The tests of the SVG, the
+ * flat SVG, the PDF and both React writers read the stop colours; the PNG
+ * is held to its pixels.
+ */
+export const GRADIENT_LOSSES: {
+  keeps: readonly ('svg' | 'viewer' | 'canvas' | 'flat' | 'png' | 'pdf')[];
+  /** The merged drawing seen from far away paints each gradient as its
+   *  first colour, since a merged path has no gradient of its own. */
+  far: 'first-stop';
+  /** The PDF paints a gradient at its first colour's opacity: a blend
+   *  between two colours of different opacity is drawn at the first's. */
+  pdfOpacity: 'first-stop';
+  /** The stop colours of the document's gradients, by element, as the
+   *  scene writes them (a palette key as its variable). */
+  stops: Readonly<Record<string, readonly [string, string]>>;
+} = {
+  keeps: ['svg', 'viewer', 'canvas', 'flat', 'png', 'pdf'],
+  far: 'first-stop',
+  pdfOpacity: 'first-stop',
+  stops: {
+    sky: ['var(--drawsmith-sky)', 'var(--drawsmith-violet)'],
+    tint: ['var(--drawsmith-emerald-soft)', 'var(--drawsmith-teal)'],
+    night: ['#1e293b', '#0f172a'],
+    dusk: ['#fde68a', '#1e293b'],
+    mirror: ['var(--drawsmith-indigo)', 'var(--drawsmith-sky)'],
+    turned: ['var(--drawsmith-rose)', 'var(--drawsmith-amber)'],
+    own: ['var(--drawsmith-teal)', 'var(--drawsmith-emerald)'],
+    zone: ['var(--drawsmith-amber)', 'var(--drawsmith-rose)'],
+  },
+};
+
+/**
+ * The lines of the `lineJumps` document that jump, each as `renderSvg`
+ * writes its line: an arc, a gap and two crossings drawn as one arc. The
+ * other lines cross straight. Every output keeps them: the SVG string,
+ * both React writers and the flat SVG write these paths as they are, the
+ * far drawing keeps them in its merged lines (where a jump is a pixel or
+ * two across), the PDF draws each arc as cubic curves and each gap as a
+ * new subpath, and the PNG is held to its pixels.
+ */
+export const LINE_JUMP_PATHS: Readonly<Record<string, string>> = {
+  a2: 'M190,40 L190,115 A5,5 0 0 0 190,125 L190,232.8',
+  g2: 'M610,40 L610,115 M610,125 L610,232.8',
+  m3: 'M1030,40 L1030,95 A12.5,5 0 0 0 1030,120 L1030,232.8',
 };

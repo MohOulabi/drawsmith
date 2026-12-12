@@ -39,7 +39,7 @@ async function checkOne(
   options: CheckOptions,
   ctx: Context
 ): Promise<FileReport> {
-  const source = await readSource(input, ctx.io);
+  const source = await readSource(input, ctx.io, options.from);
   if (!source.ok) return source.report;
   const problems: Problem[] = [];
 
@@ -72,7 +72,7 @@ async function checkOne(
   const json = readJson(source.text);
   if (!json.ok) return failed(input, [json.problem]);
   const { isDiagramFile } = await import('@drawsmith/core/file');
-  if (source.kind === 'file' || isDiagramFile(json.value))
+  if (source.kind === 'drawsmith' || isDiagramFile(json.value))
     return checkFile(input, json.value, json.locate, ctx);
   const { validateDoc } = await import('@drawsmith/core/validate');
   const result = validateDoc(json.value);

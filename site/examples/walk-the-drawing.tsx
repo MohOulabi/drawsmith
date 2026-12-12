@@ -2,7 +2,7 @@
 
 import { coerceDoc } from '@drawsmith/core';
 import { readGraph } from '@drawsmith/core/graph';
-import { createTheme } from '@drawsmith/core/svg';
+import { createTheme } from '@drawsmith/core/theme';
 import { createMarks, Diagram } from '@drawsmith/react';
 import { useEffect, useMemo, useState } from 'react';
 import release from './release.drawsmith.json';

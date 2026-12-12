@@ -38,6 +38,7 @@ import {
   missingGlyphs,
   namedFonts,
   type PngWarning,
+  type ReadFont,
   readGivenFont,
   unreadable,
 } from '../png/fonts';
@@ -151,7 +152,7 @@ interface Ready {
 function prepare(svg: string, options: NodePngOptions): Ready {
   const warnings: PngWarning[] = [];
   const files: string[] = [];
-  const faces: Sfnt[] = [];
+  const read: ReadFont[] = [];
   const sfnts: Uint8Array[] = [];
   for (const given of namedFonts(
     options.fallbackFonts ?? [],
@@ -180,30 +181,26 @@ function prepare(svg: string, options: NodePngOptions): Ready {
         continue;
       }
     else bytes = path;
-    const read = readGivenFont(bytes, given, inflateSync);
-    if ('code' in read) {
-      warnings.push(read);
+    const font = readGivenFont(bytes, given, inflateSync);
+    if ('code' in font) {
+      warnings.push(font);
       continue;
     }
-    faces.push(...read.faces);
-    sfnts.push(read.sfnt);
+    read.push({ given, faces: font.faces });
+    sfnts.push(font.sfnt);
     // resvg reads a plain font from its path, and anything else from a
     // file of its own
     files.push(
-      typeof path === 'string' && read.sfnt === bytes
+      typeof path === 'string' && font.sfnt === bytes
         ? path
-        : fontFile(read.sfnt)
+        : fontFile(font.sfnt)
     );
   }
   const prepared = preparePng(svg, withFamiliesOf(withFontSet(options), sfnts));
-  if (options.systemFonts !== true) {
-    const missing = missingGlyphs(
-      prepared.svg,
-      [...bundled(), ...faces],
-      'fallbackFonts'
+  if (options.systemFonts !== true)
+    warnings.push(
+      ...missingGlyphs(prepared.svg, bundled(), read, 'fallbackFonts')
     );
-    if (missing) warnings.push(missing);
-  }
   return { prepared, files, warnings };
 }
 

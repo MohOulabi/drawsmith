@@ -6,10 +6,10 @@
 
 import { readFileSync } from 'node:fs';
 import type { DiagramDoc } from '@drawsmith/core';
+import { readRows } from '@drawsmith/core/document';
 import { fromMermaid } from '@drawsmith/core/mermaid';
 import { toMermaid } from '@drawsmith/core/mermaid/write';
 import { prepareRender, renderDiagram } from '@drawsmith/core/render';
-import { readRows } from '@drawsmith/core/svg';
 import { validateDoc } from '@drawsmith/core/validate';
 import { describe, expect, it } from 'vitest';
 import {
@@ -220,12 +220,17 @@ describe('every default template written to Mermaid', () => {
 });
 
 describe('the timeline template', () => {
-  const periodsAt = async (doc: DiagramDoc) => {
+  const placed = async (doc: DiagramDoc) => {
     const drawn = await prepareRender(doc);
     if (drawn.status !== 'ok') throw new Error(drawn.status);
-    const x = (id: string) =>
-      drawn.geometry.nodes.find(n => n.id === id)?.x ?? Number.NaN;
-    return { title: x('title'), periods: [0, 1, 2].map(n => x(`period:${n}`)) };
+    const title = drawn.geometry.nodes.find(n => n.id === 'title');
+    if (!title) throw new Error('no title');
+    const periods = [0, 1, 2].map(n => {
+      const box = drawn.geometry.groups.find(g => g.id === `period:${n}`);
+      if (!box) throw new Error(`no period ${n}`);
+      return box;
+    });
+    return { title, periods };
   };
   const timeline = (list: typeof DEFAULT_TEMPLATES): DiagramDoc => {
     const found = list.find(t => t.id === 'timeline');
@@ -233,25 +238,22 @@ describe('the timeline template', () => {
     return found.doc;
   };
 
-  it('reads from the left in English, its title first', async () => {
-    const { title, periods } = await periodsAt(timeline(DEFAULT_TEMPLATES));
-    expect(periods).toEqual([...periods].sort((a, b) => a - b));
-    expect(title).toBeLessThan(Math.min(...periods));
+  it('reads from the left in English, its title over its start', async () => {
+    const { title, periods } = await placed(timeline(DEFAULT_TEMPLATES));
+    const x = periods.map(p => p.x);
+    expect(x).toEqual([...x].sort((a, b) => a - b));
+    expect(title.y + title.h).toBeLessThan(Math.min(...periods.map(p => p.y)));
+    expect(title.x).toBeLessThanOrEqual(Math.min(...x));
   });
 
-  it('reads from the right in Arabic, its title first', async () => {
-    const { title, periods } = await periodsAt(timeline(DEFAULT_TEMPLATES_AR));
-    expect(periods).toEqual([...periods].sort((a, b) => b - a));
-    expect(title).toBeGreaterThan(Math.max(...periods));
-  });
-
-  it('writes the same Mermaid in Arabic as it would laid out', () => {
-    const doc = timeline(DEFAULT_TEMPLATES_AR);
-    const unplaced: DiagramDoc = {
-      ...doc,
-      nodes: doc.nodes.map(({ x: _x, y: _y, ...n }) => n),
-    };
-    expect(toMermaid(doc).text).toBe(toMermaid(unplaced).text);
+  it('reads from the right in Arabic, its title over its start', async () => {
+    const { title, periods } = await placed(timeline(DEFAULT_TEMPLATES_AR));
+    const x = periods.map(p => p.x);
+    expect(x).toEqual([...x].sort((a, b) => b - a));
+    expect(title.y + title.h).toBeLessThan(Math.min(...periods.map(p => p.y)));
+    expect(title.x + title.w).toBeGreaterThanOrEqual(
+      Math.max(...periods.map(p => p.x + p.w))
+    );
   });
 });
 

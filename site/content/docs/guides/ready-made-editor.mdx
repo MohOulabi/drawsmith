@@ -1,9 +1,11 @@
 ---
 title: Add the ready-made editor to your app
-description: Copy a whole diagram editor into your Next.js app and save every change to your own server.
+description: Copy a whole diagram editor into your React app and save every change to your own server.
+layer: editor
+hosts: [react, next]
 ---
 
-By the end of this page your app has a full diagram editor at `/editor`, and every change people make is saved to your server.
+By the end of this page your app has a full diagram editor, and every change people make is sent to your server to be saved.
 
 ## Is this the one you want?
 
@@ -14,17 +16,17 @@ The editor is not an npm package. A shadcn command copies its source files into 
 
 ## What is in it
 
-A bar along the top with the file's name, import, export and templates. A rail of tools and shapes on one side. The canvas, with its zoom control and a minimap. A list of everything drawn, over the undo history. An inspector that shows only what the selection has: its label, shape, icon, place and size, colours, opacity, shadow, link, text and line ends. Sixty built-in icons, a right-click menu, a command palette on Mod+K, and starting templates. It is built only from `@drawsmith/react/edit`, the same hooks you would use for [your own editor](/docs/guides/own-editor), so nothing in it is closed to you.
+A bar along the top with the file's name, import, export and templates. A rail of tools and shapes on one side. The canvas, with its zoom control and a minimap. A list of everything drawn, over the undo history. An inspector that shows only what the selection has: its label, shape, icon, place and size, turn and flips, colours, opacity, shadow, link, text, the rows of a table or class box, and a line's ends, dashes and label background. Sixty built-in icons, a right-click menu, a command palette on Mod+K, a list of every keyboard shortcut on ?, and starting templates. Given a file of several pages in place of one document, it shows them as tabs under the canvas ([Give the editor pages](/docs/guides/pages)). It is built only from `@drawsmith/react/edit`, the same hooks you would use for [your own editor](/docs/guides/own-editor), so nothing in it is closed to you.
 
 ## What you need
 
-- A Next.js app with the App Router and React 19.
-- Tailwind CSS 4. A new app from `npx create-next-app@latest` has it.
+- A React app made with Vite, with React 19, as [Show a diagram](/docs/learn/show-a-diagram) sets up. `src/main.tsx` there already loads the diagram's two stylesheets.
+- Tailwind CSS 4 and the `@` alias in your app, set up by shadcn's guide for Vite. These are the ready-made editor's need, not Drawsmith's: its files are written with Tailwind classes and import each other through `@/components/lineweight`. Drawsmith's own packages need neither.
 - shadcn set up in your app. If it is not, run `npx shadcn@latest init`. The editor works with either of the bases shadcn offers, Base UI or Radix. Its own parts are built on Radix, which the command adds for them, so your app's base stays as it is.
 
 ## What the command will do to your project
 
-- **It writes one folder,** `components/lineweight`, with 134 files: the editor, its icons, the parts it is built from, and its stylesheet. Lineweight is the name of the editor's design system, so you meet the name in that folder, in the `--lw-` variables and in the command.
+- **It writes one folder,** `src/components/lineweight`, with 147 files: the editor, its icons, the parts it is built from, and its stylesheet. Lineweight is the name of the editor's design system, so you meet the name in that folder, in the `--lw-` variables and in the command.
 - **It touches nothing of yours.** It overwrites no file and asks no question. Your own `button`, `dialog` and the rest stay as they are.
 - **It adds the npm packages the editor needs that you do not have yet:** `radix-ui`, `cmdk`, `cn`, `class-variance-authority`, and two font packages for Fustat and Cascadia Mono.
 
@@ -54,54 +56,60 @@ npx shadcn@latest add @lineweight/lineweight @lineweight/whole-editor
 
 <Example name='ready-made-editor' />
 
-Seven files. Three are new: `app/editor/diagram-editor.tsx`, `app/editor/page.tsx` and `app/api/diagram/route.ts`. In `app/layout.tsx` and `app/globals.css` you add only the marked lines. `lib/diagram-store.ts` stands in for your database, and `lib/order-flow.json` is the one diagram saved in it: the order flow, a checkout from the cart to the order placed. The preview opens the same diagram, so what you see here is what your app shows.
+Four files. You change `src/App.tsx` to the one above. In `src/index.css` you add only the marked line, and in `vite.config.ts` you check you have the marked lines. `src/order-flow.json` is the diagram the editor opens with: the order flow, a checkout from the cart to the order placed.
 
 ## Steps
 
-**1. Load the diagram's styles in your root layout.** The editor draws the diagram with the same colours and font as any Drawsmith diagram. Add the two lines in <Lines example='ready-made-editor' file='app/layout.tsx' mark='styles' /> to your layout, so every page has them.
+**1. Load the editor's stylesheet.** The editor's panels and buttons take their colours, sizes and font from `src/components/lineweight/lineweight.css`. Add the line in <Lines example='ready-made-editor' file='src/index.css' mark='lineweight' /> after the `@import` lines that are already there. `src/main.tsx` loads `src/index.css` already, beside the diagram's two stylesheets, so every stylesheet is loaded in that one file. It styles only what sits inside the editor, so the rest of your app looks as it did.
 
-**2. Load the editor's stylesheet.** The editor's panels and buttons take their colours, sizes and font from `components/lineweight/lineweight.css`. Add the line in <Lines example='ready-made-editor' file='app/globals.css' mark='lineweight' /> after the `@import` lines that are already there. It styles only what sits inside the editor, so the rest of your app looks as it did.
+**2. Build its classes and find its files.** Tailwind builds the classes the editor's files use, in <Lines example='ready-made-editor' file='vite.config.ts' mark='tailwind' />. The `@` alias in <Lines example='ready-made-editor' file='vite.config.ts' mark='alias' /> is how those files find each other. shadcn's setup for Vite writes both, and points the alias at `./src` in `tsconfig.json` too. The lines in <Lines example='ready-made-editor' file='vite.config.ts' mark='optimize' /> are the two from Show a diagram.
 
-**3. Read the saved diagram on your server.** The page reads the diagram on your server before the editor starts, so the editor opens with the diagram already in it. That is <Lines example='ready-made-editor' file='app/editor/page.tsx' mark='load' />. `connection()` tells Next.js to read it again on every visit. Without it, Next.js either refuses to build the page or builds it once and shows the diagram from build time forever. `Suspense` shows "Opening the diagram…" while the read runs, and Next.js asks for it around anything read on each visit.
+**3. Open the diagram.** The JSON in `src/order-flow.json` is read once when the app loads and made a valid document with `coerceDoc`, in <Lines example='ready-made-editor' file='src/App.tsx' mark='open' />. `App` opens it unless it is handed another diagram as a prop, which is how a page that reads the saved diagram on your server opens that one ([In Next.js](#in-nextjs) does).
 
-**4. Give the editor its diagram and its room.** In <Lines example='ready-made-editor' file='app/editor/diagram-editor.tsx' mark='editor' />, `defaultDoc` is the diagram the editor opens with. After that the editor keeps its own copy and tells you about every change. The editor fills the box around it, so that box needs a height. It is 700 pixels here, which leaves room for the whole tool rail. `pressToPan` leaves the mouse wheel to your page until someone presses the canvas, so a page that holds the editor still scrolls past it. For an editor that fills the screen, use `100dvh` and leave `pressToPan` out.
+**4. Give the editor its diagram and its room.** In <Lines example='ready-made-editor' file='src/App.tsx' mark='editor' />, `defaultDoc` is the diagram the editor opens with. After that the editor keeps its own copy and tells you about every change. The editor fills the box around it, so that box needs a height. It is 700 pixels here, which leaves room for the whole tool rail. `pressToPan` leaves the mouse wheel to your page until someone presses the canvas, so a page that holds the editor still scrolls past it. For an editor that fills the screen, use `100dvh` and leave `pressToPan` out.
 
-**5. Save when the diagram changes.** `onChange` is called after every change, undo and redo. People often make several changes in a row, so `save`, in <Lines example='ready-made-editor' file='app/editor/diagram-editor.tsx' mark='save' />, waits half a second after the last one and then sends the diagram to your route once. `fileState` puts "Saving", "Saved" or "Not saved" in the editor's top bar, so people know their work is safe.
+**5. Save when the diagram changes.** `onChange` is called after every change, undo and redo. People often make several changes in a row, so `save`, in <Lines example='ready-made-editor' file='src/App.tsx' mark='save' />, waits half a second after the last one and then sends the diagram to `/api/diagram` on your server once. `fileState` puts "Saving", "Saved" or "Not saved" in the editor's top bar, so people know their work is safe.
 
 `onChange` also tells you when the editor places the stages of a diagram that has none placed yet. The order flow is such a diagram: its JSON names its stages and lines, not where they go. Placing them is not an edit, so the handler skips it with `if (source !== 'layout')`. Opening a diagram then writes nothing. Starting from a template or importing a file is a change, and it is saved.
 
-**6. Store it.** The route in <Lines example='ready-made-editor' file='app/api/diagram/route.ts' mark='route' /> takes what the browser sent. Anything could arrive there, so `coerceDoc` repairs it into a valid diagram before you store it. Something that is not JSON at all gets a 400.
+**6. Reach your server while you develop.** A Vite app is pages and scripts with no server of its own. Its dev server passes every request under `/api` on to yours, in <Lines example='ready-made-editor' file='vite.config.ts' mark='proxy' />. Put your server's own address there. Once the app is built, serve its pages from the same address as `/api`, and the save reaches it with no setting.
+
+## On a server
+
+The save is a `PUT` of the diagram as JSON to `/api/diagram`. Your server answers it with the function in <Lines example='ready-made-editor-server' file='server/diagram.ts' mark='put' />. It takes a web `Request` and gives back a `Response`, so any server that hands you a web request runs it as it is. Anything could arrive there, so `coerceDoc` repairs it into a valid diagram before you store it. Something that is not JSON at all gets a 400. `GET` in <Lines example='ready-made-editor-server' file='server/diagram.ts' mark='get' /> answers with the saved diagram, for a page that opens it from your server.
+
+<Example name='ready-made-editor-server' />
 
 ## Saving to your server
 
-`lib/diagram-store.ts` keeps the diagram as JSON in a file, `.data/diagram.json`. It stands in for your database. Replace it with your database, and keep its two functions and what they take, so the page and the route stay as they are.
+`server/diagram-store.ts` keeps the diagram as JSON in a file, `.data/diagram.json`. It stands in for your database. Replace it with your database, and keep its two functions and what they take, so the code that calls them stays as it is.
 
-The stand-in starts as a database with one saved diagram would: until the first save writes its file, `readDiagram` gives back the order flow from `lib/order-flow.json`. Any other error is thrown, so a broken file stops the page instead of being saved over.
+The stand-in starts as a database with one saved diagram would: until the first save writes its file, `readDiagram` gives back the order flow from `src/order-flow.json`. Any other error is thrown, so a broken file stops the read instead of being saved over.
 
 A diagram is plain JSON, so it fits in a JSON column or a document store as it is.
 
-If your app runs on a host with no disk of its own, such as a serverless platform, writing the file fails there. The route answers with an error and the bar says "Not saved". On such a host the database is not optional.
+If your server runs on a host with no disk of its own, such as a serverless platform, writing the file fails there. The server answers with an error and the bar says "Not saved". On such a host the database is not optional.
 
 ## Check it works
 
-1. Start your app with `npm run dev` and open `/editor` at the address it prints.
+1. Start your server, then your app with `npm run dev`, and open the address it prints.
 2. You see the order flow, from Cart on the left to Order placed on the right. The bar at the top says "Order flow" and "Saved".
 3. Choose the rectangle in the rail on the left, then click an empty part of the canvas below the flow. A new box appears, and the bar says "Saving", then "Saved".
-4. Reload the page. The new box is still there, beside the order flow.
+4. Look in `.data/diagram.json` beside your server. It holds the diagram with the new box.
 5. Choose **Export**, then **PNG picture**, then **Download**. A PNG of your diagram downloads.
 
 These steps are for the editor at full size in your app. In a box narrower than 720 pixels, as the preview on this page is, the bar puts "Saved" under the file's name and shows its buttons as icons that name themselves when you point at them. The lists and the inspector open over the canvas from the last button of the rail and of the bar.
 
 ## If it does not work
 
-- **The editor's words are in a serif font, with no colours, and part of the canvas is black.** The editor's stylesheet is not loaded. Add the line in `app/globals.css` from step 2.
-- **The bar says "Not saved".** Your route could not store the diagram. Look at your server's log. On a host with no disk, replace `lib/diagram-store.ts` with your database.
+- **The editor's words are in a serif font, with no colours, and part of the canvas is black.** The editor's stylesheet is not loaded. Add the line in `src/index.css` from step 1.
+- **The build says it cannot find `@/components/lineweight/...`.** The `@` alias is missing. Add the lines of step 2 to `vite.config.ts`, and point `@/*` at `./src/*` in `tsconfig.json`.
+- **The bar says "Not saved".** The save did not reach your server, or it could not store the diagram. In development, check the address in step 6. Then look at your server's log. On a host with no disk, replace `server/diagram-store.ts` with your database.
 - **The diagram says "The diagram could not be drawn: its code did not arrive within 20 seconds."** The browser asked for the script files that draw the diagram and never got them. Reload the page. If it happens again, look in your browser's network tab for script files that never finish loading.
-- **The editor never draws the diagram and nothing on the page responds.** You opened your dev server under another name for your computer, such as its number in place of its name, and Next.js does not start the page there. Open the address that `npm run dev` prints, or add the name to `allowedDevOrigins` in `next.config.ts` and start the dev server again.
 
 ## Options
 
-- **Start with nothing saved.** In `readDiagram`, return `coerceDoc({}).doc` in place of the order flow. The editor then opens empty, says "Nothing drawn yet" and offers its starting templates.
+- **Start with nothing drawn.** Hand `App` the diagram `coerceDoc({}).doc`. The editor then opens empty, says "Nothing drawn yet" and offers its starting templates.
 - **No PNG.** Leave out `exporters` and the `@drawsmith/export` import. The export dialog still offers Drawsmith JSON, Mermaid, draw.io and SVG.
 - **No minimap.** Pass `minimap={false}` to give the canvas its far corner back. Every other part of the editor can be left out or replaced the same way. [Replace or remove the editor's panels](/docs/guides/editor-panels) lists them.
 - **Fewer parts copied.** `@lineweight/whole-editor` copies every part. To copy less, add `@lineweight/editor`, the frame with a slot for each part, and then only the parts you want, such as `@lineweight/tool-rail` and `@lineweight/inspector`. Every item brings the items it needs.
@@ -112,8 +120,14 @@ These steps are for the editor at full size in your app. In a box narrower than 
 ## What this does not do
 
 - It does not handle two people editing one diagram at once. The last save wins.
-- It does not check who may save. Add your own check to the route before `writeDiagram`.
-- It keeps one diagram. For many, put an id in the route's address and in each call to the store.
+- It does not check who may save. Add your own check to `PUT` before `writeDiagram`.
+- It keeps one diagram. For many, put an id in the address and in each call to the store.
+
+## In Next.js
+
+The same `src/App.tsx` runs in a Next.js app with the App Router, and a new one already has Tailwind 4 and the `@` alias. In place of `vite.config.ts` and `src/main.tsx`, the root layout loads the stylesheets. The page reads the saved diagram on your server before the editor starts and hands it to `App` as a prop, so the editor opens with the last save. `connection()` tells Next.js to read it again on every visit. Without it, Next.js either refuses to build the page or builds it once and shows the diagram from build time forever. The route file answers `/api/diagram` with the functions of [On a server](#on-a-server), so there is no proxy to set. `src/App.tsx` starts with `'use client'` because this page renders it from your server and it keeps state, which only a file that runs in the browser may do. Vite ignores the line.
+
+<Example name='ready-made-editor-next' />
 
 ## Reference used
 

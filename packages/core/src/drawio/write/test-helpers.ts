@@ -4,6 +4,7 @@
  */
 import type { DiagramFile } from '../../file/types';
 import type { Geometry } from '../../geometry/types';
+import { regionOf } from '../../model/region';
 import type {
   ArrowHead,
   DiagramDoc,
@@ -13,7 +14,6 @@ import type {
 } from '../../model/types';
 import { prepareRender } from '../../render';
 import { validateDoc } from '../../schema';
-import { regionOf } from '../../svg';
 import { DEFAULT_THEME } from '../../theme';
 import { fromDrawio, fromDrawioFile } from '..';
 import { DRAWIO_SHADOW } from '../read';
@@ -23,6 +23,20 @@ import { type ToDrawioOptions, toDrawio } from './to-drawio';
 /** The text the reader gives back for a label: as written when it holds
  *  nothing HTML changes, else with runs of spaces as one and each line
  *  trimmed, as draw.io shows it. */
+/** A label's ground as draw.io gives it back: six hex digits, a palette
+ *  colour as the theme's light one, any opacity left out. */
+function groundBack(c: string | undefined): string | undefined {
+  if (c === undefined) return undefined;
+  let v = c.startsWith('#')
+    ? c.toLowerCase()
+    : DEFAULT_THEME.light.palette[
+        c as keyof typeof DEFAULT_THEME.light.palette
+      ];
+  if (/^#[0-9a-f]{3,4}$/.test(v))
+    v = `#${[...v.slice(1, 4)].map(ch => ch + ch).join('')}`;
+  return v.slice(0, 7);
+}
+
 function labelBack(text: string | undefined, stereotype?: string): string {
   const t =
     stereotype === undefined
@@ -214,6 +228,21 @@ export function differences(
       `edge ${e.id}.opacity`,
       opacityBack(e.style?.opacity),
       f.style?.opacity
+    );
+    same(
+      `edge ${e.id}.labelFill`,
+      groundBack(e.style?.labelFill),
+      f.style?.labelFill
+    );
+    // Jumps as the default theme draws them: none on a curve or a
+    // message, and a line's own `none` is draw.io's own default.
+    const jumps = e.style?.jumps ?? 'none';
+    same(
+      `edge ${e.id}.jumps`,
+      jumps === 'none' || message || routingBack(doc, e) === 'curved'
+        ? undefined
+        : jumps,
+      f.style?.jumps
     );
   }
   const gotGroups = new Map((got.groups ?? []).map(g => [g.id, g]));

@@ -168,9 +168,9 @@ describe('content on end labels and frame titles', () => {
     expect(view.getByTestId('end-from').textContent).toBe('from');
     expect(view.getByTestId('end-to').textContent).toBe('to');
     const svg = view.container.querySelector('svg.drawsmith-diagram');
-    const title = svg?.querySelector('.drawsmith-frame-title');
+    const title = svg?.querySelector('[data-drawsmith-part=frame-title]');
     expect(title?.querySelector('text')).toBeNull();
-    const labels = svg?.querySelector('.drawsmith-edge-label');
+    const labels = svg?.querySelector('[data-drawsmith-part=edge-label]');
     expect(
       [...(labels?.querySelectorAll('text') ?? [])].map(t => t.textContent)
     ).toEqual(['places']);
@@ -188,7 +188,7 @@ describe('content on end labels and frame titles', () => {
     expect(view.queryByTestId('end-from')).not.toBeNull();
     expect(view.queryByTestId('end-to')).not.toBeNull();
     expect(
-      view.container.querySelector('.drawsmith-frame-title text')
+      view.container.querySelector('[data-drawsmith-part=frame-title] text')
     ).toBeNull();
   });
 });

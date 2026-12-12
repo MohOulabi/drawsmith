@@ -5,14 +5,17 @@ import type {
   Scene,
   SceneElement,
   SceneItem,
+  SceneStop,
   SceneTextRun,
 } from '../scene/types';
 import {
+  gradientId,
   itemAttributes,
   itemLink,
   itemRotation,
   linkParts,
   runLink,
+  scopedPaint,
 } from './item';
 import { hash, shadowNames } from './shadow';
 
@@ -97,6 +100,17 @@ const ATTRS: Record<string, [string, string][]> = {
     ['className', 'class'],
     ['opacity', 'opacity'],
   ],
+  linearGradient: [
+    ['gradientUnits', 'gradientUnits'],
+    ['x1', 'x1'],
+    ['y1', 'y1'],
+    ['x2', 'x2'],
+    ['y2', 'y2'],
+  ],
+  stop: [
+    ['offset', 'offset'],
+    ['stopColor', 'stop-color'],
+  ],
   g: [
     ['className', 'class'],
     ['data-drawsmith-shape', 'data-drawsmith-shape'],
@@ -118,7 +132,7 @@ const RUN_ATTRS: [string, string][] = [
 ];
 
 function attrs(
-  el: SceneElement | SceneTextRun,
+  el: SceneElement | SceneTextRun | SceneStop,
   list = ATTRS[(el as { type?: string }).type ?? '']
 ): string {
   const rec = el as unknown as Record<string, unknown>;
@@ -150,9 +164,17 @@ export function runToSvg(run: SceneTextRun): string {
  *  type this release does not know is left out: a newer scene may hold
  *  one, and its attributes and content are not known here.
  *  @internal */
-export function elementToSvg(el: SceneElement): string {
+export function elementToSvg(el: SceneElement, scope = ''): string {
   if (el.type === 'g')
-    return `<g${attrs(el)}>${el.children.map(elementToSvg).join('')}</g>`;
+    return `<g${attrs(el)}>${el.children.map(c => elementToSvg(c, scope)).join('')}</g>`;
+  if (el.type === 'linearGradient') {
+    const id = gradientId(el.id, scope);
+    if (id === undefined) return '';
+    const stops = el.children
+      .map(stop => `<stop${attrs(stop, ATTRS.stop)}/>`)
+      .join('');
+    return `<linearGradient id="${id}"${attrs(el)}>${stops}</linearGradient>`;
+  }
   if (el.type === 'text') {
     if (!el.runs) {
       const skip = el.textDecoration ? SKIP_INK : '';
@@ -161,22 +183,27 @@ export function elementToSvg(el: SceneElement): string {
     const skip = el.runs.some(r => r.textDecoration) ? SKIP_INK : '';
     return `<text${attrs(el)}${skip}>${el.runs.map(runToSvg).join('')}</text>`;
   }
-  if (el.type === 'path' || el.type === 'line')
-    return `<${el.type}${attrs(el)}/>`;
+  if (el.type === 'path' || el.type === 'line') {
+    const painted =
+      el.type === 'path' && scope !== ''
+        ? { ...el, fill: scopedPaint(el.fill, scope) }
+        : el;
+    return `<${el.type}${attrs(painted)}/>`;
+  }
   return '';
 }
 
 /** One item as SVG markup: its group, with its link round what it holds
  *  when it has one, and inside that the group that turns it when it is
  *  turned. */
-function itemToSvg(item: SceneItem): string {
+function itemToSvg(item: SceneItem, scope: string): string {
   let open = '<g';
   for (const [name, value] of itemAttributes(item))
     open += ` ${name}="${escapeText(value)}"`;
   const [inside, outside] = linkParts(item);
   const turn = itemRotation(item);
   const turned = (els: SceneElement[]): string => {
-    const drawn = els.map(elementToSvg).join('');
+    const drawn = els.map(el => elementToSvg(el, scope)).join('');
     return turn === undefined || els.length === 0
       ? drawn
       : `<g transform="${turn}">${drawn}</g>`;
@@ -218,7 +245,7 @@ export function renderSvg(
     options.background === false
       ? scene.items.filter(i => i.part !== 'background')
       : scene.items;
-  const body = items.map(itemToSvg).join('');
+  let body = items.map(item => itemToSvg(item, '')).join('');
   const names = shadowNames(items);
   const given = options.idPrefix?.replace(/[^A-Za-z0-9_-]/g, '');
   /* The same drawing with other colours is another diagram: its embedded
@@ -226,6 +253,11 @@ export function renderSvg(
   const id =
     given ||
     `drawsmith-${hash(`${embeddedCss(theme, colors, '', names)}\u0000${title}\u0000${description}\u0000${body}`)}`;
+  /* A gradient's id takes the drawing's own before it, as its colours
+     follow this drawing's variables; a drawing with none is written as
+     it was. */
+  if (body.includes('<linearGradient'))
+    body = items.map(item => itemToSvg(item, `${id}-`)).join('');
   const vb = scene.viewBox;
   const css = embeddedCss(theme, colors, id, names);
   const font = `var(--drawsmith-font,${theme.fonts.sans})`;

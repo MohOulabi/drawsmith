@@ -3,7 +3,8 @@
    with exit code 2. */
 
 import { parseArgs } from 'node:util';
-import { INPUT_KINDS, type InputKind } from './files';
+import type { PdfPaper } from '@drawsmith/export/pdf';
+import { INPUT_FORMATS, type InputFormat } from './files';
 import {
   CHECK_HELP,
   CONVERT_HELP,
@@ -43,6 +44,15 @@ export const MERMAID_TYPES = [
 ] as const;
 export type MermaidTypeName = (typeof MERMAID_TYPES)[number];
 
+/** The papers `--paper` takes: `fit`, then the sheets of `PAPER_SIZES`
+ *  in `@drawsmith/export/pdf`, an optional peer this list cannot load. */
+export const PAPERS: readonly Extract<PdfPaper, string>[] = [
+  'fit',
+  'a4',
+  'letter',
+  'a3',
+];
+
 export const DIRECTIONS = ['TB', 'BT', 'LR', 'RL'] as const;
 export type DirectionName = (typeof DIRECTIONS)[number];
 
@@ -54,6 +64,9 @@ export interface CommonOptions {
   verbose: boolean;
   /** Modules exporting a pack, as given, in order. */
   packs: string[];
+  /** The format every input holds, in place of what its name or its
+   *  first line says. */
+  from?: InputFormat;
 }
 
 export interface RenderOptions extends CommonOptions {
@@ -66,7 +79,7 @@ export interface RenderOptions extends CommonOptions {
   format: 'svg' | 'png' | 'pdf';
   scale?: number;
   /** For PDF: the paper, a page the diagram's own size or a sheet. */
-  paper?: 'fit' | 'a4' | 'letter' | 'a3';
+  paper?: Extract<PdfPaper, string>;
   /** For PNG and PDF: font files to draw with after the bundled ones, as
    *  given. */
   fallbackFonts: string[];
@@ -88,9 +101,6 @@ export interface ConvertOptions extends CommonOptions {
   /** The Mermaid type to write, for `--to mermaid`. Absent: the type each
    *  document was read from, or the one chosen for it. */
   type?: MermaidTypeName;
-  /** What every input holds, in place of what its name or its first
-   *  line says. */
-  from?: InputKind;
   out?: string;
   /** For a file of pages: the page to read, by its id, its name or its
    *  place counted from 1. Absent: every page. */
@@ -139,6 +149,7 @@ const COMMON: Record<string, OptionSpec> = {
   quiet: { type: 'boolean', short: 'q' },
   json: { type: 'boolean' },
   verbose: { type: 'boolean' },
+  from: { type: 'string' },
   version: { type: 'boolean', short: 'v' },
   pack: { type: 'string', multiple: true },
 };
@@ -163,7 +174,6 @@ const OPTIONS: Record<Command, Record<string, OptionSpec>> = {
   },
   convert: {
     to: { type: 'string' },
-    from: { type: 'string' },
     type: { type: 'string' },
     out: { type: 'string', short: 'o' },
     page: { type: 'string' },
@@ -302,12 +312,16 @@ export function parseCommandLine(argv: readonly string[]): Parsed {
     );
   const packs = (values.pack as string[] | undefined) ?? [];
   if (packs.includes('')) throw new UsageError('--pack needs a module.');
+  const from = str('from');
   const common: CommonOptions = {
     files: positionals,
     quiet: flag('quiet'),
     json: flag('json'),
     verbose: flag('verbose'),
     packs,
+    ...(from !== undefined
+      ? { from: oneOf(from, INPUT_FORMATS, '--from') }
+      : {}),
   };
   const out = str('out');
   if (out === '') throw new UsageError('--out needs a folder.');
@@ -335,7 +349,7 @@ export function parseCommandLine(argv: readonly string[]): Parsed {
       const paper =
         paperGiven === undefined
           ? undefined
-          : oneOf(paperGiven, ['fit', 'a4', 'letter', 'a3'], '--paper');
+          : oneOf(paperGiven, PAPERS, '--paper');
       const direction = str('direction');
       const colors = parseColors(str('colors'));
       if (format !== 'svg' && colors.includes('page'))
@@ -385,7 +399,6 @@ export function parseCommandLine(argv: readonly string[]): Parsed {
           'convert needs --to mermaid, --to json or --to drawio.'
         );
       const type = str('type');
-      const from = str('from');
       if (type !== undefined && to !== 'mermaid')
         throw new UsageError(
           '--type names a Mermaid type, so it goes with --to mermaid.'
@@ -396,9 +409,6 @@ export function parseCommandLine(argv: readonly string[]): Parsed {
         to: oneOf(to, ['mermaid', 'json', 'drawio'], '--to'),
         ...(type !== undefined
           ? { type: oneOf(type, MERMAID_TYPES, '--type') }
-          : {}),
-        ...(from !== undefined
-          ? { from: oneOf(from, INPUT_KINDS, '--from') }
           : {}),
         ...(out !== undefined ? { out } : {}),
         ...picked,

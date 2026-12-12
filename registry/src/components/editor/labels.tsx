@@ -1,8 +1,8 @@
 'use client';
 
-import type { PaletteKey } from '@drawsmith/core';
+import type { PaletteKey, TurnRefusal } from '@drawsmith/core';
 import type { MermaidWriteType } from '@drawsmith/core/mermaid/write';
-import type { TurnRefusal } from '@drawsmith/core/svg';
+import type { ShortcutGroup } from '@drawsmith/react/edit';
 import * as React from 'react';
 import {
   COLOUR_PICKER_LABELS,
@@ -122,7 +122,7 @@ export interface ExportNote {
   /** The format being written. */
   readonly format: 'drawio' | 'mermaid';
   /** The writer's code (`DrawioWriteWarningCode` or
-   *  `WriteWarningCode`). */
+   *  `MermaidWriteWarningCode`). */
   readonly code: string;
   /** The element it is about, or the first of its kind. */
   readonly id?: string;
@@ -218,6 +218,13 @@ export interface EditorLabels {
   readonly addLane: string;
   readonly laneEarlier: string;
   readonly laneLater: string;
+  /** A stack's rows (`STACK_CALLS`): a member added inside a stack held
+   *  by a stack, the next member or stack added after the one selected,
+   *  and either moved one turn earlier or later in reading order. */
+  readonly addInside: string;
+  readonly addNext: string;
+  readonly turnEarlier: string;
+  readonly turnLater: string;
   readonly connectBelow: string;
   readonly searchShapes: string;
   readonly noShapes: string;
@@ -349,7 +356,18 @@ export interface EditorLabels {
    *  `line`), its fill and its text. `colour` above heads them. */
   readonly outline: string;
   readonly fill: string;
+  /** A node's or frame's second fill colour (`style.gradient`), what the
+   *  row says with none, the side it reaches (`style.gradientDirection`)
+   *  and the four sides. */
+  readonly gradient: string;
+  readonly noGradient: string;
+  readonly gradientDirection: string;
+  readonly gradientDirections: Readonly<
+    Record<'bottom' | 'right' | 'top' | 'left', string>
+  >;
   readonly textColour: string;
+  /** The ground a selected line's labels sit on (`style.labelFill`). */
+  readonly labelFill: string;
   /** How opaque the selection is drawn, for the slider and its number. */
   readonly opacity: string;
   /** The shadow the selection casts, for its choice. */
@@ -391,6 +409,10 @@ export interface EditorLabels {
    *  dashes or in dots. */
   readonly pattern: string;
   readonly patterns: Readonly<Record<'solid' | 'dashed' | 'dotted', string>>;
+  /** The choice of how a selected line is drawn where it crosses a line
+   *  drawn before it (`style.jumps`), with the theme's own first. */
+  readonly lineJumps: string;
+  readonly jumpStyles: Readonly<Record<'arc' | 'gap' | 'none', string>>;
   readonly startHead: string;
   readonly endHead: string;
   /** The rows of a line's ends: the section, each end's side and place,
@@ -569,6 +591,13 @@ export interface EditorLabels {
    *  written as, and each type's name. */
   readonly mermaidType: string;
   readonly mermaidTypes: Readonly<Record<MermaidWriteType, string>>;
+  /** Said beside a Mermaid type that leaves out nothing any other type
+   *  keeps: what it leaves out, no Mermaid text can hold. */
+  readonly mermaidTypeWhole: string;
+  /** Said beside a Mermaid type that leaves out what another type keeps:
+   *  how many elements and how many kinds of field, either of which may
+   *  be nought. */
+  mermaidTypeLeaves(elements: number, fields: number): string;
   /** The draw.io exporter's name. */
   readonly formatDrawio: string;
   readonly formatSvg: string;
@@ -646,6 +675,34 @@ export interface EditorLabels {
     readonly fits: number | null;
   }): string;
   readonly close: string;
+
+  /** The keyboard shortcuts dialog, opened by ? and from the command
+   *  palette: its title, the line under it, the filter field's name and
+   *  what it shows while empty, and what it says when nothing matches. */
+  readonly shortcuts: string;
+  readonly shortcutsDescription: string;
+  readonly shortcutsFilter: string;
+  readonly shortcutsFilterPlaceholder: string;
+  shortcutsNone(typed: string): string;
+  /** How many shortcuts match what is typed, said when it changes. */
+  shortcutsFound(n: number): string;
+  /** Said after a shortcut that does nothing where the selection is. */
+  readonly shortcutsNotHere: string;
+  /** Between two chords that do the same. */
+  readonly shortcutsOr: string;
+  /** The heading of each group the dialog lists, and of a kind's own
+   *  keys (`kind` is the kind's name). */
+  readonly shortcutGroups: Readonly<
+    Record<Exclude<ShortcutGroup, 'kind'>, string>
+  >;
+  shortcutsOfKind(kind: string): string;
+  /** The keys a screen reader says in place of a key cap, by name (see
+   *  `KeyCap.key`): modifiers, arrows and the other named keys, and
+   *  punctuation. A key not listed is said as written. */
+  readonly keyNames: Readonly<Record<string, string>>;
+  /** The names of what keys do that are not the engine's commands or
+   *  actions: the shell's own actions, by name. */
+  readonly keyActions: Readonly<Record<string, string>>;
 
   /** The import dialog and its button. */
   readonly import: string;
@@ -747,6 +804,9 @@ export interface EditorLabels {
   /** Why Tidy up and Auto layout are off: no node is placed by hand,
    *  the layout or the stacks placing every one. */
   readonly nothingToArrange: string;
+  /** Why Tidy up and Auto layout are off on a diagram with swimlanes:
+   *  they would take the lanes apart, which are placed by hand. */
+  readonly lanesKept: string;
 
   /** The strip of page tabs an editor given a file shows: its name, the
    *  name of a page that has none (`n` counts from 1), what a tab says
@@ -852,6 +912,10 @@ export const EDITOR_LABELS: EditorLabels = {
   addLane: 'Add lane',
   laneEarlier: 'Move lane earlier',
   laneLater: 'Move lane later',
+  addInside: 'Add inside',
+  addNext: 'Add next',
+  turnEarlier: 'Move earlier',
+  turnLater: 'Move later',
   connectBelow: 'Add connected node below',
   searchShapes: 'Search shapes',
   noShapes: 'No shape has that name.',
@@ -994,7 +1058,17 @@ export const EDITOR_LABELS: EditorLabels = {
   axisH: 'H',
   outline: 'Outline',
   fill: 'Fill',
+  gradient: 'Fades to',
+  noGradient: 'None',
+  gradientDirection: 'Towards',
+  gradientDirections: {
+    bottom: 'Bottom',
+    right: 'Right',
+    top: 'Top',
+    left: 'Left',
+  },
   textColour: 'Text colour',
+  labelFill: 'Label background',
   opacity: 'Opacity',
   shadow: 'Shadow',
   noShadow: 'None',
@@ -1029,6 +1103,8 @@ export const EDITOR_LABELS: EditorLabels = {
   routings: { straight: 'Straight', orthogonal: 'Square', curved: 'Curved' },
   pattern: 'Pattern',
   patterns: { solid: 'Solid', dashed: 'Dashed', dotted: 'Dotted' },
+  lineJumps: 'Line jumps',
+  jumpStyles: { arc: 'Arc', gap: 'Gap', none: 'None' },
   startHead: 'Start',
   endHead: 'End',
   lineEnds: 'Ends',
@@ -1195,6 +1271,22 @@ export const EDITOR_LABELS: EditorLabels = {
     journey: 'User journey',
     kanban: 'Kanban board',
   },
+  mermaidTypeWhole: 'keeps all Mermaid can',
+  mermaidTypeLeaves: (elements, fields) =>
+    `leaves out ${[
+      elements
+        ? elements === 1
+          ? '1 element'
+          : `${elements.toLocaleString('en')} elements`
+        : '',
+      fields
+        ? fields === 1
+          ? '1 field'
+          : `${fields.toLocaleString('en')} fields`
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' and ')}`,
   formatDrawio: 'draw.io',
   formatSvg: 'SVG picture',
   exportScope: 'What to export',
@@ -1247,6 +1339,61 @@ export const EDITOR_LABELS: EditorLabels = {
   exportTooLarge: t =>
     `At ${t.scale}× the picture would be ${t.width.toLocaleString('en')} × ${t.height.toLocaleString('en')} pixels, more than this format takes (${t.side !== undefined ? `${t.side.toLocaleString('en')} pixels a side` : `${t.limit.toLocaleString('en')} pixels`}). ${t.fits !== null ? `It fits at ${t.fits}×.` : 'It fits at no size: export a selection, or SVG.'}`,
   close: 'Close',
+  shortcuts: 'Keyboard shortcuts',
+  shortcutsDescription:
+    'What each key does in this editor. A key that does nothing where the selection is now is shown faint.',
+  shortcutsFilter: 'Filter shortcuts',
+  shortcutsFilterPlaceholder: 'Filter by name or key',
+  shortcutsNone: typed => `No shortcut matches “${typed}”.`,
+  shortcutsFound: n => (n === 1 ? '1 shortcut' : `${n} shortcuts`),
+  shortcutsNotHere: 'does nothing here now',
+  shortcutsOr: 'or',
+  shortcutGroups: {
+    general: 'General',
+    edit: 'Edit',
+    select: 'Select',
+    arrange: 'Move and size',
+    lines: 'Lines',
+    tools: 'Tools',
+    view: 'View',
+    rows: 'Rows of a table',
+  },
+  shortcutsOfKind: kind => `${kind} keys`,
+  keyNames: {
+    Control: 'Control',
+    Command: 'Command',
+    Option: 'Option',
+    Alt: 'Alt',
+    Shift: 'Shift',
+    Meta: 'Meta',
+    ArrowLeft: 'Left arrow',
+    ArrowRight: 'Right arrow',
+    ArrowUp: 'Up arrow',
+    ArrowDown: 'Down arrow',
+    Enter: 'Enter',
+    Escape: 'Escape',
+    Delete: 'Delete',
+    Backspace: 'Backspace',
+    Tab: 'Tab',
+    Space: 'Space',
+    ContextMenu: 'Menu key',
+    '[': 'Left bracket',
+    ']': 'Right bracket',
+    '.': 'Full stop',
+    ',': 'Comma',
+    '?': 'Question mark',
+    '/': 'Slash',
+  },
+  keyActions: {
+    commandPalette: 'Open the command palette',
+    find: 'Find elements',
+    shortcuts: 'Show keyboard shortcuts',
+    contextMenu: 'Open the menu',
+    fit: 'Fit to view',
+    nextRegion: 'Go to the next part of the editor',
+    previousRegion: 'Go to the previous part of the editor',
+    focusFloating: 'Go to the bar by the selection',
+  },
   import: 'Import',
   importTitle: 'Import a diagram',
   importDescription:
@@ -1363,6 +1510,8 @@ export const EDITOR_LABELS: EditorLabels = {
   elementCard: name => `About ${name}`,
   nothingToArrange:
     'The layout or the stacks place everything here, so there is nothing to arrange.',
+  lanesKept:
+    'The swimlanes are placed by hand, so Tidy up and Auto layout leave them as they are.',
   pages: 'Pages',
   pageName: n => `Page ${n.toLocaleString('en')}`,
   pageTab: (at, count) =>

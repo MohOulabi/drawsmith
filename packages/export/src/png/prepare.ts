@@ -5,7 +5,7 @@
  * browser entries share it.
  */
 import type { FontSet } from '@drawsmith/core/font-set';
-import { DEFAULT_THEME, type Theme } from '@drawsmith/core/svg';
+import { DEFAULT_THEME, type Theme } from '@drawsmith/core/theme';
 import { flattenSvg } from '../flatten/flatten';
 import { DEFAULT_FONT_FAMILY, type FlattenFonts } from '../flatten/fonts';
 import {
@@ -69,7 +69,7 @@ export interface PngOptions {
 /** `options` with what a font set says: its families among those a face
  *  is available for, its `sans` key as the family the diagram's own text
  *  is written in, and its keys in the theme's stacks. The theme mapping is
- *  `fontSetTheme`'s from `@drawsmith/core/fonts`, written out so a PNG
+ *  `fontSetTheme`'s from `@drawsmith/core/theme`, written out so a PNG
  *  entry does not load the measurer. */
 export function withFontSet<T extends PngOptions>(options: T): T {
   const set = options.fontSet;

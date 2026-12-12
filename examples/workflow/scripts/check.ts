@@ -73,8 +73,8 @@ import {
 } from '@drawsmith/checks/pictures';
 import { createPace, FRAME_START, holdFrames } from '@drawsmith/checks/timing';
 import type { DiagramDoc } from '@drawsmith/core';
-import { DEFAULT_THEME } from '@drawsmith/core/svg';
-import type { ConnectRefusal, RefusalAbout } from '@drawsmith/workflow';
+import { DEFAULT_THEME } from '@drawsmith/core/theme';
+import type { RefusalAbout, StepConnectRefusal } from '@drawsmith/workflow';
 import { WORDS } from '../src/words.ts';
 import { STEP_TYPE_GLYPHS } from '../src/workflow/glyphs.ts';
 import { playLog } from '../src/workflow/play.ts';
@@ -94,7 +94,7 @@ const STEP_TYPES: Record<'en' | 'ar', OrderStepTypes> = {
 /** A refusal's sentence in a language, as the types say it. */
 function refusal(
   lang: 'en' | 'ar',
-  code: ConnectRefusal,
+  code: StepConnectRefusal,
   about: Partial<RefusalAbout>
 ): string {
   return STEP_TYPES[lang].labels.refusals[code]({
@@ -349,7 +349,7 @@ async function watchMarks(body: () => Promise<void>) {
     const tick = () => {
       if (!window.__seen) return;
       for (const g of document.querySelectorAll('.drawsmith-diagram [data-drawsmith-mark]')) {
-        const into = g.classList.contains('drawsmith-node') ? seen.steps : g.classList.contains('drawsmith-edge') ? seen.lines : null;
+        const into = g.dataset.drawsmithPart === 'node' ? seen.steps : g.dataset.drawsmithPart === 'edge' ? seen.lines : null;
         if (into) into[g.dataset.drawsmithMark] = true;
       }
       for (const c of document.querySelectorAll('[data-card] [data-status]')) seen.chips[c.dataset.status] = true;
@@ -441,7 +441,7 @@ try {
     await setSeed(3);
     await click(await centre('[data-run=start]'));
     await need(
-      `!!document.querySelector('.drawsmith-node[data-drawsmith-mark~=running]') && !!document.querySelector('.drawsmith-node[data-drawsmith-mark~=done]')`,
+      `!!document.querySelector('[data-drawsmith-part=node][data-drawsmith-mark~=running]') && !!document.querySelector('[data-drawsmith-part=node][data-drawsmith-mark~=done]')`,
       5000
     );
     await Bun.sleep(250);
@@ -456,7 +456,7 @@ try {
       width: number;
       height: number;
     }>(`(() => {
-      const r = document.querySelector('.drawsmith-node[data-drawsmith-mark~=running]').getBoundingClientRect();
+      const r = document.querySelector('[data-drawsmith-part=node][data-drawsmith-mark~=running]').getBoundingClientRect();
       return { x: Math.max(0, r.left - 260), y: r.top - 120, width: r.width + 520, height: r.height + 240 };
     })()`);
     writeFileSync(
@@ -698,7 +698,7 @@ try {
       JSON.stringify(marks)
     );
     const skipped = await evaluate<string[]>(
-      "[...document.querySelectorAll('.drawsmith-node[data-drawsmith-mark~=skipped]')].map(g => g.dataset.drawsmithId)"
+      "[...document.querySelectorAll('[data-drawsmith-part=node][data-drawsmith-mark~=skipped]')].map(g => g.dataset.drawsmithId)"
     );
     check(
       `${tag}: what the run did not reach is marked skipped`,
@@ -1248,7 +1248,7 @@ try {
   await setSeed(2);
   await click(await centre('[data-run=start]'));
   await need(
-    "!!document.querySelector('.drawsmith-edge[data-drawsmith-mark~=flowing]')",
+    "!!document.querySelector('[data-drawsmith-part=edge][data-drawsmith-mark~=flowing]')",
     5000
   );
   const still = await evaluate<{
@@ -1256,13 +1256,13 @@ try {
     dash: string;
     width: string;
   }>(`(() => {
-    const p = document.querySelector('.drawsmith-edge[data-drawsmith-mark~=flowing] [data-drawsmith-piece~=line]');
+    const p = document.querySelector('[data-drawsmith-part=edge][data-drawsmith-mark~=flowing] [data-drawsmith-piece~=line]');
     const s = getComputedStyle(p);
     return { animation: s.animationName, dash: s.strokeDasharray, width: s.strokeWidth };
   })()`);
   await runEnded();
   const doneSteps = await evaluate<number>(
-    "document.querySelectorAll('.drawsmith-node[data-drawsmith-mark~=done]').length"
+    "document.querySelectorAll('[data-drawsmith-part=node][data-drawsmith-mark~=done]').length"
   );
   const flowing = ORDER_MARKS.flowing;
   // Lineweight's dash, which is the default theme's.
@@ -1296,7 +1296,7 @@ try {
     await setSeed(3);
     await click(await centre('[data-run=start]'));
     const midRun = await until(
-      "!!document.querySelector('.drawsmith-edge[data-drawsmith-mark~=flowing]') && !!document.querySelector('.drawsmith-node[data-drawsmith-mark~=done]')",
+      "!!document.querySelector('[data-drawsmith-part=edge][data-drawsmith-mark~=flowing]') && !!document.querySelector('[data-drawsmith-part=node][data-drawsmith-mark~=done]')",
       8000
     );
     await evaluate(`${PAGE}.runner.stop()`);
@@ -1322,7 +1322,7 @@ try {
     const svg = caught ? await evaluate<string>('window.exported.text()') : '';
     writeFileSync(join(pictures, `workflow-export-${theme}.svg`), svg);
     const flowingLine = await evaluate<string>(
-      "document.querySelector('.drawsmith-edge[data-drawsmith-mark~=flowing]')?.dataset.drawsmithId ?? ''"
+      "document.querySelector('[data-drawsmith-part=edge][data-drawsmith-mark~=flowing]')?.dataset.drawsmithId ?? ''"
     );
     check(
       `${theme}: mid-run, the export dialog's SVG draws the steps done and the flowing line in the theme's styles`,
@@ -1410,7 +1410,7 @@ try {
       const pad = (r, p) => [(r.left - ${at.x}) * f - p, (r.top - ${at.y}) * f - p, (r.right - ${at.x}) * f + p, (r.bottom - ${at.y}) * f + p];
       const canvas = document.querySelector('[data-editor-region=canvas]');
       return [
-        ...[...canvas.querySelectorAll('svg.drawsmith-diagram .drawsmith-node, [data-card]')].map(e => pad(e.getBoundingClientRect(), 8)),
+        ...[...canvas.querySelectorAll('svg.drawsmith-diagram [data-drawsmith-part=node], [data-card]')].map(e => pad(e.getBoundingClientRect(), 8)),
         ...[...canvas.querySelectorAll('svg.drawsmith-diagram text')].map(e => pad(e.getBoundingClientRect(), 6)),
       ].filter(b => b[2] > 0 && b[3] > 0);
     })()`);

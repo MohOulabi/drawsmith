@@ -4,7 +4,7 @@
  */
 
 import { COERCE_META_KEY, keepIn, root } from '../coerce/coerce';
-import type { Field, Rec, Spec } from '../coerce/fields';
+import type { Coercer, Field, Rec, Spec } from '../coerce/fields';
 import {
   DOC,
   EDGE,
@@ -83,29 +83,47 @@ export function readElement(
   const f = root(copy, path, overlay);
   const { spec, aliases, style } = SPECS[kind];
   const out = fields(normalize(raw, f, aliases, style), spec, f);
-  settleRuns(out, kind, path, copy, key => Object.hasOwn(overlay, key));
+  settleRuns(out, kind, path, copy);
   keepUnknowns(out, overlay, f);
   return out;
 }
 
-/** Fits each label's runs on `el` to its label (`fitRuns`), leaving in
- *  their form any list kept whole under `meta.$drawsmith`, or that
- *  `keeping` says is being kept. */
+/** Fits each label's runs on `el` to its label and puts them in their one
+ *  form (`fitRuns`). */
 export function settleRuns(
   el: Rec,
   kind: Kind,
   path: PropertyKey[],
-  copy: JsonCopy,
-  keeping: (key: string) => boolean = () => false
+  copy: JsonCopy
 ): void {
-  const meta = isRec(el.meta) ? own(el.meta, COERCE_META_KEY) : undefined;
-  fitRuns(
-    el,
-    kind,
-    copy.notes,
-    path,
-    key => keeping(key) || (isRec(meta) && Object.hasOwn(meta, key))
+  fitRuns(el, kind, copy.notes, path);
+}
+
+/**
+ * Takes out of `next.meta.$drawsmith` each list kept whole whose field `old`
+ * had and `next` lost: a list removed by an update goes with the copy kept
+ * beside it, so a release that reads the copy never puts back what was
+ * removed (`lift.ts`). `next` is the caller's own; its meta is copied.
+ */
+export function dropKeptLists(old: Rec, next: Rec, kind: Kind): void {
+  const meta = isRec(next.meta) ? next.meta : undefined;
+  const kept = meta ? own(meta, COERCE_META_KEY) : undefined;
+  if (!meta || !isRec(kept)) return;
+  const { spec } = SPECS[kind];
+  const gone = Object.keys(kept).filter(
+    k =>
+      (own(spec, k) as Coercer | undefined)?.list &&
+      old[k] !== undefined &&
+      next[k] === undefined
   );
+  if (gone.length === 0) return;
+  const left: Rec = {};
+  for (const k of Object.keys(kept)) if (!gone.includes(k)) left[k] = kept[k];
+  const out: Rec = { ...meta };
+  if (Object.keys(left).length > 0) out[COERCE_META_KEY] = left;
+  else delete out[COERCE_META_KEY];
+  if (Object.keys(out).length > 0) next.meta = out;
+  else delete next.meta;
 }
 
 /** True for the fields whose objects `set` merges into rather than

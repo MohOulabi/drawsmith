@@ -27,6 +27,11 @@ export default defineConfig({
       },
       { find: '@drawsmith/core/render', replacement: core('render/index.ts') },
       { find: '@drawsmith/core/svg', replacement: core('svg/index.ts') },
+      { find: '@drawsmith/core/theme', replacement: core('theme/public.ts') },
+      {
+        find: '@drawsmith/core/document',
+        replacement: core('document/index.ts'),
+      },
       {
         find: '@drawsmith/core/text/build',
         replacement: core('text/build/index.ts'),

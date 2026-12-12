@@ -1,7 +1,7 @@
 /* One writing: Mermaid text that arrives a little at a time, as a model's
    reply does, written into an editing session while a person edits. A
    document written as JSON text (text that starts with `{`) arrives the
-   same way, read by `fromDocText`. A host's kind may write its own text
+   same way, read by `fromJson`. A host's kind may write its own text
    too: the writing is then given the kind's `read`, and reads nothing as
    Mermaid or JSON.
 
@@ -43,17 +43,17 @@ import {
   type OpenStep,
   unmetAfter,
 } from '@drawsmith/core/edit';
-import type { DocTextWarning, FromDocTextResult } from '@drawsmith/core/json';
-import type { MermaidWarning } from '@drawsmith/core/mermaid';
-import { loadMermaid } from '@drawsmith/core/mermaid/load';
 import {
   mergeArriving,
   type StreamBase,
   startBase,
   tookPlaces,
   writtenIn,
-} from '@drawsmith/core/stream';
-import type { Extending } from '@drawsmith/core/stream/extend';
+} from '@drawsmith/core/internal/stream';
+import type { Extending } from '@drawsmith/core/internal/stream/extend';
+import type { FromJsonResult, JsonWarning } from '@drawsmith/core/json';
+import type { MermaidWarning } from '@drawsmith/core/mermaid';
+import { loadMermaid } from '@drawsmith/core/mermaid/load';
 import { editedForm } from '../session/as-region';
 import type { EditorSession } from '../session/session';
 import { mayMakeRoom } from './placing';
@@ -105,11 +105,13 @@ export interface StreamExtendWarning {
   count?: number;
 }
 
-/** What the reader could not express, and what the writing left out. */
+/** What the reader could not express, and what the writing left out.
+ *  Every one carries `code`, `severity` and `message`: a kind's own
+ *  warning is handed on with `warning` where it gives no severity. */
 export type StreamWarning =
   | MermaidWarning
-  | DocTextWarning
-  | KindWarning
+  | JsonWarning
+  | (KindWarning & { readonly severity: 'warning' | 'info' })
   | StreamOpDropped
   | StreamFrameBeside
   | StreamExtendWarning;
@@ -131,7 +133,7 @@ export interface StreamOptions {
    *  and at the end none at all. It must give the same element the same
    *  id on every call, as a kind's `read` promises, since the writing is
    *  merged element by element by id. Absent: text that starts with `{`
-   *  is a document written as JSON, read by `fromDocText` from
+   *  is a document written as JSON, read by `fromJson` from
    *  `@drawsmith/core/json`, and any other text is Mermaid. */
   readonly read?: Kind['read'] | undefined;
   /** What happens when the writing ends as complete: `fresh` lays out
@@ -213,8 +215,8 @@ function readOwn(
   text: string,
   streaming: boolean
 ):
-  | { status: 'ok'; doc: DiagramDoc; warnings: readonly KindWarning[] }
-  | { status: 'empty'; partial: boolean; warnings: readonly KindWarning[] } {
+  | { status: 'ok'; doc: DiagramDoc; warnings: readonly StreamWarning[] }
+  | { status: 'empty'; partial: boolean; warnings: readonly StreamWarning[] } {
   let got: ReturnType<typeof read> = null;
   try {
     got = read(text, { streaming });
@@ -223,7 +225,10 @@ function readOwn(
     ? {
         status: 'ok',
         doc: coerceDoc(got.doc).doc,
-        warnings: got.warnings ?? [],
+        warnings: (got.warnings ?? []).map(w => ({
+          ...w,
+          severity: w.severity === 'info' ? 'info' : 'warning',
+        })),
       }
     : { status: 'empty', partial: streaming, warnings: [] };
 }
@@ -236,10 +241,10 @@ let jsonReader: Promise<typeof import('@drawsmith/core/json')> | undefined;
 async function readJson(
   text: string,
   streaming: boolean
-): Promise<FromDocTextResult> {
+): Promise<FromJsonResult> {
   jsonReader ??= import('@drawsmith/core/json');
   try {
-    return (await jsonReader).fromDocText(text, { streaming });
+    return (await jsonReader).fromJson(text, { streaming });
   } catch {
     jsonReader = undefined;
     return { status: 'empty', reason: 'empty', warnings: [], partial: true };
@@ -264,7 +269,7 @@ export function createStream(
   /** The matching for an answer that extends the canvas, loaded only for
    *  such a writing, or null when it could not be. */
   const extendLoad = ext
-    ? import('@drawsmith/core/stream/extend').then(
+    ? import('@drawsmith/core/internal/stream/extend').then(
         m => m,
         () => null
       )
@@ -401,6 +406,7 @@ export function createStream(
     const r = mergeArriving(doc, at?.doc ?? seated, at?.base ?? base, {
       held: session.held(),
       named: step?.named() ?? NOTHING,
+      actedOn: step?.named(false) ?? NOTHING,
       // What a kind says its things need keeps an element out until it
       // is there.
       ...(kinds?.length ? { lacking: ops => unmetAfter(doc, ops, kinds) } : {}),

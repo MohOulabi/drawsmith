@@ -2,11 +2,15 @@
 
 This example is an approval flow a small team could use. A request comes in. A rule sends it one way when the amount is under a limit and another way when it is over. Over the limit, three things start at once: a person is asked to approve, the budget is checked, and a reminder waits on a timer. A join waits for the answer and the check, and the result is written down. The flow is drawn in the design system's editor, runs in the page, and shows where it is on the drawing as it goes.
 
+From a clone of the repository, run `bun install` and `bun run build` at its root first: the example imports the packages' built files. Then:
+
 ```sh
 bun run --cwd examples/approvals dev     # http://localhost:3158
 bun run --cwd examples/approvals test    # the step types and whole runs
 bun run --cwd examples/approvals check   # the tests, then the page in Chrome
 ```
+
+To start your own app from it, copy the folder and change each `workspace:*` version in `package.json` to the version you installed from npm. The editor is the design system's, which the example reads from the repository through the `@/` alias in `vite.config.ts`. In your own app, add it with shadcn as [registry/README.md](../../registry/README.md) says, and point `@/` at your own `src`.
 
 Add `?lang=ar` for the Arabic page, `?theme=dark` for the dark one, and `?sample=unfinished` to open the flow with its last step missing.
 
@@ -14,21 +18,36 @@ Add `?lang=ar` for the Arabic page, `?theme=dark` for the dark one, and `?sample
 
 [src/flow/step-types.ts](src/flow/step-types.ts) gives `defineSteps` eight step types: request, route, parallel, approve, check, reminder, join and record. Each says the ports its lines arrive at and leave by, the settings it starts with, the fields the inspector shows for them, and its icon.
 
+<!-- check: excerpt src/flow/step-types.ts -->
 ```ts
 approve: {
   ins: [{ name: 'in', accepts: 'request', maxEdges: 1 }],
   outs: [{ name: 'decision', type: 'decision', maxEdges: 1, required: true }],
   settings: { approver: 'Omar' },
+  shape: SHAPE,
   icon: 'user',
+  data: { fields: [{ key: 'approver', type: 'text' }] },
 },
 ```
 
 The icon is named as the editor's icon sets name it. A new step of the type carries it, drawn before the step's name, so a decision, a person's approval, a timer, a split and a join read apart at a glance on the canvas and in every picture. The approval, the budget check, the timer, the request and the record use built-in icons. The decision, the split and the join use three icons of the page's own, given to the editor before the built-in ones ([src/flow/icons.ts](src/flow/icons.ts)):
 
+<!-- check: excerpt src/flow/icons.ts -->
 ```ts
-const flow = svgIconSet({ route, split, join }, { prefix: 'flow', label: 'Flow' });
-<Editor icons={combineIcons([flow, builtinIconSet])} />
+const FLOW = svgIconSet(
+  {
+    route: icon('M12 3L21 12L12 21L3 12Z'),
+    split: icon('M3 12H9M9 12L15 5H21M9 12H21M9 12L15 19H21'),
+    join: icon('M3 5H9L15 12H21M3 12H15M3 19H9L15 12'),
+  },
+  { prefix: 'flow', label: 'Flow' }
+);
+
+/** The page's icons, then the built-in ones. */
+export const APPROVAL_ICONS = combineIcons([FLOW, builtinIconSet]);
 ```
+
+The page gives the editor `icons={APPROVAL_ICONS}` ([src/page.tsx](src/page.tsx)).
 
 The types are kept under their own namespace, `approvals`, so they never meet another set of step types on the same page. Their shapes are named `custom:approvals/request` and so on, a flow is a document whose `kind` is `custom:workflow/approvals`, and the two rules the types bring are named under that kind.
 
@@ -48,11 +67,15 @@ The words come from the page: `labels` names the kind, the types and the ports, 
 
 The approval returns nothing the first time, which holds its step. The page runs the flow with the registry's runner, `createRunner`, which shows a question for each held approval with Approve and Reject ([src/flow/runner.ts](src/flow/runner.ts)). The runner's `ask` gives the question and its answers:
 
+<!-- check: excerpt src/flow/runner.ts -->
 ```ts
 ask: (_doc, step) =>
   stepTypes.typeOf(step) === 'approve'
     ? {
-        text: words.question(stepTypes.settingsOf(step).approver, step.label),
+        text: words.question(
+          String(stepTypes.settingsOf(step).approver ?? ''),
+          nameOf(step, step.id)
+        ),
         answers: [
           { value: 'approved', label: words.approve },
           { value: 'rejected', label: words.reject },
@@ -63,13 +86,16 @@ ask: (_doc, step) =>
 
 The handler tells an answer from a first call by `answered`, never by the value's shape. Its settings are typed by the step type's, so `settings.approver` is a string with no cast:
 
+<!-- check: excerpt src/flow/handlers.ts -->
 ```ts
 approve: ({ answered, answer, resumed, settings, step }) => {
   if (!answered) {
     if (!resumed) say(step, { key: 'asked', detail: settings.approver });
     return;
   }
-  return { decision: { approved: answer === 'approved' } };
+  say(step, { key: 'answered', detail: String(answer) });
+  const decision: Decision = { approved: answer === 'approved' };
+  return { decision };
 },
 ```
 

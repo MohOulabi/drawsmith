@@ -1,0 +1,106 @@
+---
+title: Write a model's answer into the editor
+description: Stream an AI model's diagram into an editor people are using, a stage at a time, with a Stop button, a count of what was written and a list of what could not be kept.
+layer: react
+hosts: [react, next]
+---
+
+By the end of this page a button in your editor asks a model for the refund flow, and the flow is written into the canvas as the answer arrives. People can go on editing while it arrives, press Stop to end it where it is, and Undo it in one step.
+
+Your model's key stays on your server, so the answer comes from one small function there, shown whole under [On a server](#on-a-server). Using Next.js? Its route file is under [In Next.js](#in-nextjs).
+
+## Is this the one you want?
+
+- **Use this** when the diagram a model writes should land in an editor, where people change it afterwards.
+- **Only showing the answer?** [Draw what an AI model writes](/docs/guides/model-output) draws it in `Diagram`, with nothing to edit.
+- **The model changes a diagram step by step?** [Change a diagram from code](/docs/guides/change-in-code) applies a list of operations.
+
+## What you need
+
+- An editor built from `EditorRoot` and `Canvas` in a React app made with Vite, as in [Build your own editor](/docs/guides/own-editor).
+- A server of your own that answers requests under `/api`, reached in development through the proxy that [Save it to your server](/docs/learn/save-to-your-server) puts in `vite.config.ts`.
+
+## Install
+
+Nothing new. The example calls no real model and needs no key. `server/model-reply.ts` stands in for your model: it plays back one answer in small pieces, the way a model's stream arrives.
+
+## The example
+
+<Example name='editor-model-answer' />
+
+`src/answer-editor.tsx` and `src/answer-bar.tsx` are new, and `src/App.tsx` shows the editor.
+
+## Steps
+
+**1. Read the stream when the button is pressed.** `ask`, in <Lines example='editor-model-answer' file='src/answer-editor.tsx' mark='read' />, posts the prompt to your server and adds each piece to `answer`. It keeps an `AbortController`, so the request can be ended. When the stream ends, `arriving` turns false.
+
+**2. Hand the text to `EditorRoot`.** `source` is all the text so far and `streaming` says it is still arriving, in <Lines example='editor-model-answer' file='src/answer-editor.tsx' mark='editor' />. The root writes what is new into the document each time, as one undo step beneath the person's own steps. The line still being written waits until it is whole. A stage someone is dragging, or a label they are typing, is left alone. When `streaming` turns false, the last line is read and what was written is laid out once more.
+
+**3. Show how far it got.** `useStreaming` gives the state of the writing, in <Lines example='editor-model-answer' file='src/answer-bar.tsx' mark='state' />: `streaming` while it is open, `added` with the stages, lines and frames written so far, and `ended`, `complete` or `stopped`, once it is over.
+
+**4. Stop it.** `useAction('stopStreaming')` ends the writing where it is, in <Lines example='editor-model-answer' file='src/answer-bar.tsx' mark='stop' />. What was written stays, and the line that was not whole stays out. The root then calls `onStopStreaming`, where the editor ends your request, so the model stops too.
+
+**5. Say what could not be kept.** `onStreamingEnd` is called once when the writing ends, with the document and how it ended, in <Lines example='editor-model-answer' file='src/answer-editor.tsx' mark='ended' />. Its `warnings` say what the reader could not keep. Here the model wrote a `click` that calls a function, which a diagram cannot hold.
+
+## Check it works
+
+1. Start your server, then your app with `npm run dev`, and open the address it prints.
+2. Press **Ask for the refund flow**. The stages appear one at a time, and the line beside the button counts them.
+3. While it arrives, drag the first stage somewhere else. It stays where you put it, and the rest keeps arriving.
+4. When it ends, the line says "The answer is complete." and under the canvas one line says the click callback "offerCredit" is not kept.
+5. Press Ctrl+Z, or Cmd+Z on a Mac. Your drag goes back first, then the whole answer in one step.
+6. Ask again and press **Stop** part way. The line says how many stages stay, and nothing more arrives.
+
+## If it does not work
+
+- **Nothing is written, and the line stays at "No answer yet."** `source` changed while `streaming` was false. The root reads `source` only while `streaming` is true.
+- **A second answer adds nothing.** `streaming` went from true to true. A new answer needs one render with `streaming` false before it, as `ask` gives when the last answer has ended.
+- **The answer appears all at once at the end.** Your server gathers the whole answer before it sends anything. Send each piece as it comes, as `start` does in `server/reply.ts`.
+- **Nothing arrives, and the browser's console says 404 for `/api/reply`.** The request did not reach your server. In development, check the proxy in `vite.config.ts` and that your server is running.
+
+## On a server
+
+Your server answers `POST /api/reply` with the function in <Lines example='editor-model-answer-server' file='server/reply.ts' mark='route' />. It takes a web `Request` and gives back a `Response` whose body is a stream, so any server that hands you a web request runs it as it is. It sends the text back as it comes, never the whole answer at once. Swap `streamReply`, in <Lines example='editor-model-answer-server' file='server/model-reply.ts' mark='stream' />, for your model's text stream, and ask the model for Mermaid.
+
+<Example name='editor-model-answer-server' />
+
+## In Next.js
+
+The route file answers `/api/reply` with the same function, in <Lines example='editor-model-answer-next' file='src/app/api/reply/route.ts' mark='route' />, so there is no proxy to set. The page at `/edit` shows `App`.
+
+<Example name='editor-model-answer-next' />
+
+`src/answer-editor.tsx` and `src/answer-bar.tsx` stay as they are. Their first line, `'use client'`, is what lets Next.js run them in the browser.
+
+## Options
+
+- **Keep what grew.** `settle='keep'` leaves the stages where they grew when the answer ends, so nothing moves after the last piece. The default, `'fresh'`, lays out once more what was written and nobody placed.
+- **Ask for more of the same diagram.** Send the model the diagram on the canvas, written with `toMermaid` from `@drawsmith/core/mermaid/write`, and pass `extend={{ names }}` with the names `toMermaid` gave. What the answer repeats is matched to what is there and left alone, and only the rest is added and joined to it. Without `extend`, a second answer is a diagram of its own, beside the first.
+- **JSON in place of Mermaid.** A `source` that starts with `{` is read as a document written as JSON, each stage written once it is whole.
+- **Text of your own.** `read` takes a reader of yours, such as a [diagram kind's](/docs/guides/kind-text) `read`, in place of Mermaid.
+- **A stopped request.** Pass `source={null}` when the request fails. The writing ends where it is, as Stop ends it.
+- **A key that stops it.** Bind a key to the action `stopStreaming` in `bindings` ([Keyboard shortcuts](/docs/guides/shortcuts)).
+- **The ready-made editor.** `Editor` takes the same `source`, `streaming`, `settle`, `extend`, `onStreamingEnd` and `onStopStreaming`, and shows a bar over the canvas with the count, a Show button and Stop while an answer arrives.
+
+## What this does not do
+
+- It does not call a model. The text comes from your code, and `server/reply.ts` is where you call your model.
+- It does not save the answer. It is part of the document, so `onChange` hears it as any other change ([Save and load a diagram](/docs/guides/save-and-load)).
+- Timelines, journeys and kanban boards are not matched by `extend`. A second answer of one of them lands beside the first, with the warning `extend-not-matched`.
+
+## You now have
+
+- `src/answer-editor.tsx`, an editor that writes a model's answer in as it arrives.
+- `src/answer-bar.tsx`, the button, the count and Stop.
+- `server/reply.ts`, which sends your model's text on as it comes.
+
+## Reference used
+
+- [`EditorRoot`](/docs/reference/react-edit/editor-root#EditorRoot): `source`, `streaming`, `settle`, `extend`, `read`, `onStreamingEnd` and `onStopStreaming`
+- [`useStreaming`](/docs/reference/react-edit/hooks#useStreaming) and [`useAction`](/docs/reference/react-edit/hooks#useAction)
+- [`StreamState`](/docs/reference/react-edit/more#StreamState) and [`StreamingEndInfo`](/docs/reference/react-edit/hooks#StreamingEndInfo)
+
+## Next
+
+- **Draw the answer without an editor:** [Draw what an AI model writes](/docs/guides/model-output).
+- **Keep it on your server:** [Save and load a diagram](/docs/guides/save-and-load).

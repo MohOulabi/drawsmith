@@ -306,7 +306,12 @@ describe('useElementList and stacks', () => {
     ],
     edges: [],
     groups: [
-      { id: 'board', frame: false, layout: { name: 'stack', axis: 'across' } },
+      {
+        id: 'board',
+        name: 'Board',
+        frame: false,
+        layout: { name: 'stack', axis: 'across' },
+      },
       { id: 'todo', label: 'To do', group: 'board', layout: { name: 'stack' } },
       { id: 'done', label: 'Done', group: 'board', layout: { name: 'stack' } },
     ],
@@ -329,6 +334,21 @@ describe('useElementList and stacks', () => {
     expect(board?.stack).toBe(true);
     expect(board?.children[0]?.stack).toBe(true);
     expect(result.current.items[1]?.stack).toBe(false);
+  });
+
+  it('lists what an unnamed stack that is not drawn holds in its place', () => {
+    const plain = (BOARD.groups ?? []).map(g =>
+      g.id === 'board' ? { ...g, name: undefined } : g
+    );
+    const { wrapper } = withStore({ ...BOARD, groups: plain });
+    const { result } = renderHook(() => useElementList(), { wrapper });
+    // Back to front, as the top level is listed, so a panel showing the
+    // front first reads the columns in turn.
+    expect(shape(result.current.items)).toEqual([
+      ['done', ['x']],
+      ['todo', ['a', 'b', 'c', 'bg']],
+      'loose',
+    ]);
   });
 
   it('moves a member one turn among its stack, never past its ends', () => {

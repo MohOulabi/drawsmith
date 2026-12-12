@@ -3,7 +3,7 @@ import {
   DEFAULT_ICON_LICENSES,
   type IconifyJson,
   IconLicenseError,
-  iconifySet,
+  iconifyIconSet,
 } from './iconify';
 
 function set(
@@ -31,42 +31,42 @@ function set(
   };
 }
 
-describe('iconifySet', () => {
+describe('iconifyIconSet', () => {
   it('rejects a GPL set with a clear message', () => {
-    expect(() => iconifySet(set('GPL-2.0-only'))).toThrow(IconLicenseError);
-    expect(() => iconifySet(set('GPL-2.0-only'))).toThrow(
+    expect(() => iconifyIconSet(set('GPL-2.0-only'))).toThrow(IconLicenseError);
+    expect(() => iconifyIconSet(set('GPL-2.0-only'))).toThrow(
       /licensed GPL-2.0-only, which is not on the allowed list/
     );
   });
 
   it('rejects a set that states no licence, and non-commercial ones', () => {
-    expect(() => iconifySet(set(undefined))).toThrow(
+    expect(() => iconifyIconSet(set(undefined))).toThrow(
       /does not state its licence/
     );
-    expect(() => iconifySet(set('CC-BY-NC-4.0'))).toThrow(IconLicenseError);
-    expect(() => iconifySet(set('CC-BY-SA-4.0'))).toThrow(IconLicenseError);
+    expect(() => iconifyIconSet(set('CC-BY-NC-4.0'))).toThrow(IconLicenseError);
+    expect(() => iconifyIconSet(set('CC-BY-SA-4.0'))).toThrow(IconLicenseError);
   });
 
   it('allows the default licences, and others only when named', () => {
     for (const spdx of DEFAULT_ICON_LICENSES)
-      expect(() => iconifySet(set(spdx))).not.toThrow();
-    expect(() => iconifySet(set('CC-BY-4.0'))).toThrow(IconLicenseError);
+      expect(() => iconifyIconSet(set(spdx))).not.toThrow();
+    expect(() => iconifyIconSet(set('CC-BY-4.0'))).toThrow(IconLicenseError);
     expect(() =>
-      iconifySet(set('CC-BY-4.0'), { licenses: ['CC-BY-4.0'] })
+      iconifyIconSet(set('CC-BY-4.0'), { licenses: ['CC-BY-4.0'] })
     ).not.toThrow();
   });
 
   it('rejects what is not an Iconify set', () => {
-    expect(() => iconifySet({} as IconifyJson)).toThrow(
+    expect(() => iconifyIconSet({} as IconifyJson)).toThrow(
       /Not an Iconify icon set/
     );
     expect(() =>
-      iconifySet({ prefix: '../x', icons: {} } as unknown as IconifyJson)
+      iconifyIconSet({ prefix: '../x', icons: {} } as unknown as IconifyJson)
     ).toThrow(/Not an Iconify icon set/);
   });
 
   it('names icons with the prefix and reads them as paths', () => {
-    const icons = iconifySet(set('MIT'));
+    const icons = iconifyIconSet(set('MIT'));
     expect(icons.has('acme:box')).toBe(true);
     expect(icons.has('box')).toBe(false);
     expect(icons.has('other:box')).toBe(false);
@@ -77,14 +77,14 @@ describe('iconifySet', () => {
   });
 
   it('flips an alias, and stops at a loop', () => {
-    const icons = iconifySet(set('MIT'));
+    const icons = iconifyIconSet(set('MIT'));
     expect(icons.get('acme:arrow-left')?.paths[0]?.d).toBe('M22 12L6 12L10 8');
     expect(icons.has('acme:loop')).toBe(false);
     expect(icons.explain('acme:loop')).toMatch(/loop/);
   });
 
   it('refuses hostile icons and says why', () => {
-    const icons = iconifySet(set('MIT'));
+    const icons = iconifyIconSet(set('MIT'));
     for (const [name, why] of [
       ['evil', 'event handler'],
       ['script', 'script'],
@@ -98,7 +98,7 @@ describe('iconifySet', () => {
   });
 
   it('keeps colours for a multi-colour set', () => {
-    const icons = iconifySet(
+    const icons = iconifyIconSet(
       set('MIT', {
         info: { license: { spdx: 'MIT' }, palette: true },
         icons: {
@@ -120,8 +120,8 @@ describe('what a picker shows for an Iconify set', () => {
     const named = set('MIT', {
       info: { name: 'Acme Icons', license: { spdx: 'MIT' } },
     });
-    expect(iconifySet(named).label).toBe('Acme Icons');
-    expect(iconifySet(named, { label: 'Ours' }).label).toBe('Ours');
-    expect(iconifySet(set('MIT')).label).toBeUndefined();
+    expect(iconifyIconSet(named).label).toBe('Acme Icons');
+    expect(iconifyIconSet(named, { label: 'Ours' }).label).toBe('Ours');
+    expect(iconifyIconSet(set('MIT')).label).toBeUndefined();
   });
 });

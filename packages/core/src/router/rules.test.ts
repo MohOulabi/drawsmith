@@ -145,6 +145,26 @@ describe('ports', () => {
     expect(q1.y).toBeLessThan(0);
   });
 
+  it('cuts the run short on an asked-for side that faces a close neighbour', () => {
+    // b's right side faces c 32 apart, less than the run and the
+    // clearance kept from c: the end still comes in from the right.
+    const input: RouteInput = {
+      obstacles: [box('a', 0, -160), box('b', 0, 0), box('c', 112, -20)],
+      edges: [
+        { id: 'e', from: { id: 'a' }, to: { id: 'b', sides: ['right'] } },
+      ],
+    };
+    const [r] = route(input);
+    expect(r?.failed).toBeUndefined();
+    const pts = (r as RoutedEdge).points;
+    const q0 = pts[pts.length - 1] as Point;
+    const q1 = pts[pts.length - 2] as Point;
+    expect(q0.x).toBe(80);
+    expect(q1.y).toBe(q0.y);
+    expect(q1.x).toBeGreaterThan(80);
+    expect(q1.x).toBeLessThan(112);
+  });
+
   it('ends exactly at a fixed port, which spreading never moves', () => {
     const port = { x: 200, y: 8 };
     const routes = route({

@@ -14,7 +14,7 @@ import type {
   Rect,
   ShapeRegistry,
 } from '@drawsmith/core';
-import { fixedEnd, labelCentre, routingOf } from '@drawsmith/core/routing/edit';
+import { fixedEnd, labelCenter, routingOf } from '@drawsmith/core/routing/edit';
 import {
   isTurned,
   type Rotated,
@@ -204,7 +204,7 @@ export function labeled(
 }
 
 /** `path` with its middle label put where every drawer puts a label set by
- *  hand (`labelCentre`) when `e` sets one (`labelAt`), clear of `nodes`;
+ *  hand (`labelCenter`) when `e` sets one (`labelAt`), clear of `nodes`;
  *  the path as it is otherwise. A carried line keeps its label at the
  *  same fraction of its new length. */
 export function withSetLabel(
@@ -215,7 +215,7 @@ export function withSetLabel(
 ): EdgePath {
   const l = path.label;
   if (e.labelAt === undefined || !l) return path;
-  const c = labelCentre(
+  const c = labelCenter(
     path.points,
     routingOf(doc, e),
     {

@@ -1,6 +1,7 @@
 ---
 title: The command line
 description: Draw diagram files as SVG, PNG and PDF, convert between Mermaid, PlantUML, draw.io and documents, write laid out places back, and draw with your own fonts and shapes, from a terminal or a build step.
+hosts: [server]
 ---
 
 By the end of this page you draw a folder of diagrams as SVG, PNG and PDF, convert files between Mermaid, PlantUML, draw.io and Drawsmith documents, save laid out places into documents, and draw with a font and shapes of your own, all with the `drawsmith` command.
@@ -146,7 +147,7 @@ diagrams/sign-in.puml: error: PlantUML is read by convert: drawsmith convert <fi
 render: 1 file, 0 written, 1 failed.
 ```
 
-`--from` names what every input holds, whatever its name says. `--type state` writes Mermaid of that type. What each format keeps and loses is in [Open and save diagram files](/docs/guides/files#what-each-direction-keeps).
+`--type state` writes Mermaid of that type. What each format keeps and loses is in [Open and save diagram files](/docs/guides/files#what-each-direction-keeps).
 
 ## Write places back
 
@@ -319,6 +320,7 @@ convert: 1 file, 1 written, 0 failed, 1 warning.
 - **Live status in a still picture.** `render --marks marks.json` draws each element in the look its mark has in the theme.
 - **A report for scripts.** `--json` prints one object for the whole run ([Commands and flags](/docs/reference/cli/commands#json)).
 - **Quiet or detailed.** `--quiet` prints only problems, and `--verbose` adds notes and details.
+- **Say what a file holds.** `--from <format>`, on every command, names what every input holds whatever its name says: `mermaid`, `json`, `drawsmith` (a file of pages, as a `.drawsmith` file holds), `drawio` or `plantuml`.
 - **Static files for a variable font.** `font add --instance` writes a static TrueType file per weight beside the module, which PNG needs: resvg draws a variable font at its default weight.
 - **From code.** `run(argv, io, options)` from `@drawsmith/cli` runs a command line without exiting, and takes what a flag cannot, such as rules of your own as functions. `buildFontModule` from `@drawsmith/cli/font` is `font add` from code.
 

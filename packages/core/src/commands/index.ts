@@ -159,7 +159,7 @@ export {
   paste,
 } from './insert';
 export type { LaneSet, MoveLaneArgs } from './lanes';
-export { lanesOf, moveLane } from './lanes';
+export { laneRefusal, lanesOf, moveLane } from './lanes';
 export type { Indexed } from './model';
 /* contextFor, SEQUENTIAL_IDS and unitOf, like autoLayoutRequest, are what
    the editing session reaches through this entry; they are not for hosts,
@@ -179,8 +179,11 @@ export type {
   Ability,
   Answer,
   BoxesById,
+  CanChange,
   CanConnect,
   CanConnectQuestion,
+  ChangeQuestion,
+  ChangeSource,
   ConnectionEnd,
   EditPolicy,
   ExportEvent,
@@ -192,6 +195,7 @@ export type {
   OnImport,
   OnMove,
   OnResize,
+  PolicyLayer,
   ResizeQuestion,
   ResizeSource,
 } from './policy';
@@ -283,7 +287,7 @@ export type { TidySequenceArgs } from './sequence-tidy';
 export { tidySequence } from './sequence-tidy';
 export type {
   GroupArgs,
-  RenameGroupArgs,
+  RelabelGroupArgs,
   ReorderByOneArgs,
   ReorderElementArgs,
   SetFrameArgs,
@@ -295,7 +299,7 @@ export {
   frameSelection,
   group,
   moveGroup,
-  renameGroup,
+  relabelGroup,
   reorderByOne,
   reorderElement,
   sendBackward,

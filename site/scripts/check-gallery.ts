@@ -14,7 +14,9 @@
 // - a whole app of the gallery is built into the site at its address, and
 //   its frame shows it live;
 // - every card's pictures are taken again as `gallery-pictures.ts` takes
-//   them and match the files, so a card always shows its example as it is.
+//   them and match the files, so a card always shows its example as it is;
+// - at 390 wide a whole app's frame stands in with its phone picture,
+//   which looks like the frame once it has loaded.
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -24,9 +26,11 @@ import { GALLERY, GROUPS } from '../gallery/entries.ts';
 import { SITE } from '../lib/site.ts';
 import { CLONE_ONLY } from './check-docs.ts';
 import {
+  PHONE_SCREEN,
   PICTURES,
   pictureDifference,
   pictureFile,
+  pictureSizes,
   takePicture,
 } from './gallery-pictures.ts';
 
@@ -36,6 +40,12 @@ import {
  *  between runs, while an example that draws something else moves many. */
 const PICTURE_SHARE = 1.5;
 const PICTURE_CHANNEL = 40;
+/** How far a whole app's phone picture may be from its frame once
+ *  loaded, drawn in the same place at 390 wide, in percent of pixels
+ *  apart by more than `PICTURE_CHANNEL`: measured at 0.4 in light and 3.4
+ *  in dark, where WebP shifts the faint grid of the dark ground, while
+ *  the card's picture in the same place is 11 to 13 apart. */
+const STAND_IN_SHARE = 6;
 
 const HERE = join(import.meta.dir, '..');
 const OUT = join(HERE, 'out');
@@ -71,9 +81,12 @@ export function checkGalleryBuild(
 ): void {
   const gaps: string[] = [];
   for (const entry of GALLERY) {
-    for (const mode of ['light', 'dark'])
-      if (!existsSync(join(OUT, 'gallery', `${entry.name}-${mode}.webp`)))
-        gaps.push(`${entry.name}: no ${mode} picture`);
+    for (const size of pictureSizes(entry))
+      for (const mode of ['light', 'dark'] as const)
+        if (
+          !existsSync(join(OUT, 'gallery', pictureFile(entry.name, mode, size)))
+        )
+          gaps.push(`${entry.name}: no ${mode} ${size} picture`);
     if (!entry.title.trim()) gaps.push(`${entry.name}: no title`);
     if (!/^[A-Z].*\.$/.test(entry.proves))
       gaps.push(`${entry.name}: no sentence`);
@@ -301,8 +314,8 @@ export async function checkGalleryLive(c: GalleryLiveContext): Promise<void> {
     scale: 1,
     mobile: false,
   });
-  for (const entry of GALLERY.filter(e => e.app)) {
-    for (const path of ['/examples', `/examples/${entry.name}`]) {
+  for (const entry of GALLERY.filter(e => e.app && !e.app.page)) {
+    for (const path of [`/examples/${entry.name}`]) {
       await open(path);
       const live = await c
         .need(
@@ -321,34 +334,133 @@ export async function checkGalleryLive(c: GalleryLiveContext): Promise<void> {
     }
   }
   check(
-    'each whole app of the gallery loads in its frame and draws, on the gallery and on its own page',
+    'each framed app of the gallery loads in its frame and draws on its page',
     frames.length === 0,
     frames.join('; ')
   );
 
+  // At a phone's width a whole app's frame stands in with its phone
+  // picture, which looks like the frame once loaded: the frame inside its
+  // border is pictured with the live page hidden and shown, and the two
+  // agree as a picture taken again agrees with its file, where the card's
+  // picture in the same place is far apart.
+  const standIns: string[] = [];
+  const measured: string[] = [];
+  await browser.setScreen(PHONE_SCREEN);
+  await browser.emulateMedia({ reducedMotion: 'reduce' });
+  for (const entry of GALLERY.filter(e => e.app && !e.app.page))
+    for (const path of [`/examples/${entry.name}`])
+      for (const m of ['light', 'dark'] as const) {
+        await browser.emulateMedia({ colorScheme: m });
+        await open(path);
+        await mode(m);
+        const frame = `.app-frame[data-app="${entry.name}"]`;
+        await browser.evaluate(
+          `(document.querySelector('${frame}').scrollIntoView({ block: 'center' }), true)`
+        );
+        await need(
+          `document.querySelector('${frame}')?.dataset.appState === 'live'`,
+          60_000
+        );
+        const shown = await browser.evaluate<string>(
+          `[...document.querySelectorAll('${frame} .app-frame-picture img')].filter(i => i.offsetParent !== null).map(i => i.complete && i.naturalWidth > 0 ? i.currentSrc.split('/').pop() : 'not loaded').join(' ')`
+        );
+        const want = pictureFile(entry.name, m, 'phone');
+        if (shown !== want)
+          standIns.push(`${path} ${m}: shows ${shown || 'nothing'}`);
+        await browser.evaluate(
+          `(() => { const s = document.createElement('style'); s.textContent = '.app-frame-hint{visibility:hidden!important}'; document.head.append(s); return document.querySelector('${frame} iframe').contentDocument.fonts.ready.then(() => true); })()`
+        );
+        await Bun.sleep(800);
+        const clip = await browser.evaluate<{
+          x: number;
+          y: number;
+          width: number;
+          height: number;
+        }>(
+          `(() => { const b = document.querySelector('${frame} iframe').getBoundingClientRect(); return { x: scrollX + b.x, y: scrollY + b.y, width: b.width, height: b.height }; })()`
+        );
+        const live = await browser.screenshot(clip, 1);
+        // The pictures give way once the frame is live: shown again here.
+        const SHOWN = `${frame} .app-frame-picture{visibility:visible!important}`;
+        const standingIn = async (css: string) => {
+          await browser.evaluate(
+            `(() => { const s = document.createElement('style'); s.id = 'stand-in'; s.textContent = ${JSON.stringify(css)}; document.head.append(s); return Promise.all([...document.querySelectorAll('${frame} .app-frame-picture img')].filter(i => i.offsetParent !== null).map(i => i.decode().catch(() => null))).then(() => true); })()`
+          );
+          await Bun.sleep(300);
+          const png = await browser.screenshot(clip, 1);
+          await browser.evaluate(
+            "(document.getElementById('stand-in').remove(), true)"
+          );
+          return png;
+        };
+        const phone = await standingIn(
+          `${frame} iframe{visibility:hidden} ${SHOWN}`
+        );
+        const card = await standingIn(
+          `${frame} iframe{visibility:hidden} ${SHOWN} ${frame} .app-frame-picture>.app-frame-phone{display:none!important} ${frame} .app-frame-picture>.app-frame-wide{display:block!important}`
+        );
+        const apart = await pictureDifference(
+          browser,
+          phone,
+          live,
+          PICTURE_CHANNEL,
+          'png'
+        );
+        const cardApart = await pictureDifference(
+          browser,
+          card,
+          live,
+          PICTURE_CHANNEL,
+          'png'
+        );
+        measured.push(
+          `${path} ${m} ${apart.toFixed(2)}% (card ${cardApart.toFixed(0)}%)`
+        );
+        if (apart > STAND_IN_SHARE)
+          standIns.push(
+            `${path} ${m}: ${apart.toFixed(2)}% of pixels differ from the loaded frame`
+          );
+      }
+  check(
+    'at 390 wide a whole app stands in with its phone picture, which looks like the frame once loaded',
+    standIns.length === 0,
+    (standIns.length ? standIns : measured).slice(0, 6).join('; ')
+  );
+  await browser.emulateMedia({ colorScheme: null, reducedMotion: null });
+  await browser.setScreen({
+    width: 1440,
+    height: 900,
+    scale: 1,
+    mobile: false,
+  });
+
   // Every card's pictures, taken again, match the files.
   const stale: string[] = [];
+  let count = 0;
   for (const entry of GALLERY)
-    for (const m of ['light', 'dark'] as const) {
-      const file = join(PICTURES, pictureFile(entry.name, m));
-      if (!existsSync(file)) {
-        stale.push(`${entry.name} ${m}: no file`);
-        continue;
-      }
-      const taken = await takePicture(browser, origin, entry, m);
-      const differ = await pictureDifference(
-        browser,
-        taken,
-        readFileSync(file),
-        PICTURE_CHANNEL
-      );
-      if (differ > PICTURE_SHARE)
-        stale.push(
-          `${entry.name} ${m}: ${differ.toFixed(2)}% of pixels differ`
+    for (const size of pictureSizes(entry))
+      for (const m of ['light', 'dark'] as const) {
+        count++;
+        const file = join(PICTURES, pictureFile(entry.name, m, size));
+        if (!existsSync(file)) {
+          stale.push(`${entry.name} ${m} ${size}: no file`);
+          continue;
+        }
+        const taken = await takePicture(browser, origin, entry, m, size);
+        const differ = await pictureDifference(
+          browser,
+          taken,
+          readFileSync(file),
+          PICTURE_CHANNEL
         );
-    }
+        if (differ > PICTURE_SHARE)
+          stale.push(
+            `${entry.name} ${m} ${size}: ${differ.toFixed(2)}% of pixels differ`
+          );
+      }
   check(
-    `every card's pictures match its example as it is now, ${GALLERY.length * 2} pictures (bun scripts/gallery-pictures.ts takes them again)`,
+    `every card's pictures match its example as it is now, ${count} pictures (bun scripts/gallery-pictures.ts takes them again)`,
     stale.length === 0,
     stale.slice(0, 6).join('; ')
   );

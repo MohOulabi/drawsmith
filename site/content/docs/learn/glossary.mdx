@@ -89,21 +89,21 @@ Each word has an address of its own, such as `/docs/learn/glossary#document`, so
 
 ## Your app
 
-<span id='use-client' />**`'use client'`.** The first line of a Next.js file that runs in the browser. A file needs it when it passes a function, such as `onNodeClick`, or calls a hook.
+<span id='use-client' />**`'use client'`.** The first line of a Next.js file that runs in the browser. A file needs it when it passes a function, such as `onNodeClick`, or calls a hook. Vite ignores the line. In the docs, `src/App.tsx` starts with it only when the example's Next.js page renders it, and every other file of an example that passes a function or calls a hook keeps it, so the same file runs in both apps. [The same app in Next.js](/docs/learn/nextjs) says more.
 
 <span id='server-component' />**Server component.** A React component that runs on your server only, such as a Next.js page with no `'use client'`. It can read files and databases and pass what it read down as props.
 
-<span id='route' />**Route.** A file in `app/api` that answers requests to an address, such as `app/api/diagram/route.ts` for `/api/diagram`.
+<span id='route' />**Route.** In Next.js, a file in `app/api` that answers requests to an address, such as `app/api/diagram/route.ts` for `/api/diagram`. In the docs it exports functions from a file under `server/`, which any other server can run as they are.
 
 <span id='connection' />**`connection()`.** A call from `next/server` that tells Next.js to render a page on every request, not once when the app is built.
 
 <span id='prerender' />**Prerender.** Rendering a page once when the app is built, then sending that same page to everyone. Next.js does it to any page that reads no request data.
 
-<span id='optimize-deps' />**`optimizeDeps`.** The part of `vite.config.ts` that says which packages Vite's dev server copies into its cache. [Show a diagram in a Vite app](/docs/learn/vite) says why Drawsmith needs two lines there.
+<span id='optimize-deps' />**`optimizeDeps`.** The part of `vite.config.ts` that says which packages Vite's dev server copies into its cache. [Show a diagram](/docs/learn/show-a-diagram) says why Drawsmith needs two lines there.
 
 <span id='server-external-packages' />**`serverExternalPackages`.** The part of `next.config.ts` that names packages Next.js loads from `node_modules` instead of bundling. The PNG renderer is one, because it is native code.
 
-<span id='stand-in-file' />**A file to replace.** In an example, a file tagged "stand-in" is there so the example runs, and you replace it with your own, such as `lib/diagram-store.ts` with your database.
+<span id='stand-in-file' />**A file to replace.** In an example, a file tagged "stand-in" is there so the example runs, and you replace it with your own, such as `server/diagram-store.ts` with your database.
 
 ## The ready-made editor
 
@@ -144,4 +144,4 @@ Each word has an address of its own, such as `/docs/learn/glossary#document`, so
 
 ## Next
 
-[Roadmap](/docs/roadmap), what is being built now and what is planned.
+[Troubleshooting](/docs/learn/troubleshooting), for when something does not draw as you expect.

@@ -19,6 +19,7 @@ export function Code({
   marks,
   caret = false,
   reply = false,
+  scrolls = false,
   className,
 }: {
   lines: CodeLines;
@@ -33,6 +34,9 @@ export function Code({
   caret?: boolean;
   /** The text is a chat reply: prose, then the code in a fence. */
   reply?: boolean;
+  /** The code is kept to a height and scrolls inside it, so the keys
+   *  can reach it. */
+  scrolls?: boolean;
   className?: string;
 }): React.JSX.Element {
   let number = firstNumber;
@@ -44,6 +48,7 @@ export function Code({
       className={`code${className ? ` ${className}` : ''}`}
       dir='ltr'
       {...(label ? { 'aria-label': label } : {})}
+      {...(scrolls ? { tabIndex: 0 } : {})}
     >
       <code>
         {lines.map((runs, index) => {

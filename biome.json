@@ -16,7 +16,8 @@
       "!corpus/manifest.json",
       "!corpus/json",
       "!packages/export/src/flatten/__golden__",
-      "!site/examples/fonts/lib/fonts"
+      "!site/examples/fonts/src/fonts",
+      "!site/examples/kit-shadcn/src/components/ui"
     ]
   },
   "formatter": {

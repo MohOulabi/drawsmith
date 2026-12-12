@@ -3,7 +3,7 @@
 
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import type { Theme } from '@drawsmith/core/svg';
+import type { Theme } from '@drawsmith/core/theme';
 import { UsageError } from './args';
 
 /**
@@ -32,6 +32,6 @@ export async function readTheme(
     throw new UsageError(
       `The theme ${given} must hold a JSON object of theme overrides, such as {"node": {"fontSize": 16}}.`
     );
-  const { createTheme } = await import('@drawsmith/core/svg');
+  const { createTheme } = await import('@drawsmith/core/theme');
   return createTheme(value);
 }

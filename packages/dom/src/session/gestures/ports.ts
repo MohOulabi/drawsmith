@@ -11,12 +11,12 @@ import {
   type Point,
   type ShapeRegistry,
 } from '@drawsmith/core';
+import { lockedBy } from '@drawsmith/core/document';
 import { lookup } from '@drawsmith/core/edit';
 import {
   contentToPage,
   type Flips,
   isFlipped,
-  lockedBy,
   mirrorWay,
   type Rotated,
   turnedWay,

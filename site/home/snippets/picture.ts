@@ -1,4 +1,5 @@
-import { renderSvg, type Scene, type Theme } from '@drawsmith/core/svg';
+import { renderSvg, type Scene } from '@drawsmith/core/svg';
+import type { Theme } from '@drawsmith/core/theme';
 import { renderPng } from '@drawsmith/export/browser';
 
 export async function pictureOf(

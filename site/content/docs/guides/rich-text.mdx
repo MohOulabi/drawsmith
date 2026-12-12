@@ -1,6 +1,7 @@
 ---
 title: Write rich text in labels
 description: Make part of a label bold, italic, underlined, struck through, coloured, larger, in another font or linked, and know what each export and each file format keeps of it.
+hosts: [react]
 ---
 
 By the end of this page a label in your diagram has a bold word, an italic word and a link inside it, and you know how a person makes the same in the editor.
@@ -21,7 +22,7 @@ By the end of this page a label in your diagram has a bold word, an italic word 
 
 **2. Cut the same text into runs in `labelRuns`.** Each run has its `text` and, beside it, only what looks different from the rest of the label:
 
-```json title="app/order-flow.json"
+```json title="src/order-flow.json"
 {
   "id": "api",
   "label": "Orders API, see the runbook",
@@ -45,11 +46,11 @@ The runs' texts joined are exactly the label. A run may set `fontWeight`, `itali
 
 ## In the editor
 
-A person makes the same looks in the ready-made editor. Below it runs with the text bar on, over a document whose labels already hold runs.
+A person makes the same looks in the ready-made editor. Below it runs with the text bar on, over a document whose labels already hold runs. `src/App.tsx` is the editor from [Add the ready-made editor to your app](/docs/guides/ready-made-editor), in a React app made with Vite, and it opens `src/order-flow.json`.
 
 <Example name='rich-text-editor' />
 
-The one changed prop is <Lines example='rich-text-editor' file='app/editor/diagram-editor.tsx' mark='bar' />. Without it the chords below still work, only the bar is not shown.
+The one changed prop is <Lines example='rich-text-editor' file='src/App.tsx' mark='bar' />. Without it the chords below still work, only the bar is not shown.
 
 Double-click a label and select some of its words. The field shows each look as you type, so the words keep the width and the line breaks they are drawn with. The text is saved with its looks when the field closes.
 

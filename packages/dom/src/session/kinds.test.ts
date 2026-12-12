@@ -4,7 +4,8 @@
    edited by its commands and keys. */
 
 import { type DiagramDoc, defineKind } from '@drawsmith/core';
-import { createDiagramStore, editingOf } from '@drawsmith/core/edit';
+import { editingOf } from '@drawsmith/core/document';
+import { createDiagramStore } from '@drawsmith/core/edit';
 import { describe, expect, it, vi } from 'vitest';
 import {
   EDITED_TIMELINE,

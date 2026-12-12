@@ -30,6 +30,7 @@ import type {
   ShapeRegistry,
   Side,
 } from '@drawsmith/core';
+import { flipOf } from '@drawsmith/core/document';
 import {
   type AddConnectedNodeArgs,
   addConnectedNode,
@@ -42,7 +43,6 @@ import {
 } from '@drawsmith/core/edit';
 import {
   facingSide,
-  flipOf,
   mirroredPath,
   mirrorSide,
   pageToContent,

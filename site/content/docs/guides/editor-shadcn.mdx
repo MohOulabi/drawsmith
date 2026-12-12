@@ -1,0 +1,115 @@
+---
+title: Build an editor with shadcn
+description: A canvas, a toolbar, a menu on each stage and an inspector, drawn with the shadcn components your app already has.
+layer: react
+hosts: [react]
+---
+
+By the end of this page your app has a small diagram editor made of shadcn components: a toolbar with Add, Connect, Delete, Undo and Redo, a menu that opens where you right-click a stage, and an inspector that renames and colours the selected stage. Drawsmith does every change to the diagram. shadcn draws the controls.
+
+These files are an example to copy. Drawsmith installs nothing for the kit, and the look is yours to change.
+
+## Is this the one you want?
+
+- **Use this** when your app is built with shadcn and you want the editor's controls to look and behave like the rest of it.
+- **The same editor with plain buttons** is [Build your own editor](/docs/guides/own-editor), and the menu alone is [Add a right-click menu](/docs/guides/context-menu).
+- **The same editor with Ariakit**, with no Tailwind, is [Build an editor with Ariakit](/docs/guides/editor-ariakit), and with UI SDK is [Build an editor with UI SDK](/docs/guides/editor-uisdk).
+- **A whole editor, ready made,** is [Add the ready-made editor to your app](/docs/guides/ready-made-editor).
+
+## What you need
+
+- A React app made with Vite, with React 19, as [Show a diagram](/docs/learn/show-a-diagram) sets up. Its `src/main.tsx` already loads the diagram's two stylesheets.
+- shadcn set up in that app, on Tailwind CSS 4 with the `@` alias, as shadcn's Vite installation sets up. Then `npx shadcn@latest init` asks for a component library. Keep its first choice, Base UI. Tailwind is shadcn's need, not Drawsmith's.
+
+This page uses shadcn's default base, Base UI. A project set up with Radix (`npx shadcn@latest init -b radix`) gets other files in `components/ui`, and three of your files change with them: the toolbar is Radix's `Toolbar`, `asChild` takes the place of `render`, a menu row runs from `onSelect`, focus goes back from `onCloseAutoFocus`, and the colours are a `ToggleGroup` with `type='single'` and one value in place of a list.
+
+## Install
+
+The Drawsmith packages:
+
+```npm
+npm install @drawsmith/react @drawsmith/core
+```
+
+Then the shadcn components the editor uses. The command writes them into `src/components/ui`:
+
+```npm
+npx shadcn@latest add button input label dropdown-menu toggle-group
+```
+
+shadcn has no toolbar. The toolbar here is Base UI's own `Toolbar`, from the `@base-ui/react` package the command above has already installed.
+
+## The example
+
+<Example name='kit-shadcn' />
+
+Your files are the first six. `src/App.tsx` puts the parts inside `EditorRoot`. `toolbar.tsx`, `node-menu.tsx` and `inspector.tsx` draw them with shadcn. `editor-parts.ts` holds everything they ask of the diagram, in three hooks of your own, so the three files hold only what shadcn changes. The [Ariakit page](/docs/guides/editor-ariakit) uses the same `editor-parts.ts`, word for word. `order-flow.json` is the diagram it opens with.
+
+The last six files are shadcn's, as `npx shadcn add` writes them, with one change: the import between two of them is made relative here, where your copy has `@/components/ui/toggle`. In your app, use the files the command wrote.
+
+## Steps
+
+**1. Keep every part inside `EditorRoot`.** `EditorRoot` holds the diagram, what is selected and the undo history, and every hook reads the `EditorRoot` above it. The toolbar, the canvas, the menu and the inspector sit inside it, in <Lines example='kit-shadcn' file='src/App.tsx' mark='root' />. The `kit-shadcn` class only keeps shadcn's colours to this example on the docs page. Your app can leave it out.
+
+**2. Gather what the toolbar can do.** `useToolbarActions` turns Drawsmith's hooks into five actions, each with its words, whether it can run now and what it runs, in <Lines example='kit-shadcn' file='src/editor/editor-parts.ts' mark='toolbar' />. `usePlace` adds a stage, `useHistory` undoes and redoes, and `useCommand` gives Delete and Connect, each knowing when it would change nothing.
+
+**3. Draw the toolbar.** Base UI's `Toolbar` gives the keys: Tab reaches it once, and the arrow keys move along its buttons. `render` draws each of its buttons as shadcn's `Button`, in <Lines example='kit-shadcn' file='src/editor/toolbar.tsx' mark='toolbar' />. A button is off while its action cannot run, and the arrow keys still stop on it, so people can read what it is.
+
+**4. Ask for the menu.** `useNodeMenu` listens for a menu with `useContextMenu`, in <Lines example='kit-shadcn' file='src/editor/editor-parts.ts' mark='menu' />. A right click, a long press, the ContextMenu key or Shift+F10 asks for one, and the stage under the pointer is selected first. `at` is where the pointer was, and `actions` are Rename, Duplicate and Delete.
+
+**5. Open shadcn's menu there.** The `DropdownMenu` is open while the canvas asks for a menu, in <Lines example='kit-shadcn' file='src/editor/node-menu.tsx' mark='open' />. shadcn's `DropdownMenuContent` places the menu by its trigger, and there is no button to press here. So the trigger is an empty element fixed where the pointer was, in <Lines example='kit-shadcn' file='src/editor/node-menu.tsx' mark='anchor' />. It is drawn nowhere, takes no Tab stop and nobody presses it.
+
+**6. Put focus where people expect it.** Opened with no trigger pressed, Base UI focuses the menu itself, so the first row is focused by hand, in <Lines example='kit-shadcn' file='src/editor/node-menu.tsx' mark='focus' />. When the menu closes, Base UI would put focus back on the empty trigger. `finalFocus` calls `returnFocus` and tells Base UI to move focus nowhere itself. `returnFocus` puts it on the canvas with `useEditorSession().focus()`, so the arrow keys and Delete work at once. After Rename it goes to the label field instead, with its words selected for typing.
+
+**7. Rename and colour the stage.** `useInspected` gives the selected stage, its colour and the theme's palette, in <Lines example='kit-shadcn' file='src/editor/editor-parts.ts' mark='inspector' />. The label field is a small form drawn with `Input`, `Label` and `Button`, in <Lines example='kit-shadcn' file='src/editor/inspector.tsx' mark='label' />. Its `key` changes with the stage and its label, so React gives it a fresh field when someone selects another stage or renames it on the canvas. The colours are a `ToggleGroup`, one tab stop with the arrow keys inside, in <Lines example='kit-shadcn' file='src/editor/inspector.tsx' mark='colour' />. Base UI keeps the pressed values in a list, so the chosen colour is a list of one. Each change is one step in the undo history.
+
+## The names used
+
+<Signature of='useContextMenu' />
+
+<Signature of='useEditorSession' />
+
+<Signature of='usePlace' />
+
+<Signature of='useCommand' />
+
+<Signature of='useHistory' />
+
+<Signature of='useStyle' />
+
+## What shadcn gave and what you wrote
+
+- **From shadcn:** the look of every control, and the menu's own keys: the arrow keys between rows, Enter to choose one, Escape and a press outside to close it, and focus kept inside while it is open.
+- **From Base UI:** the toolbar and its keys, since shadcn has none.
+- **Written for the editor:** the empty trigger at the pointer, focus on the first row, and focus back on the canvas or in the label field when the menu closes. These are the lines a Base UI menu needs when nothing is pressed to open it.
+- **From Drawsmith:** every change to the diagram, whether each action can run now, the menu's place and the selection it acts on, and the undo history.
+
+## Check it works
+
+1. Start your app with `npm run dev` and open the address it prints. You see the order flow, with the toolbar above it and "Select one stage to change it." below.
+2. Press **Add**. A stage called New stage appears with its text field open. Type a name and press Enter.
+3. Right-click Card payment. The menu opens at the pointer, with Rename focused. Press Escape. The menu closes and the canvas has focus, so the arrow keys move the selection.
+4. Right-click Card payment again and choose **Rename**. The label field below the canvas takes focus with the name selected. Type a new one and press Enter. The stage is drawn with it.
+5. Pick a colour, then press **Undo** twice. The colour goes, then the old name comes back.
+6. Press Shift and Tab from the canvas. Focus moves to the toolbar. The arrow keys move along it, and Tab goes straight back to the canvas.
+
+## If it does not work
+
+- **The build says it cannot find `@/components/ui/button`.** shadcn's `@` alias is not set up in `vite.config.ts` and `tsconfig.json`. Run `npx shadcn@latest init` again, or import the files by relative path as this example does.
+- **The buttons and the menu have no colours or borders.** Tailwind is not building the classes. Check that `src/index.css` starts with `@import "tailwindcss"` and that `src/main.tsx` loads it.
+- **The menu opens in the top left corner of the page.** The trigger is not fixed where the pointer was. Check the `style` on the `span` in `node-menu.tsx`.
+- **The browser's own menu opens over the canvas.** `NodeMenu` is outside `EditorRoot`, or not on the page. The canvas keeps the browser's menu shut only while a component inside `EditorRoot` uses `useContextMenu`.
+- **After Escape, the arrow keys scroll the page.** Focus went to the empty trigger. Check that `finalFocus` calls `returnFocus` and then returns `false`.
+
+## What this does not do
+
+- It has no menu for a line or for empty canvas. The menu shows the same three rows wherever it opens, and each row is off where it would change nothing.
+- The colours are the theme's palette. A colour picker of your own can pass any hex colour to `setStyle`.
+
+## Next
+
+- **The same editor with Ariakit:** [Build an editor with Ariakit](/docs/guides/editor-ariakit).
+- **The same editor with UI SDK:** [Build an editor with UI SDK](/docs/guides/editor-uisdk).
+- **More rows for the menu:** [Add a right-click menu](/docs/guides/context-menu).
+- **Keyboard shortcuts for your buttons:** [Keyboard shortcuts](/docs/guides/shortcuts).
+- **Save every change:** [Save and load a diagram](/docs/guides/save-and-load).

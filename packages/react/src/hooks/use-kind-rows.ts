@@ -19,6 +19,7 @@ import type {
   KindSize,
   KindUnit,
 } from '@drawsmith/core';
+import { lockedBy } from '@drawsmith/core/document';
 import {
   abilitiesOf,
   kindCommandName,
@@ -27,7 +28,6 @@ import {
   type StoreState,
 } from '@drawsmith/core/edit';
 import { mindMap, sequence } from '@drawsmith/core/kinds';
-import { lockedBy } from '@drawsmith/core/svg';
 import {
   kindWord,
   type Labels,

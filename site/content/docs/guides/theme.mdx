@@ -1,9 +1,12 @@
 ---
 title: Colours, dark mode and your brand
 description: Give every diagram your brand's colours in light and dark from one stylesheet, your sizes and corners from one theme, and let one diagram look different from the rest.
+hosts: [react]
 ---
 
 By the end of this page every diagram in your app takes your brand's colours from one stylesheet, in light and dark, with your line weights and corners, and one diagram has a look of its own.
+
+Everything here runs in the browser and needs no server.
 
 ## Is this the one you want?
 
@@ -13,7 +16,8 @@ By the end of this page every diagram in your app takes your brand's colours fro
 
 ## What you need
 
-- The app from [Show a diagram](/docs/learn/show-a-diagram), whose `app/layout.tsx` loads `@drawsmith/core/theme.css` and `fonts.css`.
+- The app from [Show a diagram](/docs/learn/show-a-diagram): a React app made with Vite, whose `src/main.tsx` loads `@drawsmith/core/theme.css` and `fonts.css`.
+- Using Next.js? [The same app in Next.js](/docs/learn/nextjs) shows where its page file and stylesheets go. There `brand.css` is imported in your root layout, after `theme.css`.
 - A light and dark switch that puts the class `dark` on `<html>`, or `data-theme="dark"`, as most do. The page's own switch does it here.
 - Nothing new to install.
 
@@ -21,25 +25,25 @@ By the end of this page every diagram in your app takes your brand's colours fro
 
 <Example name='theme' />
 
-Make the four new files. In `app/layout.tsx` add the marked line. `app/mode-buttons.tsx` stands in for the light and dark switch your app already has.
+Make the two new files, `src/brand.css` and `src/brand-theme.ts`, and change `src/App.tsx` to show the diagrams. In `src/main.tsx` add the marked line. `src/mode-buttons.tsx` stands in for the light and dark switch your app already has.
 
 ## Steps
 
-**1. Write your colours as variables.** A diagram never writes a colour into its drawing. It names variables such as `--drawsmith-surface` for a box's fill and `--drawsmith-edge` for its lines, so your CSS decides every colour. The Harbour brand sets them in <Lines example='theme' file='app/brand.css' mark='harbour' />. Boxes with no colour of their own use the `slate` palette colour, so the brand gives `slate` its five forms: the colour itself for outlines, `-soft` for fills, `-faint` for frames, `-ink` for text in the colour, and `-on` for text on it. [Theme variables](/docs/reference/theme-variables) lists every variable with its default in both modes.
+**1. Write your colours as variables.** A diagram never writes a colour into its drawing. It names variables such as `--drawsmith-surface` for a box's fill and `--drawsmith-edge` for its lines, so your CSS decides every colour. The Harbour brand sets them in <Lines example='theme' file='src/brand.css' mark='harbour' />. Boxes with no colour of their own use the `slate` palette colour, so the brand gives `slate` its five forms: the colour itself for outlines, `-soft` for fills, `-faint` for frames, `-ink` for text in the colour, and `-on` for text on it. [Theme variables](/docs/reference/theme-variables) lists every variable with its default in both modes.
 
-**2. Give the dark colours too.** `theme.css` switches to its dark colours under a `dark` class or `data-theme="dark"` on any ancestor. Your brand does the same with one rule, in <Lines example='theme' file='app/brand.css' mark='harbour-dark' />. Clay is a second brand, written the same way in both modes. If your switch sets `data-theme="dark"` and no class, write `[data-theme='dark']` where these rules say `.dark`.
+**2. Give the dark colours too.** `theme.css` switches to its dark colours under a `dark` class or `data-theme="dark"` on any ancestor. Your brand does the same with one rule, in <Lines example='theme' file='src/brand.css' mark='harbour-dark' />. Clay is a second brand, written the same way in both modes. If your switch sets `data-theme="dark"` and no class, write `[data-theme='dark']` where these rules say `.dark`.
 
-**3. Put your sizes and corners in a theme.** Line widths, font weights and corners change how large each box is, so CSS cannot set them. They go in a theme. `createTheme` takes only what differs from the default and fills in the rest, in <Lines example='theme' file='lib/brand-theme.ts' mark='theme' />. Make a theme once, outside any component. A new theme object lays the diagram out again.
+**3. Put your sizes and corners in a theme.** Line widths, font weights and corners change how large each box is, so CSS cannot set them. They go in a theme. `createTheme` takes only what differs from the default and fills in the rest, in <Lines example='theme' file='src/brand-theme.ts' mark='theme' />. Make a theme once, outside any component. A new theme object lays the diagram out again.
 
-**4. Wrap the diagrams in your brand.** Every diagram inside the element with the brand's class takes its colours, in <Lines example='theme' file='app/brand-diagrams.tsx' mark='wrapper' />. Changing the class changes every diagram inside, with no new layout. A diagram given a theme sets its colours on its own root, the element with `data-drawsmith-theme`, so the variables of the wrapper no longer reach it. That is why each rule in step 1 has a second selector that names that root inside your element.
+**4. Wrap the diagrams in your brand.** Every diagram inside the element with the brand's class takes its colours, in <Lines example='theme' file='src/App.tsx' mark='wrapper' />. Changing the class changes every diagram inside, with no new layout. A diagram given a theme sets its colours on its own root, the element with `data-drawsmith-theme`, so the variables of the wrapper no longer reach it. That is why each rule in step 1 has a second selector that names that root inside your element.
 
-**5. Let one diagram look different.** The refund diagram in <Lines example='theme' file='app/brand-diagrams.tsx' mark='diagrams' /> takes `noticeTheme`, from <Lines example='theme' file='lib/brand-theme.ts' mark='notice' />, with square corners, heavy lines and rose boxes. It still takes the brand's ink and lines from the stylesheet, so it belongs to the same page. Two diagrams with different themes share a page without changing each other.
+**5. Let one diagram look different.** The refund diagram in <Lines example='theme' file='src/App.tsx' mark='diagrams' /> takes `noticeTheme`, from <Lines example='theme' file='src/brand-theme.ts' mark='notice' />, with square corners, heavy lines and rose boxes. It still takes the brand's ink and lines from the stylesheet, so it belongs to the same page. Two diagrams with different themes share a page without changing each other.
 
-**6. Load the stylesheet after the defaults.** Import `brand.css` in your root layout after `theme.css`, in <Lines example='theme' file='app/layout.tsx' mark='brand' />, so every page has your colours.
+**6. Load the stylesheet after the defaults.** Import `brand.css` in `src/main.tsx` after `theme.css`, in <Lines example='theme' file='src/main.tsx' mark='brand' />, so your colours win over the defaults everywhere in the app. `App` and the files it imports load no stylesheet themselves.
 
 ## Check it works
 
-1. Start your app with `npm run dev` and open `/brand`.
+1. Start your app with `npm run dev` and open the address it prints.
 2. You see the order in blue, with round corners and thin lines. The refund has rose boxes with heavy outlines and square corners, joined by lines in the brand's blue.
 3. Press Clay. The order turns to clay colours. The refund keeps its rose boxes and its shapes, and its lines turn clay.
 4. Press Dark. The page turns dark and the diagrams take the brand's dark colours.
@@ -66,7 +70,7 @@ A theme holds colours too, one set for `light` and one for `dark`, such as `crea
 
 ### A colour picker from the theme
 
-`themeSwatches(theme)` from `@drawsmith/core/svg` gives the palette as data, one swatch per key in the theme's order: its `key`, the `name` a person reads (from `paletteNames`, else the key), and for `light` and for `dark` the `color`, its text form `ink` and the ink that reads on it as a fill, `on`. A picker drawn from it shows what the diagram draws in either mode, with no stylesheet read.
+`themeSwatches(theme)` from `@drawsmith/core/theme` gives the palette as data, one swatch per key in the theme's order: its `key`, the `name` a person reads (from `paletteNames`, else the key), and for `light` and for `dark` the `color`, its text form `ink` and the ink that reads on it as a fill, `on`. A picker drawn from it shows what the diagram draws in either mode, with no stylesheet read.
 
 ### A font for the whole diagram
 
@@ -76,9 +80,21 @@ A theme holds colours too, one set for `light` and one for `dark`, such as `crea
 
 A node or a frame takes `style.dash`, the word a line takes, and its outline is drawn in the theme's dash for lines, or a frame's in `frame.dash` when the theme sets one. A frame with `dash: false` is drawn solid whatever the theme says.
 
+### A line label's background
+
+The theme draws a background behind every line label so the line breaks for the words. By default it is the ground the label sits on, and a mode's `labelBackground` gives every label one colour of its own. `createTheme({ edge: { labelBacking: false } })` draws none.
+
+One line can have a background of its own with `style.labelFill`, as a palette name or a hex colour, such as `{ "id": "e1", "from": "a", "to": "b", "label": "paid", "style": { "labelFill": "amber" } }`. It sits behind the line's middle label and the labels at its ends, at the size the theme gives, and it is drawn even when the theme draws no backgrounds. The words take the ink that reads on it, as words on a node's fill do, unless the line gives `textColor`. A palette name follows your brand and the mode. A hex colour stays as written, and one with an alpha, such as `#1e3a8acc`, lets what is behind the label show through. On a faded line the words fade and the background stays whole.
+
+### A fill that fades
+
+A node or a frame can fade from its fill into a second colour with `style.gradient`, and `style.gradientDirection` says which side that colour reaches: `bottom`, the default, `right`, `top` or `left`. A node written as `{ "id": "a", "label": "Sky", "style": { "fill": "sky", "gradient": "violet", "gradientDirection": "right" } }` is sky at the left and violet at the right. Palette names in a gradient follow your brand and the mode, as a fill does. The words take the ink that reads on both colours, unless the node gives `textColor`.
+
 ### Several looks for one diagram
 
 Keep each theme as a constant and pass the one chosen as `theme`. Switching changes sizes too, so the diagram is laid out again and its nodes glide to their new places. The [Themes of your own](/examples/themes) example switches between three.
+
+To see how far a theme goes with shapes, a scene transform and a stylesheet beside it, [Six looks, one library](/examples/looks) draws the same three diagrams in six design languages.
 
 ### Shadows
 
@@ -110,6 +126,13 @@ How each live state looks, such as `running` or `failed`, is part of the theme t
 - An element that says light inside one that says dark is read as dark. Put the mode on `<html>`, once.
 - The default colours read at 4.5 to 1 in both modes. Colours you choose are yours to check, as [Keyboard, touch and screen readers](/docs/guides/accessibility) explains.
 - Mermaid has no shadows, so writing a diagram as Mermaid leaves `style.shadow` out and says so. A line casts no shadow.
+- Mermaid has no gradients, so writing a diagram as Mermaid leaves `style.gradient` out and says so, and keeps the fill. A draw.io file keeps it as its own gradient colour.
+- Mermaid has no background for a line's labels, so writing a diagram as Mermaid leaves `style.labelFill` out and says so. A draw.io file keeps it as the label background colour, written solid, since draw.io has no opacity for it.
+
+## You now have
+
+- `src/brand.css`, your brand's colours in light and dark, for every diagram inside the brand's class.
+- `src/brand-theme.ts`, your line weights and corners, and a second look for the diagram that warns.
 
 ## Reference used
 

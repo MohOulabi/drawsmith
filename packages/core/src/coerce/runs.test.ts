@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { LIMITS } from '../model/constants';
-import { normalRuns, refitRuns, runsText } from '../model/runs';
+import { normalRuns, refitRuns, runsCover, runsText } from '../model/runs';
 import type { DiagramDoc, TextRun } from '../model/types';
 import { applyOps } from '../ops/apply';
 import { validateDoc } from '../schema/validate';
@@ -184,6 +184,115 @@ describe('a label and its runs', () => {
     const back = coerceDoc(older);
     expect(back.doc).toEqual(doc);
     expect(back.notes.map(n => n.code)).toEqual(['lifted-kept-value']);
+  });
+
+  /** A release from before runs had a size. */
+  const OLDER = { forget: ['run.fontScale'] };
+
+  it.each([
+    [
+      'a run that looks like its element',
+      { fromLabel: 'ab', fromLabelRuns: [{ text: 'ab', fontScale: 2 }] },
+      undefined,
+    ],
+    [
+      'neighbours that look the same',
+      {
+        label: 'ab',
+        labelRuns: [
+          { text: 'a', fontWeight: 700 },
+          { text: 'b', fontWeight: 700, fontScale: 2 },
+        ],
+      },
+      [{ text: 'ab', fontWeight: 700 }],
+    ],
+  ])(
+    'keeps a list with %s whole, gives a valid document and puts it back',
+    (_, fields, drawn) => {
+      const written = {
+        version: 1,
+        nodes: [{ id: 'a' }, { id: 'b' }],
+        edges: [{ id: 'e', from: 'a', to: 'b', ...fields }],
+      };
+      const runsField = Object.keys(fields).find(k =>
+        k.endsWith('Runs')
+      ) as keyof typeof fields;
+      const older = asReader(OLDER, () => coerceDoc(written));
+      const valid = validateDoc(older.doc);
+      expect(valid.ok ? [] : valid.issues).toEqual([]);
+      const edge = older.doc.edges[0] as unknown as Record<string, unknown>;
+      // The document's own copy is in its one form, the kept one as written.
+      expect(edge[runsField]).toEqual(drawn);
+      expect(edge.meta).toEqual({
+        $drawsmith: { [runsField]: fields[runsField] },
+      });
+      expect(asReader(OLDER, () => coerceDoc(older.doc)).notes).toEqual([]);
+      const back = coerceDoc(older.doc);
+      expect(back.doc).toEqual(written);
+      expect(back.notes.map(n => n.code)).toEqual(['lifted-kept-value']);
+    }
+  );
+
+  it('reads kept runs character by character, whatever their form', () => {
+    const kept = [
+      { text: 'e', italic: true },
+      { text: '\u0301', italic: true, fontScale: 2 },
+      { text: 'x' },
+    ];
+    expect(
+      runsCover(
+        kept,
+        [{ text: 'e\u0301', italic: true }, { text: 'x' }],
+        'e\u0301x'
+      )
+    ).toBe(true);
+    expect(runsCover(kept, undefined, 'e\u0301x')).toBe(true);
+    expect(
+      runsCover(kept, [{ text: 'e\u0301x', italic: true }], 'e\u0301x')
+    ).toBe(false);
+    expect(runsCover(kept, undefined, 'ex')).toBe(false);
+  });
+
+  it('does not put back kept runs the label no longer spells, or runs removed since', () => {
+    const written = {
+      version: 1,
+      nodes: [{ id: 'a' }, { id: 'b' }],
+      edges: [
+        {
+          id: 'e',
+          from: 'a',
+          to: 'b',
+          label: 'ab',
+          labelRuns: [
+            { text: 'a', italic: true },
+            { text: 'b', fontScale: 2 },
+          ],
+        },
+      ],
+    };
+    const older = asReader(OLDER, () => coerceDoc(written)).doc;
+    const later = (ops: unknown[]) => {
+      const r = asReader(OLDER, () => applyOps(older, ops as never));
+      if (!r.ok) throw new Error('refused');
+      return coerceDoc(JSON.parse(JSON.stringify(r.doc)));
+    };
+    const relabelled = later([
+      { op: 'update', id: 'e', set: { label: 'abc' } },
+    ]);
+    expect(relabelled.doc.edges[0]?.labelRuns).toEqual([
+      { text: 'a', italic: true },
+      { text: 'bc' },
+    ]);
+    expect(relabelled.notes.map(n => n.code)).toEqual(['dropped-kept-value']);
+    // Runs removed by an update take the copy kept beside them.
+    const back = later([{ op: 'update', id: 'e', unset: ['labelRuns'] }]);
+    expect(back.doc.edges[0]).toEqual({
+      id: 'e',
+      from: 'a',
+      to: 'b',
+      label: 'ab',
+    });
+    expect(back.notes).toEqual([]);
   });
 });
 

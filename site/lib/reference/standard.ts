@@ -66,9 +66,10 @@ export const REBUILT_SECTIONS: readonly RebuiltSection[] = [
     ],
   },
   // The Learn area, by its groups in the sidebar. A page with no live
-  // result of its own (the choice between the two editors, the help
-  // pages) is listed with the examples, as the reference's pages above
-  // are, so it is held to its names and not to a live result.
+  // result of its own (the choice between the two editors, the page on
+  // the same app in Next.js, the help pages) is listed with the
+  // examples, as the reference's pages above are, so it is held to its
+  // names and not to a live result.
   {
     name: 'Learn: the path',
     section: '/docs/learn/the-path',
@@ -79,10 +80,9 @@ export const REBUILT_SECTIONS: readonly RebuiltSection[] = [
       '/docs/learn/edit',
       '/docs/learn/save-to-your-server',
       '/docs/learn/export',
-      '/docs/learn/vite',
     ],
     reference: [],
-    examples: ['/docs/learn/ready-made-editor'],
+    examples: ['/docs/learn/ready-made-editor', '/docs/learn/nextjs'],
   },
   // What can you rely on is not listed: the promise it includes names
   // the Mermaid reader's own types, which have no entry.
@@ -178,8 +178,10 @@ export const REBUILT_SECTIONS: readonly RebuiltSection[] = [
       '/docs/guides/translate',
       '/docs/guides/context-menu',
       '/docs/guides/floating',
+      '/docs/guides/canvas-overlays',
       '/docs/guides/extensions',
       '/docs/guides/change-in-code',
+      '/docs/guides/editor-model-answer',
       '/docs/guides/check',
       '/docs/guides/no-react',
     ],

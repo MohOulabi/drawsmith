@@ -2,8 +2,8 @@
 
 import { coerceDoc } from '@drawsmith/core';
 import { useState } from 'react';
-import { DiagramEditor } from './save-and-load/app/diagrams/[id]/diagram-editor';
-import doc from './save-and-load/lib/order-flow.json';
+import { DiagramEditor } from './save-and-load/src/diagram-editor';
+import doc from './save-and-load/src/order-flow.json';
 
 const initialDoc = coerceDoc(doc).doc;
 

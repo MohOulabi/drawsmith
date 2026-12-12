@@ -9,6 +9,9 @@
 // - nothing moves when the page hydrates (no layout shift);
 // - the server-drawn page lays nothing out again in the browser, and the
 //   browser-drawn page lays out in a worker;
+// - the editing canvas, rendered on the server in a client component,
+//   hydrates with no warning and no jump, and a node can be selected and
+//   moved with an arrow key, in Chrome and in WebKit;
 // - pan and zoom work after hydration, the keyboard walks the nodes in
 //   reading order, and axe finds no violations, in light and dark;
 // - a route sends a PNG and a PDF as they come back, a page writes a PDF,
@@ -21,7 +24,7 @@
 // Chrome is found at CHROME_PATH or the standard paths; without it the check
 // skips and says so. `--dev` runs against `next dev` instead of a build;
 // `--webpack` builds with webpack in place of Turbopack; `--shots <dir>`
-// keeps screenshots there.
+// keeps screenshots there; `--port <n>` serves on another port than 3143.
 //
 //   bun run check            (from examples/next-app)
 
@@ -39,7 +42,7 @@ import { Cdp, findChrome, needOf, waitInPage } from '@drawsmith/checks/chrome';
 import { argument } from '@drawsmith/checks/command-line';
 
 const HERE = join(import.meta.dir, '..');
-const PORT = 3143;
+const PORT = Number(argument('port') ?? 3143);
 const ORIGIN = `http://localhost:${PORT}`;
 const DEV = process.argv.includes('--dev');
 const WEBPACK = process.argv.includes('--webpack');
@@ -89,7 +92,7 @@ const WATCH_GROUNDS = `window.__grounds = [];
 
 /** The ground the Markdown plugin's drawing gives itself. */
 const FENCE_GROUND =
-  "getComputedStyle(document.querySelector('figure.drawsmith svg')).getPropertyValue('--drawsmith-bg').trim()";
+  "getComputedStyle(document.querySelector('figure.drawsmith svg')).getPropertyValue('--drawsmith-background').trim()";
 
 /** A ground a reader sees as dark: rgb() or a hex colour. */
 const darkGround = (c: string | undefined) =>
@@ -97,6 +100,55 @@ const darkGround = (c: string | undefined) =>
   (c.startsWith('#')
     ? Number.parseInt(c.slice(1, 3), 16)
     : Number(/\d+/.exec(c)?.[0] ?? 255)) < 80;
+
+/** Whether `id` alone moved, to the right and not up or down, between two
+ *  readings of the nodes' places. */
+/**
+ * The three editing canvases' heights as a browser without
+ * `contain-intrinsic-height` (Safari before 17) draws them: each canvas's
+ * own height sheet is read the other way round for a moment, then the
+ * middle one, given no height, is given a larger min-height. Gives the
+ * three heights as drawn, as read the other way, and that one's.
+ */
+const OLD_BROWSER_HEIGHTS = `(() => {
+  const now = [...document.querySelectorAll('.drawsmith-canvas')].map(d => d.getBoundingClientRect().height);
+  const sheets = [...document.querySelectorAll('style[data-drawsmith-unsized]')];
+  const kept = sheets.map(s => s.textContent);
+  for (const s of sheets)
+    s.textContent = s.textContent
+      .replace('@supports not (contain-intrinsic-height:1px)', '@supports (display:block)')
+      .replace('@supports (contain-intrinsic-height:1px)', '@supports not (display:block)');
+  const canvases = [...document.querySelectorAll('.drawsmith-canvas')];
+  const heights = canvases.map(d => d.getBoundingClientRect().height);
+  canvases[1].style.minHeight = '700px';
+  const floor = canvases[1].getBoundingClientRect().height;
+  canvases[1].style.minHeight = '';
+  sheets.forEach((s, i) => { s.textContent = kept[i]; });
+  return { now, heights, floor };
+})()`;
+
+type OldHeights = { now: number[]; heights: number[]; floor: number };
+
+/** Whether the canvases read as an older browser reads them hold the
+ *  heights a newer one gives them. */
+const oldBrowserHolds = (r: OldHeights) =>
+  r.heights.length === 3 &&
+  r.heights.every((h, i) => h === r.now[i]) &&
+  r.heights[1] === 480 &&
+  r.heights[2] === 480 &&
+  r.floor === 700;
+
+const movedRight = (
+  before: [string, number, number][],
+  after: [string, number, number][],
+  id: string
+) =>
+  before.length === after.length &&
+  before.every(([n, x, y], i) => {
+    const [m, x2, y2] = after[i] ?? [];
+    if (m !== n) return false;
+    return n === id ? (x2 ?? 0) > x && y2 === y : x2 === x && y2 === y;
+  });
 
 if (!DEV) {
   const build = Bun.spawnSync(
@@ -598,6 +650,91 @@ try {
   await shot('03-client');
   await axe('/client');
 
+  // The editing canvas, rendered on the server in a client component: an
+  // empty box of the size it will have, which draws once it is live.
+  console.log('\n/edit (the editing canvas, hydrated)');
+  const editHtml = await (await fetch(`${ORIGIN}/edit`)).text();
+  check(
+    'the HTML has the three canvases, empty and still loading',
+    (editHtml.match(/class="drawsmith-canvas/g) ?? []).length === 3 &&
+      (editHtml.match(/data-drawsmith-status="loading"/g) ?? []).length === 3
+  );
+  const canvasBoxes = () =>
+    evaluate<Box[]>(
+      `[...document.querySelectorAll('.drawsmith-canvas')].map(d => { const r = d.getBoundingClientRect(); return { x: r.x, y: r.y + scrollY, w: r.width, h: r.height }; })`
+    );
+  await open('/edit', false);
+  const emptyCanvases = await canvasBoxes();
+  check(
+    'without script each canvas has the size it will have',
+    emptyCanvases.length === 3 && emptyCanvases.every(b => b.h >= 400),
+    emptyCanvases.map(b => `${b.w} by ${b.h}`).join(', ')
+  );
+  check(
+    'one given no height, or only a smaller min-height, is 480 pixels tall',
+    emptyCanvases[1]?.h === 480 && emptyCanvases[2]?.h === 480,
+    emptyCanvases.map(b => String(b.h)).join(', ')
+  );
+  const oldEmpty = await evaluate<OldHeights>(OLD_BROWSER_HEIGHTS);
+  check(
+    'without contain-intrinsic-height (Safari before 17) they keep those heights, and a larger min-height wins',
+    oldBrowserHolds(oldEmpty),
+    JSON.stringify(oldEmpty)
+  );
+  errors.length = 0;
+  await open('/edit');
+  check(
+    'every canvas hydrates and draws',
+    await until(
+      "[...document.querySelectorAll('.drawsmith-canvas')].every(d => d.dataset.drawsmithStatus === 'ok' && d.querySelectorAll('[data-drawsmith-kind=node]').length === 3)"
+    )
+  );
+  await Bun.sleep(300);
+  const liveCanvases = await canvasBoxes();
+  check(
+    'nothing moves when they hydrate',
+    sameBoxes(emptyCanvases, liveCanvases),
+    JSON.stringify({ before: emptyCanvases, after: liveCanvases })
+  );
+  const editShift = await evaluate<number>('window.__shift');
+  check('no layout shift', editShift === 0, `CLS ${editShift}`);
+  check(
+    'no console errors or hydration warnings',
+    errors.length === 0,
+    errors.slice(0, 3).join(' | ')
+  );
+  /** Where the first canvas's document has each node. */
+  const places = () =>
+    evaluate<[string, number, number][]>(
+      "JSON.parse(document.querySelector('[data-places=sized]').dataset.value)"
+    );
+  const placedBefore = await places();
+  await evaluate(
+    "document.querySelector('.drawsmith-canvas').scrollIntoView({ block: 'center' })"
+  );
+  await settle();
+  const pay = await evaluate<Box>(
+    `(() => { const r = document.querySelector('.drawsmith-canvas [data-drawsmith-kind=node][data-drawsmith-id=pay]').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`
+  );
+  for (const type of ['mousePressed', 'mouseReleased'])
+    await cdp.send('Input.dispatchMouseEvent', {
+      type,
+      x: pay.x + pay.w / 2,
+      y: pay.y + pay.h / 2,
+      button: 'left',
+      buttons: type === 'mousePressed' ? 1 : 0,
+      clickCount: 1,
+    });
+  await settle();
+  await key('ArrowRight', 'ArrowRight', 39);
+  const placedAfter = await places();
+  check(
+    'a node pressed and moved with an arrow key moves in the document',
+    movedRight(placedBefore, placedAfter, 'pay'),
+    `${JSON.stringify(placedBefore)} -> ${JSON.stringify(placedAfter)}`
+  );
+  await shot('03b-edit');
+
   // The static page.
   console.log('\n/static (no script)');
   const staticHtml = await (await fetch(`${ORIGIN}/static`)).text();
@@ -745,7 +882,7 @@ try {
   );
   // A host's own rule on the diagram, put before theme.css, still wins.
   const hosted = await evaluate<string[]>(
-    `document.head.prepend(Object.assign(document.createElement('style'), { textContent: '.diagram { --drawsmith-bg: rgb(1, 2, 3) }' })); ${GROUNDS}`
+    `document.head.prepend(Object.assign(document.createElement('style'), { textContent: '.diagram { --drawsmith-background: rgb(1, 2, 3) }' })); ${GROUNDS}`
   );
   check(
     "a host's stylesheet setting the variables wins over colors='system'",
@@ -800,7 +937,7 @@ try {
   const { webkit } = await import('playwright-core');
   if (!existsSync(webkit.executablePath()))
     console.log(
-      "skip Playwright's WebKit build not found (from examples/checks, `bunx playwright-core install webkit` fetches it)"
+      "skip Playwright's WebKit build not found (from tools/checks, `bunx playwright-core install webkit` fetches it)"
     );
   else {
     const browser = await webkit.launch();
@@ -838,6 +975,63 @@ try {
         }
         await context.close();
       }
+      // The editing canvas hydrates with no warning and edits.
+      console.log('\n/edit in WebKit');
+      const context = await browser.newContext();
+      const page = await context.newPage();
+      const said: string[] = [];
+      page.on('console', m => {
+        if (m.type() === 'error' || m.type() === 'warning')
+          said.push(`console.${m.type()}: ${m.text()}`);
+      });
+      page.on('pageerror', e => said.push(String(e)));
+      await page.goto(`${ORIGIN}/edit`, { waitUntil: 'load' });
+      await page.waitForFunction(
+        "[...document.querySelectorAll('.drawsmith-canvas')].every(d => d.dataset.drawsmithStatus === 'ok' && d.querySelectorAll('[data-drawsmith-kind=node]').length === 3)"
+      );
+      await page.waitForTimeout(300);
+      check(
+        'the editing canvas hydrates with no console errors or hydration warnings',
+        said.length === 0,
+        said.slice(0, 3).join(' | ')
+      );
+      const heights = await page.evaluate<number[]>(
+        "[...document.querySelectorAll('.drawsmith-canvas')].map(d => d.getBoundingClientRect().height)"
+      );
+      check(
+        'one given no height, or only a smaller min-height, is 480 pixels tall',
+        heights.length === 3 && heights[1] === 480 && heights[2] === 480,
+        heights.join(', ')
+      );
+      const old = await page.evaluate<OldHeights>(OLD_BROWSER_HEIGHTS);
+      check(
+        'without contain-intrinsic-height (Safari before 17) they keep those heights, and a larger min-height wins',
+        oldBrowserHolds(old),
+        JSON.stringify(old)
+      );
+      const read = () =>
+        page.evaluate<[string, number, number][]>(
+          "JSON.parse(document.querySelector('[data-places=sized]').dataset.value)"
+        );
+      const before = await read();
+      const node = page
+        .locator(
+          '.drawsmith-canvas [data-drawsmith-kind=node][data-drawsmith-id=pay]'
+        )
+        .first();
+      await node.scrollIntoViewIfNeeded();
+      const box = await node.boundingBox();
+      if (box)
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await page.keyboard.press('ArrowRight');
+      await page.waitForTimeout(100);
+      const after = await read();
+      check(
+        'a node pressed and moved with an arrow key moves in the document',
+        movedRight(before, after, 'pay'),
+        `${JSON.stringify(before)} -> ${JSON.stringify(after)}`
+      );
+      await context.close();
     } finally {
       await browser.close();
     }

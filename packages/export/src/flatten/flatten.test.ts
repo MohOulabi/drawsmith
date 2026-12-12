@@ -2,7 +2,7 @@ import {
   createTheme,
   DEFAULT_THEME,
   themeVariables,
-} from '@drawsmith/core/svg';
+} from '@drawsmith/core/theme';
 import { describe, expect, it } from 'vitest';
 import { checkFlatSvg } from './check';
 import { flattenSvg } from './flatten';
@@ -46,12 +46,12 @@ describe('variables', () => {
 
   it('lets the SVG override the host and the host override the theme', () => {
     const body =
-      '<path d="M0,0" fill="var(--drawsmith-ink)"/><path d="M0,0" fill="var(--drawsmith-bg)"/>' +
+      '<path d="M0,0" fill="var(--drawsmith-ink)"/><path d="M0,0" fill="var(--drawsmith-background)"/>' +
       '<path d="M0,0" fill="var(--drawsmith-edge)"/>';
     const out = flattenSvg(svg(body, '', '#d{--drawsmith-ink:#111111}'), {
       variables: {
         '--drawsmith-ink': '#222222',
-        '--drawsmith-bg':
+        '--drawsmith-background':
           'color-mix(in srgb, var(--drawsmith-ink) 50%, #ffffff)',
       },
     });
@@ -100,8 +100,8 @@ describe('variables', () => {
 
   it('chooses the dark block of an SVG that follows the page', () => {
     const css =
-      '#d{--drawsmith-bg:#ffffff}@media (prefers-color-scheme:dark){#d{--drawsmith-bg:#000000}}';
-    const body = '<path d="M0,0" fill="var(--drawsmith-bg)"/>';
+      '#d{--drawsmith-background:#ffffff}@media (prefers-color-scheme:dark){#d{--drawsmith-background:#000000}}';
+    const body = '<path d="M0,0" fill="var(--drawsmith-background)"/>';
     expect(flattenSvg(svg(body, '', css))).toContain('fill="#ffffff"');
     expect(flattenSvg(svg(body, '', css), { colors: 'dark' })).toContain(
       'fill="#000000"'
@@ -109,8 +109,9 @@ describe('variables', () => {
   });
 
   it('reads a dark theme chosen by a class on the root', () => {
-    const css = ':root{--drawsmith-bg:#ffffff}.dark{--drawsmith-bg:#000000}';
-    const body = '<path d="M0,0" fill="var(--drawsmith-bg)"/>';
+    const css =
+      ':root{--drawsmith-background:#ffffff}.dark{--drawsmith-background:#000000}';
+    const body = '<path d="M0,0" fill="var(--drawsmith-background)"/>';
     const out = flattenSvg(svg(body, ' class="drawsmith-diagram dark"', css));
     expect(out).toContain('fill="#000000"');
     expect(out).not.toContain('class=');
@@ -327,7 +328,7 @@ describe('right-to-left text', () => {
 
 describe('background', () => {
   const body =
-    '<g class="drawsmith-background" data-drawsmith-kind="background"><path d="M0,0 H100 V50 H0 Z" fill="var(--drawsmith-bg)" stroke="none"/></g>' +
+    '<g data-drawsmith-part="background" data-drawsmith-kind="background"><path d="M0,0 H100 V50 H0 Z" fill="var(--drawsmith-background)" stroke="none"/></g>' +
     '<path d="M1,1" fill="#000000"/>';
 
   it('keeps the drawn background by default', () => {

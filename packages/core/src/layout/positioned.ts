@@ -67,7 +67,8 @@ export function placeAsGiven(
  * the nodes in `boxes`: the group's own bounds when it has all four and
  * does not stack its members (a stack's bounds say only where it stands),
  * or fitted around its members (a turned node by its bounds) with room for
- * its title. Frames are added to
+ * its title, a stack in a document read right to left from its right side
+ * (`Prepared.fromRight`), as `seatStacks` seats it. Frames are added to
  * `boxes` as they are found. Returns the frames that are drawn, in document
  * order; a drawn group with nothing to fit and no bounds gets a note.
  */
@@ -121,10 +122,13 @@ export function fitFrames(
         const y0 = Math.min(...inner.map(q => q.y)) - t;
         const x1 = Math.max(...inner.map(q => q.x + q.w)) + r;
         const y1 = Math.max(...inner.map(q => q.y + q.h)) + b;
+        const w = Math.max(x1 - x0, frameLeast(title, pad));
+        // A stack read from the right keeps its right side where its
+        // members start, and grows to the left for its title.
         box = {
-          x: x0,
+          x: p.fromRight && isStack(g) ? x1 - w : x0,
           y: y0,
-          w: Math.max(x1 - x0, frameLeast(title, pad)),
+          w,
           h: y1 - y0,
         };
       }

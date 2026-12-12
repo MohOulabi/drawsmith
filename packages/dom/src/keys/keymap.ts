@@ -2,8 +2,8 @@
 // extend or trim, and `createKeymap`, which turns the list into the function
 // from a key event to what to do that the session calls.
 
-import type { Kind } from '@drawsmith/core';
-import { type EditingModel, kindCommandName } from '@drawsmith/core/edit';
+import type { EditingModel, Kind } from '@drawsmith/core';
+import { kindCommandName } from '@drawsmith/core/edit';
 import type { EditorAction } from '../session/keymap';
 import {
   chordId,

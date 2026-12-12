@@ -1,6 +1,8 @@
 ---
 title: Add a right-click menu
 description: Open a menu of your own where people right-click the canvas, press and hold, or press Shift+F10, with rows that act on what they chose.
+layer: react
+hosts: [react]
 ---
 
 By the end of this page a right click on your editor's canvas opens your own menu, with Duplicate, Delete and Tidy up acting on what was clicked. Escape or a click anywhere else closes it.
@@ -19,30 +21,30 @@ By the end of this page a right click on your editor's canvas opens your own men
 
 <Example name='context-menu-guide' />
 
-`app/edit/selection-menu.tsx` is new, and `app/edit/order-editor.tsx` puts it inside the `EditorRoot`, in <Lines example='context-menu-guide' file='app/edit/order-editor.tsx' mark='editor' />.
+`src/selection-menu.tsx` is new, and `src/order-editor.tsx` puts it inside the `EditorRoot`, in <Lines example='context-menu-guide' file='src/order-editor.tsx' mark='editor' />.
 
 ## Steps
 
-**1. Listen for the request.** `useContextMenu` gives the menu people asked for, or `null`, and `close`, in <Lines example='context-menu-guide' file='app/edit/selection-menu.tsx' mark='request' />. The editor asks for one on a right click, a long press of a finger, the ContextMenu key or Shift+F10. While a component uses the hook, the browser's own menu stays shut over the canvas.
+**1. Listen for the request.** `useContextMenu` gives the menu people asked for, or `null`, and `close`, in <Lines example='context-menu-guide' file='src/selection-menu.tsx' mark='request' />. The editor asks for one on a right click, a long press of a finger, the ContextMenu key or Shift+F10. While a component uses the hook, the browser's own menu stays shut over the canvas.
 
-**2. Put the menu where it was asked for.** `request.client` is the point on screen, so the menu is placed there with `position: fixed`, in <Lines example='context-menu-guide' file='app/edit/selection-menu.tsx' mark='menu' />. A right click selects what it lands on first, so the menu acts on that. The `key` gives each request a fresh menu.
+**2. Put the menu where it was asked for.** `request.client` is the point on screen, so the menu is placed there with `position: fixed`, in <Lines example='context-menu-guide' file='src/selection-menu.tsx' mark='menu' />. A right click selects what it lands on first, so the menu acts on that. The `key` gives each request a fresh menu.
 
 **3. Let the browser close it.** `popover='auto'` makes it a popover, so a press outside the menu and Escape close it with no code of yours. Its `onToggle` tells the editor with `close()`. A press on the canvas, and the view moving, close it too.
 
-**4. Open it with focus, and close it on a scroll.** `opened` is a ref callback, in <Lines example='context-menu-guide' file='app/edit/selection-menu.tsx' mark='open' />. React calls it when the menu is put on the page. It shows the popover, gives the first row focus, and listens for a scroll, since a fixed menu would stay behind while the page moves. The function it returns runs when the menu goes, and stops listening. That is why the menu needs no `useEffect`.
+**4. Open it with focus, and close it on a scroll.** `opened` is a ref callback, in <Lines example='context-menu-guide' file='src/selection-menu.tsx' mark='open' />. React calls it when the menu is put on the page. It shows the popover, gives the first row focus, and listens for a scroll, since a fixed menu would stay behind while the page moves. The function it returns runs when the menu goes, and stops listening. That is why the menu needs no `useEffect`.
 
-**5. Make each row a command.** `useCommand` gives each row its label and whether it would change anything, in <Lines example='context-menu-guide' file='app/edit/selection-menu.tsx' mark='items' />. A row runs its command and closes the menu.
+**5. Make each row a command.** `useCommand` gives each row its label and whether it would change anything, in <Lines example='context-menu-guide' file='src/selection-menu.tsx' mark='items' />. A row runs its command and closes the menu.
 
 ## Check it works
 
-1. Open `/edit` and right-click Card payment. The menu opens there, with Duplicate first and focused.
+1. Start your app with `npm run dev`, open the address it prints and right-click Card payment. The menu opens there, with Duplicate first and focused.
 2. Choose Duplicate. A copy appears, and the menu closes.
 3. Right-click again and press Escape. It closes. Right-click again and click outside it. It closes.
 4. Click a stage, then press Shift+F10. The menu opens for it.
 
 ## If it does not work
 
-- **The page could not load, or the build stopped, with "useContextMenu was called outside an EditorRoot".** Under `npm run dev` the page says "This page couldn't load", and Next.js shows the message over it and in your terminal. `npm run build` stops with the same message. The menu is rendered outside `EditorRoot`. Put it inside, beside the `Canvas`, as `order-editor.tsx` does.
+- **The page is blank, and the browser's console says "useContextMenu was called outside an EditorRoot".** The menu is rendered outside `EditorRoot`. Put it inside, beside the `Canvas`, as `order-editor.tsx` does.
 
 ## Options
 

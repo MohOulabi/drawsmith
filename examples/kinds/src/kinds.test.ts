@@ -215,7 +215,7 @@ describe('the call flow', () => {
       const drawn = await renderDiagram(doc, { kinds: [callFlow] });
       expect(drawn.status).toBe('ok');
       if (drawn.status !== 'ok') return;
-      const stems = drawn.svg.match(/class="drawsmith-stem"/g) ?? [];
+      const stems = drawn.svg.match(/data-drawsmith-part="stem"/g) ?? [];
       expect(stems).toHaveLength(doc.nodes.length);
     }
   });

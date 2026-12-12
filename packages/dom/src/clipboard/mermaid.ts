@@ -3,6 +3,7 @@
 // headers are recognised here by a pattern; the import itself, and the
 // measuring and layout that place it, are loaded only when one is pasted.
 
+import type { IconSet } from '@drawsmith/core';
 import {
   type DiagramDoc,
   type Geometry,
@@ -13,7 +14,7 @@ import {
   type TextMeasurer,
 } from '@drawsmith/core';
 import type { LayoutWorkerFactory } from '@drawsmith/core/layout';
-import type { IconSet, Theme } from '@drawsmith/core/svg';
+import type { Theme } from '@drawsmith/core/theme';
 import { DEFAULT_LABELS, type Labels } from '../labels';
 import { placedBounds } from './fragment';
 
@@ -138,12 +139,17 @@ export async function layOut(
     }
   | string
 > {
-  const [{ measure, isSeated, hasSeatingRegions }, { layoutDoc }, measurer] =
-    await Promise.all([
-      import('@drawsmith/core/svg'),
-      import('@drawsmith/core/layout'),
-      context.measurer ?? defaultMeasurer(),
-    ]);
+  const [
+    { measure },
+    { isSeated, hasSeatingRegions },
+    { layoutDoc },
+    measurer,
+  ] = await Promise.all([
+    import('@drawsmith/core/svg'),
+    import('@drawsmith/core/document'),
+    import('@drawsmith/core/layout'),
+    context.measurer ?? defaultMeasurer(),
+  ]);
   const options = { shapes: shapeRegistry(), ...context, measurer };
   const laid = await layoutDoc(doc, measure(doc, options).sizes, options);
   if (!laid.ok)

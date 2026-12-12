@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { DIAGRAM_KINDS } from '../model/constants';
+import { BUILTIN_KINDS } from '../model/constants';
 import { here, listFiles, readText } from './test-files';
 import { OBJECT_TYPES } from './test-keys';
 import { validateDoc } from './validate';
@@ -66,7 +66,7 @@ describe('valid fixtures', () => {
 
   it('cover every diagram kind', () => {
     const kinds = new Set(docs.map(([, d]) => d.kind));
-    for (const kind of DIAGRAM_KINDS) expect(kinds).toContain(kind);
+    for (const kind of BUILTIN_KINDS) expect(kinds).toContain(kind);
   });
 
   it('together use every field of the schema', () => {

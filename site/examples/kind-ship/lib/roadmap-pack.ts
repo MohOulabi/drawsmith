@@ -1,4 +1,4 @@
-import type { Pack } from '@drawsmith/core/svg';
+import type { Pack } from '@drawsmith/core';
 import { roadmap } from './roadmap';
 
 /** The roadmap as one pack: what an app, a server and the command line

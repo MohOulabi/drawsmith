@@ -4,6 +4,7 @@
  */
 import {
   DRAWIO_HEADS,
+  DRAWIO_JUMPS,
   DRAWIO_ROUTINGS,
   DRAWIO_SHAPES,
   type DrawioShapeRow,
@@ -65,5 +66,19 @@ export function routingsTable(): string {
         `| \`${r.drawio}\` | \`${r.routing}\` | ${r.fit === 'exact' ? 'exact' : 'nearest'} |`
     ),
     '| any of them with `curved=1` | `curved` | exact |',
+  ].join('\n');
+}
+
+/** The line jump table, as the guide has it. */
+export function jumpsTable(): string {
+  return [
+    '| draw.io `jumpStyle` | Jumps | Fit |',
+    '| --- | --- | --- |',
+    '| absent | none | exact |',
+    ...DRAWIO_JUMPS.map(
+      r =>
+        `| \`${r.drawio}\` | \`${r.jumps}\` | ${r.fit === 'exact' ? 'exact' : 'nearest'} |`
+    ),
+    '| any other | `arc` | nearest |',
   ].join('\n');
 }

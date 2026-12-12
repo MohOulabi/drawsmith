@@ -6,7 +6,7 @@
 // loads only JSON and Mermaid, and only once the page needs it.
 
 import type { HighlighterCore, LanguageInput } from 'shiki/core';
-import { GALLEY_CODE, LAMPBLACK_CODE } from '~/lib/code-theme';
+import { CODE_TIME_LIMIT, GALLEY_CODE, LAMPBLACK_CODE } from '~/lib/code-theme';
 import { MERMAID_GRAMMAR } from '~/lib/mermaid-grammar';
 
 /** The languages the home page shows code in. */
@@ -131,6 +131,7 @@ export function tokensOf(
     lang: LANG_NAMES[lang],
     themes: { light: 'galley', dark: 'lampblack' },
     defaultColor: false,
+    tokenizeTimeLimit: CODE_TIME_LIMIT,
   });
   return tokens.map(line =>
     line.map(token => {

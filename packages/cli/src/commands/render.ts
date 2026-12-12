@@ -95,7 +95,7 @@ function drawingOf(
 interface Tools {
   encode: Encoder;
   fallbackFonts: (string | Uint8Array)[];
-  theme: import('@drawsmith/core/svg').Theme | undefined;
+  theme: import('@drawsmith/core/theme').Theme | undefined;
   marks: Context['options']['marks'];
   prepareRender: typeof import('@drawsmith/core/render').prepareRender;
   writePrepared: typeof import('@drawsmith/core/render').writePrepared;
@@ -110,13 +110,13 @@ async function renderOne(
   base: string | undefined
 ): Promise<FileReport> {
   const { prepareRender, writePrepared, theme, marks } = tools;
-  const source = await readSource(input, ctx.io);
+  const source = await readSource(input, ctx.io, options.from);
   if (!source.ok) return source.report;
   let given: string | Record<string, unknown> = source.text;
   let locate:
     | ((path: string) => { line: number; column: number } | undefined)
     | undefined;
-  if (source.kind === 'json' || source.kind === 'file') {
+  if (source.kind === 'json' || source.kind === 'drawsmith') {
     const json = readJson(source.text);
     if (!json.ok) return failed(input, [json.problem]);
     if (
@@ -134,7 +134,7 @@ async function renderOne(
       ]);
     const pages = await readPages(
       json.value,
-      source.kind === 'file',
+      source.kind === 'drawsmith',
       json.locate
     );
     if (pages)
@@ -175,7 +175,7 @@ async function renderOne(
       result = { ...rest, svg: writePrepared(prepared, write) };
     } else {
       const first = await prepareRender(given, {
-        format: source.kind === 'file' ? 'json' : source.kind,
+        format: source.kind === 'drawsmith' ? 'json' : source.kind,
         ...write,
         ...(options.direction ? { direction: options.direction } : {}),
         ...drawingOf(ctx.options),

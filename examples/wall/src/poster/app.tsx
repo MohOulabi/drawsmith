@@ -1,5 +1,5 @@
 import type { PaletteKey } from '@drawsmith/core';
-import { type Theme, themeSwatches } from '@drawsmith/core/svg';
+import { type Theme, themeSwatches } from '@drawsmith/core/theme';
 import { Diagram } from '@drawsmith/react';
 import * as React from 'react';
 import { CARDS, type Card, type Lang } from '../wall/cards';
@@ -184,12 +184,12 @@ export function Poster(): React.JSX.Element {
               <span>{POSTER.look[lang]}</span>
               <select
                 value={look}
-                onChange={event =>
-                  setChoice(c => ({
-                    ...c,
-                    look: lookOf(event.currentTarget.value).id,
-                  }))
-                }
+                onChange={event => {
+                  // Read now: the element is gone from the event by the
+                  // time the state is worked out.
+                  const picked = lookOf(event.currentTarget.value).id;
+                  setChoice(c => ({ ...c, look: picked }));
+                }}
               >
                 {LOOKS.map(l => (
                   <option key={l.id} value={l.id}>

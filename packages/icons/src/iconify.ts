@@ -68,7 +68,7 @@ export const DEFAULT_ICON_LICENSES: readonly string[] = [
   'Unlicense',
 ];
 
-/** Options for `iconifySet`. */
+/** Options for `iconifyIconSet`. */
 export interface IconifyOptions {
   /** SPDX identifiers of the licences allowed. Absent:
    *  `DEFAULT_ICON_LICENSES`. */
@@ -129,9 +129,9 @@ function finite(v: unknown, fallback: number): number {
  * an `Error` when the value is not an Iconify set.
  *
  *   import mdi from '@iconify-json/mdi/icons.json';
- *   const icons = iconifySet(mdi);              // `mdi:server` and so on
+ *   const icons = iconifyIconSet(mdi);              // `mdi:server` and so on
  */
-export function iconifySet(
+export function iconifyIconSet(
   json: IconifyJson,
   options: IconifyOptions = {}
 ): HostIconSet {

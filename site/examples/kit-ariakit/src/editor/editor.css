@@ -1,0 +1,127 @@
+/* The editor's look. Every rule starts with .kit-ariakit, the class on
+   the editor's root, so nothing else in the app changes. Change any of
+   it: Ariakit brings behaviour and no look. */
+.kit-ariakit {
+  --kit-ink: CanvasText;
+  --kit-ground: Canvas;
+  --kit-rule: color-mix(in srgb, CanvasText 20%, transparent);
+  --kit-wash: color-mix(in srgb, CanvasText 8%, transparent);
+  --kit-focus: #2563eb;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--kit-ink);
+  font:
+    14px / 1.4 system-ui,
+    sans-serif;
+}
+
+.kit-ariakit .kit-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.kit-ariakit .kit-button {
+  padding: 4px 10px;
+  border: 1px solid var(--kit-rule);
+  border-radius: 6px;
+  background: var(--kit-ground);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.kit-ariakit .kit-button:hover:not([aria-disabled='true'], :disabled) {
+  background: var(--kit-wash);
+}
+.kit-ariakit .kit-button:is([aria-disabled='true'], :disabled) {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.kit-ariakit :focus-visible,
+.kit-ariakit [data-focus-visible] {
+  outline: 2px solid var(--kit-focus);
+  outline-offset: 2px;
+}
+
+.kit-ariakit .kit-canvas {
+  border: 1px solid var(--kit-rule);
+  border-radius: 8px;
+}
+
+.kit-ariakit .kit-inspector {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 16px;
+}
+.kit-ariakit .kit-field {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+}
+.kit-ariakit .kit-field label {
+  display: grid;
+  gap: 4px;
+}
+.kit-ariakit .kit-input {
+  padding: 4px 8px;
+  border: 1px solid var(--kit-rule);
+  border-radius: 6px;
+  background: var(--kit-ground);
+  color: inherit;
+  font: inherit;
+}
+.kit-ariakit .kit-hint {
+  margin: 0;
+  opacity: 0.7;
+}
+
+.kit-ariakit .kit-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.kit-ariakit .kit-swatch {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--kit-rule);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.kit-ariakit .kit-swatch[aria-checked='true'] {
+  border-color: var(--kit-ink);
+  background: var(--kit-wash);
+}
+.kit-ariakit .kit-swatch span {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+
+.kit-ariakit .kit-menu {
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  min-width: 128px;
+  padding: 4px;
+  border: 1px solid var(--kit-rule);
+  border-radius: 8px;
+  background: var(--kit-ground);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.15);
+}
+.kit-ariakit .kit-menu-item {
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: default;
+  outline: none;
+}
+.kit-ariakit .kit-menu-item[data-active-item] {
+  background: var(--kit-wash);
+}
+.kit-ariakit .kit-menu-item[aria-disabled='true'] {
+  opacity: 0.45;
+}

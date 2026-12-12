@@ -63,6 +63,12 @@ export interface SetGroupArgs extends TargetArgs, DrawnBoxesArgs {
  * takes the place it is drawn at, from `boxes`: a node or a stacking
  * group its box, and a group that does not stack leaves everything in it
  * where it is drawn.
+ *
+ * A node or group moved from one stack into another that wears the colour
+ * of the stack it leaves (its `style.color` the same as that stack's)
+ * takes the colour of the stack it joins, or none when that stack has
+ * none, as an event moved to another period of a timeline does
+ * (`stackColour`). One that wears any other colour, or none, keeps it.
  */
 export const setGroup: Command<SetGroupArgs> = (ctx, args) => {
   const doc = ctx.doc;
@@ -71,7 +77,9 @@ export const setGroup: Command<SetGroupArgs> = (ctx, args) => {
   if (into !== null && target?.kind !== 'group') return NOTHING;
   // A locked group takes nothing in and lets nothing out.
   if (into !== null && isLocked(ctx, into)) return NOTHING;
-  const stack = target?.kind === 'group' && isStack(target.el);
+  const stacking =
+    target?.kind === 'group' && isStack(target.el) ? target.el : undefined;
+  const stack = stacking !== undefined;
   const around = into === null ? [] : [into, ...ancestors(doc, into)];
   const ops: Op[] = [];
   const moved = new Set<Id>();
@@ -95,8 +103,10 @@ export const setGroup: Command<SetGroupArgs> = (ctx, args) => {
         ? { op: 'update', id, unset: ['group'] }
         : { op: 'update', id, set: { group: into } }
     );
-    if (stack) ops.push(...unplaced(doc, id));
-    else if (stackOf(doc, id)) ops.push(...placedAsDrawn(doc, args, id));
+    if (stacking) {
+      ops.push(...unplaced(doc, id));
+      ops.push(...stackColour(doc, id, stacking));
+    } else if (stackOf(doc, id)) ops.push(...placedAsDrawn(doc, args, id));
   }
   for (const g of left) {
     const box = args.empty?.[g];
@@ -113,6 +123,25 @@ export const setGroup: Command<SetGroupArgs> = (ctx, args) => {
     ops.push(...turns(doc, into, turned, args.index));
   return { ops };
 };
+
+/**
+ * The colour a member moved into stack `into` wears there: when it wears
+ * the colour of the stack that holds it now, the one it was given as a
+ * part of that stack (a timeline's reader and its template colour each
+ * event as its period), it takes `into`'s colour, or none. A colour of
+ * its own, or none, is kept. A member a person coloured by hand the very
+ * colour of its stack cannot be told from one coloured by its stack, and
+ * is read as the latter.
+ */
+function stackColour(doc: DiagramDoc, id: Id, into: DiagramGroup): Op[] {
+  const worn = lookup(doc, id)?.el.style?.color;
+  const next = into.style?.color;
+  return worn === undefined ||
+    worn === next ||
+    worn !== stackOf(doc, id)?.style?.color
+    ? []
+    : [{ op: 'update', id, set: { style: { color: next ?? null } } }];
+}
 
 /** The direct members of stack `stack` in their turns: its nodes in
  *  `nodes` order, then its groups in `groups` order. */
@@ -153,16 +182,11 @@ export function stackStep(
   const down = (stack.layout?.axis ?? 'down') === 'down';
   const along = Math.sign(down ? by.y : by.x * mirrored);
   const across = Math.sign(down ? by.x * mirrored : by.y);
+  if (along !== 0) return stackTurn(doc, stack.id, chosen, along);
+  if (across === 0) return undefined;
   const turns = turnsOf(doc, stack.id);
   const picked = new Set(chosen);
   const at = turns.findIndex(id => picked.has(id));
-  if (along !== 0) {
-    const rest = turns.filter(id => !picked.has(id));
-    const index = at + along;
-    if (index < 0 || index > rest.length) return undefined;
-    return { ids: chosen, group: stack.id, index };
-  }
-  if (across === 0) return undefined;
   const holder = stackOf(doc, stack.id);
   if (!holder) return undefined;
   const stacks = turnsOf(doc, holder.id).filter(id => {
@@ -172,6 +196,26 @@ export function stackStep(
   const next = stacks[stacks.indexOf(stack.id) + across];
   if (next === undefined || isLocked(ctx, next)) return undefined;
   return { ids: chosen, group: next, index: at };
+}
+
+/**
+ * The `setGroup` arguments that move `ids`, direct members of stack
+ * `stack`, one turn earlier (`along` -1) or later (1) in it, or undefined
+ * at the end they would leave. @internal
+ */
+export function stackTurn(
+  doc: DiagramDoc,
+  stack: Id,
+  ids: readonly Id[],
+  along: number
+): SetGroupArgs | undefined {
+  const turns = turnsOf(doc, stack);
+  const picked = new Set(ids);
+  const at = turns.findIndex(id => picked.has(id));
+  const rest = turns.filter(id => !picked.has(id));
+  const index = at + along;
+  if (at < 0 || index < 0 || index > rest.length) return undefined;
+  return { ids: [...ids], group: stack, index };
 }
 
 /** The op that takes the place of `id` going into a stack: a node's

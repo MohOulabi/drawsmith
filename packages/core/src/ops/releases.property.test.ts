@@ -63,6 +63,13 @@ const OLDER: Reader = {
   },
 };
 
+/** An older release that does not know a list field at all either: it
+ *  keeps the list whole under meta, and the newer one lifts it back. */
+const OLDER_LISTS: Reader = {
+  ...OLDER,
+  forget: [...(OLDER.forget ?? []), 'edge.waypoints'],
+};
+
 /** `doc` with the newer release's additions sprinkled over it. */
 function enrich(rand: Rand, input: unknown): Obj {
   const doc = structuredClone(input) as Obj;
@@ -145,11 +152,13 @@ function own(doc: DiagramDoc): Obj {
 
 /** Edits an older editor makes: a move, a new label, a new shape, a
  *  deletion and a reorder, each kept only when it applies. */
-function edits(rand: Rand, doc: DiagramDoc): Op[] {
+function edits(rand: Rand, doc: DiagramDoc, older: Reader): Op[] {
   const all = elements(doc);
   const placed = doc.nodes.filter(n => n.x !== undefined);
   const wanted: unknown[] = [];
-  if (placed.length) {
+  const bends = !older.forget?.includes('edge.waypoints');
+  // A release that does not know bends cannot carry them along a move.
+  if (placed.length && bends) {
     const n = pick(rand, placed);
     wanted.push({ op: 'move', ids: [n.id], by: { x: 10, y: -5 } });
   }
@@ -166,6 +175,14 @@ function edits(rand: Rand, doc: DiagramDoc): Op[] {
       op: 'update',
       id: pick(rand, odd).id,
       set: { shape: 'rect' },
+    });
+  // Bends taken off a line, by a release that knows them.
+  const bent = doc.edges.filter(e => e.waypoints);
+  if (bent.length && bends)
+    wanted.push({
+      op: 'update',
+      id: pick(rand, bent).id,
+      unset: ['waypoints'],
     });
   if (all.length) wanted.push({ op: 'remove', id: pick(rand, all).id });
   const list: readonly { id: string }[] = rand() < 0.5 ? doc.nodes : doc.edges;
@@ -194,20 +211,20 @@ function apply(doc: DiagramDoc, ops: Op[]): DiagramDoc {
  *  cases this file is about were met. */
 const SEEN = new Map<string, number>();
 
-function travel(rand: Rand, written: Obj): void {
+function travel(rand: Rand, written: Obj, older: Reader = OLDER): void {
   const fresh = asReader(NEWER, () => coerceDoc(written));
   expect(fresh.notes).toEqual([]);
 
   // The older release reads it, and reading again changes nothing.
-  const read = asReader(OLDER, () => coerceDoc(written));
+  const read = asReader(older, () => coerceDoc(written));
   expect(validateDoc(read.doc).ok).toBe(true);
-  const reread = asReader(OLDER, () => coerceDoc(read.doc));
+  const reread = asReader(older, () => coerceDoc(read.doc));
   expect(reread.notes).toEqual([]);
   expect(JSON.stringify(reread.doc)).toBe(JSON.stringify(read.doc));
 
   // It edits and saves.
-  const ops = asReader(OLDER, () => edits(rand, read.doc));
-  const edited = asReader(OLDER, () => apply(read.doc, ops));
+  const ops = asReader(older, () => edits(rand, read.doc, older));
+  const edited = asReader(older, () => apply(read.doc, ops));
   const saved: unknown = JSON.parse(JSON.stringify(edited));
 
   // The newer release reads it, and again changes nothing.
@@ -259,7 +276,7 @@ describe('a document written by a newer release', { timeout: 60_000 }, () => {
 
   it('survives an older one: generated documents', () => {
     const rand = mulberry32(20261113);
-    for (let i = 0; i < 400; i++) {
+    for (let i = 0; i < 600; i++) {
       const doc = validDoc(rand) as unknown as Obj;
       // Kept values the generator writes stay kept in both releases; they
       // are not the newer release's additions.
@@ -272,7 +289,7 @@ describe('a document written by a newer release', { timeout: 60_000 }, () => {
         delete meta.$drawsmith;
         if (Object.keys(meta).length === 0) delete el.meta;
       }
-      travel(rand, enrich(rand, doc));
+      travel(rand, enrich(rand, doc), i % 2 ? OLDER_LISTS : OLDER);
     }
     // Fields, values and lists came back, and lists edited since went.
     for (const key of [
@@ -289,24 +306,34 @@ function isObj(v: unknown): v is Obj {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
-/** What `kept` holds that `op` does not write again on element `id`. An
- *  update that sets a field this release does not know, or a value it does
- *  not know, keeps the new one in the place of the old: the newest write
- *  wins, as it does for a field the release knows. A style field may be
- *  given on the element itself, so a key of `set` reaches `style` too. */
-function unwritten(kept: unknown, op: Obj, id: string): unknown {
+/** What `kept` holds that `op` does not write again on element `id`, which
+ *  was `was` and is `now`. An update that sets a field this release does
+ *  not know, or a value it does not know, keeps the new one in the place of
+ *  the old: the newest write wins, as it does for a field the release
+ *  knows. A style field may be given on the element itself, so a key of
+ *  `set` reaches `style` too. A list the update removed takes the copy kept
+ *  beside it. */
+function unwritten(
+  kept: unknown,
+  op: Obj,
+  id: string,
+  was: Obj,
+  now: Obj
+): unknown {
   if (op.op !== 'update' || op.id !== id || !isObj(kept)) return kept;
-  const set = op.set as Obj;
+  const set = (op.set ?? {}) as Obj;
   const style = (set.style ?? {}) as Obj;
   const out: Obj = { ...kept };
   for (const key of Object.keys(set)) delete out[key];
+  for (const key of Object.keys(out))
+    if (Array.isArray(was[key]) && now[key] === undefined) delete out[key];
   if (isObj(out.style)) {
     const left: Obj = { ...out.style };
     for (const key of [...Object.keys(style), ...Object.keys(set)])
       delete left[key];
     out.style = left;
   }
-  return out;
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 describe('an older store', () => {
@@ -349,7 +376,7 @@ describe('an older store', () => {
           const was = before.get(id);
           if (!was || el.id !== was.id) continue;
           const kept = (m: unknown) => (m as Obj | undefined)?.$drawsmith;
-          const had = unwritten(kept(was.meta), op, id);
+          const had = unwritten(kept(was.meta), op, id, was, el);
           if (had !== undefined) expect(covers(kept(el.meta), had)).toBe(true);
         }
         const had = (docBefore as Obj | undefined)?.$drawsmith;

@@ -26,6 +26,7 @@ export function shapeNotes(
   for (const [name, ids] of missing)
     notes.push({
       code: 'shape-not-drawn',
+      severity: 'warning',
       message: `No shape definition was given for "${name}" (${idList(ids)}), so its nodes are drawn as rectangles.`,
       id: ids[0] as Id,
     });

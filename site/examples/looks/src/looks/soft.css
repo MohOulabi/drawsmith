@@ -1,0 +1,44 @@
+/* A product page: a large rounded panel, a quiet wash of colour and
+   captions as small chips. */
+.looks[data-look='soft'] .looks-sheet {
+  background: #f7f7fb;
+  color: #1f2233;
+  border-radius: 28px;
+  box-shadow:
+    0 1px 2px rgb(59 63 138 / 0.08),
+    0 12px 32px rgb(59 63 138 / 0.1);
+}
+
+.dark .looks[data-look='soft'] .looks-sheet {
+  background: #14151f;
+  color: #eceefb;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.4);
+}
+
+.looks[data-look='soft'] .looks-head h2 {
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.looks[data-look='soft'] .looks-head p {
+  color: #5d6178;
+}
+
+.dark .looks[data-look='soft'] .looks-head p {
+  color: #a9adc8;
+}
+
+.looks[data-look='soft'] figcaption {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #ecebff;
+  color: #3c3a8f;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dark .looks[data-look='soft'] figcaption {
+  background: #2a2a44;
+  color: #d9d6ff;
+}

@@ -1225,6 +1225,7 @@ describe('meta and prototype keys', () => {
         "code": "too-many-notes",
         "message": "100 more notes not shown.",
         "path": "",
+        "severity": "warning",
       }
     `);
   });

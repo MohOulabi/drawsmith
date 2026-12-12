@@ -388,6 +388,17 @@ describe('steps kept as patches', () => {
     expect(nodeA(store)).toBe('{"id":"a","label":"A","x":0,"y":0}');
   });
 
+  it('drops style when the undo takes its last key, another step having taken the rest', () => {
+    const start = doc({
+      nodes: [{ id: 'a', label: 'A', style: { color: 'sky' } }],
+    });
+    const store = createDiagramStore({ doc: start });
+    store.apply([{ op: 'update', id: 'a', set: { style: { fill: 'rose' } } }]);
+    outside(store, [{ op: 'update', id: 'a', unset: ['style.color'] }]);
+    expect(store.undo()).toBe(true);
+    expect(nodeA(store)).toBe('{"id":"a","label":"A"}');
+  });
+
   it('puts back the old order of keys inside style', () => {
     const start = doc({
       nodes: [{ id: 'a', label: 'A', style: { fill: 'rose', color: 'sky' } }],

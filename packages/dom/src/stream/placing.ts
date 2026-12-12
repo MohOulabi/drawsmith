@@ -7,8 +7,8 @@
    start where they are and move only to make room. */
 
 import type { DiagramDoc, Id } from '@drawsmith/core';
-import type { StreamBase } from '@drawsmith/core/stream';
-import { backdropIds, lockedBy } from '@drawsmith/core/svg';
+import { backdropIds, lockedBy } from '@drawsmith/core/document';
+import type { StreamBase } from '@drawsmith/core/internal/stream';
 
 type Rec = Record<string, unknown>;
 

@@ -3,7 +3,7 @@
    readers load; `rows.test.ts` beside it holds the two equal. Change both
    together. */
 
-import type { DiagramKind } from '../../model/types';
+import type { BuiltinKind } from '../../model/types';
 
 /** What a column of a table holds. `text` is a column with no known role. */
 export type ColumnRole = 'key' | 'name' | 'type' | 'comment' | 'text';
@@ -69,7 +69,7 @@ function padded(cells: string[][], n: number): string[][] {
 }
 
 /** Reads one compartment's rows as cells, as `readRows` does. */
-export function readRows(rows: readonly string[], kind?: DiagramKind): Rows {
+export function readRows(rows: readonly string[], kind?: BuiltinKind): Rows {
   const entity = kind === 'er';
   const tabbed = rows.some(r => r.includes('\t'));
   if (!tabbed && !rows.some(r => SPACED.test(r))) {

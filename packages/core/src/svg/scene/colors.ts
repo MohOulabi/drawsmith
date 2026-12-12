@@ -70,7 +70,7 @@ export function colors(theme: Theme, fallback: PaletteKey): ColorResolver {
       const v = valid(c);
       return isKey(v)
         ? `var(--drawsmith-${v}-faint)`
-        : `color-mix(in oklab, ${v} ${percent(theme.tint.faint)}, var(--drawsmith-bg))`;
+        : `color-mix(in oklab, ${v} ${percent(theme.tint.faint)}, var(--drawsmith-background))`;
     },
     text(c) {
       const v = valid(c);
@@ -92,4 +92,4 @@ export function colors(theme: Theme, fallback: PaletteKey): ColorResolver {
 export const INK = 'var(--drawsmith-ink)';
 export const MUTED = 'var(--drawsmith-muted)';
 export const EDGE = 'var(--drawsmith-edge)';
-export const BACKGROUND = 'var(--drawsmith-bg)';
+export const BACKGROUND = 'var(--drawsmith-background)';

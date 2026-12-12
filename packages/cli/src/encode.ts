@@ -6,6 +6,7 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import type { FontSet } from '@drawsmith/core/font-set';
+import type { PdfPaper } from '@drawsmith/export/pdf';
 import { UsageError } from './args';
 
 /** What `encode` is given: a drawn diagram. */
@@ -30,7 +31,7 @@ export interface EncodeOptions {
   /** For PNG: pixels per unit of the SVG. */
   scale: number;
   /** For PDF: the paper. Absent: a page the diagram's own size. */
-  paper?: 'fit' | 'a4' | 'letter' | 'a3' | undefined;
+  paper?: Extract<PdfPaper, string> | undefined;
   /** For PNG and PDF: the colours to resolve an SVG that carries both light and
    *  dark, as `--colors system` writes it. An SVG drawn light or dark keeps
    *  its own. */
@@ -83,7 +84,7 @@ export type RenderPdf = (
   svg: string | readonly { svg: string; id?: string; name?: string }[],
   options: {
     colors: 'light' | 'dark';
-    paper?: 'fit' | { size: 'a4' | 'letter' | 'a3' };
+    paper?: PdfPaper;
     fallbackFonts?: readonly (string | Uint8Array)[];
     fontSet?: FontSet;
   }
@@ -185,9 +186,7 @@ async function loadPdf(
           }));
     const { pdf, warnings } = await run(given, {
       colors,
-      ...(paper === undefined || paper === 'fit'
-        ? {}
-        : { paper: { size: paper } }),
+      ...(paper === undefined || paper === 'fit' ? {} : { paper }),
       ...(fallbackFonts?.length ? { fallbackFonts } : {}),
       ...(fontSet ? { fontSet } : {}),
     });

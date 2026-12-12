@@ -1,0 +1,47 @@
+/* A poster: a heavy frame with a hard shadow, the title on a yellow block
+   and every figure boxed. */
+.looks[data-look='brutalist'] .looks-sheet {
+  background: #f1ede4;
+  color: #111111;
+  border: 3px solid #111111;
+  box-shadow: 8px 8px 0 #111111;
+  margin: 0 8px 8px 0;
+}
+
+.dark .looks[data-look='brutalist'] .looks-sheet {
+  background: #121212;
+  color: #f5f1e8;
+  border-color: #f5f1e8;
+  box-shadow: 8px 8px 0 #f5f1e8;
+}
+
+.looks[data-look='brutalist'] .looks-head h2 {
+  display: inline-block;
+  padding: 2px 10px;
+  background: #ffd23f;
+  color: #111111;
+  border: 3px solid currentColor;
+  font-size: 30px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.dark .looks[data-look='brutalist'] .looks-head h2 {
+  border-color: #f5f1e8;
+}
+
+.looks[data-look='brutalist'] .looks-head p {
+  font-weight: 700;
+}
+
+.looks[data-look='brutalist'] .looks-figure {
+  border: 3px solid currentColor;
+}
+
+.looks[data-look='brutalist'] figcaption {
+  margin: 0;
+  padding: 6px 10px;
+  border-bottom: 3px solid currentColor;
+  font-weight: 800;
+  text-transform: uppercase;
+}

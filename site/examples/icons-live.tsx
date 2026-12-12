@@ -1,13 +1,9 @@
 'use client';
 
 import './page-answers-saves';
-import { coerceDoc } from '@drawsmith/core';
 import { useState } from 'react';
-import { DiagramEditor } from './icons/app/editor/diagram-editor';
-import { OrderFlow } from './icons/app/order-flow';
-import doc from './ready-made-editor/lib/order-flow.json';
-
-const initialDoc = coerceDoc(doc).doc;
+import App from './icons/src/App';
+import { OrderFlow } from './icons/src/order-flow';
 
 /** The icons page's two files that draw: the diagram, and the ready-made
  *  editor with its saves answered in the page, held under the width at
@@ -36,7 +32,7 @@ export function IconsLive() {
         <OrderFlow />
       ) : (
         <div style={{ maxWidth: 700, marginInline: 'auto' }}>
-          <DiagramEditor initialDoc={initialDoc} />
+          <App />
         </div>
       )}
     </div>

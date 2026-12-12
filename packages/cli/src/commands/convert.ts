@@ -109,14 +109,14 @@ async function convertOne(
     return failed(input, [
       { severity: 'error', code: 'same-kind', message: SAME_KIND[options.to] },
     ]);
-  if (source.kind === 'file' && options.to === 'json' && !picking)
+  if (source.kind === 'drawsmith' && options.to === 'json' && !picking)
     return failed(input, [
       { severity: 'error', code: 'same-kind', message: SAME_FILE },
     ]);
   if (
     options.page !== undefined &&
     source.kind !== 'json' &&
-    source.kind !== 'file' &&
+    source.kind !== 'drawsmith' &&
     source.kind !== 'drawio'
   )
     return failed(input, [onePage(options.page)]);
@@ -219,7 +219,7 @@ async function convertOne(
     if (!json.ok) return failed(input, [json.problem]);
     const pages = await readPages(
       json.value,
-      source.kind === 'file',
+      source.kind === 'drawsmith',
       json.locate
     );
     if (pages) {

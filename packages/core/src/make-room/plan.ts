@@ -14,17 +14,17 @@
    members of the scope round it in turn. Each way is worked out as if it
    were down, on boxes turned so that it is. */
 
-import { editingOf } from '../edit';
-import type { Geometry, Rect } from '../geometry/types';
-import type { DiagramDoc, DiagramGroup, Id, Point } from '../model/types';
-import type { HostLayouts } from '../parts/layouts';
 import {
+  editingOf,
   isBackdrop,
   isSeated,
   lockedBy,
-  rotatedBounds,
   seatsMembers,
-} from '../svg';
+} from '../document';
+import type { Geometry, Rect } from '../geometry/types';
+import type { DiagramDoc, DiagramGroup, Id, Point } from '../model/types';
+import type { HostLayouts } from '../parts/layouts';
+import { rotatedBounds } from '../svg';
 
 /** An element drawn larger than it was: a node made taller, or a stack
  *  or region that grew, with its box before and after. */

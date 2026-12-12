@@ -24,6 +24,7 @@ import { bendOp } from './bends';
 import { boxOf, type DrawnBoxes, type DrawnBoxesArgs, wholeBox } from './boxes';
 import { editorGrid } from './document';
 import type { TargetArgs } from './elements';
+import { laneRefusal } from './lanes';
 import { ancestors, isLocked, lookup, targets, withDescendants } from './model';
 import { allows } from './policy';
 import { holdsSpacing, tidySequence } from './sequence-tidy';
@@ -274,6 +275,9 @@ function write(
 }
 
 function run(ctx: CommandContext, args: TidyArgs, reach: Set<Id> | null) {
+  // Tidying fits each frame round its members, which would take a set of
+  // swimlanes apart: they are left as they are.
+  if (laneRefusal(ctx.doc, reach ? [...reach] : undefined)) return NOTHING;
   const ops = [...spacing(ctx, args, reach)];
   if (!editingOf(ctx.doc, null, ctx).byPosition)
     return ops.length > 0 ? { ops } : NOTHING;
@@ -322,7 +326,9 @@ function reachOf(ctx: CommandContext, ids?: readonly Id[]): Set<Id> {
  * kept; locked nodes stay. `boxes` are the boxes as drawn (the session
  * gives them), which nodes placed by layout need. A sequence diagram's
  * spacing is tidied in the same step (`tidySequence`), each message's line
- * read from its box in `boxes`. A diagram already tidy gives no change.
+ * read from its box in `boxes`. A diagram already tidy gives no change,
+ * and so does one with swimlanes (`laneRefusal`), until a layout for
+ * lanes exists.
  */
 export const tidy: Command<TidyArgs> = (ctx, args) => run(ctx, args, null);
 
@@ -330,7 +336,8 @@ export const tidy: Command<TidyArgs> = (ctx, args) => run(ctx, args, null);
  * Straightens the selected nodes (or `ids`) among themselves; nothing
  * else moves. A selected node that would land on one that is not selected
  * is kept off it; the members of a frame that is not selected stay inside
- * the room it has, so it never grows. Needs two nodes free to move.
+ * the room it has, so it never grows. Needs two nodes free to move. A
+ * selection that reaches a swimlane is left as it is (`laneRefusal`).
  */
 export const tidySelection: Command<TidySelectionArgs> = (ctx, args) =>
   run(ctx, args, reachOf(ctx, args.ids));
@@ -340,7 +347,9 @@ export const tidySelection: Command<TidySelectionArgs> = (ctx, args) =>
  *  control to say whether it is enabled. False while the policy keeps
  *  things from moving, and where no node is placed by hand
  *  (`placesByHand`: every place is the layout's or a stack's) and no
- *  sequence diagram within reach holds spacing a person gave. */
+ *  sequence diagram within reach holds spacing a person gave; false too
+ *  for a diagram with swimlanes, or a selection that reaches one
+ *  (`laneRefusal`). */
 export function canTidy(
   ctx: CommandContext,
   whole: boolean,
@@ -348,6 +357,7 @@ export function canTidy(
 ): boolean {
   if (!allows(ctx, 'move')) return false;
   const reach = whole ? null : reachOf(ctx, ids);
+  if (laneRefusal(ctx.doc, reach ? [...reach] : undefined)) return false;
   if (holdsSpacing(ctx, reach)) return true;
   if (!placesByHand(ctx.doc, ctx)) return false;
   let free = 0;

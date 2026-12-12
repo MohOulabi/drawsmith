@@ -16,7 +16,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DRAWIO_WRITE_WARNING_CODES } from '@drawsmith/core/drawio/write';
 import { LAYOUT_CODES } from '@drawsmith/core/layout';
-import { WRITE_WARNING_CODES } from '@drawsmith/core/mermaid/write';
+import { MERMAID_WRITE_WARNING_CODES } from '@drawsmith/core/mermaid/write';
 import { DEFAULT_MAX_PIXELS, MAX_SIDE } from '@drawsmith/export/browser';
 import {
   MERMAID_LOSSES,
@@ -131,7 +131,7 @@ export function exportLimitsProblems(): string[] {
 
   // The writers' codes.
   for (const [heading, codes] of [
-    ['Mermaid text', WRITE_WARNING_CODES],
+    ['Mermaid text', MERMAID_WRITE_WARNING_CODES],
     ['draw.io files', DRAWIO_WRITE_WARNING_CODES],
   ] as const) {
     const named = codesOf(tableUnder(page, heading));

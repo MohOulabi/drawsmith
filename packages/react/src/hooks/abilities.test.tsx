@@ -224,7 +224,7 @@ const SAMPLES: Record<string, [DiagramDoc, Id[], unknown]> = {
   relabel: [PICTURE, [], { id: 'a', label: 'Z' }],
   removeRow: [PICTURE, [], { id: 'k', compartment: 0, row: 0 }],
   removeWaypoint: [PICTURE, [], { id: 'e', index: 0 }],
-  renameGroup: [PICTURE, [], { id: 'g', label: 'H' }],
+  relabelGroup: [PICTURE, [], { id: 'g', label: 'H' }],
   reorderElement: [PICTURE, [], { id: 'a', over: 'b' }],
   resize: [PICTURE, [], { id: 'a', box: { x: 0, y: 0, w: 120, h: 50 } }],
   resizeBy: [PICTURE, [], { ids: ['a'], by: { x: 5, y: 0 } }],

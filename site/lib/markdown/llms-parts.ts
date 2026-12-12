@@ -167,10 +167,14 @@ function withinPage(blocks: string[], most: number): string[] {
  *  blocks, each block an earlier page of the file holds whole replaced
  *  by a line naming that page. `seen` holds the blocks written so far in
  *  the file, by text, with the page that holds each. */
-function pageText(page: PartPage, seen: Map<string, string>): string {
+function pageText(
+  page: PartPage,
+  seen: Map<string, string>,
+  most: number = LLMS_PAGE_MAX_BYTES
+): string {
   const blocks = withinPage(
     withoutTables(markdownBlocks(page.text), !!page.tablesApart),
-    LLMS_PAGE_MAX_BYTES
+    most
   );
   const out: string[] = [];
   for (const [i, block] of blocks.entries()) {
@@ -258,6 +262,68 @@ export function partFiles(group: PartGroup, words: PartWords): PartFile[] {
       text: `${text.trim()}\n`,
     };
   });
+}
+
+/** The one file of every page, as written. */
+export interface WholeFile {
+  /** The titles of the pages it holds, in order. */
+  pages: string[];
+  text: string;
+}
+
+/** The bytes a size is said in: `1.2 MB`, `840 KB`. */
+export function sizeWords(n: number): string {
+  return n >= 1_000_000
+    ? `${(n / 1_000_000).toFixed(1)} MB`
+    : `${Math.ceil(n / 1000)} KB`;
+}
+
+/**
+ * Every group's pages in one file, in the order given: a heading, what
+ * the file holds and its size, a list of every page by group, then the
+ * pages, each after a page break. Each page is whole: none stops at a
+ * heading for its length. A block an earlier page already holds whole is
+ * written once, as in the files of one part, and the reference's tables
+ * stay in each page's own Markdown when its pages say so.
+ */
+export function wholeFile(
+  groups: readonly PartGroup[],
+  words: PartWords
+): WholeFile {
+  const seen = new Map<string, string>();
+  const pages = groups.flatMap(g => g.pages);
+  const texts = pages.map(p => pageText(p, seen, Number.POSITIVE_INFINITY));
+  const contents = groups
+    .filter(g => g.pages.length)
+    .map(
+      g =>
+        `### ${g.title}\n\n${g.pages.map(p => `- ${p.title}: ${p.address}`).join('\n')}`
+    )
+    .join('\n\n');
+  const tables = pages.some(p => p.tablesApart)
+    ? " In the reference, each table of parameters and fields is left in the page's own Markdown, linked under its title, and a line says how many rows it has."
+    : '';
+  const make = (size: string) =>
+    `${[
+      [
+        `# ${words.name}: every page`,
+        `Every page of the docs in one file, in the order of the sidebar, with each page whole. ${pages.length} pages, ${size}.`,
+        `Each page starts after a line of three dashes, with its title as a heading of the first level and then its address and the address of its Markdown. A block that an earlier page of this file already shows whole, such as an example's file, is written once, and later pages name the page that has it.${tables}`,
+        `The index of every page, and of smaller files that each hold one part of the docs: ${words.index}.`,
+        `## Contents\n\n${contents}`,
+      ].join('\n\n'),
+      ...texts,
+    ]
+      .join(PAGE_BREAK)
+      .trim()}\n`;
+  // The size the file states is its own, with the statement in it.
+  let size = sizeWords(bytes(make('0 KB')));
+  for (let i = 0; i < 3; i++) {
+    const again = sizeWords(bytes(make(size)));
+    if (again === size) break;
+    size = again;
+  }
+  return { pages: pages.map(p => p.title), text: make(size) };
 }
 
 /** A group's title as a file's name: `Build an editor` is

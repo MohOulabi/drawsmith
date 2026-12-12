@@ -26,7 +26,6 @@ interface Card {
 function cards(): Map<string, Card> {
   const map = new Map<string, Card>([
     ['home.png', { title: SITE.name, foot: 'Diagrams a model can write' }],
-    ['home-ar.png', { title: SITE.name, foot: 'Diagrams a model can write' }],
     ['editor.png', { title: 'The editor', foot: 'A demo' }],
     ['examples.png', { title: 'Examples', foot: 'Every capability, working' }],
   ]);

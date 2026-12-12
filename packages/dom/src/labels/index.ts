@@ -1,7 +1,7 @@
 export {
   type BuiltinCommandName,
   type ClipboardSummary,
-  countKinds,
+  countElements,
   DEFAULT_LABELS,
   type ElementCounts,
   type HintWords,

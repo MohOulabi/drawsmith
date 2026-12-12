@@ -124,7 +124,7 @@ describe('a cell on the canvas', () => {
     expect(f?.fontSize).toBeGreaterThan(0);
     // Read over the box's own fill, not the page behind it.
     expect(f?.background).toMatch(/^var\(--drawsmith-/);
-    expect(f?.background).not.toBe('var(--drawsmith-bg)');
+    expect(f?.background).not.toBe('var(--drawsmith-background)');
     // The row stays selected while its cell is typed in.
     expect(store.getState().row).toMatchObject({ id: 't', row: 0 });
   });

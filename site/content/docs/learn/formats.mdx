@@ -30,7 +30,7 @@ On the command line, `convert` reads Mermaid, PlantUML, draw.io files and docume
 - **Drawsmith JSON** keeps everything: every place, colour, shape and setting.
 - **Mermaid** has no place for positions, sizes, palette colours or your own shapes. Reading it lays the diagram out afresh. [What does not round trip](/docs/reference/format-mermaid#what-does-not-round-trip) lists the rest.
 - **PlantUML** is read into the nearest kind of diagram Drawsmith draws, and laid out afresh. A line it cannot read is a warning with its line and column. Nothing writes PlantUML.
-- **draw.io files** are read one page at a time, every node where it was, without pictures, gradients or rich text. Writing gives one page, without your own shapes' outlines.
+- **draw.io files** are read one page at a time, every node where it was, without pictures or rich text. Writing gives one page, without your own shapes' outlines.
 - **SVG, PNG and PDF** are pictures. They are not read back.
 
 ## Showing what you opened
@@ -47,4 +47,4 @@ On the command line, `convert` reads Mermaid, PlantUML, draw.io files and docume
 
 ## Next
 
-[What can you rely on before 1.0?](/docs/learn/stability) says what may still change.
+[What is a document?](/docs/learn/document) shows the format every one of these is read into.

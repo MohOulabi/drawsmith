@@ -1,3 +1,4 @@
+import { hostLine } from '../hosts';
 import { SITE_URL_TOKEN } from '../remark-site-url';
 import { SITE } from '../site';
 import { type DocsPage, source } from '../source';
@@ -42,6 +43,10 @@ function frontMatter(page: DocsPage): string {
       ? [`packages: [${page.data.packages.map(yaml).join(', ')}]`]
       : []),
     ...(page.data.runs ? [`runs: ${yaml(page.data.runs)}`] : []),
+    ...(page.data.layer ? [`layer: ${page.data.layer}`] : []),
+    ...(page.data.hosts?.length
+      ? [`hosts: [${page.data.hosts.join(', ')}]`]
+      : []),
     ...(page.data.lastModified
       ? [`updated: ${day(new Date(page.data.lastModified))}`]
       : []),
@@ -49,13 +54,31 @@ function frontMatter(page: DocsPage): string {
   return `---\n${lines.join('\n')}\n---`;
 }
 
-/** A page's Markdown body: its title, lead and content, no front matter. */
-export async function markdownBody(page: DocsPage): Promise<string> {
+const bodies = new Map<string, Promise<string>>();
+
+/** A page's Markdown body: its title, lead and content, no front matter.
+ *  Made once per page and kept: the page's own Markdown file, the file of
+ *  every page and the files of each part all ask for it. */
+export function markdownBody(page: DocsPage): Promise<string> {
+  let body = bodies.get(page.url);
+  if (!body) {
+    body = makeBody(page);
+    bodies.set(page.url, body);
+  }
+  return body;
+}
+
+async function makeBody(page: DocsPage): Promise<string> {
   const text = await page.data.getText('processed', {
     components: markdownComponents(page.url),
   });
   const content = text.replaceAll(SITE_URL_TOKEN, SITE.url).trim();
-  const out = [`# ${page.data.title}`, page.data.description ?? '', content]
+  const out = [
+    `# ${page.data.title}`,
+    page.data.hosts ? hostLine(page.data.hosts) : '',
+    page.data.description ?? '',
+    content,
+  ]
     .filter(Boolean)
     .join('\n\n');
   const problems = leftOver(out);

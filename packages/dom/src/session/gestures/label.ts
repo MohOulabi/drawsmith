@@ -8,7 +8,7 @@
 // line, and onto its automatic spot (where the placer would put it now,
 // marked while dragging), within the snap reach; Cmd or Ctrl held turns
 // both off. Each frame the label is drawn where the drop will put it, by
-// the one rule every drawer uses (`labelCentre`), and nothing else moves.
+// the one rule every drawer uses (`labelCenter`), and nothing else moves.
 // The drop is one undo step (`setLabelAt`); a drop on the automatic spot
 // gives the label back. Escape puts it back.
 //
@@ -17,14 +17,15 @@
 // layout's, nor for end labels.
 
 import type { DiagramDoc, EdgePath, Id, Point, Rect } from '@drawsmith/core';
-import { centre, editingOf, lookup, setLabelAt } from '@drawsmith/core/edit';
+import { editingOf, lockedBy } from '@drawsmith/core/document';
+import { center, lookup, setLabelAt } from '@drawsmith/core/edit';
 import {
   type LabelPlace,
-  labelCentre,
+  labelCenter,
   labelPlaceAt,
   routingOf,
 } from '@drawsmith/core/routing/edit';
-import { lockedBy, round2 } from '@drawsmith/core/svg';
+import { round2 } from '@drawsmith/core/svg';
 import type { LabelPlaceMark } from '../overlay';
 import { type Press, pressClick, pressDown } from '../selection';
 import type { GestureContext, GestureFactory, PointerInput } from './types';
@@ -131,7 +132,7 @@ export const createLabelDrag: GestureFactory = ctx => {
     const size = { w: target.label.w, h: target.label.h };
     // Back to the placer, when it is dropped on its automatic spot.
     if (drag.auto && !input.mod) {
-      const a = centre(drag.auto);
+      const a = center(drag.auto);
       if (Math.hypot(want.x - a.x, want.y - a.y) <= reach) {
         drag.place = null;
         drag.shown = drag.auto;
@@ -150,7 +151,7 @@ export const createLabelDrag: GestureFactory = ctx => {
     drag.place = place;
     const nodes = ctx.picture()?.geometry.nodes ?? [];
     drag.shown = boxAt(
-      labelCentre(points, routing, place, size, nodes),
+      labelCenter(points, routing, place, size, nodes),
       target.label
     );
     show(target, drag.shown);
@@ -206,7 +207,7 @@ export const createLabelDrag: GestureFactory = ctx => {
         target.id,
         input.shift
       );
-      const c = centre(target.label);
+      const c = center(target.label);
       pressed = {
         target,
         press: down.press,

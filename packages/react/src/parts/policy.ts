@@ -3,6 +3,7 @@
    under the same names and a running editor follows a change in place. */
 
 import type {
+  CanChange,
   CanConnect,
   DiagramStore,
   EditPolicy,
@@ -32,13 +33,14 @@ function useLatest<F extends (...args: never[]) => unknown>(
 }
 
 /** The policy in `given`, with one `canConnect`, `onImport`, `onExport`,
- *  `onMove` and `onResize` for as long as each is given, which asks the latest: a new
+ *  `onMove`, `onResize` and `canChange` for as long as each is given, which asks the latest: a new
  *  function each render is fine. */
 export function usePolicy(given: EditPolicy): EditPolicy {
   const onImport = useLatest<OnImport>(given.onImport);
   const onExport = useLatest<OnExport>(given.onExport);
   const onMove = useLatest<OnMove>(given.onMove);
   const onResize = useLatest<OnResize>(given.onResize);
+  const canChange = useLatest<CanChange>(given.canChange);
   const latest = useRef(given.canConnect);
   latest.current = given.canConnect;
   const asking = given.canConnect !== undefined;
@@ -63,6 +65,7 @@ export function usePolicy(given: EditPolicy): EditPolicy {
       onExport,
       onMove,
       onResize,
+      canChange,
     }),
     [
       move,
@@ -77,6 +80,7 @@ export function usePolicy(given: EditPolicy): EditPolicy {
       onExport,
       onMove,
       onResize,
+      canChange,
     ]
   );
 }
@@ -90,7 +94,8 @@ export function givesPolicy(given: EditPolicy): boolean {
     given.onImport !== undefined ||
     given.onExport !== undefined ||
     given.onMove !== undefined ||
-    given.onResize !== undefined
+    given.onResize !== undefined ||
+    given.canChange !== undefined
   );
 }
 

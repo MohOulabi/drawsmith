@@ -1,8 +1,7 @@
 {
   "name": "@drawsmith/core",
-  "version": "0.0.0",
-  "private": true,
-  "description": "The whole Drawsmith engine, with no React and no DOM: the document and everything that lays it out, routes it, renders it to an SVG string, reads and writes Mermaid and draw.io files, and reads PlantUML.",
+  "version": "0.4.3",
+  "description": "Draw diagrams from Mermaid, PlantUML, draw.io files or JSON as SVG, in any JavaScript runtime with no React and no DOM.",
   "license": "MIT",
   "author": "Mohammed AlOulabi",
   "repository": {
@@ -134,7 +133,7 @@
         "default": "./dist/make-room/index.cjs"
       }
     },
-    "./stream": {
+    "./internal/stream": {
       "import": {
         "types": "./dist/stream/index.d.ts",
         "default": "./dist/stream/index.js"
@@ -144,7 +143,7 @@
         "default": "./dist/stream/index.cjs"
       }
     },
-    "./stream/extend": {
+    "./internal/stream/extend": {
       "import": {
         "types": "./dist/stream/extend.d.ts",
         "default": "./dist/stream/extend.js"
@@ -382,6 +381,26 @@
       "require": {
         "types": "./dist/svg/index.d.cts",
         "default": "./dist/svg/index.cjs"
+      }
+    },
+    "./document": {
+      "import": {
+        "types": "./dist/document/index.d.ts",
+        "default": "./dist/document/index.js"
+      },
+      "require": {
+        "types": "./dist/document/index.d.cts",
+        "default": "./dist/document/index.cjs"
+      }
+    },
+    "./theme": {
+      "import": {
+        "types": "./dist/theme/public.d.ts",
+        "default": "./dist/theme/public.js"
+      },
+      "require": {
+        "types": "./dist/theme/public.d.cts",
+        "default": "./dist/theme/public.cjs"
       }
     },
     "./svg/selection": {

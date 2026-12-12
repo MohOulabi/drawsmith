@@ -4,13 +4,9 @@
    in sight in the page, the search, the keys both ways of reading, and an
    icon of one's own from a name, from SVG code and from a file. */
 
-import type { DiagramDoc } from '@drawsmith/core';
+import type { DiagramDoc, IconGlyph, IconSet } from '@drawsmith/core';
 import { createDiagramStore, type DiagramStore } from '@drawsmith/core/edit';
-import {
-  combineIcons,
-  type IconGlyph,
-  type IconSet,
-} from '@drawsmith/core/svg';
+import { combineIcons } from '@drawsmith/core/svg';
 import { EditorRoot } from '@drawsmith/react/edit';
 import {
   act,

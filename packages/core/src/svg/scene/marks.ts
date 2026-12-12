@@ -24,6 +24,7 @@ export function marksOf(
 function paint(el: SceneElement, look: MarkLook): SceneElement {
   if (el.type === 'g')
     return { ...el, children: el.children.map(c => paint(c, look)) };
+  if (el.type === 'linearGradient') return el;
   const pieces = el['data-drawsmith-piece'];
   if (!pieces) return el;
   const out = { ...el } as Record<string, unknown>;

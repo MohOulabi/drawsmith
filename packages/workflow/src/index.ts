@@ -10,7 +10,6 @@ export { findLoop } from './loop';
 export { hasStart, runStepRules } from './rules';
 export { defineSteps } from './step-types';
 export type {
-  ConnectRefusal,
   DefineStepsOptions,
   FindingAbout,
   Json,
@@ -18,6 +17,7 @@ export type {
   PortsOf,
   RefusalAbout,
   SettingsOf,
+  StepConnectRefusal,
   StepFinding,
   StepFindingCode,
   StepIn,

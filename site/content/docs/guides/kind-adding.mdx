@@ -40,7 +40,7 @@ Change `lib/roadmap.ts` and `lib/roadmap-commands.ts`.
 
 ## Check it works
 
-1. Choose Milestone near the end of the rail and click on Design. A pill named Milestone appears under the end of Design.
+1. Choose Milestone in the rail, under Stage, and click on Design. A pill named Milestone appears under the end of Design.
 2. Choose Stage in the rail and click on Beta. A dashed New stage appears after Beta.
 3. Press L for the line tool and drag from Design to Launch. A line appears over the row. Drag from Launch back to Design. The editor says a stage can only wait for one before it, and nothing is drawn.
 4. Select Build and press Delete. First demo moves under Design, and the line from Build goes.
@@ -57,6 +57,7 @@ Change `lib/roadmap.ts` and `lib/roadmap-commands.ts`.
 - **Replaceable commands.** `deleteElements`, `duplicate` and `paste` are the editor's commands a kind may replace. Each runs only when everything it acts on lies in one roadmap. `ctx.builtin(args, { before, after })` runs the editor's own, with ops of yours before or after it.
 - **A link to something not copied.** A field in `idFields` that names something left out of the copy keeps the id as written. Where that id names nothing, `needs` leaves the copy out.
 - **A preview.** A `connect` landing may give `preview`, the points of the line it would draw.
+- **In an editor of your own.** [`useKindNodes`](/docs/reference/react-edit/hooks#useKindNodes) gives the nodes of `nodes` while a roadmap is open, each with its word, to put in a rail of yours. `usePlace` places the one chosen.
 
 ## What this does not do
 

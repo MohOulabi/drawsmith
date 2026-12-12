@@ -47,8 +47,14 @@ export interface ModuleBoundaries {
      from the root install, so an undeclared import works here and fails in
      a host's copy or a fresh install. A `*` in a folder stands for every
      folder at that level. Node's and Bun's built-ins and the folder's own
-     path aliases (its tsconfig's `paths`) are not packages. */
-  declared?: { folder: string; reason: string }[];
+     path aliases (its tsconfig's `paths`) are not packages. `shown` names
+     packages the folder's files are only shown importing: files a reader
+     copies into an app of another framework, which nothing here runs. */
+  declared?: {
+    folder: string;
+    reason: string;
+    shown?: { package: string; reason: string }[];
+  }[];
 }
 
 const SOURCE = /\.(?:[cm]?[jt]sx?)$/;
@@ -90,6 +96,34 @@ function sourceFiles(dir: string): string[] {
 export function importsOf(source: string): string[] {
   const info = ts.preProcessFile(source, true, true);
   return info.importedFiles.map(file => file.fileName);
+}
+
+/* The specifiers of `importsOf` that bring code with them: a whole
+   `import type` or `export type` declaration, and a type written as
+   `import('x').Name`, are left out, since they are erased from the built
+   code and cost a page nothing. An import that names only types inline
+   (`import { type A } from`) still counts: under `verbatimModuleSyntax` it
+   stays in the output as an import of the module. What an entry may not
+   reach is judged by these, so a type may be published from an entry
+   whose code never loads the module that declares it. */
+export function runtimeImportsOf(source: string): string[] {
+  const file = ts.createSourceFile('x.ts', source, ts.ScriptTarget.Latest);
+  const erased = new Set<number>();
+  const visit = (node: ts.Node): void => {
+    if (
+      (ts.isImportDeclaration(node) && node.importClause?.isTypeOnly) ||
+      (ts.isExportDeclaration(node) && node.isTypeOnly)
+    )
+      erased.add(node.moduleSpecifier?.getStart(file) ?? -1);
+    else if (ts.isImportTypeNode(node))
+      erased.add(node.argument.getStart(file));
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  const info = ts.preProcessFile(source, true, true);
+  return info.importedFiles
+    .filter(f => !erased.has(f.pos))
+    .map(f => f.fileName);
 }
 
 /* `@drawsmith/core/schema` -> `@drawsmith/core`; `./x` -> undefined. */
@@ -281,7 +315,7 @@ function checkEntry(
   const queue: string[] = [entry];
   for (let file = queue.shift(); file; file = queue.shift()) {
     const shown = shownPath(root, file);
-    for (const specifier of importsOf(readFileSync(file, 'utf8'))) {
+    for (const specifier of runtimeImportsOf(readFileSync(file, 'utf8'))) {
       if (!specifier.startsWith('.')) {
         const name = packageName(specifier);
         if (name && rule.mustNotReach.includes(name)) {
@@ -291,7 +325,7 @@ function checkEntry(
             message: `reaches the package ${name} through "${specifier}" (${rule.reason})`,
           });
         } else if (rule.mustNotReach.includes(specifier)) {
-          // An entry of a package named whole, as `@drawsmith/dom/overlay`.
+          // An entry of a package named whole, as `@drawsmith/dom/overlay/draw`.
           problems.push({
             pkg: rule.entry,
             file: shown,
@@ -416,7 +450,8 @@ function aliases(dir: string): string[] {
 function checkDeclared(
   root: string,
   workspaces: Workspace[],
-  folder: string
+  folder: string,
+  onlyShown: ReadonlySet<string> = new Set()
 ): GraphProblem[] {
   const dir = resolve(root, folder);
   const label = `${folder}/`;
@@ -438,6 +473,7 @@ function checkDeclared(
       const target = packageName(specifier);
       if (!target || target === home.manifest.name || allowed.has(target))
         continue;
+      if (onlyShown.has(target)) continue;
       // A package that is types only is declared under its `@types` name.
       if (allowed.has(`@types/${target}`)) continue;
       problems.push({
@@ -538,8 +574,9 @@ export function checkGraph(
       continue;
     }
     applied.push(rule.folder);
+    const onlyShown = new Set((rule.shown ?? []).map(s => s.package));
     for (const folder of folders)
-      problems.push(...checkDeclared(root, workspaces, folder));
+      problems.push(...checkDeclared(root, workspaces, folder, onlyShown));
   }
   const files = packages.reduce(
     (count, pkg) => count + sourceFiles(join(pkg.dir, 'src')).length,

@@ -4,7 +4,8 @@
    host's default, and both reach a running session in place. */
 
 import type { DiagramDoc, EdgePath, LayoutEngine } from '@drawsmith/core';
-import { editingOf, layoutOf, setWaypoints } from '@drawsmith/core/edit';
+import { editingOf, layoutOf } from '@drawsmith/core/document';
+import { setWaypoints } from '@drawsmith/core/edit';
 import { describe, expect, it, vi } from 'vitest';
 import type { EditorSession } from './session';
 import { setUpSessions } from './test-session';

@@ -23,6 +23,7 @@ import type {
   Point,
   Rect,
 } from '@drawsmith/core';
+import { isSeated, seatsMembers } from '@drawsmith/core/document';
 import {
   applyOps,
   type Command,
@@ -35,7 +36,6 @@ import {
   makeRoomPlan,
   type RoomPlan,
 } from '@drawsmith/core/make-room';
-import { isSeated, seatsMembers } from '@drawsmith/core/svg';
 import type { EditorExtension, ShownPicture } from './session/extension';
 
 /** A picture kept as it was shown, with its boxes by id. */

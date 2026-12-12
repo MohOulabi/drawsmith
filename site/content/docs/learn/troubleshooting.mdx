@@ -7,13 +7,13 @@ Find what you see, then follow the fix. Each entry links to the step where it ca
 
 ## The diagram does not show
 
-**A black box where the diagram should be.** `theme.css` is not loaded, so every shape is filled with plain black. Import `@drawsmith/core/theme.css` once, in your root layout. [Show a diagram](/docs/learn/show-a-diagram#if-it-does-not-work)
+**A black box where the diagram should be.** `theme.css` is not loaded, so every shape is filled with plain black. Import `@drawsmith/core/theme.css` once, in `src/main.tsx`, or in the root layout in Next.js. [Show a diagram](/docs/learn/show-a-diagram#if-it-does-not-work)
 
 **Your page is dark, and the diagram is a white box on it.** The diagram has no `colors='system'`, so it stays light while the page follows the computer into dark. Pass `colors='system'`. [Show a diagram](/docs/learn/show-a-diagram#if-it-does-not-work)
 
-**The editor is 480 pixels tall, whatever room you meant it to have.** The canvas has no height of its own, so it takes that one. Give it the height you want, such as `style={{ height: 640 }}`, or a class with a height. [Let people edit it](/docs/learn/edit#if-it-does-not-work)
+**The editor is 480 pixels tall, whatever room you meant it to have.** The canvas has no height of its own, so it takes that one. Give it the height you want, such as `style={{ height: 640 }}`, a class with a height, or a box that stretches it. A minimum height alone wins only when it is more than 480. The height comes from plain style, so a page drawn on your server shows the canvas at the same height before its script runs. [Let people edit it](/docs/learn/edit#if-it-does-not-work)
 
-**The diagram never appears, and after 20 seconds it says the page's script has not started.** You opened your dev server under another name for your computer than the one it printed, such as its number in place of its name. Next.js loads the page's scripts there but refuses its own live connection to them, the one that reloads the page as you edit, and without it the page never starts, so nothing can draw. Your terminal says `Blocked cross-origin request to Next.js dev resource`. Open the address `npm run dev` prints, or add the name you open it under to the list `allowedDevOrigins` in `next.config.ts` and start the dev server again. A production build is not affected. [Save it to your server](/docs/learn/save-to-your-server#if-it-does-not-work)
+**The diagram never appears, and after 20 seconds it says the page's script has not started.** You opened your dev server under another name for your computer than the one it printed, such as its number in place of its name. Next.js loads the page's scripts there but refuses its own live connection to them, the one that reloads the page as you edit, and without it the page never starts, so nothing can draw. Your terminal says `Blocked cross-origin request to Next.js dev resource`. Open the address `npm run dev` prints, or add the name you open it under to the list `allowedDevOrigins` in `next.config.ts` and start the dev server again. A production build is not affected. [The same app in Next.js](/docs/learn/nextjs#if-it-does-not-work)
 
 ## The words look wrong
 
@@ -21,27 +21,29 @@ Find what you see, then follow the fix. Each entry links to the step where it ca
 
 ## The page could not load
 
-**"usePlace was called outside an EditorRoot", or another hook's name.** Under `npm run dev` the page says "This page couldn't load", and Next.js shows the message over it and in your terminal. `npm run build` stops with the same message. The hook is called in the component that renders `EditorRoot`. Move it into a child component inside `EditorRoot`. [Let people edit it](/docs/learn/edit#if-it-does-not-work)
+**"usePlace was called outside an EditorRoot", or another hook's name.** In a Vite app the page is blank and the browser's console shows the message. In Next.js, under `npm run dev` the page says "This page couldn't load" and shows the message over it and in your terminal, and `npm run build` stops with the same message. The hook is called in the component that renders `EditorRoot`. Move it into a child component inside `EditorRoot`. [Let people edit it](/docs/learn/edit#if-it-does-not-work)
 
 ## The build stops
 
-**"Event handlers cannot be passed to Client Component props".** A function, such as `onNodeClick`, is passed to `Diagram` from a server component. Move the `Diagram` into a file that starts with `'use client'`. [Use a document](/docs/learn/use-a-document#if-it-does-not-work)
+**"Event handlers cannot be passed to Client Component props".** A function, such as `onNodeClick`, is passed to `Diagram` from a server component. Move the `Diagram` into a file that starts with `'use client'`. [The same app in Next.js](/docs/learn/nextjs#if-it-does-not-work)
 
-**"Next.js encountered uncached or runtime data during prerendering".** A page reads the diagram outside `Suspense`. Put the read in a component of its own inside `Suspense`. [Save it to your server](/docs/learn/save-to-your-server#if-it-does-not-work)
+**"Next.js encountered uncached or runtime data during prerendering".** A page reads the diagram outside `Suspense`. Put the read in a component of its own inside `Suspense`. [The same app in Next.js](/docs/learn/nextjs#if-it-does-not-work)
 
-**"non-ecmascript placeable asset", or with webpack "Module parse failed: Unexpected character", naming `resvgjs` and a `.node` file.** Next.js tried to bundle the PNG renderer, which is native code. Add `serverExternalPackages: ['@resvg/resvg-js']` to `next.config.ts`. [Export a picture](/docs/learn/export#if-it-does-not-work)
+**"non-ecmascript placeable asset", or with webpack "Module parse failed: Unexpected character", naming `resvgjs` and a `.node` file.** Next.js tried to bundle the PNG renderer, which is native code. Add `serverExternalPackages: ['@resvg/resvg-js']` to `next.config.ts`. [Export a picture](/docs/learn/export#in-nextjs)
 
 **The picture or the file does not look like the screen.** A font, a colour, a link or a shape is different or gone. [Export limits](/docs/reference/export-limits) lists each case with the way round it.
 
 ## Changes are lost
 
-**After a reload your change is gone, and your home page lost it too.** The page that reads the diagram has no `await connection()`, so it was rendered once, when the app was built. Add the line before the read. [Save it to your server](/docs/learn/save-to-your-server#if-it-does-not-work)
+**After a reload your change is gone, in a Next.js app.** The page that reads the diagram has no `await connection()`, so it was rendered once, when the app was built. Add the line before the read. [The same app in Next.js](/docs/learn/nextjs#if-it-does-not-work)
 
-**The word beside Redo says "Not saved".** The route could not write the diagram. On a host with no disk to write to, replace the store with your database. [Save it to your server](/docs/learn/save-to-your-server#if-it-does-not-work)
+**The page is blank, and the browser's console says "The saved diagram could not be read".** The app's request for the diagram did not reach your server, or your server answered with an error. Check the proxy in `vite.config.ts` and your server's log. [Save it to your server](/docs/learn/save-to-your-server#if-it-does-not-work)
+
+**The word beside Redo says "Not saved".** Your server could not write the diagram. On a host with no disk to write to, replace the store with your database. [Save it to your server](/docs/learn/save-to-your-server#if-it-does-not-work)
 
 ## A picture is not made
 
-**The PNG button shows "The PNG could not be made."** The picture would be over the size limit of 40 million pixels. Pass a smaller `scale`. [Export a picture](/docs/learn/export#if-it-does-not-work)
+**The PNG button shows "The PNG could not be made."** The picture would be over the export package's limit of 40 million pixels. Pass a smaller `scale`, or raise the limit with `maxPixels`. [Export a picture](/docs/learn/export#if-it-does-not-work)
 
 ## Still stuck?
 

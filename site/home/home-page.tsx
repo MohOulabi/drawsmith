@@ -10,7 +10,6 @@ import {
 import { BetaNote, Masthead } from '~/components/docs-frame';
 import { GitHubMark, Mark } from '~/components/logo';
 import { highlightCode } from '~/lib/highlight';
-import { AREA_NAMES, ROADMAP, type RoadmapArea } from '~/lib/roadmap';
 import { buildHome, type SnippetName } from './built';
 import { Words } from './code';
 import { COPY, type Copy, type Lang } from './copy';
@@ -65,34 +64,59 @@ function pick<K extends SnippetName>(
   >;
 }
 
-/** What is planned and being built, by the part of Drawsmith it is
- *  about, from the roadmap. */
-function Coming({ lang, t }: { lang: Lang; t: Copy }) {
-  const groups = new Map<RoadmapArea, string[]>();
-  for (const item of ROADMAP) {
-    if (item.status !== 'planned' && item.status !== 'next') continue;
-    const title = lang === 'en' ? item.title : t.coming.items[item.id];
-    if (!title)
-      throw new Error(`the home page has no ${lang} title for ${item.id}`);
-    groups.set(item.area, [...(groups.get(item.area) ?? []), title]);
-  }
+/** What makes it fit a model's writing: six short facts, in words. */
+function Proof({ t }: { t: Copy }) {
   return (
-    <Section id='coming' title={t.coming.title} body={t.coming.body}>
-      <div className='planned'>
-        {[...groups].map(([area, titles]) => (
-          <section key={area} className='planned-group'>
-            <h3>{lang === 'en' ? AREA_NAMES[area] : t.coming.areas[area]}</h3>
-            <ul>
-              {titles.map(title => (
-                <li key={title}>{title}</li>
-              ))}
-            </ul>
-          </section>
+    <Section id='proof' title={t.proof.title} body={t.proof.body}>
+      <ul className='points'>
+        {t.proof.points.map((point, n) => (
+          <li key={point.name} className='point'>
+            <span className='point-n' aria-hidden='true'>
+              {String(n + 1).padStart(2, '0')}
+            </span>
+            <h3>{point.name}</h3>
+            <p>{point.about}</p>
+          </li>
         ))}
-      </div>
-      <p className='planned-more'>
-        <Link className='act' href={LINKS.roadmap}>
-          {t.coming.roadmap}
+      </ul>
+    </Section>
+  );
+}
+
+/** The whole apps of the examples, each a picture that leads to its
+ *  page. The pictures are the gallery's own, in the page's mode, with
+ *  their size given so nothing moves when they load. */
+function Apps({ t }: { t: Copy }) {
+  return (
+    <Section id='apps' title={t.apps.title} body={t.apps.body} tone='woad'>
+      <ul className='apps'>
+        {(['wall', 'atlas', 'spindle'] as const).map(name => (
+          <li key={name}>
+            <Link className='app' href={`/examples/${name}`}>
+              <span className='app-shot'>
+                {(['light', 'dark'] as const).map(mode => (
+                  // biome-ignore lint/performance/noImgElement: a static export serves pictures as files, with no image service
+                  <img
+                    key={mode}
+                    className={`app-shot-${mode}`}
+                    src={`/gallery/${name}-${mode}.webp`}
+                    alt=''
+                    width={1440}
+                    height={900}
+                    loading='lazy'
+                    decoding='async'
+                  />
+                ))}
+              </span>
+              <span className='app-name'>{t.apps.items[name].name}</span>
+              <span className='app-about'>{t.apps.items[name].about}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <p className='apps-more'>
+        <Link className='act' href={LINKS.examples}>
+          {t.apps.all}
         </Link>
       </p>
     </Section>
@@ -163,7 +187,6 @@ function Facts({ t, install }: { t: Copy; install: React.ReactNode }) {
           </a>
         </div>
         <p className='repo-links'>
-          <Link href={LINKS.compatibility}>{t.links.compatibility}</Link>
           <a href={LINKS.licence}>{t.links.licence}</a>
           <a href={LINKS.changes}>{t.links.changes}</a>
         </p>
@@ -175,8 +198,10 @@ function Facts({ t, install }: { t: Copy; install: React.ReactNode }) {
 /**
  * The home page in one language: what Drawsmith is and how to get it, a
  * model's reply drawn as it arrives and then edited, the three ways to use
- * it, themes, the kinds of diagram, a small workflow, Arabic, export, what
- * is planned, and the facts. Every word and a still picture of every
+ * model's reply drawn as it arrives and then edited, what makes it fit a
+ * model's writing, the three ways to use it, themes, whole apps built on
+ * it, the kinds of diagram, a small workflow, Arabic, export, and the
+ * facts. Every word and a still picture of every
  * diagram are in the HTML; the live parts take over in the browser.
  */
 export async function HomePage({ lang }: { lang: Lang }) {
@@ -188,15 +213,7 @@ export async function HomePage({ lang }: { lang: Lang }) {
     <div className='landing'>
       {/* The colours of coloured code, by run (see highlight.ts). */}
       <style>{tokenCss('.landing')}</style>
-      <Masthead
-        words={words}
-        home={lang === 'ar' ? '/ar' : '/'}
-        language={
-          lang === 'ar'
-            ? { href: '/', label: 'English', lang: 'en' }
-            : { href: '/ar', label: 'العربية', lang: 'ar' }
-        }
-      />
+      <Masthead words={words} home='/' />
       <BetaNote words={words} />
       <main id='main'>
         <section className='hero' aria-labelledby='hero-title'>
@@ -227,6 +244,7 @@ export async function HomePage({ lang }: { lang: Lang }) {
             />
           </div>
         </section>
+        <Proof t={t} />
         <Ladder
           lang={lang}
           built={{
@@ -246,6 +264,7 @@ export async function HomePage({ lang }: { lang: Lang }) {
             'classic',
           ])}
         />
+        <Apps t={t} />
         <Kinds lang={lang} kinds={built.kinds} />
         <Workflow
           lang={lang}
@@ -258,7 +277,6 @@ export async function HomePage({ lang }: { lang: Lang }) {
           still={built.files.still}
           snippets={pick(built.snippets, ['cli', 'picture'])}
         />
-        <Coming lang={lang} t={t} />
         <Facts t={t} install={install} />
       </main>
       <footer className='foot'>

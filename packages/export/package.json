@@ -1,8 +1,7 @@
 {
   "name": "@drawsmith/export",
-  "version": "0.0.0",
-  "private": true,
-  "description": "PNG and PDF from Drawsmith diagrams: an SVG flattener, then resvg on servers and in workers and the browser's own canvas in pages for PNG, and a PDF writer of its own with embedded fonts and HarfBuzz shaping everywhere.",
+  "version": "0.4.3",
+  "description": "Export Drawsmith diagrams as PNG and PDF, on servers, in workers and in the browser.",
   "license": "MIT",
   "author": "Mohammed AlOulabi",
   "repository": {

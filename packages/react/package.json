@@ -1,8 +1,7 @@
 {
   "name": "@drawsmith/react",
-  "version": "0.0.0",
-  "private": true,
-  "description": "React bindings for Drawsmith: the Diagram view, drawing on a server, and editing with the canvas, EditorRoot and the hooks, on the session of @drawsmith/dom.",
+  "version": "0.4.3",
+  "description": "Show, edit and draw Drawsmith diagrams in React, in the browser and on the server.",
   "license": "MIT",
   "author": "Mohammed AlOulabi",
   "repository": {

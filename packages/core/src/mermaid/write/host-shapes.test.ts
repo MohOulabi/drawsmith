@@ -59,7 +59,7 @@ describe('the class that carries a host shape', () => {
       'drawsmith-custom-a_',
       'custom-step',
       'step',
-      'drawsmith-node',
+      'drawsmith-shape',
     ])
       expect(hostShapeOf(cls)).toBeUndefined();
   });

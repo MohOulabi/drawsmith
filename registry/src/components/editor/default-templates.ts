@@ -10,7 +10,12 @@
 // stored document that plays the part of one that was read, so setting it
 // here is right.
 
-import type { DiagramDoc, DiagramEdge, DiagramNode } from '@drawsmith/core';
+import type {
+  DiagramDoc,
+  DiagramEdge,
+  DiagramGroup,
+  DiagramNode,
+} from '@drawsmith/core';
 import type { EditorTemplate } from '@/components/editor/template-dialog';
 
 /** Every word the templates hold, in one language. */
@@ -718,123 +723,100 @@ function activity(w: TemplateWords): DiagramDoc {
 }
 
 /* As the Mermaid journey reader makes one, shortened to three stages:
-   each stage a section over one touchpoint, the touchpoint's card giving
-   its score out of five and who takes part, coloured by the score. */
+   a board of stages side by side, each a header over one touchpoint, the
+   touchpoint's card giving its score out of five and who takes part,
+   coloured by the score. In Arabic the board reads from the right. */
 function journey(w: TemplateWords): DiagramDoc {
   const scores = [4, 2, 5] as const;
   const colors = { 2: 'amber', 4: 'teal', 5: 'emerald' } as const;
   const stages = [0, 1, 2];
-  const nodes = stages.flatMap((c): DiagramNode[] => [
-    { id: `section:${c}`, label: w.stage(c + 1), shape: 'stadium' },
-    {
-      id: `task:${c}`,
-      label: `${w.touchpoint}\n${scores[c]}/5\n${w.user}`,
-      shape: 'rect',
-      style: { color: colors[scores[c] as 2 | 4 | 5] },
-    },
-  ]);
   return {
     version: 1,
     kind: 'free',
-    layout: 'tree',
-    nodes: w.rtl
-      ? nodes.map(
-          fromTheRight(stages.length, TREE_STEP, TREE_ROW, id => [
-            Number(id.split(':')[1]),
-            id.startsWith('task') ? 1 : 0,
-          ])
-        )
-      : nodes,
-    edges: stages.map(c => ({
-      id: `link:task:${c}`,
-      from: `section:${c}`,
-      to: `task:${c}`,
-      toHead: 'none',
-    })),
+    ...(w.rtl ? { direction: 'RL' as const } : {}),
+    nodes: stages.map(
+      (c): DiagramNode => ({
+        id: `task:${c}`,
+        label: `${w.touchpoint}\n${scores[c]}/5\n${w.user}`,
+        shape: 'rect',
+        group: `section:${c}`,
+        style: { color: colors[scores[c] as 2 | 4 | 5] },
+      })
+    ),
+    edges: [],
+    groups: [
+      {
+        id: 'board',
+        frame: false,
+        layout: { name: 'stack', axis: 'across', gap: 32 },
+      },
+      ...stages.map(
+        (c): DiagramGroup => ({
+          id: `section:${c}`,
+          group: 'board',
+          label: w.stage(c + 1),
+          style: { header: true },
+          layout: { name: 'stack', axis: 'across' },
+        })
+      ),
+    ],
     notation: { name: 'mermaid', type: 'journey' },
   };
 }
 
-/* The tree layout sets roots side by side from the left in every
-   direction it has (one that runs right to left turns the tree on its
-   side), so a timeline or a journey that reads from the right is placed
-   by hand: the places that layout gives, mirrored. `at` gives each node's
-   column, counted from the first, and row; the columns are `step` apart
-   and the rows `rowHeight`. */
-function fromTheRight(
-  columns: number,
-  step: number,
-  rowHeight: number,
-  at: (id: string) => readonly [number, number]
-): (n: DiagramNode) => DiagramNode {
-  return n => {
-    const [column, row] = at(n.id);
-    return { ...n, x: (columns - 1 - column) * step, y: row * rowHeight };
-  };
-}
-
-/* How far apart the tree layout sets the roots of a timeline or a
-   journey, and its rows, for the default theme's 138 wide boxes; a
-   timeline's title stands a column before its first period. */
-const TREE_STEP = 202;
-const TREE_ROW = 100;
-
-/* As the Mermaid timeline reader makes one. */
+/* As the Mermaid timeline reader makes one: the title over a board of
+   periods side by side on the timeline's line, each a header over its
+   two events on a dashed line of its own. Periods stay in their order in
+   both languages, since that order is what a timeline means and what its
+   Mermaid is written in; in Arabic the board reads from the right. */
 function timeline(w: TemplateWords): DiagramDoc {
   const colors = ['teal', 'indigo', 'amber'] as const;
   const periods = [0, 1, 2];
-  const title: DiagramNode = {
-    id: 'title',
-    label: w.timeline,
-    shape: 'text',
-    style: { fontWeight: 600, fontSize: 20 },
-  };
-  // Periods stay in their order in both languages, since that order is
-  // what a timeline means and what its Mermaid is written in. Each has
-  // two events, chained under it as the reader chains them.
-  const drawn = periods.flatMap((n): DiagramNode[] => [
-    {
-      id: `period:${n}`,
-      label: w.period(n + 1),
-      shape: 'rect',
-      style: { color: colors[n] },
-    },
-    ...[0, 1].map(
-      (k): DiagramNode => ({
-        id: `event:${n * 2 + k}`,
-        label: w.event,
-        shape: 'round',
-        style: { color: colors[n] },
-      })
-    ),
-  ]);
-  // Each event hangs under the one before it, the first under its period.
-  const link = (from: string, to: string): DiagramEdge => ({
-    id: `link:${to}`,
-    from,
-    to,
-    toHead: 'none',
-    dash: true,
-  });
   return {
     version: 1,
     kind: 'free',
-    layout: 'tree',
-    nodes: w.rtl
-      ? [title, ...drawn].map(
-          fromTheRight(periods.length, TREE_STEP, TREE_ROW, id => {
-            if (id === 'title') return [-1, 0];
-            const i = Number(id.split(':')[1]);
-            return id.startsWith('period')
-              ? [i, 0]
-              : [Math.floor(i / 2), (i % 2) + 1];
+    ...(w.rtl ? { direction: 'RL' as const } : {}),
+    nodes: [
+      {
+        id: 'title',
+        label: w.timeline,
+        shape: 'text',
+        style: { fontWeight: 600, fontSize: 20 },
+        group: 'timeline',
+      },
+      ...periods.flatMap(n =>
+        [0, 1].map(
+          (k): DiagramNode => ({
+            id: `event:${n * 2 + k}`,
+            label: w.event,
+            shape: 'round',
+            w: 160,
+            group: `period:${n}`,
+            style: { color: colors[n] },
           })
         )
-      : [title, ...drawn],
-    edges: periods.flatMap(n => [
-      link(`period:${n}`, `event:${n * 2}`),
-      link(`event:${n * 2}`, `event:${n * 2 + 1}`),
-    ]),
+      ),
+    ],
+    edges: [],
+    groups: [
+      { id: 'timeline', frame: false, layout: { name: 'stack' } },
+      {
+        id: 'board',
+        group: 'timeline',
+        frame: false,
+        style: { rail: 'solid' },
+        layout: { name: 'stack', axis: 'across', gap: 32 },
+      },
+      ...periods.map(
+        (n): DiagramGroup => ({
+          id: `period:${n}`,
+          group: 'board',
+          label: w.period(n + 1),
+          style: { header: true, rail: 'dashed', color: colors[n] },
+          layout: { name: 'stack' },
+        })
+      ),
+    ],
     notation: { name: 'mermaid', type: 'timeline' },
   };
 }

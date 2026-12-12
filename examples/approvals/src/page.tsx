@@ -8,7 +8,7 @@
 
 import type { DiagramDoc } from '@drawsmith/core';
 import type { DiagramStore } from '@drawsmith/core/edit';
-import { createTheme } from '@drawsmith/core/svg';
+import { createTheme } from '@drawsmith/core/theme';
 import {
   type EditorSession,
   useDiagramStore,

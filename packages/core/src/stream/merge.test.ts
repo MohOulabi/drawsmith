@@ -1008,6 +1008,21 @@ describe('order follows the text', () => {
     ]);
   });
 
+  it('adds a member of a stack after the last of its stack the text gave before it', () => {
+    const w = writing();
+    const head = 'timeline\n  2020 : a : b\n';
+    w.merge(mermaid(head));
+    // The person moves the first event of the period to its end.
+    w.edit([{ op: 'reorder', id: 'event:0', to: w.canvas.nodes.length - 1 }]);
+    w.merge(mermaid(`${head.trimEnd()} : c\n`));
+    const period = w.canvas.nodes
+      .filter(n => n.group === 'period:0')
+      .map(n => n.id);
+    // The new event follows every event of its period the text gave
+    // before it, wherever the person put them.
+    expect(period).toEqual(['event:1', 'event:0', 'event:2']);
+  });
+
   it('leaves a person’s order alone', () => {
     const w = writing();
     w.merge(doc([{ id: 'a' }, { id: 'b' }, { id: 'c' }]));
@@ -1253,6 +1268,35 @@ describe('a box the text opens as a frame', () => {
     expect(w.node('Active')).toBeUndefined();
     expect(w.canvas.groups?.map(g => g.id)).toEqual([frame]);
     expect(w.canvas.edges.find(e => e.from === 'Idle')?.to).toBe(frame);
+  });
+
+  it('becomes the frame under its own id when a step above only refers to it, its named line coming back under its own id', () => {
+    // A person deleted Idle and undid it: the step acts on Idle and its
+    // line, and refers to Active through the line it puts back.
+    const w = writing();
+    w.merge(mermaid(FIRST));
+    const line = w.canvas.edges[0]?.id as Id;
+    const r = w.merge(mermaid(LATER), {
+      named: new Set(['Idle', line, 'Active']),
+      actedOn: new Set(['Idle', line]),
+    });
+    expect(r.beside).toBeUndefined();
+    expect(w.node('Active')).toBeUndefined();
+    expect(w.canvas.groups?.map(g => g.id)).toEqual(['Active']);
+    expect(w.node('Ready')?.group).toBe('Active');
+    expect(w.edge(line)).toEqual({ id: line, from: 'Idle', to: 'Active' });
+  });
+
+  it('stays a box when a step above names a line of it that the text no longer says', () => {
+    const w = writing();
+    w.merge(mermaid('stateDiagram-v2\n  Idle --> Active\n  Done --> Active\n'));
+    const line = w.canvas.edges[1]?.id as Id;
+    const r = w.merge(mermaid(LATER), {
+      named: new Set([line]),
+      actedOn: new Set([line]),
+    });
+    expect(r.beside).toEqual(['Active']);
+    expect(w.edge(line)).toBeDefined();
   });
 
   it('waits while the box is held', () => {

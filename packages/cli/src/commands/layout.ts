@@ -18,6 +18,10 @@
      same way every time and read no positions back (a radial layout
      ignores them, and a sequence diagram keeps them only when every
      message has a `y` as well).
+   - a document with swimlanes (`laneRefusal`) laid out `layered`:
+     nothing, with a `lanes-kept` note, since taking the bounds off its
+     lanes would take them apart; this holds until a layout for lanes
+     exists.
    - `tree`: nothing; a tree is laid out the same way every time, and its
      lines to the children of a parent share a trunk only when it is laid
      out, while a document whose every node has a position is drawn as
@@ -141,7 +145,7 @@ type Tools = Awaited<ReturnType<typeof loadTools>>;
 /** The layout and measuring code, loaded only for this command, with the
  *  host's definitions and theme as `renderDiagram` would draw with them. */
 async function loadTools(given: Context['options']) {
-  const [core, svg, text, faces, layoutEntry, validate, mermaid, file] =
+  const [core, svg, text, faces, layoutEntry, validate, mermaid, file, edit] =
     await Promise.all([
       import('@drawsmith/core'),
       import('@drawsmith/core/svg'),
@@ -151,13 +155,18 @@ async function loadTools(given: Context['options']) {
       import('@drawsmith/core/validate'),
       import('@drawsmith/core/mermaid'),
       import('@drawsmith/core/file'),
+      import('@drawsmith/core/edit'),
     ]);
   const base = text.createTableMeasurer(faces.DEFAULT_FACES);
   const fontSet = given.fontSet;
   const sets = fontSet ? await import('@drawsmith/core/font-set') : undefined;
+  const themes =
+    fontSet && Object.keys(fontSet.keys).length
+      ? await import('@drawsmith/core/theme')
+      : undefined;
   const theme =
-    fontSet && sets && Object.keys(fontSet.keys).length
-      ? sets.fontSetTheme(fontSet, given.theme ?? svg.DEFAULT_THEME)
+    fontSet && themes
+      ? themes.fontSetTheme(fontSet, given.theme ?? themes.DEFAULT_THEME)
       : given.theme;
   return {
     // Layout routes to the outlines the scene draws: on the theme's corners.
@@ -178,8 +187,8 @@ async function loadTools(given: Context['options']) {
       ...(given.layouts ? { layouts: given.layouts } : {}),
       ...(given.defaultLayout ? { defaultLayout: given.defaultLayout } : {}),
       ...(given.kinds ? { kinds: given.kinds } : {}),
-      ...(given.stackLeaves !== undefined
-        ? { stackLeaves: given.stackLeaves }
+      ...(given.stackLeavesOver !== undefined
+        ? { stackLeavesOver: given.stackLeavesOver }
         : {}),
     },
     layoutDoc: layoutEntry.layoutDoc,
@@ -187,6 +196,7 @@ async function loadTools(given: Context['options']) {
     validateFile: validate.validateFile,
     isDiagramFile: file.isDiagramFile,
     fromMermaid: mermaid.fromMermaid,
+    laneRefusal: edit.laneRefusal,
   };
 }
 
@@ -198,7 +208,7 @@ async function layoutOne(
   base: string | undefined,
   tools: Tools
 ): Promise<FileReport> {
-  const source = await readSource(input, ctx.io);
+  const source = await readSource(input, ctx.io, options.from);
   if (!source.ok) return source.report;
   const problems: Problem[] = [];
 
@@ -233,7 +243,7 @@ async function layoutOne(
     // Positions are written into the file as it is, so it must be a valid
     // document or file first; repairing it would change more than the
     // positions.
-    if (source.kind === 'file' || tools.isDiagramFile(json.value)) {
+    if (source.kind === 'drawsmith' || tools.isDiagramFile(json.value)) {
       const valid = tools.validateFile(json.value);
       if (!valid.ok) {
         for (const issue of valid.issues)
@@ -397,6 +407,19 @@ async function placesOf(
       )
     );
     return undefined;
+  }
+
+  // A fresh layout would take the bounds off the lanes of a swimlane
+  // diagram and so take them apart: such a document is left as it is.
+  const kept = laid.method === 'layered' ? tools.laneRefusal(doc) : null;
+  if (kept) {
+    problems.push(
+      onPage(
+        { severity: kept.severity, code: kept.code, message: kept.message },
+        page
+      )
+    );
+    return { places: [], unbound: new Set<string>() };
   }
 
   let ids: Set<string> | undefined;

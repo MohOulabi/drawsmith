@@ -5,7 +5,7 @@
 import {
   type CliIo,
   type Input,
-  type InputKind,
+  type InputFormat,
   readFailure,
   readInput,
 } from './files';
@@ -23,14 +23,18 @@ export function failed(
 
 /** An input's text and kind, or the report that says why there is none. */
 export type Source<
-  K extends InputKind = Exclude<InputKind, 'drawio' | 'plantuml'>,
+  K extends InputFormat = Exclude<InputFormat, 'drawio' | 'plantuml'>,
 > = { ok: true; text: string; kind: K } | { ok: false; report: FileReport };
 
 /** Reads an input that a command draws or checks: Mermaid or a document.
  *  A draw.io file or PlantUML is refused with a word on how to convert
- *  it. */
-export async function readSource(input: Input, io: CliIo): Promise<Source> {
-  const source = await readAnySource(input, io);
+ *  it. `from` says what it holds, as for `readAnySource`. */
+export async function readSource(
+  input: Input,
+  io: CliIo,
+  from?: InputFormat
+): Promise<Source> {
+  const source = await readAnySource(input, io, from);
   if (!source.ok || (source.kind !== 'drawio' && source.kind !== 'plantuml'))
     return source as Source;
   const what = source.kind === 'drawio' ? 'draw.io files are' : 'PlantUML is';
@@ -54,8 +58,8 @@ export async function readSource(input: Input, io: CliIo): Promise<Source> {
 export async function readAnySource(
   input: Input,
   io: CliIo,
-  from?: InputKind
-): Promise<Source<InputKind>> {
+  from?: InputFormat
+): Promise<Source<InputFormat>> {
   if (input.path && !input.kind && !from)
     return {
       ok: false,
@@ -82,7 +86,7 @@ export async function readAnySource(
       ]),
     };
   }
-  const kind: InputKind =
+  const kind: InputFormat =
     from ??
     input.kind ??
     (/^\s*\{/.test(text)

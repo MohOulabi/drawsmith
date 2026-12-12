@@ -15,6 +15,12 @@ export interface KindWords {
 }
 
 /** Every word on the page in one language. */
+/** A short fact: a few words, and a sentence about them. */
+export interface Point {
+  name: string;
+  about: string;
+}
+
 export interface Copy {
   title: string;
   /** That this is a beta: the banner and the title block say it alike. */
@@ -212,6 +218,15 @@ export interface Copy {
     end: string;
     examples: string;
   };
+  /** What makes it fit a model's writing, as short facts. */
+  proof: { title: string; body: string; points: Point[] };
+  /** The whole apps of the examples, as pictures that lead to them. */
+  apps: {
+    title: string;
+    body: string;
+    all: string;
+    items: Record<'wall' | 'atlas' | 'spindle', Point>;
+  };
   footer: string;
   bytes: (n: number) => string;
   kb: (n: number) => string;
@@ -301,7 +316,7 @@ const en: Copy = {
   },
 
   description:
-    'A headless SVG diagram engine for React. Give it its own JSON document or Mermaid text, and it draws a diagram people can view and edit in the page, or that a server renders.',
+    'A headless, framework agnostic SVG diagram engine. It reads Mermaid, PlantUML, draw.io files and its own JSON document, and draws a diagram people can view and edit in the page, or that a server renders.',
   skip: 'Skip to the content',
   nav: {
     label: 'Site',
@@ -318,7 +333,7 @@ const en: Copy = {
   },
   hero: {
     title: 'Diagrams a model can write and a person can fix.',
-    lead: 'Drawsmith is a headless SVG diagram engine for React. Give it its own JSON document or Mermaid text, and it draws a diagram your users can view and edit in the page, or that your server renders without a browser.',
+    lead: 'Drawsmith is a headless, framework agnostic SVG diagram engine. It reads Mermaid, PlantUML, draw.io files and its own JSON document, and draws a diagram people can view and edit. React components are ready to use, and the same engine runs with no framework or on a server with no browser.',
     install: 'Install with',
     copy: 'Copy',
     copied: 'Copied',
@@ -345,9 +360,9 @@ const en: Copy = {
     canvasTitle: 'The refund flow, open in the editor',
   },
   ladder: {
-    title: 'Take as much as you need',
+    title: 'Use only the part you need',
     intro:
-      'Three steps, each built on the one before. Stop at the one that does the job: a picture from a server, a drawing in a page, or an editor people work in.',
+      'Three layers, each built on the one before. Stop at the one that does the job: a picture from a server, a drawing in a page, or an editor people work in. A page ships only the code of the layer it uses.',
     tabs: 'Three ways to use it',
     render: {
       tab: 'Render',
@@ -377,7 +392,7 @@ const en: Copy = {
     size: 'gzipped',
   },
   themes: {
-    title: 'It is yours to theme',
+    title: 'Make it look like your product',
     body: 'Every colour the engine draws is a CSS variable, and every size and weight is in one `Theme` object. Change either and the same drawing follows at once, in light and dark.',
     choose: 'Theme',
     names: {
@@ -397,8 +412,8 @@ const en: Copy = {
     },
   },
   kinds: {
-    title: 'More than flowcharts',
-    body: 'Sequence, class, entity, state, mind map and org chart, each from its own document or from the Mermaid you may already have. Each kind has a layout of its own, and its code loads only when a page draws one.',
+    title: 'Thirteen kinds of diagram',
+    body: 'Flowcharts, sequence, class, entity, state, requirement and C4 diagrams, user journeys, mind maps, timelines, kanban boards, org charts and network diagrams, and you can write a kind of your own. Each comes from its own document or from the Mermaid you may already have, and its code loads only when a page draws one.',
     choose: 'Kinds of diagram',
     source: 'Mermaid',
     document: 'JSON document',
@@ -446,7 +461,7 @@ const en: Copy = {
       {
         term: 'Draws',
         value:
-          'Flowcharts, sequence, class, ER and state diagrams, mind maps, org charts, network diagrams',
+          'Flowcharts, sequence, class, ER, state, requirement and C4 diagrams, user journeys, mind maps, timelines, kanban boards, org charts, network diagrams, and kinds of your own',
       },
       {
         term: 'Reads',
@@ -456,7 +471,7 @@ const en: Copy = {
       {
         term: 'Writes',
         value:
-          'SVG in the page or as a string, PNG, its JSON document, Mermaid, draw.io files, a command line and a Markdown plugin',
+          'SVG in the page or as a string, PNG, PDF, its JSON document, Mermaid and draw.io files, from code, a command line or a Markdown plugin',
       },
       {
         term: 'Scripts',
@@ -466,11 +481,69 @@ const en: Copy = {
     licence: 'Licence',
     status: 'Status',
     sheetTitle: 'Weight, gzipped',
-    sheetName: 'Headless SVG diagram engine for React',
+    sheetName: 'Headless, framework agnostic SVG diagram engine',
     weightNote:
       'The viewer and the engine’s main entry. Layout, the Mermaid reader for the kind in hand and ELK’s worker load when a diagram needs them.',
     end: 'Start with one line',
     examples: 'See it all working',
+  },
+  proof: {
+    title: 'Made for what a model writes',
+    body: 'A model writes text, and text arrives in pieces and is sometimes wrong. Drawsmith takes it as it comes, draws what it can and says plainly what it could not.',
+    points: [
+      {
+        name: 'Reads a chat reply',
+        about:
+          'Give it the whole reply. It finds the Mermaid inside the prose and the code fence, and reads that.',
+      },
+      {
+        name: 'Draws while it arrives',
+        about:
+          'Each new piece of text is drawn as it lands. A box that is already there keeps its place.',
+      },
+      {
+        name: 'Never throws',
+        about:
+          'A wrong field is repaired and named in a warning. A diagram type it does not read is reported, with its name.',
+      },
+      {
+        name: 'A document with a schema',
+        about:
+          'Its own format is plain JSON with a published JSON Schema, for a model that writes structured output.',
+      },
+      {
+        name: 'Then a person edits it',
+        about:
+          'The same drawing opens in an editor. People move, rename, restyle and connect, with undo and the keyboard.',
+      },
+      {
+        name: 'Docs a model can read',
+        about:
+          'Every page of the docs has a Markdown copy, and each diagram can be told in words for a screen reader or a prompt.',
+      },
+    ],
+  },
+  apps: {
+    title: 'Whole products built on it',
+    body: 'Three apps built on the library, each with a look of its own. Open one, use it, and read its code.',
+    all: 'See every example',
+    items: {
+      wall: {
+        name: 'A wall of front end patterns',
+        about:
+          'Fifteen diagrams from one set of data, in four looks and two languages.',
+      },
+      atlas: {
+        name: 'Atlas, a live system map',
+        about:
+          'Forty seven services with live figures, health as marks and a layout of its own.',
+      },
+      spindle: {
+        name: 'Spindle, workflow automation',
+        about:
+          'Step cards, typed lines, runs that take real time and a log of every step.',
+      },
+    },
   },
   footer:
     'Drawsmith is open source under the MIT licence. Every diagram on this page is drawn by it, live.',
@@ -748,6 +821,52 @@ const ar: Copy = {
       'العارض والمدخل الرئيسي للمحرّك. أما الترتيب وقارئ Mermaid للنوع المطلوب وعامل ELK فتُحمَّل حين يحتاجها مخطط.',
     end: 'ابدأ بسطر واحد',
     examples: 'شاهده كله يعمل',
+  },
+  proof: {
+    title: 'مصنوعة لما يكتبه النموذج',
+    body: 'النموذج يكتب نصًّا، والنص يصل على دفعات وقد يخطئ. ترسم Drawsmith ما يصل وتقول بوضوح ما لم تستطع رسمه.',
+    points: [
+      {
+        name: 'تقرأ ردّ المحادثة',
+        about: 'أعطها الرد كاملًا، فتجد نص Mermaid داخله وتقرؤه.',
+      },
+      {
+        name: 'ترسم أثناء الوصول',
+        about: 'كل جزء جديد من النص يُرسم عند وصوله، وما رُسم يبقى في مكانه.',
+      },
+      {
+        name: 'لا ترمي خطأً',
+        about: 'الحقل الخاطئ يُصلَح ويُذكر في تنبيه، والنوع غير المقروء يُسمّى.',
+      },
+      { name: 'مستند له مخطط', about: 'صيغتها JSON بسيط له مخطط JSON منشور.' },
+      {
+        name: 'ثم يعدّله الإنسان',
+        about: 'الرسم نفسه يفتح في محرر، بالتراجع ولوحة المفاتيح.',
+      },
+      {
+        name: 'توثيق يقرؤه النموذج',
+        about: 'لكل صفحة من التوثيق نسخة Markdown.',
+      },
+    ],
+  },
+  apps: {
+    title: 'منتجات كاملة، لا صور فقط',
+    body: 'ثلاثة تطبيقات مبنية على المكتبة، لكل منها مظهره.',
+    all: 'كل الأمثلة',
+    items: {
+      wall: {
+        name: 'جدار أنماط الواجهات',
+        about: 'خمسة عشر مخططًا من بيانات واحدة.',
+      },
+      atlas: {
+        name: 'Atlas، خريطة نظام حيّة',
+        about: 'سبع وأربعون خدمة بأرقام حيّة.',
+      },
+      spindle: {
+        name: 'Spindle، أتمتة سير العمل',
+        about: 'خطوات تعمل وسجل لكل خطوة.',
+      },
+    },
   },
   footer:
     'Drawsmith مفتوح المصدر برخصة MIT. كل مخطط في هذه الصفحة يرسمه هو، مباشرة.',

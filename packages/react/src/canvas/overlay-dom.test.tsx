@@ -3,7 +3,7 @@
    writes, for the same overlay, so a page styles both alike. */
 
 import type { Overlay } from '@drawsmith/dom/edit';
-import { drawOverlays } from '@drawsmith/dom/overlay';
+import { drawOverlays } from '@drawsmith/dom/overlay/draw';
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { OverlayLayer } from './overlay';

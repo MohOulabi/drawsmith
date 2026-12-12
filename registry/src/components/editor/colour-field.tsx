@@ -34,6 +34,8 @@ export interface ColorPickerProps {
   onChange(value: Color | null, continued?: boolean): void;
   /** The field's name, for the picker's own accessible name. */
   label: string;
+  /** What `null` is called for this field. Absent: the theme's default. */
+  unset?: string;
 }
 
 /** At most this many of the document's own colours are offered. */
@@ -182,6 +184,7 @@ function BuiltInPicker({
   value,
   onChange,
   label,
+  unset: none,
 }: ColorPickerProps): React.JSX.Element {
   const words = useEditorLabels();
   const swatches = useSwatches();
@@ -200,7 +203,7 @@ function BuiltInPicker({
     value === MIXED
       ? words.mixed
       : value === null
-        ? words.byDefault
+        ? (none ?? words.byDefault)
         : pigment
           ? pigmentName(words.pigments, swatches, pigment)
           : undefined;
@@ -235,6 +238,8 @@ export interface ColourChoicesProps {
   onChange(value: Color | null, continued?: boolean): void;
   /** A picker of the host's own in place of the registry's. */
   colorPicker?: React.ComponentType<ColorPickerProps> | undefined;
+  /** What `null` is called for this field. Absent: the theme's default. */
+  unset?: string;
 }
 
 /**
@@ -248,6 +253,7 @@ export function ColourChoices({
   value,
   onChange,
   colorPicker: Picker = BuiltInPicker,
+  unset,
 }: ColourChoicesProps): React.JSX.Element {
   const words = useEditorLabels();
   const swatches = useSwatches();
@@ -265,7 +271,7 @@ export function ColourChoices({
       >
         <Swatch
           value='default'
-          name={words.byDefault}
+          name={unset ?? words.byDefault}
           className='bg-ground-raised'
         >
           <svg
@@ -297,7 +303,12 @@ export function ColourChoices({
         onChange={onChange}
       />
       <div className='border-t border-rule pt-3'>
-        <Picker value={value} onChange={onChange} label={label} />
+        <Picker
+          value={value}
+          onChange={onChange}
+          label={label}
+          {...(unset === undefined ? {} : { unset })}
+        />
       </div>
     </>
   );
@@ -315,6 +326,8 @@ export interface ColourFieldProps {
   onChange(value: Color | null, continued?: boolean): void;
   /** A picker of the host's own in place of the registry's. */
   colorPicker?: React.ComponentType<ColorPickerProps> | undefined;
+  /** What `null` is called for this field. Absent: the theme's default. */
+  unset?: string;
   className?: string;
 }
 
@@ -333,6 +346,7 @@ export function ColourField({
   value,
   onChange,
   colorPicker: Picker = BuiltInPicker,
+  unset,
   className,
 }: ColourFieldProps): React.JSX.Element {
   const words = useEditorLabels();
@@ -346,7 +360,7 @@ export function ColourField({
     value === MIXED
       ? words.mixed
       : value === null
-        ? words.byDefault
+        ? (unset ?? words.byDefault)
         : pigment
           ? pigmentName(words.pigments, swatches, pigment)
           : (readHex(value) ?? value);
@@ -411,6 +425,7 @@ export function ColourField({
               value={value}
               onChange={onChange}
               colorPicker={Picker}
+              {...(unset === undefined ? {} : { unset })}
             />
           </PopoverContent>
         </div>

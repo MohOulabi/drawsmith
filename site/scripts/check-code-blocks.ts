@@ -65,7 +65,7 @@ export async function checkCodeBlocks(
   // A note, by key: Enter opens it, Escape closes it, focus comes back.
   await open(NOTES_PAGE);
   const marker =
-    'section[data-example="show-in-react"] [data-tab="app/order-flow.tsx"] button.code-note[data-note="1"]';
+    'section[data-example="show-in-react"] [data-tab="src/App.tsx"] button.code-note[data-note="1"]';
   const focused = await focus(browser, marker);
   const before = await browser.evaluate<number>('scrollY');
   await press(browser, ENTER);
@@ -89,7 +89,7 @@ export async function checkCodeBlocks(
   const after = await browser.evaluate<number>('scrollY');
   const file = readNotation(
     readFileSync(
-      join(HERE, 'examples/show-in-react/app/order-flow.tsx'),
+      join(HERE, 'examples/show-in-react/src/App.tsx'),
       'utf8'
     ).replace(/\n$/, '')
   );
@@ -104,7 +104,7 @@ export async function checkCodeBlocks(
     `focused ${focused}, opened ${JSON.stringify(opened)}, line tinted ${tinted}, closed ${closed}, focus back ${back}, scroll ${before} to ${after}`
   );
   const listed = await browser.evaluate<string[]>(
-    `[...document.querySelectorAll('section[data-example="show-in-react"] [data-tab="app/order-flow.tsx"] .code-notes li')].map(li => li.textContent.trim())`
+    `[...document.querySelectorAll('section[data-example="show-in-react"] [data-tab="src/App.tsx"] .code-notes li')].map(li => li.textContent.trim())`
   );
   check(
     'the notes are listed under the block, numbered, each with its line',
@@ -117,12 +117,12 @@ export async function checkCodeBlocks(
   await open(FOLDER_PAGE);
   await browser.evaluate(FAKE_CLIPBOARD);
   const editor =
-    'section[data-example="save-and-load"] [data-tab="app/diagrams/[id]/diagram-editor.tsx"]';
+    'section[data-example="save-and-load"] [data-tab="src/App.tsx"]';
   await browser.evaluate(`${q(`${editor} .copy`)}.click()`);
   await Bun.sleep(200);
   const copied = await browser.evaluate<string | null>('window.__copied');
   const source = readFileSync(
-    join(HERE, 'examples/save-and-load/app/diagrams/[id]/diagram-editor.tsx'),
+    join(HERE, 'examples/save-and-load/src/App.tsx'),
     'utf8'
   ).replace(/\n$/, '');
   const expected = readNotation(source).code;
@@ -130,7 +130,10 @@ export async function checkCodeBlocks(
     'Copy copies the whole file as the reader writes it: no notation, no notes, the folded imports included',
     copied === expected &&
       !/\[!/.test(copied ?? '') &&
-      /^'use client';\n\nimport/.test(copied ?? ''),
+      /^import type \{ DiagramDoc \} from '@drawsmith\/core';\n/.test(
+        copied ?? ''
+      ) &&
+      /\nconst firstList = listDiagrams\(\);\n/.test(copied ?? ''),
     copied === null
       ? 'nothing copied'
       : `${copied.length} characters, ${expected.length} expected`
@@ -159,9 +162,9 @@ export async function checkCodeBlocks(
     `[...document.querySelectorAll('section[data-example="save-and-load"] .code-tab')].map(t => t.textContent)`
   );
   check(
-    'a folder example shows every file at the reader’s path, in its order, with its tag and the stand-in last',
+    'a folder example shows every file at the reader’s path, in its order, with its tag',
     tags.join(' | ') ===
-      'app/diagrams/[id]/diagram-editor.tsxnew | app/diagrams/[id]/page.tsxnew | app/diagrams/page.tsxnew | app/api/diagrams/[id]/route.tsnew | lib/order-flow.json | lib/diagram-store.tsstand-in',
+      'src/App.tsxchanged | src/diagram-editor.tsxnew | src/order-flow.json',
     tags.join(' | ')
   );
 
@@ -232,22 +235,21 @@ export async function checkCodeBlocks(
     'utf8'
   );
   const panels = [
-    'app/diagrams/[id]/diagram-editor.tsx',
-    'app/diagrams/[id]/page.tsx',
-    'app/diagrams/page.tsx',
-    'app/api/diagrams/[id]/route.ts',
-    'lib/order-flow.json',
-    'lib/diagram-store.ts',
+    'src/App.tsx',
+    'src/diagram-editor.tsx',
+    'src/order-flow.json',
+    'server/diagrams.ts',
+    'server/diagram-store.ts',
   ].filter(
     f => html.includes(`data-tab="${f}"`) && html.includes(`data-file="${f}"`)
   );
   check(
     'with no script every file of an example is in the page, one after another under its name',
-    panels.length === 6 &&
+    panels.length === 5 &&
       html.includes('<noscript>') &&
       html.includes('readDiagram') &&
       html.includes('writeDiagram'),
-    `${panels.length} of 6 files`
+    `${panels.length} of 5 files`
   );
 
   // On paper: the folds are open, every file and the notes are shown.
@@ -271,7 +273,7 @@ export async function checkCodeBlocks(
     await browser.send('Emulation.setEmulatedMedia', { media: '' });
     check(
       'in print every fold is open, every file is shown and the notes are listed',
-      printed.foldOpen && printed.panels === 6 && printed.notes,
+      printed.foldOpen && printed.panels === 3 && printed.notes,
       JSON.stringify(printed)
     );
     const onScreen = await browser.evaluate<number>(

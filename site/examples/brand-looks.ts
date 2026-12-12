@@ -1,4 +1,4 @@
-import { createTheme, type Theme } from '@drawsmith/core/svg';
+import { createTheme, type Theme } from '@drawsmith/core/theme';
 
 /** Three brands' looks for one diagram. Each gives what differs from the
  *  default theme, at any depth, for light and dark alike. Sizes change

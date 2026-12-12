@@ -1,23 +1,26 @@
 /**
- * A parsed timeline to a document.
+ * A parsed timeline to a document of stacks.
  *
- * The document is laid out as a tree. Each time period is a node and its
- * events hang under it in a chain of plain dashed lines, one under the next;
- * each section is a node that is the parent of its periods. When sections
- * exist, periods written before the first one go under a section node with
- * no text, so every period stays on one row. A timeline with no sections has
- * its periods as roots. The default direction (`LR`, periods along a row) is
- * the tree top to bottom; `TD` is the tree left to right. A section's colour
- * is the palette key of its place among the sections, and its periods and
- * events share it; with no sections each period has the colour of its own
- * place. `disableMulticolor` in the front matter leaves everything in the
- * theme's one colour. A `title` is a node of words alone, `title`, first
- * among the roots.
+ * Each time period is a frame drawn as a header alone (`header`) titled
+ * with the period, stacking its events down on a dashed rail, each event
+ * a `round` node `EVENT_WIDTH` wide. Each section is a frame drawn as a
+ * header alone over its periods, stacked across. The board, `board`, not
+ * drawn, stacks the periods written before the first section and then
+ * the sections across, `BOARD_GAP` apart, with a solid rail through
+ * them where the periods' rails begin: the timeline's line. `timeline
+ * TD` turns every stack: the board and the sections stack down, and a
+ * period stacks its events across. A section's colour is the palette key
+ * of its place among the sections, and its periods and events share it;
+ * periods before the first section have none, and with no sections each
+ * period has the colour of its own place. `disableMulticolor` in the
+ * front matter leaves everything in the theme's one colour. A `title` is
+ * a node of words alone, `title`, stacked over the board in the group
+ * `timeline`.
  *
- * Nodes are `section:<n>` (n counts sections from 0), * one with no text), `period:<n>` and `event:<n>`, each counted from 0 in
- * source order. The line into a node is `link:` followed by that node's id,
- * so an id never changes meaning as text arrives. The title's frame is
- * `title`.
+ * Ids: sections are `section:<n>` (n counts sections from 0), periods
+ * `period:<n>` and events `event:<n>`, each counted from 0 in source
+ * order, so an id never changes meaning as text arrives. The document has
+ * no lines.
  */
 import type { Label, Span } from '../mermaid-parser';
 import type {
@@ -27,19 +30,27 @@ import type {
 import { PALETTE_KEYS } from '../model/constants';
 import type {
   DiagramDoc,
-  DiagramEdge,
+  DiagramGroup,
   DiagramNode,
-  NodeStyle,
+  GroupLayout,
+  GroupStyle,
   PaletteKey,
+  StackAxis,
 } from '../model/types';
 import { accNote, plain, sayer } from './common';
-import { frontNotes, SECTION_SHAPE, titleNode } from './headings';
+import {
+  BOARD_GAP,
+  BOARD_ID,
+  EVENT_WIDTH,
+  frontNotes,
+  stackedDoc,
+} from './headings';
 import type { Warnings } from './warnings';
 
 interface Period {
   label: Label;
   events: Label[];
-  /** The index of the section it is under, or -1 before the first. */
+  /** The index of the section it is in, or -1 before the first. */
   section: number;
 }
 
@@ -62,7 +73,6 @@ export function timelineToDoc(d: TimelineDiagram, w: Warnings): DiagramDoc {
     'the title and disableMulticolor'
   );
   const plainColours = multicolorOff(front.raw);
-  const frontTitle = front.title;
 
   let title: { label: Label; span: Span } | undefined;
   const sections: Label[] = [];
@@ -97,86 +107,66 @@ export function timelineToDoc(d: TimelineDiagram, w: Warnings): DiagramDoc {
     plainColours
       ? undefined
       : (PALETTE_KEYS[i % PALETTE_KEYS.length] as PaletteKey);
-  const styled = (n: DiagramNode, key: PaletteKey | undefined): DiagramNode => {
-    if (key === undefined) return n;
-    const style: NodeStyle = { color: key };
-    return { ...n, style };
-  };
+  const td = d.direction?.value === 'TD';
+  // A stack down is the default and is not written.
+  const stack = (axis: StackAxis): GroupLayout =>
+    axis === 'down' ? { name: 'stack' } : { name: 'stack', axis };
+  const row: StackAxis = td ? 'down' : 'across';
+  const column: StackAxis = td ? 'across' : 'down';
+  const coloured = (
+    style: GroupStyle,
+    key: PaletteKey | undefined
+  ): GroupStyle => (key === undefined ? style : { ...style, color: key });
 
   const nodes: DiagramNode[] = [];
-  const edges: DiagramEdge[] = [];
-  const line = (from: string, to: string): void => {
-    edges.push({
-      id: `link:${to}`,
-      from,
-      to,
-      toHead: 'none',
-      dash: true,
-    });
-  };
-
+  const loose: DiagramGroup[] = [];
+  const inSections: DiagramGroup[] = [];
   let events = 0;
-  const addPeriod = (p: Period, i: number): void => {
-    const loose = p.section < 0 && sections.length > 0;
-    const key = sections.length > 0 ? colourOf(p.section) : colourOf(i);
+  periods.forEach((p, i) => {
+    const key =
+      sections.length > 0
+        ? p.section < 0
+          ? undefined
+          : colourOf(p.section)
+        : colourOf(i);
     const id = `period:${i}`;
-    nodes.push(
-      styled(
-        { id, label: plain(say, p.label), shape: 'rect' },
-        loose ? undefined : key
-      )
-    );
-    if (p.section >= 0) line(`section:${p.section}`, id);
-    let from = id;
-    for (const e of p.events) {
-      const eid = `event:${events++}`;
-      nodes.push(
-        styled(
-          { id: eid, label: plain(say, e), shape: 'round' },
-          loose ? undefined : key
-        )
-      );
-      line(from, eid);
-      from = eid;
-    }
-  };
-
-  // Periods written before the first section are roots of their own, ahead
-  // of the sections.
-  periods.forEach((p, i) => {
-    if (p.section < 0) addPeriod(p, i);
+    (p.section < 0 ? loose : inSections).push({
+      id,
+      group: p.section < 0 ? BOARD_ID : `section:${p.section}`,
+      label: plain(say, p.label),
+      style: coloured({ header: true, rail: 'dashed' }, key),
+      layout: stack(column),
+    });
+    for (const e of p.events)
+      nodes.push({
+        id: `event:${events++}`,
+        label: plain(say, e),
+        shape: 'round',
+        w: EVENT_WIDTH,
+        group: id,
+        ...(key === undefined ? {} : { style: { color: key } }),
+      });
   });
-  sections.forEach((label, i) => {
-    nodes.push(
-      styled(
-        { id: `section:${i}`, label: plain(say, label), shape: SECTION_SHAPE },
-        colourOf(i)
-      )
-    );
-  });
-  periods.forEach((p, i) => {
-    if (p.section >= 0) addPeriod(p, i);
-  });
-
-  // Edges in the order of what they lead to, which for a source read in
-  // order is the order the nodes were made in.
-  const order = new Map(nodes.map((n, i) => [n.id, i]));
-  edges.sort(
-    (a, b) => (order.get(a.to) as number) - (order.get(b.to) as number)
+  const sectionGroups = sections.map(
+    (label, i): DiagramGroup => ({
+      id: `section:${i}`,
+      group: BOARD_ID,
+      label: plain(say, label),
+      style: coloured({ header: true }, colourOf(i)),
+      layout: stack(row),
+    })
   );
 
-  // The title is a node of words alone with no line to it, first among
-  // the roots. Lines from it to the rest would have to change as the first
-  // section arrives.
-  const text = title ? plain(say, title.label) : frontTitle;
-  if (text) nodes.unshift(titleNode(text));
-
-  return {
-    version: 1,
-    kind: 'free',
-    layout: 'tree',
-    ...(d.direction?.value === 'TD' ? { direction: 'LR' as const } : {}),
+  const text = title ? plain(say, title.label) : front.title;
+  return stackedDoc(
+    'timeline',
+    text,
     nodes,
-    edges,
-  };
+    [...loose, ...sectionGroups, ...inSections],
+    {
+      frame: false,
+      style: { rail: 'solid' },
+      layout: { ...stack(row), gap: BOARD_GAP },
+    }
+  );
 }

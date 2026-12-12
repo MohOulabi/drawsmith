@@ -8,17 +8,15 @@
 // bundled into the server entry, which never loads the viewport or any
 // other browser code.
 
+import type { MarkOptions, ShowingOptions } from '@drawsmith/core';
 import type { FontSet } from '@drawsmith/core/font-set';
-import type { MarkOptions, ShowingOptions } from '@drawsmith/core/svg';
+import { markScene, marksOf, shadowNames } from '@drawsmith/core/svg';
 import {
   DEFAULT_THEME,
   embeddedCss,
   fontSetTheme,
-  markScene,
-  marksOf,
   scopedThemeCss,
-  shadowNames,
-} from '@drawsmith/core/svg';
+} from '@drawsmith/core/theme';
 import { Diagram, type DiagramProps } from '@drawsmith/react';
 import type { CSSProperties, ReactElement } from 'react';
 import { type DiagramInput, drawDiagram } from '../diagram/draw';
@@ -33,7 +31,7 @@ import type { PreparedDiagram } from '../diagram/use-diagram-scene';
 
 /**
  * Options for drawing on a server: the drawing's (see `ShowingOptions`).
- * Give `Diagram` the same theme, font set, `stackLeaves` and
+ * Give `Diagram` the same theme, font set, `stackLeavesOver` and
  * `defaultLayout`, which the fingerprint holds, so it knows the drawing
  * made here as its own. The host's own definitions and functions (`shapes`, `layouts`, `icons`,
  * `nodeSize`, `transformScene`) are used here and not sent: the browser
@@ -88,7 +86,7 @@ export async function prepareDiagram(
     input.source,
     input.doc,
     options.theme,
-    options.stackLeaves,
+    options.stackLeavesOver,
     fontSet,
     options.defaultLayout
   );
@@ -138,7 +136,13 @@ export async function prepareDiagram(
  *  the first paint shows them and hydration finds what was drawn. */
 export type ServerDiagramProps = Pick<
   DiagramProps,
-  'source' | 'doc' | 'mode' | 'interactive' | 'className' | 'style' | 'title'
+  | 'source'
+  | 'doc'
+  | 'viewportMode'
+  | 'interactive'
+  | 'className'
+  | 'style'
+  | 'title'
 > &
   PrepareDiagramOptions &
   MarkOptions;
@@ -161,7 +165,7 @@ export async function ServerDiagram(
   const {
     source,
     doc,
-    mode,
+    viewportMode,
     interactive,
     className,
     style,
@@ -174,18 +178,18 @@ export async function ServerDiagram(
   const marks = marksOf(givenMarks);
   // What the fingerprint holds and the page can take goes to the browser;
   // the host's definitions and functions stay here.
-  const { colors, theme, stackLeaves, fontSet, defaultLayout } = options;
+  const { colors, theme, stackLeavesOver, fontSet, defaultLayout } = options;
   const sent: DiagramProps = {
     ...(source !== undefined ? { source } : {}),
     ...(doc !== undefined ? { doc } : {}),
-    ...(mode !== undefined ? { mode } : {}),
+    ...(viewportMode !== undefined ? { viewportMode } : {}),
     ...(interactive !== undefined ? { interactive } : {}),
     ...(className !== undefined ? { className } : {}),
     ...(style !== undefined ? { style } : {}),
     ...(title !== undefined ? { title } : {}),
     ...(colors !== undefined ? { colors } : {}),
     ...(theme !== undefined ? { theme } : {}),
-    ...(stackLeaves !== undefined ? { stackLeaves } : {}),
+    ...(stackLeavesOver !== undefined ? { stackLeavesOver } : {}),
     ...(defaultLayout !== undefined ? { defaultLayout } : {}),
     ...(fontSet ? { fontSet: forPage(fontSet) } : {}),
     ...(marks ? { marks } : {}),
@@ -308,12 +312,13 @@ export async function StaticDiagram(
           maxWidth: '100%',
           height: 'auto',
           margin: '0 auto',
-          background: 'var(--drawsmith-bg)',
+          background: 'var(--drawsmith-background)',
           ...SCENE_STYLE,
         }}
       >
         <SceneItems
           scene={markScene(p.scene, marks, options.theme ?? DEFAULT_THEME)}
+          paintScope={`${id}-`}
         />
       </svg>
       <div id={`${id}-desc`} style={HIDDEN}>

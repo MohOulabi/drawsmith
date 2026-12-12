@@ -8,8 +8,8 @@ import type { CanConnect } from '@drawsmith/core/edit';
 import { isSideName, readEnd, readFlow } from './flow';
 import { findLoop } from './loop';
 import type {
-  ConnectRefusal,
   RefusalAbout,
+  StepConnectRefusal,
   StepIn,
   StepOut,
   StepTypes,
@@ -47,7 +47,7 @@ export function stepCanConnect(
     const pa = stepTypes.portsOf(a);
     const pb = stepTypes.portsOf(b);
     const refuse = (
-      reason: ConnectRefusal,
+      reason: StepConnectRefusal,
       fromPort?: string,
       toPort?: string,
       full?: 'from' | 'to'

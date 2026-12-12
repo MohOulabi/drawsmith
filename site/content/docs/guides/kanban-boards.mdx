@@ -1,6 +1,7 @@
 ---
 title: Kanban boards
 description: Draw columns of cards with their priority, ticket and owner from a few lines of text, and let people drag cards between columns in an editor.
+hosts: [react]
 ---
 
 By the end of this page your app shows a sprint as a kanban board. It has four columns and four cards, each card coloured by its priority, with its ticket and owner on lines of their own.
@@ -9,7 +10,9 @@ A kanban board lists columns, and under each column the cards that are in it. Us
 
 ## What you need
 
-The app from [Show a diagram](/docs/learn/show-a-diagram): `@drawsmith/react` and `@drawsmith/core` installed, and the two stylesheets in your root layout.
+The app from [Show a diagram](/docs/learn/show-a-diagram): a React app made with Vite, with `@drawsmith/react` and `@drawsmith/core` installed and the two stylesheets loaded in `src/main.tsx`.
+
+Using Next.js? The files are the same. [The same app in Next.js](/docs/learn/nextjs) says where they go.
 
 ## Install
 
@@ -19,17 +22,17 @@ Nothing new.
 
 <Example name='type-kanban' />
 
-Replace your `app/page.tsx` with the one above, or put the same lines in any page of yours.
+Replace your `src/App.tsx` with the one above.
 
 ## Steps
 
-**1. Write the board as text.** The board is the text in <Lines example='type-kanban' file='app/page.tsx' mark='text' />. The first line, `kanban`, says what kind of diagram follows.
+**1. Write the board as text.** The board is the text in <Lines example='type-kanban' file='src/App.tsx' mark='text' />. The first line, `kanban`, says what kind of diagram follows.
 
 The indentation of the first line after it is the column level. A line at that level is a column, such as `todo[To do]`, where `todo` is its id and `To do` its name. A line indented more is a card of the column above it. A column with no cards, such as `done[Done]`, is still drawn, as an empty column that takes a card dropped on it.
 
 `@{ ... }` after a card gives it more. `priority` is its colour: `Very High` is rose, `High` amber, `Low` sky and `Very Low` slate. `ticket` is a second line of its text, and `assigned` a last line written `@Layla`.
 
-**2. Hand the text to `Diagram`.** In <Lines example='type-kanban' file='app/page.tsx' mark='diagram' />, `Diagram` draws what you would put on a wall. Each column is a frame titled with its name. Its cards stand in it in the order written, one even gap apart, and the columns stand side by side with their tops level. Every card is one width, so every column is too, unless its name is wider. A board needs no layout engine, so it is drawn the same way in a browser, on a server and from the command line.
+**2. Hand the text to `Diagram`.** In <Lines example='type-kanban' file='src/App.tsx' mark='diagram' />, `Diagram` draws what you would put on a wall. Each column is a frame titled with its name. Its cards stand in it in the order written, one even gap apart, and the columns stand side by side with their tops level. Every card is one width, so every column is too, unless its name is wider. A board needs no layout engine, so it is drawn the same way in a browser, on a server and from the command line.
 
 ## Make it editable
 
@@ -37,13 +40,13 @@ Below, the same board opens in an editor with a toolbar of its own: choose a col
 
 <Example name='type-kanban-edit' />
 
-Two new files: an edit page at `app/edit/page.tsx`, and the editor it shows.
+Two files: `src/App.tsx`, which reads the text, and the editor it shows, `src/sprint-editor.tsx`.
 
-**1. Read the text on your server.** An editor changes a document, the JSON a diagram is made of, never Mermaid text. So the edit page reads the same text with `fromMermaid` from `@drawsmith/core/mermaid`, in <Lines example='type-kanban-edit' file='app/edit/page.tsx' mark='read' />, and passes the document on when its `status` is `'ok'`. The document is plain JSON, so it travels from your server to the editor as a prop.
+**1. Read the text into a document.** An editor changes a document, the JSON a diagram is made of, never Mermaid text. So `App` reads the same text with `fromMermaid` from `@drawsmith/core/mermaid`, in <Lines example='type-kanban-edit' file='src/App.tsx' mark='read' />, and hands the document to the editor when its `status` is `'ok'`.
 
-**2. Give the document to an editor.** `EditorRoot` holds the document and the undo history, and `Canvas` draws it and takes every gesture, in <Lines example='type-kanban-edit' file='app/edit/sprint-editor.tsx' mark='editor' />. `defaultDoc` is what it opens with. Give the canvas a height, or it is 480 pixels tall. `pressToPan` leaves the mouse wheel to your page until someone presses the canvas, and an editor that fills the page leaves it out. The toolbar sits inside `EditorRoot`, since the hooks it calls read the editor from above them.
+**2. Give the document to an editor.** `EditorRoot` holds the document and the undo history, and `Canvas` draws it and takes every gesture, in <Lines example='type-kanban-edit' file='src/sprint-editor.tsx' mark='editor' />. `defaultDoc` is what it opens with. Give the canvas a height, or it is 480 pixels tall. `pressToPan` leaves the mouse wheel to your page until someone presses the canvas, and an editor that fills the page leaves it out. The toolbar sits inside `EditorRoot`, since the hooks it calls read the editor from above them.
 
-**3. Add a card to a column.** Each column is a group inside the group named `board`, and the toolbar lists them in a menu, in <Lines example='type-kanban-edit' file='app/edit/sprint-editor.tsx' mark='columns' />. `addNode` with the column as the card's `group` adds a card, in <Lines example='type-kanban-edit' file='app/edit/sprint-editor.tsx' mark='add' />. The column stacks what it holds, so the card needs no place. It goes at the foot, as wide as the cards above it. `useRunCommand` runs the command with the column chosen at the moment of the click. The count says how many cards the chosen column holds.
+**3. Add a card to a column.** Each column is a group inside the group named `board`, and the toolbar lists them in a menu, in <Lines example='type-kanban-edit' file='src/sprint-editor.tsx' mark='columns' />. `addNode` with the column as the card's `group` adds a card, in <Lines example='type-kanban-edit' file='src/sprint-editor.tsx' mark='add' />. The column stacks what it holds, so the card needs no place. It goes at the foot, as wide as the cards above it. `useRunCommand` runs the command with the column chosen at the moment of the click. The count says how many cards the chosen column holds.
 
 This is [Build your own editor](/docs/guides/own-editor) cut down to one diagram. [Add the ready-made editor to your app](/docs/guides/ready-made-editor) gives a whole editor in one go. In the ready-made editor people can also paste the text into **Import**, or start from its kanban board template.
 
@@ -61,17 +64,21 @@ Cards and columns have no resize handles, since the board gives their sizes. Tid
 
 Any frame of your own can line up what it holds the same way. Select it and choose Down or Across in the Stack row of the inspector's Frame section, with Gap below it. From code it is the `setStack` command of `@drawsmith/core/edit`. The row is not offered in a sequence diagram or a mind map, whose layouts place everything.
 
+## The names used
+
+<Signature of='AddNodeArgs.node' entry='@drawsmith/core/edit' />
+
 ## Check it works
 
-1. Start your app with `npm run dev` and open the page.
+1. Start your app with `npm run dev` and open the address it prints.
 2. You see four columns side by side: To do, In progress, In review and Done.
 3. Write the docs is amber. Fix the label overlap reads DS-12 and @Layla under its name.
 4. Done is an empty column.
-5. Open `/edit`. Choose **Done**, then press **Add a card**. A New card appears in the empty Done column, and the count goes from 0 to 1. **Undo** takes it away.
+5. In the editor, choose **Done**, then press **Add a card**. A New card appears in the empty Done column, and the count goes from 0 to 1. **Undo** takes it away.
 
 ## If it does not work
 
-Each cause below comes with a warning that names its line. To read them, call `fromMermaid(text)` on your server and look at its `warnings`, or pass `onStateChange` to `Diagram` from a client file.
+Each cause below comes with a warning that names its line. To read them, call `fromMermaid(text)` and look at its `warnings`, or pass `onStateChange` to `Diagram`.
 
 - **A card shows up as a column of its own.** It is indented less than the first column. Indent it under its column. The warning is `invalid-line`.
 - **A card has no colour.** Its priority is not one of the four, such as `'Urgent'`. It is left out. The warning is `invalid-value`.

@@ -51,7 +51,13 @@ export type PolicyRefusal =
   /** The host's `onMove` refused the move. */
   | { readonly by: 'onMove' }
   /** The host's `onResize` refused the resize. */
-  | { readonly by: 'onResize' };
+  | { readonly by: 'onResize' }
+  /** The host's `canChange`, or an extension's, refused the change. */
+  | {
+      readonly by: 'canChange';
+      /** The reason given, if one was. */
+      readonly reason: string | undefined;
+    };
 
 let builtinNames: Map<unknown, string> | undefined;
 

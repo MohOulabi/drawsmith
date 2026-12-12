@@ -21,6 +21,7 @@ export const DRAWIO_FIXTURES: readonly string[] = [
   'rotated.drawio',
   'looks.drawio',
   'page-links.drawio',
+  'label-links.drawio',
 ];
 
 interface Compressor {

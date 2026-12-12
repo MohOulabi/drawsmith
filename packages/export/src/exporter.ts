@@ -12,7 +12,8 @@ import type {
 } from '@drawsmith/core';
 import type { DiagramFile } from '@drawsmith/core/file';
 import type { FontSet } from '@drawsmith/core/font-set';
-import type { Scene, Theme } from '@drawsmith/core/svg';
+import type { Scene } from '@drawsmith/core/svg';
+import type { Theme } from '@drawsmith/core/theme';
 
 /** What an exporter reads from an export: the context an editor's export
  *  dialog gives its exporters, restated from the registry's
@@ -72,8 +73,8 @@ export type ExportOption = 'background' | 'colors' | 'scale' | 'marks';
 export type ExportGrade = 'whole' | 'nearest' | 'own';
 
 /** One value a choice input offers, and the words it is shown as, as the
- *  registry's `ExportInputChoice`. */
-export interface ExportInputChoice {
+ *  registry's `ExportChoiceOption`. */
+export interface ExportChoiceOption {
   readonly value: string;
   readonly label: string;
 }
@@ -85,7 +86,7 @@ export interface ExportChoiceInput {
   readonly type: 'choice';
   readonly id: string;
   readonly label: string;
-  readonly choices: readonly ExportInputChoice[];
+  readonly choices: readonly ExportChoiceOption[];
   readonly initial?:
     | string
     | ((context: ExportContext) => string | Promise<string>);

@@ -1,9 +1,10 @@
 ---
 title: Org charts and trees
 description: Draw an org chart laid out as a tree, fold a branch, stack long rows of people in a column, and add reports and colleagues from buttons of your own.
+hosts: [react]
 ---
 
-By the end of this page your app has an org chart at `/org`, laid out in rows from the top, with a folded branch, a long row of people stacked in a column, and buttons that add a report, add a colleague and fold a branch.
+By the end of this page your app shows an org chart, laid out in rows from the top, with a folded branch, a long row of people stacked in a column, and buttons that add a report, add a colleague and fold a branch.
 
 ## Is this the one you want?
 
@@ -13,32 +14,43 @@ By the end of this page your app has an org chart at `/org`, laid out in rows fr
 
 ## What you need
 
-- The app from [Let people edit it](/docs/learn/edit). The org chart goes on a page of its own, so nothing there changes.
-- Nothing new to install.
+The app from [Let people edit it](/docs/learn/edit): a React app made with Vite, with `@drawsmith/react` and `@drawsmith/core` installed and the two stylesheets loaded in `src/main.tsx`. The org chart takes the place of what its `src/App.tsx` shows.
+
+Using Next.js? The files are the same. [The same app in Next.js](/docs/learn/nextjs) says where they go.
+
+## Install
+
+Nothing new. The editing parts are in `@drawsmith/react/edit`, part of the package you have.
 
 ## The example
 
 <Example name='trees' />
 
-Make the folder `app/org` and the three files in it.
+Replace your `src/App.tsx` with the one above, and add `src/org-chart.tsx` and `src/team.json` beside it.
 
 ## Steps
 
-**1. Write the tree.** A tree is a document whose lines run from parent to child, one line into each box. `"kind": "org"` says it is an org chart, so it is laid out as a tree in rows, parents above their reports, and the lines from one parent share a stem. Each person in `app/org/team.json` has an `id`, and each line names a manager in `from` and a report in `to`. No box needs a place: the layout gives every place.
+**1. Write the tree.** A tree is a document whose lines run from parent to child, one line into each box. `"kind": "org"` says it is an org chart, so it is laid out as a tree in rows, parents above their reports, and the lines from one parent share a stem. Each person in `src/team.json` has an `id`, and each line names a manager in `from` and a report in `to`. No box needs a place: the layout gives every place.
 
 **2. Fold a branch.** `"collapsed": true` on Yusuf Karim hides everyone under him, and his box shows how many it hides. The people under him stay in the document. Opening the branch draws them again.
 
-**3. Stack long rows.** Lina Farah has five reports, none with reports of their own. In a row they would make the chart wide. `stackLeaves={2}` on the canvas sets the people under a parent in a column off a trunk once there are more than two of them, in <Lines example='trees' file='app/org/org-chart.tsx' mark='editor' />. It is an option of the drawing, never a field of the document.
+**3. Stack long rows.** Lina Farah has five reports, none with reports of their own. In a row they would make the chart wide. `stackLeavesOver={2}` on the canvas sets the people under a parent in a column off a trunk once there are more than two of them, in <Lines example='trees' file='src/org-chart.tsx' mark='editor' />. It is an option of the drawing, never a field of the document.
 
-**4. Add buttons for the tree.** Three commands know the tree, in <Lines example='trees' file='app/org/org-chart.tsx' mark='toolbar' />. `addChild` adds a report under the selected person, joined by a line like the lines beside it. `addSibling` adds a colleague after the selected person, under the same manager. `setCollapsed` folds the selected person's branch, or opens it when it is folded. Each is one undo step and selects what it added.
+**4. Add buttons for the tree.** Three commands know the tree, in <Lines example='trees' file='src/org-chart.tsx' mark='toolbar' />. `addChild` adds a report under the selected person, joined by a line like the lines beside it. `addSibling` adds a colleague after the selected person, under the same manager. `setCollapsed` folds the selected person's branch, or opens it when it is folded. Each is one undo step and selects what it added.
 
-**5. Lay it out again.** Once the editor has drawn the chart, every person has a place, and the editor keeps places people chose. So a person added later, or a branch opened later, is put beside the others in the first free spot. `autoLayout` lays the whole chart out as a tree again, `stackLeaves` included, and Lay out again runs it.
+**5. Lay it out again.** Once the editor has drawn the chart, every person has a place, and the editor keeps places people chose. So a person added later, or a branch opened later, is put beside the others in the first free spot. `autoLayout` lays the whole chart out as a tree again, `stackLeavesOver` included, and Lay out again runs it.
 
-**6. Put the chart on a page.** `app/org/page.tsx` renders `OrgChart`, in <Lines example='trees' file='app/org/page.tsx' mark='page' />. The chart file starts with `'use client'`, because the buttons run in the browser.
+**6. Show the chart.** `App` renders `OrgChart` under a heading, in <Lines example='trees' file='src/App.tsx' mark='page' />. The chart file starts with `'use client'`, since its buttons run in the browser. A Vite app reads past the line, and Next.js needs it.
+
+## The names used
+
+<Signature of='AddChildArgs' entry='@drawsmith/core/edit' />
+
+<Signature of='SetCollapsedArgs.collapsed' entry='@drawsmith/core/edit' />
 
 ## Check it works
 
-1. Start your app with `npm run dev` and open `/org`.
+1. Start your app with `npm run dev` and open the address it prints.
 2. You see Sara Haddad at the top and her three reports in a row below. Yusuf Karim's box says it hides two. The five people under Lina Farah stand in a column.
 3. Click Omar Nasser and press **Add a report**. "New hire" appears near him, joined to him.
 4. Click Yusuf Karim and press **Fold or open**. Payroll and Accounts appear, joined to him.
@@ -49,7 +61,7 @@ Make the folder `app/org` and the three files in it.
 ## If it does not work
 
 - **The chart is drawn left to right as a flowchart, with no shared stems.** A box has two lines coming in, so the document is not a tree and is laid out as a graph. Give each box one manager, or set `"layout": "tree"` and every extra line is drawn round the tree.
-- **The column never forms.** `stackLeaves` counts only people with no reports of their own, and only once there are more of them than the number given.
+- **The column never forms.** `stackLeavesOver` counts only people with no reports of their own, and only once there are more of them than the number given.
 
 [Troubleshooting](/docs/learn/troubleshooting) gathers what can go wrong on every step.
 
@@ -80,7 +92,7 @@ Because Tab is a mind map's own key, the canvas says once, when it first takes t
 - **One side.** `"oneSided": true` grows every branch of a mind map to one side, as a logic chart does.
 - **Curved or straight lines.** `"routing": "curved"` or `"straight"` on a line is drawn that way in a tree as anywhere.
 - **Groups.** A group that holds one whole branch is drawn as a frame round it. Any other group is fitted round where its members fell, with a `tree-group-not-subtree` warning.
-- **`stackLeaves` everywhere.** `Diagram`, `ServerDiagram`, `EditorRoot`, the ready-made editor and `renderDiagram` take it as the canvas does, so a picture of the chart matches the screen.
+- **`stackLeavesOver` everywhere.** `Diagram`, `ServerDiagram`, `EditorRoot`, the ready-made editor and `renderDiagram` take it as the canvas does, so a picture of the chart matches the screen.
 
 ## What this does not do
 
@@ -92,7 +104,7 @@ Because Tab is a mind map's own key, the canvas says once, when it first takes t
 
 - [`addChild`](/docs/reference/command-list#command-addchild), [`addSibling`](/docs/reference/command-list#command-addsibling), [`setCollapsed`](/docs/reference/command-list#command-setcollapsed) and [`autoLayout`](/docs/reference/command-list#command-autolayout), in the list of commands
 - [`useCommand`](/docs/reference/react-edit/hooks#useCommand), [`useSelection`](/docs/reference/react-edit/hooks#useSelection) and [`useHistory`](/docs/reference/react-edit/hooks#useHistory), from `@drawsmith/react/edit`
-- [`Canvas`](/docs/reference/react-edit/canvas) and its `stackLeaves`
+- [`Canvas`](/docs/reference/react-edit/canvas) and its `stackLeavesOver`
 - [The document's fields](/docs/reference/document-format#document), among them `kind`, `layout` and `direction`, and [a node's](/docs/reference/document-format#node), among them `collapsed`
 
 ## Next

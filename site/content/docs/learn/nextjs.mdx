@@ -1,0 +1,90 @@
+---
+title: The same app in Next.js
+description: What changes when the path's app is a Next.js app with the App Router, from where the stylesheets go to the route files that save and draw.
+layer: react
+---
+
+Every page of the path shows a React app made with Vite. This page is for a reader whose app is Next.js with the App Router instead. Most files are the same: `src/App.tsx` and everything it imports run in both. What differs is where the stylesheets load, which files run in the browser, how a page reads from your server, and where the server's code goes. Each is below, with the page of the path that shows its files whole.
+
+## What you need
+
+- A Next.js app with the App Router and React 19. A new one from `npx create-next-app@latest` has both.
+- The same two packages as step 1, `@drawsmith/react` and `@drawsmith/core`.
+
+```npm
+npm install @drawsmith/react @drawsmith/core
+```
+
+Next.js does not read `index.html`, `src/main.tsx` or `vite.config.ts`, so you skip the lines the path adds to them. The two lines for Vite's dev server in `vite.config.ts` are Vite's need alone. Next.js needs nothing in their place.
+
+## The stylesheets go in the root layout
+
+A Vite app loads the diagram's two stylesheets, `theme.css` and `fonts.css`, once in `src/main.tsx`. In Next.js the root layout, `app/layout.tsx` or `src/app/layout.tsx`, runs once for every page, so the same two lines go at its top. Any other stylesheet the path names, such as the ready-made editor's, is loaded from there too. Step 1's layout is shown whole under the next heading.
+
+## A page renders `App`
+
+A Vite app has one page, which `src/main.tsx` fills with `App`. In Next.js each folder under `app` with a `page.tsx` is an address, and that file renders `App`. Keep `App` in `src/App.tsx` and import it from the page. Step 1's page and layout are these:
+
+<Example name='show-a-diagram-next' />
+
+In step 1 neither file needs a `'use client'` line, since everything `App` hands to `Diagram` is plain text. Steps 2 and 3 of the path change only `src/App.tsx` and the files beside it, so their page stays as step 1 left it. To put the editor at an address of its own, such as `/edit`, make `app/edit/page.tsx` render it in the same way.
+
+## Which files run in the browser
+
+Next.js runs a page on your server first, as a Server Component. A file whose code must run in the browser says so with `'use client'` as its first line. That is any file that keeps state, calls a hook, or hands a function to a prop, such as [`onNodeClick`](/docs/reference/react/diagram#DiagramProps.onNodeClick) or [`onChange`](/docs/reference/react-edit/editor-root#EditorRootProps.onChange). The path's files already start with the line where it is needed. Vite ignores it, so the same file runs in both apps. On other pages, a `src/App.tsx` that no Next.js page renders leaves the line out, since Vite does not need it. If yours keeps state or hands a function to a prop, add the line at its top before a Next.js page renders it. Every file that renders [`EditorRoot`](/docs/reference/react-edit/editor-root#EditorRoot) or a [`Canvas`](/docs/reference/react-edit/canvas) is such a file.
+
+A page or layout that only hands the diagram text and plain values needs no such line. A `Diagram` given Mermaid text and a title, as in step 1, can be rendered from a Server Component as it is, since plain text travels from your server to the browser. Do not add `'use client'` to an async page, or to a file that exports `metadata`: those must stay on your server.
+
+## The picture is drawn in the browser
+
+`Diagram` lays the diagram out and draws it in the browser. The HTML your server sends holds a place for it, and the picture appears once the page's script runs. That is the same in Vite and in Next.js. For a picture inside the HTML itself, for search engines or readers with no script, [Draw on the server](/docs/guides/server) draws it on your server with the server entry of `@drawsmith/react`.
+
+## Pages that read from your server
+
+From step 4 on, the app opens the diagram your server saved. A Vite app asks for it with a request from the browser. In Next.js the page reads it on your server before anything is sent, and hands it to the editor as a prop. So the page is an async component inside `Suspense`, and it calls `connection()` from `next/server` before the read.
+
+`connection()` matters because Next.js builds a page once, when you build the app, unless the page says it reads something that changes. Without it, a new Next.js app refuses to build a page that reads outside `Suspense`, and an older one builds the page once and shows the diagram from build time on every visit. [Save it to your server](/docs/learn/save-to-your-server#in-nextjs) shows this page whole. It takes the place of `src/App.tsx` from that step on.
+
+## Route files in place of a proxy
+
+The path's server code is a few functions from a web `Request` to a `Response`, in files under `server/`. A Vite app sends its requests to a server of yours, through a proxy in development. In Next.js the same functions answer from route files in your app, at the addresses the app already asks: `app/api/diagram/route.ts` answers `/api/diagram`, and `app/api/diagram/png/route.ts` answers the PNG. Each route file is one line that exports the functions from `server/`, so there is no proxy to set and the files under `server/` stay as they are. [Save it to your server](/docs/learn/save-to-your-server#in-nextjs) and [Export a picture](/docs/learn/export#in-nextjs) show them.
+
+## Settings in `next.config.ts`
+
+The packages need no setting in Next.js for showing, editing or saving. Three features ask for one, each said on its own page:
+
+- **A PNG drawn on your server.** The renderer is native code, which Next.js cannot bundle. Add this line to `next.config.ts`, as [Export a picture](/docs/learn/export#in-nextjs) shows:
+
+  ```ts
+  serverExternalPackages: ['@resvg/resvg-js'],
+  ```
+
+- **A PDF made in a page or a Server Component.** [Export a PDF](/docs/guides/export-pdf) gives the setting for Turbopack, the bundler a new Next.js app builds with, and the one for webpack.
+- **Diagrams drawn in Markdown pages.** Turbopack hands the Markdown plugin only plain values, so options that are functions need `next build --webpack`. [Diagrams in Markdown](/docs/guides/markdown) says which.
+
+## The path, step by step
+
+| Step | What differs in Next.js |
+| --- | --- |
+| 1. [Show a diagram](/docs/learn/show-a-diagram) | The stylesheets in the root layout, and a page that renders `App` |
+| 2. [Use a document](/docs/learn/use-a-document) | Nothing. `src/order-flow.tsx` already starts with `'use client'` |
+| 3. [Let people edit it](/docs/learn/edit) | Nothing. `src/order-editor.tsx` already starts with `'use client'` |
+| 4. [Save it to your server](/docs/learn/save-to-your-server#in-nextjs) | The page reads the saved diagram on your server, and a route file answers `/api/diagram` |
+| 5. [Export a picture](/docs/learn/export#in-nextjs) | A route file answers `/api/diagram/png`, and one line in `next.config.ts` |
+
+The ready-made editor has its own In Next.js section, on [Add the ready-made editor to your app](/docs/guides/ready-made-editor#in-nextjs). A new Next.js app already has the Tailwind CSS 4 and `@` alias it needs.
+
+## If it does not work
+
+- **The build stops with "Event handlers cannot be passed to Client Component props".** A file without `'use client'` hands a function to a prop. Add the line to the top of the file that renders `Diagram` or `EditorRoot` with it.
+- **The build stops with "You're importing a module that depends on `useState` into a React Server Component module".** A file that keeps state has no `'use client'`. Add the line at its top.
+- **The build stops with "Next.js encountered uncached or runtime data during prerendering".** A page reads from your server outside `Suspense`. Put the read in a component of its own inside `Suspense`, as step 4 does.
+- **After a reload your change is not there.** The page that reads the diagram has no `await connection()`, so Next.js built it once with the diagram as it was then. Add the line before the read.
+- **The diagram never appears and nothing on the page responds.** You opened your dev server under another name for your computer, such as its number in place of its name, and Next.js does not start the page there. Open the address that `npm run dev` prints, or add the name to `allowedDevOrigins` in `next.config.ts` and start the dev server again.
+
+[Troubleshooting](/docs/learn/troubleshooting) gathers what can go wrong on every step.
+
+## Next
+
+- **Starting the path?** [Show a diagram](/docs/learn/show-a-diagram) is step 1. Its files go in a Next.js app as this page shows.
+- **Showing diagrams in Server Components?** [Show a diagram in React](/docs/guides/diagram) says what a client file needs, and [Draw on the server](/docs/guides/server) puts the picture in the HTML.

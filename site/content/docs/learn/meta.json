@@ -11,16 +11,16 @@
     "edit",
     "save-to-your-server",
     "export",
-    "vite",
+    "nextjs",
+    "tanstack-start",
     "---Concepts---",
     "how-it-works",
     "document",
     "editing-model",
     "formats",
-    "stability",
     "---Help---",
     "troubleshooting",
     "glossary",
-    "../roadmap"
+    "contributing"
   ]
 }

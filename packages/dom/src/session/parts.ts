@@ -4,8 +4,8 @@
    `createEditor`, `Canvas`, `EditorRoot` and the editors built on them
    extend it, so a consumer that lacks one fails to compile. */
 
+import type { MarkOptions } from '@drawsmith/core';
 import type { EditingOptions } from '@drawsmith/core/edit';
-import type { MarkOptions } from '@drawsmith/core/svg';
 import type { SnapOptions } from '../snap';
 import type { EditorExtension } from './extension';
 import type { FeelOptions } from './feel';
@@ -26,9 +26,12 @@ export type SnappingOptions = Pick<
 export interface EditorBaseOptions extends EditingOptions, MarkOptions {
   /** Code to attach to the session, such as a clipboard of the host's own:
    *  each is given the element, the store and a small context, and returns
-   *  what undoes it. A changed list reaches a running session in place:
-   *  what was taken out is taken off and what was added is attached, by
-   *  identity, so keep the list stable (a module constant). */
+   *  what undoes it. They are attached in the list's order, before the
+   *  clipboard, and taken off in the reverse order when the session ends.
+   *  A changed list reaches a running session in place: what was taken
+   *  out is taken off first, then what was added is attached, by
+   *  identity, so keep the list stable (a module constant). One that
+   *  throws is warned of once and left out; the editor goes on. */
   extensions?: readonly EditorExtension[] | undefined;
   /** Snapping and the guides it draws. Absent: on. An object says how
    *  far it reaches and which kinds are on. `false` turns all of it off,

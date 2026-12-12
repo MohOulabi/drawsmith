@@ -5,8 +5,8 @@ import { DEFAULT_MAX_PIXELS, isFlat, preparePng, sizedSvg } from './prepare';
 const SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">' +
   '<style>:root{--drawsmith-surface:#fff}@media (prefers-color-scheme: dark){:root{--drawsmith-surface:#111}}</style>' +
-  '<g class="drawsmith-background" data-drawsmith-kind="background"><path d="M0 0H200V100H0Z" fill="var(--drawsmith-surface)" stroke="none"/></g>' +
-  '<g class="drawsmith-node" data-drawsmith-kind="node" data-drawsmith-id="a"><path d="M10 10H90V50H10Z" fill="var(--drawsmith-surface)" stroke="#000"/></g>' +
+  '<g data-drawsmith-part="background" data-drawsmith-kind="background"><path d="M0 0H200V100H0Z" fill="var(--drawsmith-surface)" stroke="none"/></g>' +
+  '<g data-drawsmith-part="node" data-drawsmith-kind="node" data-drawsmith-id="a"><path d="M10 10H90V50H10Z" fill="var(--drawsmith-surface)" stroke="#000"/></g>' +
   '</svg>';
 
 describe('preparePng', () => {

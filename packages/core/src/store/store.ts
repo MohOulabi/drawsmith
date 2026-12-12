@@ -13,9 +13,15 @@ import {
 } from '../commands/model';
 import {
   type Ability,
+  askCanChange,
   BEND_COMMANDS,
+  type ChangeSource,
   type EditPolicy,
+  layeredPolicy,
   OPEN_POLICY,
+  ownPolicy,
+  type PolicyLayer,
+  policyLayer,
   samePolicy,
 } from '../commands/policy';
 import type { Command, IdFactory } from '../commands/types';
@@ -100,8 +106,10 @@ export interface StoreState {
    *  until one of its lists changes, and each step the same object for its
    *  whole life, so a view selecting it re-renders only when it changes. */
   readonly history: HistoryList;
-  /** What a person may do, as last given; see `EditPolicy`. The same
-   *  object until it is set to something that says otherwise. */
+  /** What a person may do, as last given (see `EditPolicy`), with what
+   *  editor extensions answer beside it (see `PolicyLayer`); the host's
+   *  own when none does. The same object until it is set to something
+   *  that says otherwise or a layer is added or taken off. */
   readonly policy: EditPolicy;
   /** The host's own layouts, as last given (`setLayouts`): commands read
    *  what each keeps when edited from them. Absent: none. */
@@ -319,8 +327,9 @@ export type ApplyResult =
       readonly created: readonly CreatedId[];
       /** What was repaired in the ops' content. */
       readonly notes: readonly CoerceNote[];
-      /** Why the editor's policy kept a command run through the store
-       *  from running, when it did: nothing changed. Absent otherwise. */
+      /** Why the editor's policy kept a command run through the store,
+       *  or a batch a person made, from landing, when it did: nothing
+       *  changed. Absent otherwise. */
       readonly refusal?: PolicyRefusal | undefined;
     }
   | {
@@ -363,8 +372,10 @@ export interface Gesture {
   apply(ops: readonly Op[], options?: ApplyOptions): ApplyResult;
   /** Runs a command as one frame. */
   run<A>(command: Command<A>, args: A, options?: RunOptions): ApplyResult;
-  /** Ends the gesture as one undo step (none if it changed nothing).
-   *  False when it had already ended. */
+  /** Ends the gesture as one undo step (none if it changed nothing), or
+   *  takes back every frame, as `cancel` does, when the policy's
+   *  `canChange` refuses what the gesture did as a whole. False when it
+   *  had already ended. */
   commit(): boolean;
   /** Ends the gesture and takes back every frame. False when it had already
    *  ended. */
@@ -414,8 +425,18 @@ export interface DiagramStore {
   run<A>(command: Command<A>, args: A, options?: RunOptions): ApplyResult;
   /** Replaces what a person may do, in place: every view of the store
    *  hears of it as of any change. A policy that says the same as the one
-   *  held changes nothing. */
+   *  held changes nothing. It is the host's: what editor extensions add
+   *  (`addPolicy`) stays, and a question read back from `getState().policy`
+   *  and given again is taken as the host's own. */
   setPolicy(policy: EditPolicy): void;
+  /**
+   * Adds what an editor extension answers beside the host's policy (see
+   * `PolicyLayer`), asked before the host's; returns what takes it off
+   * again. Extensions add one through `ExtensionContext.addPolicy`, which
+   * takes it off with the extension.
+   * @internal
+   */
+  addPolicy(layer: PolicyLayer): () => void;
   /** Replaces what the host says about layout, in place: its own
    *  layouts, the layout of a document that names none, and its own
    *  kinds. Commands then answer for the layout the document is drawn
@@ -425,13 +446,15 @@ export interface DiagramStore {
   setLayouts(host: HostLayouts & HostShapes): void;
   /** Replaces the document with a valid one. A history boundary: both
    *  stacks are emptied, the selection is cleared. False when `ifVersion`
-   *  is given and stale. */
+   *  is given and stale. Never asked of `canChange`. */
   load(doc: DiagramDoc, options?: { ifVersion?: number }): boolean;
   /** Undoes the last step and restores the selection before it. Does
-   *  nothing while the policy is read-only. */
+   *  nothing, giving false, while the policy is read-only or when its
+   *  `canChange` refuses the step taken back. */
   undo(): boolean;
   /** Redoes the last undone step and restores the selection after it.
-   *  Does nothing while the policy is read-only. */
+   *  Does nothing, giving false, while the policy is read-only or when its
+   *  `canChange` refuses the step made again. */
   redo(): boolean;
   /**
    * Undoes or redoes as many steps as it takes to stand just after the
@@ -447,7 +470,9 @@ export interface DiagramStore {
   /**
    * Runs `fn` so that every batch it applies is one undo step, and its
    * events are delivered when it returns. Transactions nest. If `fn`
-   * throws, everything it applied is taken back and the error goes on.
+   * throws, everything it applied is taken back and the error goes on;
+   * when the policy's `canChange` refuses what the outermost one did as a
+   * whole, everything it applied is taken back and nothing is heard.
    */
   transact<T>(fn: () => T, options?: StepOptions): T;
   /** Opens a gesture. One that is still open is committed first. */
@@ -519,8 +544,9 @@ export interface OpenStep {
    *  end. */
   stop(): void;
   /** The ids that the steps above this one name, on the undo list and
-   *  the redo list: their elements and what those refer to. */
-  named(): ReadonlySet<Id>;
+   *  the redo list: their elements and, unless `refs` is false, what those
+   *  refer to (the ends of a line they put back). */
+  named(refs?: boolean): ReadonlySet<Id>;
 }
 
 interface Step {
@@ -792,6 +818,7 @@ function policyFrom(options: EditPolicy): EditPolicy {
     onExport,
     onMove,
     onResize,
+    canChange,
   } = options;
   if (
     abilities === undefined &&
@@ -800,7 +827,8 @@ function policyFrom(options: EditPolicy): EditPolicy {
     !onImport &&
     !onExport &&
     !onMove &&
-    !onResize
+    !onResize &&
+    !canChange
   )
     return OPEN_POLICY;
   return {
@@ -811,6 +839,7 @@ function policyFrom(options: EditPolicy): EditPolicy {
     ...(onExport ? { onExport } : {}),
     ...(onMove ? { onMove } : {}),
     ...(onResize ? { onResize } : {}),
+    ...(canChange ? { canChange } : {}),
   };
 }
 
@@ -873,6 +902,9 @@ function unique(ids: readonly Id[], doc: DiagramDoc): Id[] {
  */
 export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
   const limit = Math.max(0, options.historyLimit ?? 100);
+  /** The host's policy, and what extensions answer beside it. */
+  let base = policyFrom(options);
+  let layers: readonly PolicyLayer[] = [];
   const ids = options.idFactory ?? SEQUENTIAL_IDS;
   let counter = 0;
   let state: StoreState = {
@@ -886,7 +918,7 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
     gesture: false,
     streaming: false,
     history: { undo: [], redo: [], dropped: 0 },
-    policy: policyFrom(options),
+    policy: base,
     layouts: options.layouts,
     defaultLayout: options.defaultLayout,
     kinds: options.kinds,
@@ -903,6 +935,9 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
   let openRowBefore: RowRef | null = null;
   let gesture: object | null = null;
   let gestureRedo: Step[] = [];
+  /** Whether a person's batch went into the open action, so that
+   *  `canChange` is asked about it as it closes. */
+  let openAsked = false;
   /** How many writings are open for growth. */
   let writings = 0;
   /** The writing whose batch was the last that was not a `layout` batch,
@@ -1121,7 +1156,8 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
     opts: ApplyOptions,
     command?: string,
     args?: unknown,
-    row?: RowRef | null
+    row?: RowRef | null,
+    asked = false
   ): ApplyResult {
     if (opts.ifVersion !== undefined && opts.ifVersion !== state.version)
       return { ok: false, reason: 'stale', version: state.version };
@@ -1141,6 +1177,21 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
     const r = applyOps(before, ops);
     if (!r.ok)
       return { ok: false, reason: 'refused', issue: r.issue, notes: r.notes };
+    // A person's batch is asked about now, or with the action it is part
+    // of as that closes.
+    if (asked && open) openAsked = true;
+    else if (asked) {
+      const refusal = refused(ops, before, r.doc, 'user');
+      if (refusal)
+        return {
+          ok: true,
+          changed: false,
+          version: state.version,
+          created: [],
+          notes: [],
+          refusal,
+        };
+    }
     if (source !== 'layout') lastWriter = null;
     else touched.clear();
     const version = ++counter;
@@ -1225,6 +1276,34 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
     };
   }
 
+  /** Why the policy's `canChange` refuses the change `ops` makes from
+   *  `doc` to `after`, or undefined when it lets it land. */
+  function refused(
+    ops: readonly Op[],
+    doc: DiagramDoc,
+    after: DiagramDoc,
+    via: ChangeSource
+  ): PolicyRefusal | undefined {
+    const can = state.policy.canChange;
+    if (!can) return undefined;
+    const said = askCanChange(can, { ops, doc, after, via });
+    return said === true
+      ? undefined
+      : { by: 'canChange', reason: said || undefined };
+  }
+
+  /** Whether `canChange` refuses what the open action did as a whole,
+   *  when a person's batch went into it. */
+  function openRefused(): boolean {
+    const o = open;
+    if (!o || !openAsked || o.ops.length === 0 || !state.policy.canChange)
+      return false;
+    // Its frames' inverse leads back to where it began, and that batch's
+    // own inverse is the whole change.
+    const r = applyOps(state.doc, o.ops);
+    return r.ok && refused(r.inverse, r.doc, state.doc, 'user') !== undefined;
+  }
+
   /**
    * A `layout` write while a writing can still grow, split by what caused
    * it: the places of what a writing's batch added or changed since the
@@ -1243,10 +1322,20 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
     const all = live(lastWriter);
     const parts = new Map<Step, Op[]>();
     const rest: Op[] = [];
+    /** The writing that added `id`, while `id` has no place: a box the
+     *  writing wrote unplaced that a person deleted and an undo put back
+     *  is placed for the writing, though the writing has not touched it
+     *  since. */
+    const writer = (id: Id): Step | undefined => {
+      const node = state.doc.nodes.find(n => n.id === id);
+      if (!node || node.x !== undefined) return undefined;
+      return undoStack.find(s => s.w?.record.added.has(id));
+    };
     for (const op of ops) {
       const ids = namedIds([op], new Set(), false);
       let into = all;
       if (!into) for (const id of ids) into ??= live(touched.get(id));
+      if (!into) for (const id of ids) into ??= live(writer(id));
       if (into) parts.set(into, [...(parts.get(into) ?? []), op]);
       else rest.push(op);
     }
@@ -1382,7 +1471,8 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
       select ? { ...opts, select } : opts,
       opts.command ?? builtinName(command),
       args,
-      result.row
+      result.row,
+      source === 'user' && !opts.ignorePolicy
     );
     return result.refusal && out.ok ? { ...out, refusal: result.refusal } : out;
   }
@@ -1401,29 +1491,15 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
     const version = counter + 1;
     let doc = state.doc;
     let ops: Op[] = [];
-    let inverse: Op[] = [];
-    let last: Step | undefined;
-    let ok = true;
-    for (let i = 0; i < count; i++) {
+    // Each step's change is worked out before either list moves, so a
+    // travel `canChange` refuses leaves both as they were.
+    const moving: { step: Step; r: { doc: DiagramDoc; inverse: Op[] } }[] = [];
+    let failed: Step | undefined;
+    while (moving.length < count) {
+      const step = from.at(-1 - moving.length);
       // A writing still open for growth is the floor.
-      if (from.at(-1)?.w?.open) break;
-      const step = from.pop();
-      if (!step) break;
-      // A writing is undone as the document has it now.
-      const record = step.w?.record;
-      let forward = record ? undoWriting(record, doc) : unpack(step.ops, doc);
-      forget(step);
-      let r = applyOps(doc, forward);
-      // An element put back past the end of its list, which has grown
-      // shorter since, goes at the end instead.
-      while (!r.ok && r.issue.code === 'out-of-range') {
-        const n = Number(/^\[(\d+)\]\.at$/.exec(r.issue.path)?.[1] ?? -1);
-        const op = forward[n];
-        if (op?.op !== 'add') break;
-        const { at: _, ...rest } = op;
-        forward = forward.with(n, rest);
-        r = applyOps(doc, forward);
-      }
+      if (!step || step.w?.open) break;
+      const { forward, r } = forwardOf(step, doc);
       if (!r.ok) {
         // Only possible if the document was changed outside the store's ops.
         // That step alone is dropped; the travel stops before it.
@@ -1434,19 +1510,35 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
         ).console?.warn?.(
           `drawsmith: ${source} step ${step.entry.id} could not be applied and was dropped: op ${path}${which ? ` (${which})` : ''} was refused with ${code}. ${message}`
         );
-        ok = false;
+        failed = step;
         break;
       }
+      moving.push({ step, r });
+      ops = ops.concat(forward);
+      doc = r.doc;
+    }
+    if (ops.length > 0 && refused(ops, state.doc, doc, source)) {
+      commit({});
+      return false;
+    }
+    let inverse: Op[] = [];
+    let last: Step | undefined;
+    for (const { step, r } of moving) {
+      const still = step.w !== undefined;
+      from.pop();
+      forget(step);
       push(to, {
         ...step,
         ops: pack(r.inverse, r.doc, to.at(-1)?.ops),
         version,
-        ...(record ? { still: true } : {}),
+        ...(still ? { still: true } : {}),
       });
-      ops = ops.concat(forward);
       inverse = r.inverse.concat(inverse);
-      doc = r.doc;
       last = step;
+    }
+    if (failed) {
+      from.pop();
+      forget(failed);
     }
     if (!last) {
       commit({});
@@ -1476,15 +1568,84 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
       { ops: event },
       source
     );
-    return ok;
+    return !failed;
   }
 
-  /** Commits an open gesture; the next action has begun. */
+  /** The ops that take `step` back, or make it again, from `doc`, with
+   *  what applying them gives. */
+  function forwardOf(
+    step: Step,
+    doc: DiagramDoc
+  ): { forward: Op[]; r: ReturnType<typeof applyOps> } {
+    // A writing is undone as the document has it now.
+    const record = step.w?.record;
+    let forward = record ? undoWriting(record, doc) : unpack(step.ops, doc);
+    let r = applyOps(doc, forward);
+    // An element put back past the end of its list, which has grown
+    // shorter since, goes at the end instead.
+    while (!r.ok && r.issue.code === 'out-of-range') {
+      const n = Number(/^\[(\d+)\]\.at$/.exec(r.issue.path)?.[1] ?? -1);
+      const op = forward[n];
+      if (op?.op !== 'add') break;
+      const { at: _, ...rest } = op;
+      forward = forward.with(n, rest);
+      r = applyOps(doc, forward);
+    }
+    return { forward, r };
+  }
+
+  /** Commits an open gesture; the next action has begun. One whose whole
+   *  change `canChange` refuses is taken back instead. */
   function endGesture(): void {
     if (!gesture) return;
     gesture = null;
+    if (openRefused()) {
+      takeBack();
+      return;
+    }
     close();
     commit({});
+  }
+
+  /** Takes back every frame of the gesture just ended, and puts the
+   *  selection and the redo list back as they were when it opened. */
+  function takeBack(): void {
+    const o = open as Open;
+    open = null;
+    naming = null;
+    if (o.ops.length === 0) {
+      commit({});
+      return;
+    }
+    const r = applyOps(state.doc, o.ops);
+    if (!r.ok) {
+      // Cannot happen for an inverse; keep the frames as a step.
+      open = o;
+      close();
+      commit({});
+      return;
+    }
+    redoStack = gestureRedo;
+    lastWriter = null;
+    const version = ++counter;
+    const event: OpsEvent = {
+      ops: o.ops,
+      inverse: r.inverse,
+      source: 'cancel',
+      version,
+      doc: r.doc,
+      transient: false,
+    };
+    commit(
+      {
+        doc: r.doc,
+        version,
+        selection: openBefore,
+        row: openRowBefore,
+      },
+      { ops: event },
+      'cancel'
+    );
   }
 
   function readOnly(): boolean {
@@ -1516,15 +1677,44 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
     onSelectionChange: listener => listen(listeners.selection, listener),
 
     apply: (ops, opts = {}) =>
-      act(() => apply(ops, opts.source ?? 'host', opts)),
+      act(() => {
+        const source = opts.source ?? 'host';
+        return apply(
+          ops,
+          source,
+          opts,
+          undefined,
+          undefined,
+          undefined,
+          source === 'user'
+        );
+      }),
 
     run: (command, args, opts = {}) =>
       act(() => run(command, args, opts, opts.source ?? 'user')),
 
     setPolicy: policy =>
       act(() => {
-        const next = policyFrom(policy);
-        if (!samePolicy(next, state.policy)) commit({ policy: next });
+        const next = policyFrom(ownPolicy(policy, state.policy, base));
+        if (samePolicy(next, base)) return;
+        base = next;
+        commit({ policy: layeredPolicy(base, layers) });
+      }),
+
+    addPolicy: given =>
+      act(() => {
+        const layer = policyLayer(given);
+        if (!layer) return () => {};
+        layers = [...layers, layer];
+        commit({ policy: layeredPolicy(base, layers) });
+        let on = true;
+        return () =>
+          act(() => {
+            if (!on) return;
+            on = false;
+            layers = layers.filter(l => l !== layer);
+            commit({ policy: layeredPolicy(base, layers) });
+          });
       }),
 
     setLayouts: host =>
@@ -1603,6 +1793,7 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
 
     transact: (fn, topts = {}) =>
       act(() => {
+        const askedBefore = openAsked;
         const saved = {
           state,
           undo: undoStack.slice(),
@@ -1618,19 +1809,12 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
           open = { ops: [], plain: true, ids: new Set() };
           openBefore = state.selection;
           openRowBefore = state.row;
+          openAsked = false;
           startNaming(topts.step);
         }
-        depth++;
-        try {
-          const value = fn();
-          depth--;
-          if (owns && !gesture) close();
-          commit({});
-          return value;
-        } catch (error) {
-          depth--;
-          // Nothing the transaction did was delivered yet: put the state
-          // back as it was, under a new version.
+        /** Puts the state back as it was: nothing the transaction did was
+         *  delivered yet. */
+        const restore = () => {
           queue.length = saved.queued;
           undoStack = saved.undo;
           redoStack = saved.redo;
@@ -1638,7 +1822,26 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
           naming = saved.naming;
           loadVersion = saved.loadVersion;
           dropped = saved.dropped;
+          openAsked = askedBefore;
           state = saved.state;
+        };
+        depth++;
+        try {
+          const value = fn();
+          depth--;
+          if (owns && !gesture) {
+            if (openRefused()) {
+              restore();
+              return value;
+            }
+            close();
+          }
+          commit({});
+          return value;
+        } catch (error) {
+          depth--;
+          // Back as it was, under a new version.
+          restore();
           commit({ version: ++counter });
           throw error;
         }
@@ -1655,6 +1858,7 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
         open = { ops: [], plain: true, ids: new Set() };
         openBefore = state.selection;
         openRowBefore = state.row;
+        openAsked = false;
         startNaming(gopts.step);
         commit({});
         const live = () => gesture === token;
@@ -1679,43 +1883,8 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
           cancel: () =>
             act(() => {
               if (!live()) return false;
-              const o = open as Open;
               gesture = null;
-              open = null;
-              naming = null;
-              if (o.ops.length === 0) {
-                commit({});
-                return true;
-              }
-              const r = applyOps(state.doc, o.ops);
-              if (!r.ok) {
-                // Cannot happen for an inverse; keep the frames as a step.
-                open = o;
-                close();
-                commit({});
-                return true;
-              }
-              redoStack = gestureRedo;
-              lastWriter = null;
-              const version = ++counter;
-              const event: OpsEvent = {
-                ops: o.ops,
-                inverse: r.inverse,
-                source: 'cancel',
-                version,
-                doc: r.doc,
-                transient: false,
-              };
-              commit(
-                {
-                  doc: r.doc,
-                  version,
-                  selection: openBefore,
-                  row: openRowBefore,
-                },
-                { ops: event },
-                'cancel'
-              );
+              takeBack();
               return true;
             }),
         };
@@ -1806,11 +1975,11 @@ export function createDiagramStore(options: StoreOptions = {}): DiagramStore {
               commit({});
             }),
           stop: () => handle.end(),
-          named: () => {
+          named: (refs = true) => {
             const ids = new Set<Id>();
             const at = undoStack.indexOf(step);
-            for (const s of undoStack.slice(at + 1)) namedIds(s.ops, ids);
-            for (const s of redoStack) namedIds(s.ops, ids);
+            for (const s of undoStack.slice(at + 1)) namedIds(s.ops, ids, refs);
+            for (const s of redoStack) namedIds(s.ops, ids, refs);
             return ids;
           },
         };

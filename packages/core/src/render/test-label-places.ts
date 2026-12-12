@@ -4,7 +4,7 @@
 
 import type { EdgePath, NodeBox } from '../geometry/types';
 import type { DiagramDoc, DiagramEdge, Point } from '../model/types';
-import { labelCentre } from '../routing/label-place';
+import { labelCenter } from '../routing/label-place';
 import { routingOf } from '../routing/routing-of';
 
 const EDGES: DiagramEdge[] = [
@@ -92,7 +92,7 @@ export function expectedLabels(
     if (e.labelAt === undefined || !path?.label) continue;
     out.set(
       e.id,
-      labelCentre(
+      labelCenter(
         path.points,
         routingOf(doc, e),
         {
@@ -128,7 +128,7 @@ export function labelsOfSvg(svg: string): Map<string, Point> {
     /<g[^>]*data-drawsmith-kind="edge"[^>]*data-drawsmith-id="([^"]+)"[^>]*>\s*<path d="M(-?[\d.]+),(-?[\d.]+) H(-?[\d.]+)[^V]*V(-?[\d.]+)[^V]*V(-?[\d.]+)/g;
   for (const m of svg.matchAll(re)) {
     const [, id, mx, , hx, v1, v2] = m;
-    if (!/drawsmith-edge-label/.test(m[0])) continue;
+    if (!/data-drawsmith-part="edge-label"/.test(m[0])) continue;
     out.set(id as string, {
       x: (Number(mx) + Number(hx)) / 2,
       y: (Number(v1) + Number(v2)) / 2,

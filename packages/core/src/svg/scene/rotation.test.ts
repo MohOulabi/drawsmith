@@ -110,7 +110,7 @@ describe('a turned node in the scene', () => {
       ],
     };
     expect(renderSvg(scene)).toContain(
-      '<g class="drawsmith-node" data-drawsmith-kind="node" data-drawsmith-id="n"><g transform="rotate(15 5 5)"><path d="M0 0H10" fill="none" stroke="red"/></g></g>'
+      '<g data-drawsmith-part="node" data-drawsmith-kind="node" data-drawsmith-id="n"><g transform="rotate(15 5 5)"><path d="M0 0H10" fill="none" stroke="red"/></g></g>'
     );
   });
 });

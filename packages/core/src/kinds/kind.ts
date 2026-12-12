@@ -24,6 +24,7 @@ import type {
 } from '../parts/layouts';
 import type { Finding } from '../parts/rules';
 import type { ShapeDefinition } from '../shapes/types';
+import type { KindTypes } from './commands';
 import type { KindHandle, KindLook, KindThing } from './look';
 import type {
   AddedNode,
@@ -225,6 +226,10 @@ export interface KindWarning {
   readonly code: string;
   /** A sentence saying what was left out or read another way. */
   readonly message: string;
+  /** `warning` when something written is left out or guessed; `info`
+   *  when what is drawn is what the text meant. Absent: `warning`. What
+   *  the library hands on from a kind's `read` always carries one. */
+  readonly severity?: 'warning' | 'info';
   /** The line of the text it is about, counted from 1, when it is about
    *  one. */
   readonly line?: number;
@@ -454,10 +459,10 @@ export type KindBuiltinLayout = BuiltinLayout | 'sequence';
 
 /**
  * The types of the three parts of a kind that only the drawing steps or
- * an editor call, as this entry holds them: loose, because the main entry
- * may not reach the theme or the commands. `KindTypes` from
- * `@drawsmith/core/edit` holds them as they are given; write a kind as
- * `defineKind<KindTypes>({ ... })` and each is typed with no cast.
+ * an editor call, as a list of kinds holds them: loose, so that a kind of
+ * any types fits in one. `KindTypes` from `@drawsmith/core/edit` holds
+ * them as they are given, and `defineKind` types a kind with it unless
+ * given another.
  */
 export interface AnyKindTypes {
   /** `Kind.look`. */
@@ -483,8 +488,8 @@ export interface AnyKindTypes {
  *
  * `T` types the parts only an editor or the drawing steps call (`look`,
  * `canConnect` and `commands`). Every list of kinds takes a kind of any
- * `T`; a kind made with `defineKind<KindTypes>` has them typed as they
- * are given.
+ * `T`; a kind made with `defineKind` has them typed as they are given
+ * (`KindTypes`).
  */
 export interface Kind<T extends AnyKindTypes = AnyKindTypes> {
   /** `custom:<name>`, as a document or a group's rule names it. */
@@ -570,7 +575,7 @@ export interface Kind<T extends AnyKindTypes = AnyKindTypes> {
    *  own, or none, a plain diagram's. */
   readonly editing?: KindEditing;
   /** Its commands, by a short name, each an object with `run`: a
-   *  `KindCommands` record in a kind made with `defineKind<KindTypes>`,
+   *  `KindCommands` record in a kind made with `defineKind`,
    *  which says what each is given and what a short name that is a
    *  built-in command's means. Absent: none. */
   readonly commands?: T['commands'];
@@ -582,8 +587,8 @@ export interface Kind<T extends AnyKindTypes = AnyKindTypes> {
    * command that makes or moves a line), about each line one of whose
    * ends lies in a unit of the kind. The editor's `canConnect` is asked
    * first, and a line is made only where both say yes. In a kind made
-   * with `defineKind<KindTypes>` it is a `CanConnect`, asked a
-   * `ConnectQuestion`. One that throws counts as yes. Use it to refuse a line by its two ends, wherever the line is
+   * with `defineKind` it is a `CanConnect`, asked a
+   * `CanConnectQuestion`. One that throws counts as yes. Use it to refuse a line by its two ends, wherever the line is
    * made. Whether a thing may start a line at all, before the other end
    * is known, is `editing.connectsFrom`. Absent: every line the editor
    * allows.
@@ -598,7 +603,7 @@ export interface Kind<T extends AnyKindTypes = AnyKindTypes> {
    * same node and unit. Undefined: the node as it is. One that throws
    * counts as undefined. Absent: every node as it is.
    *
-   * In a kind made with `defineKind<KindTypes>` its second argument is a
+   * In a kind made with `defineKind` its second argument is a
    * `KindLookContext`: the unit's own document, the theme in force, the
    * direction and a memo for the whole unit.
    */
@@ -724,19 +729,23 @@ function mergeEntries(
  * others. The kind it returns holds no `extends` and no `null`: whatever
  * reads a kind reads it as written.
  *
- * Give it `KindTypes` from `@drawsmith/core/edit` as its type argument
- * (`defineKind<KindTypes>({ ... })`) and `look`, `canConnect` and
- * `commands` are typed as an editor and the drawing steps call them, a
- * kind started from another (`extends`) included. Without it they are
- * typed loosely, which is all a kind with none of the three needs.
+ * `look`, `canConnect` and `commands` are typed as an editor and the
+ * drawing steps call them (`KindTypes`, from `@drawsmith/core/edit`), a
+ * kind started from another (`extends`) included, so `canConnect`'s
+ * question and a command's context need no annotation. Fields taken
+ * from a kind typed loosely (`{ ...kind, grouped: 'always' }`) give a
+ * kind typed as loosely, and a type argument types them as it says, as
+ * the library's own kinds are typed.
  *
  * It checks nothing. `kindProblems` says what is wrong with a kind, and a
  * `kinds` list that holds one with a problem fails as a list of shapes
  * does, naming each.
  */
+export function defineKind(spec: KindSpec<KindTypes>): Kind<KindTypes>;
 export function defineKind<T extends AnyKindTypes = AnyKindTypes>(
   spec: KindSpec<T>
-): Kind<T> {
+): Kind<T>;
+export function defineKind<T extends AnyKindTypes>(spec: KindSpec<T>): Kind<T> {
   const { extends: base, ...own } = spec;
   const out: Record<string, unknown> = { ...base };
   for (const [key, value] of Object.entries(own))

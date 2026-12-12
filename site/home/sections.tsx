@@ -445,7 +445,12 @@ export function Themes({
               <p className='theme-note'>
                 <Words text={t.themes.notes[k]} />
               </p>
-              <Code lines={snippets[k]} className='themes-code' />
+              <Code
+                lines={snippets[k]}
+                label={t.themes.names[k]}
+                scrolls
+                className='themes-code'
+              />
             </div>
           ))}
         </div>

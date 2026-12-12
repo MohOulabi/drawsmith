@@ -2,7 +2,7 @@ import { coerceDoc } from '@drawsmith/core';
 import { createDiagramStore } from '@drawsmith/core/edit';
 import { renderSvg, type Scene } from '@drawsmith/core/svg';
 import { createEditor } from '@drawsmith/dom/edit';
-import { drawOverlays } from '@drawsmith/dom/overlay';
+import { drawOverlays } from '@drawsmith/dom/overlay/draw';
 
 const SVG = 'http://www.w3.org/2000/svg';
 

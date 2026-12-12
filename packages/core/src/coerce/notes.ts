@@ -88,8 +88,33 @@ export interface CoerceNote {
   path: string;
   /** What kind of change it was. Stable across versions. */
   code: CoerceCode;
+  /** `warning` when something written is left out, cut, kept unread or
+   *  guessed; `info` when the document says what the input meant (a
+   *  number read from a string, a new id, a version added). Each code has
+   *  one severity. */
+  severity: 'warning' | 'info';
   /** A sentence for people and models. Not stable. */
   message: string;
+}
+
+/** The codes whose notes are `info`: the document written says what the
+ *  input meant, and nothing it held that is drawn was lost. Every other
+ *  code is a `warning`. */
+const INFO_CODES: ReadonlySet<CoerceCode> = new Set<CoerceCode>([
+  'added-version',
+  'added-field',
+  'converted',
+  'lifted-kept-value',
+  'dropped-kept-value',
+  'minted-id',
+  'renamed-id',
+  'repaired-meta',
+  'dropped-forbidden-key',
+]);
+
+/** The severity of a note of `code`. */
+export function coerceSeverity(code: CoerceCode): 'warning' | 'info' {
+  return INFO_CODES.has(code) ? 'info' : 'warning';
 }
 
 /** The note list being built, capped at `MAX_ISSUES` like `validateDoc`. */
@@ -106,7 +131,12 @@ export function note(
   message: string
 ): void {
   if (notes.list.length < MAX_ISSUES)
-    notes.list.push({ path: formatPath(path), code, message });
+    notes.list.push({
+      path: formatPath(path),
+      code,
+      severity: coerceSeverity(code),
+      message,
+    });
   else notes.more++;
 }
 
@@ -124,6 +154,7 @@ export function finishNotes(notes: Notes): CoerceNote[] {
     notes.list.push({
       path: '',
       code: 'too-many-notes',
+      severity: 'warning',
       message: `${notes.more} more note${notes.more === 1 ? '' : 's'} not shown.`,
     });
   return notes.list;

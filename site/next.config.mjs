@@ -35,15 +35,33 @@ const config = {
      native code, and the package reads its fonts from beside its own
      files. */
   serverExternalPackages: ['@drawsmith/export', '@resvg/resvg-js'],
-  turbopack: { root },
-  experimental: {
-    /* At most four workers make the pages. By default Next starts one for
-       every core but one, and each loads the site's code, the engine and
-       the highlighter again, which on a laptop or a hosted builder of 8 GB
-       is more than there is. Next reads this in its build (`cpus` in its
-       config schema); its own docs do not name it. */
-    cpus: 4,
+  turbopack: {
+    root,
+    /* The PDF example makes its PDF in the page. harfbuzzjs, which sets
+       the PDF's text, names Node's `module` for servers only, so the
+       browser's bundle gets the example's own empty module in its place,
+       as the example's `next.config.ts` shows a reader. */
+    resolveAlias: {
+      module: { browser: './examples/pdf-export/empty.js' },
+    },
   },
+  experimental: {
+    /* Four workers make the pages, or as many as `SITE_BUILD_WORKERS`
+       says. By default Next starts one for every core but one, and each
+       loads the site's code, the engine and the highlighter again, about
+       600 MB each by the end. Two suit a builder of 4 GB (see README.md).
+       Next reads this in its build (`getNumberOfWorkers` in
+       `next/dist/build/index.js`); its own docs do not name it. */
+    cpus: Number(process.env.SITE_BUILD_WORKERS) || 4,
+    /* A build starts from nothing, as a hosted builder's does: writing
+       Turbopack's cache for a next build held the compiler's memory a
+       while longer and took up to a minute and a half. */
+    turbopackFileSystemCacheForBuild: false,
+  },
+  /* The page workers do not read the server's source maps (several MB a
+     chunk) into memory: they only make an error's stack read as the
+     source. `next build --debug-prerender` brings them back to find one. */
+  enablePrerenderSourceMaps: false,
 };
 
 /** What the development server adds: each whole app's address passed on
@@ -57,6 +75,12 @@ const development = {
     return Object.entries(appDevPorts).flatMap(([path, port]) => [
       // The app's own page, which the pattern after it does not take.
       { source: path, destination: `http://localhost:${port}${path}` },
+      // A folder's own page: the pattern below drops the closing slash,
+      // and the app then answers with its first page.
+      {
+        source: `${path}:rest*/`,
+        destination: `http://localhost:${port}${path}:rest*/`,
+      },
       {
         source: `${path}:rest*`,
         destination: `http://localhost:${port}${path}:rest*`,

@@ -41,9 +41,13 @@ function hasBounds(g: DiagramGroup): boolean {
  * keeps its box. A member that is a group but not a stack moves as one
  * block, with everything in it. A stack's stored bounds say only where it
  * stands; an outermost stack without them stands in a row from the origin
- * with the others that have none, `STACKS_APART` apart. `across` runs
- * right to left when the document's direction is `RL`. Does nothing for a
- * document with no stack.
+ * with the others that have none, `STACKS_APART` apart. When the document
+ * reads right to left (`Prepared.fromRight`, its direction `RL`), every
+ * stack starts at its right side: `across` runs right to left from there,
+ * a column stands its members against it, and a frame wider than what it
+ * holds leaves its spare room on the left, as `fitFrames` fits it. A
+ * stack's box, size and stored corner are the same either way. Does
+ * nothing for a document with no stack.
  */
 export function seatStacks(
   doc: DiagramDoc,
@@ -52,7 +56,7 @@ export function seatStacks(
 ): void {
   const stacks = p.groups.filter(isStack);
   if (stacks.length === 0) return;
-  const rtl = doc.direction === 'RL';
+  const rtl = p.fromRight;
   const byId = new Map(p.groups.map(g => [g.id, g]));
 
   // What each group holds, nodes first, each in document order.
@@ -232,21 +236,19 @@ export function seatStacks(
     boxes.set(g.id, box);
     const down = g.layout?.axis !== 'across';
     const gap = g.layout?.gap ?? STACK_GAP;
-    const [t, , , l] = frameRoom(p.titles.get(g.id), p.padding.get(g.id));
+    const [t, r, , l] = frameRoom(p.titles.get(g.id), p.padding.get(g.id));
     const list: [Id, Size][] = [];
-    let along = 0;
     for (const id of members(g)) {
       const s = sizeOf(id);
-      if (!s) continue;
-      along += (list.length > 0 ? gap : 0) + (down ? s.h : s.w);
-      list.push([id, s]);
+      if (s) list.push([id, s]);
     }
-    // Right to left, the row starts where a left to right one would end,
-    // so the frame fits round it the same way.
-    let at = down ? y + t : rtl ? x + l + along : x + l;
+    // Right to left, everything starts at the right side, inside the room
+    // the frame leaves there.
+    const end = x + size.w - r;
+    let at = down ? y + t : rtl ? end : x + l;
     for (const [id, s] of list) {
       if (down) {
-        put(id, x + l, at);
+        put(id, rtl ? end - s.w : x + l, at);
         at += s.h + gap;
       } else if (rtl) {
         put(id, at - s.w, y + t);

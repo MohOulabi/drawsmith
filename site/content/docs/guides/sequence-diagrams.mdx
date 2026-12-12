@@ -1,6 +1,7 @@
 ---
 title: Sequence diagrams
 description: Draw who sends what to whom, in time order, from a few lines of text, and let people add and move messages in an editor.
+hosts: [react]
 ---
 
 By the end of this page your app shows a checkout as a sequence diagram: three lifelines, five messages, a choice between two answers and a note.
@@ -14,7 +15,9 @@ A sequence diagram shows who sends what to whom, in time order. Use it for a req
 
 ## What you need
 
-The app from [Show a diagram](/docs/learn/show-a-diagram): `@drawsmith/react` and `@drawsmith/core` installed, and the two stylesheets in your root layout.
+The app from [Show a diagram](/docs/learn/show-a-diagram): a React app made with Vite, with `@drawsmith/react` and `@drawsmith/core` installed and the two stylesheets loaded in `src/main.tsx`.
+
+Using Next.js? The files are the same. [The same app in Next.js](/docs/learn/nextjs) says where they go.
 
 ## Install
 
@@ -24,11 +27,11 @@ Nothing new.
 
 <Example name='type-sequence' />
 
-Replace your `app/page.tsx` with the one above, or put the same lines in any page of yours.
+Replace your `src/App.tsx` with the one above.
 
 ## Steps
 
-**1. Write the exchange as text.** The diagram is the text in <Lines example='type-sequence' file='app/page.tsx' mark='text' />. The first line, `sequenceDiagram`, says what kind of diagram follows.
+**1. Write the exchange as text.** The diagram is the text in <Lines example='type-sequence' file='src/App.tsx' mark='text' />. The first line, `sequenceDiagram`, says what kind of diagram follows.
 
 Each `participant` line adds a lifeline, a header with a dashed stem under it. `participant Api as Orders API` gives it the short name `Api` for the text and the words `Orders API` for the picture. Lifelines stand from left to right in the order you write them.
 
@@ -36,7 +39,7 @@ Each message is one line, such as `Web->>+Api: POST /orders`. `->>` is a call wi
 
 `alt` starts a box round the messages that happen in one case, with the case in its words. `else` starts the other case, and `end` closes the box. `Note over Web,Api:` puts a note across both lifelines, at that place in time.
 
-**2. Hand the text to `Diagram`.** In <Lines example='type-sequence' file='app/page.tsx' mark='diagram' />, `Diagram` lays out every row for you. Bars, boxes and notes are worked out from the messages they span, so you never place them. No line is ever drawn through a word. A label sits on the widest stretch of its line that no bar crosses, and the lifelines are spaced so that stretch is wide enough.
+**2. Hand the text to `Diagram`.** In <Lines example='type-sequence' file='src/App.tsx' mark='diagram' />, `Diagram` lays out every row for you. Bars, boxes and notes are worked out from the messages they span, so you never place them. No line is ever drawn through a word. A label sits on the widest stretch of its line that no bar crosses, and the lifelines are spaced so that stretch is wide enough.
 
 ## Make it editable
 
@@ -44,13 +47,13 @@ Below, the same checkout opens in an editor with a toolbar of its own: choose tw
 
 <Example name='type-sequence-edit' />
 
-Two new files: an edit page at `app/edit/page.tsx`, and the editor it shows.
+Two files: `src/App.tsx`, which reads the text, and the editor it shows, `src/checkout-editor.tsx`.
 
-**1. Read the text on your server.** An editor changes a document, the JSON a diagram is made of, never Mermaid text. So the edit page reads the same text with `fromMermaid` from `@drawsmith/core/mermaid`, in <Lines example='type-sequence-edit' file='app/edit/page.tsx' mark='read' />, and passes the document on when its `status` is `'ok'`. The document is plain JSON, so it travels from your server to the editor as a prop.
+**1. Read the text into a document.** An editor changes a document, the JSON a diagram is made of, never Mermaid text. So `App` reads the same text with `fromMermaid` from `@drawsmith/core/mermaid`, in <Lines example='type-sequence-edit' file='src/App.tsx' mark='read' />, and hands the document to the editor when its `status` is `'ok'`. In Next.js, `App` can be a Server Component that does this on your server: the document is plain JSON, so it travels to the editor as a prop.
 
-**2. Give the document to an editor.** `EditorRoot` holds the document and the undo history, and `Canvas` draws it and takes every gesture, in <Lines example='type-sequence-edit' file='app/edit/checkout-editor.tsx' mark='editor' />. `defaultDoc` is what it opens with. Give the canvas a height, or it is 480 pixels tall. `pressToPan` leaves the mouse wheel to your page until someone presses the canvas, and an editor that fills the page leaves it out. The toolbar sits inside `EditorRoot`, since the hooks it calls read the editor from above them.
+**2. Give the document to an editor.** `EditorRoot` holds the document and the undo history, and `Canvas` draws it and takes every gesture, in <Lines example='type-sequence-edit' file='src/checkout-editor.tsx' mark='editor' />. `defaultDoc` is what it opens with. Give the canvas a height, or it is 480 pixels tall. `pressToPan` leaves the mouse wheel to your page until someone presses the canvas, and an editor that fills the page leaves it out. The toolbar sits inside `EditorRoot`, since the hooks it calls read the editor from above them.
 
-**3. Add a message between two lifelines.** A participant in the text is a lifeline in the document. The toolbar lists them for two menus, in <Lines example='type-sequence-edit' file='app/edit/checkout-editor.tsx' mark='lifelines' />. `addMessage` adds a message from the first to the second, in <Lines example='type-sequence-edit' file='app/edit/checkout-editor.tsx' mark='add' />. With no place in time given it goes after the last message, and the layout places it. `useRunCommand` runs a command by name with arguments chosen at the moment of the click. The count beside the buttons says how many messages there are.
+**3. Add a message between two lifelines.** A participant in the text is a lifeline in the document. The toolbar lists them for two menus, in <Lines example='type-sequence-edit' file='src/checkout-editor.tsx' mark='lifelines' />. `addMessage` adds a message from the first to the second, in <Lines example='type-sequence-edit' file='src/checkout-editor.tsx' mark='add' />. With no place in time given it goes after the last message, and the layout places it. `useRunCommand` runs a command by name with arguments chosen at the moment of the click. The count beside the buttons says how many messages there are.
 
 This is [Build your own editor](/docs/guides/own-editor) cut down to one diagram. [Add the ready-made editor to your app](/docs/guides/ready-made-editor) gives a whole editor in one go. In the ready-made editor people can also paste the text into **Import**.
 
@@ -67,17 +70,25 @@ Each is one undo step, and the editor says what it did. A bar, a note or a box k
 
 A program does the same with `addMessage`, `moveMessage` and `moveLifeline` from `@drawsmith/core/edit`, and `sequenceOf(doc, id)` gives the diagram an element belongs to, with its lifelines and messages in order.
 
+## The names used
+
+<Signature of='AddMessageArgs.from' entry='@drawsmith/core/edit' />
+
+<Signature of='AddMessageArgs.to' entry='@drawsmith/core/edit' />
+
+<Signature of='AddMessageArgs.index' entry='@drawsmith/core/edit' />
+
 ## Check it works
 
-1. Start your app with `npm run dev` and open the page.
+1. Start your app with `npm run dev` and open the address it prints.
 2. You see Web app, Orders API and Payments across the top, with dashed stems under them.
 3. POST /orders runs from Web app to Orders API, and a bar starts on Orders API.
 4. A box marked alt holds Approved and Declined, and the note runs across Web app and Orders API above the last message.
-5. Open `/edit`. Choose **Payments** and **Web app**, then press **Add a message**. A New message from Payments to Web app appears at the bottom, and the count goes up by one. **Undo** takes it away, and **Redo** puts it back.
+5. In the editor, choose **Payments** and **Web app**, then press **Add a message**. A New message from Payments to Web app appears at the bottom, and the count goes up by one. **Undo** takes it away, and **Redo** puts it back.
 
 ## If it does not work
 
-Each cause below comes with a warning that names its line. To read them, call `fromMermaid(text)` on your server and look at its `warnings`, or pass `onStateChange` to `Diagram` from a client file.
+Each cause below comes with a warning that names its line. To read them, call `fromMermaid(text)` and look at its `warnings`, or pass `onStateChange` to `Diagram`.
 
 - **A box runs on to the end of the diagram.** An `alt`, `loop` or other box has no `end`. Add it after the last message of the box. The warning is `unclosed-block`.
 - **A bar you closed is still open, or none appears.** A `-` or `deactivate` names a lifeline that has no bar open. Check that the `+` is on a message that reaches that lifeline. The warning is `unmatched-activation`.

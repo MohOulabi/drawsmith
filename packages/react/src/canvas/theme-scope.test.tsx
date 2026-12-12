@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { DiagramDoc } from '@drawsmith/core';
 import { createDiagramStore } from '@drawsmith/core/edit';
-import { createTheme } from '@drawsmith/core/svg';
+import { createTheme } from '@drawsmith/core/theme';
 import { cleanup, render, waitFor } from '@testing-library/react';
 import { createRef, type ReactElement } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -28,10 +28,13 @@ const THEME = createTheme({
   light: { selection: '#ff00aa' },
 });
 
-/** The stylesheet among an element's own children. */
+/** The theme's stylesheet among an element's own children (a canvas also
+ *  holds the one for its height). */
 function ownStyle(el: Element): string | undefined {
   return (
-    [...el.children].find(c => c.tagName === 'STYLE')?.textContent ?? undefined
+    [...el.children].find(
+      c => c.tagName === 'STYLE' && !c.hasAttribute('data-drawsmith-unsized')
+    )?.textContent ?? undefined
   );
 }
 

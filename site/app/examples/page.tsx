@@ -3,8 +3,7 @@ import './examples.css';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { BetaNote, Masthead } from '~/components/docs-frame';
-import { AppFrame } from '~/gallery/app-frame';
-import { GALLERY, GROUPS, galleryGroup, LEAD } from '~/gallery/entries';
+import { GALLERY, GROUPS, galleryGroup } from '~/gallery/entries';
 import { GalleryFilter } from '~/gallery/filter';
 import { galleryMetadata, needsOfEntry } from '~/gallery/packages';
 
@@ -20,8 +19,9 @@ export const metadata: Metadata = galleryMetadata(
 
 /** One card: pictures of the example in light and dark (taken from its
  *  page by `scripts/gallery-pictures.ts`), its title, what it proves and
- *  the packages it uses, all one link to its page. */
-function Card({ name }: { name: string }) {
+ *  the packages it uses, all one link to its page. The cards of the
+ *  group at the top of the page load their pictures at once. */
+function Card({ name, first }: { name: string; first?: boolean }) {
   const entry = GALLERY.find(e => e.name === name);
   if (!entry) return null;
   const { packages, registry } = needsOfEntry(entry);
@@ -38,7 +38,7 @@ function Card({ name }: { name: string }) {
               alt=''
               width={720}
               height={450}
-              loading='lazy'
+              loading={first ? 'eager' : 'lazy'}
               decoding='async'
             />
           ))}
@@ -58,40 +58,6 @@ function Card({ name }: { name: string }) {
   );
 }
 
-/** The lead piece, large and live above the groups: its title and
- *  sentence, links to its page and to it on a page of its own, and the
- *  app itself in a frame that loads once the page has. */
-function Lead() {
-  if (!LEAD?.app) return null;
-  return (
-    <section
-      className='gallery-lead'
-      aria-labelledby='gallery-lead-title'
-      data-gallery-lead={LEAD.name}
-    >
-      <div className='gallery-lead-head'>
-        <h2 id='gallery-lead-title'>
-          <Link className='gallery-lead-title' href={`/examples/${LEAD.name}`}>
-            {LEAD.title}
-          </Link>
-        </h2>
-        <p>{LEAD.proves} Pick a look or the language, or open a card.</p>
-        <p className='gallery-lead-links'>
-          <Link href={`/examples/${LEAD.name}#how-it-is-made`}>
-            How it is made
-          </Link>
-          <a href={LEAD.app.path}>Open it on a page of its own</a>
-        </p>
-      </div>
-      <AppFrame
-        path={LEAD.app.path}
-        name={LEAD.name}
-        title={`${LEAD.title}, live`}
-      />
-    </section>
-  );
-}
-
 export default function Page() {
   return (
     <>
@@ -102,7 +68,6 @@ export default function Page() {
           <h1>Examples</h1>
           <p className='lead'>{INTRO}</p>
         </header>
-        <Lead />
         <GalleryFilter groups={GROUPS} />
         {GROUPS.map(group => (
           <section
@@ -110,15 +75,22 @@ export default function Page() {
             id={group.id}
             data-gallery-group={group.id}
             aria-labelledby={`${group.id}-title`}
-            className='gallery-group'
+            className={`gallery-group${group.id === 'apps' ? ' gallery-group-large' : ''}`}
           >
             <div className='gallery-group-head'>
               <h2 id={`${group.id}-title`}>{group.title}</h2>
               <p>{group.intro}</p>
+              <span className='gallery-group-count'>
+                {galleryGroup(group.id).length}
+              </span>
             </div>
             <ul className='gallery-cards'>
               {galleryGroup(group.id).map(entry => (
-                <Card key={entry.name} name={entry.name} />
+                <Card
+                  key={entry.name}
+                  name={entry.name}
+                  first={group.id === 'apps'}
+                />
               ))}
             </ul>
           </section>

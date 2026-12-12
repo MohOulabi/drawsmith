@@ -235,6 +235,7 @@ const MERGED = new Set(['edge', 'edge-label', 'node']);
 const PAINT = [
   'background',
   'frame',
+  'rail',
   'collapsed',
   'band',
   'stem',
@@ -388,7 +389,9 @@ function lookOf(el: {
   opacity?: number;
 }): { look: string; style: FarLook } {
   const style: FarLook = {
-    fill: el.fill ?? 'none',
+    // A gradient is merged as its first stop, the colour after the
+    // reference: the merged path has no gradient of its own.
+    fill: (el.fill ?? 'none').replace(/^url\([^)]*\)\s*/, '') || 'none',
     stroke: el.stroke,
     ...(el.fillRule && { fillRule: el.fillRule }),
     ...(el.strokeWidth !== undefined && { strokeWidth: el.strokeWidth }),

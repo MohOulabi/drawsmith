@@ -1,6 +1,8 @@
 ---
 title: Keyboard shortcuts
 description: Move a command to other keys, add keys that run your own code or a command with its arguments, and show each key in its button's tooltip.
+layer: react
+hosts: [react]
 ---
 
 By the end of this page your editor has keys of your own: Duplicate on Mod+Shift+D, Mod+S answered by your code instead of the browser, and Mod+E lining stages up on one level. The Duplicate button shows its key in its tooltip.
@@ -19,21 +21,21 @@ By the end of this page your editor has keys of your own: Duplicate on Mod+Shift
 
 <Example name='shortcuts' />
 
-`app/edit/keys.ts` is new. `app/edit/toolbar.tsx` and `app/edit/order-editor.tsx` change.
+`src/keys.ts` is new. `src/toolbar.tsx` and `src/order-editor.tsx` change.
 
 ## Steps
 
-**1. Keys are a list.** A binding is one key and what it does: `{ keys, command, args }` runs a command, and `{ keys, action }` asks the editor for one of its own actions or one of yours. `Mod` is Command on a Mac and Control elsewhere. `bindings` on `EditorRoot` takes a function of the default list and gives back yours, in <Lines example='shortcuts' file='app/edit/order-editor.tsx' mark='editor' />. Keep the function outside your components, so the keys are built once.
+**1. Keys are a list.** A binding is one key and what it does: `{ keys, command, args }` runs a command, and `{ keys, action }` asks the editor for one of its own actions or one of yours. `Mod` is Command on a Mac and Control elsewhere. `bindings` on `EditorRoot` takes a function of the default list and gives back yours, in <Lines example='shortcuts' file='src/order-editor.tsx' mark='editor' />. Keep the function outside your components, so the keys are built once.
 
-**2. Change the list.** `rebind` moves a command to other keys, and `addBinding` adds one at the end, in <Lines example='shortcuts' file='app/edit/keys.ts' mark='keys' />. When two bindings share a key, the later one wins, so yours go after the defaults. Mod+E runs `align` with its arguments, as a button would.
+**2. Change the list.** `rebind` moves a command to other keys, and `addBinding` adds one at the end, in <Lines example='shortcuts' file='src/keys.ts' mark='keys' />. When two bindings share a key, the later one wins, so yours go after the defaults. Mod+E runs `align` with its arguments, as a button would.
 
-**3. Answer a key in your own code.** `{ type: 'host', name: 'save-now' }` names an action of your own. `useKeyAction` runs your function when its key is pressed on the canvas, in <Lines example='shortcuts' file='app/edit/toolbar.tsx' mark='action' />. The key is kept from the browser, so Mod+S opens no Save dialog. With nothing listening, the key is left to the browser.
+**3. Answer a key in your own code.** `{ type: 'host', name: 'save-now' }` names an action of your own. `useKeyAction` runs your function when its key is pressed on the canvas, in <Lines example='shortcuts' file='src/toolbar.tsx' mark='action' />. The key is kept from the browser, so Mod+S opens no Save dialog. With nothing listening, the key is left to the browser.
 
-**4. Show the key that works.** `useCommand` gives each command's `shortcut` from the keys in force, in <Lines example='shortcuts' file='app/edit/toolbar.tsx' mark='tooltip' />. `label` is written as the computer shows it, `⇧⌘D` on a Mac and `Ctrl+Shift+D` elsewhere. `aria` is the value for `aria-keyshortcuts`. After a `rebind` the tooltip shows the new key with no change of yours.
+**4. Show the key that works.** `useCommand` gives each command's `shortcut` from the keys in force, in <Lines example='shortcuts' file='src/toolbar.tsx' mark='tooltip' />. `label` is written as the computer shows it, `⇧⌘D` on a Mac and `Ctrl+Shift+D` elsewhere. `aria` is the value for `aria-keyshortcuts`. After a `rebind` the tooltip shows the new key with no change of yours.
 
 ## Check it works
 
-1. Open `/edit` and point at Duplicate. Its tooltip says `Duplicate (⇧⌘D)`, or `Ctrl+Shift+D` off a Mac.
+1. Start your app with `npm run dev`, open the address it prints and point at Duplicate. Its tooltip says `Duplicate (⇧⌘D)`, or `Ctrl+Shift+D` off a Mac.
 2. Click a stage and press Mod+Shift+D. A copy appears beside it.
 3. Press Mod+D. Nothing is duplicated, since that key is no longer bound.
 4. Press Mod+S. The bar says when it saved, and the browser asks nothing.
@@ -50,6 +52,7 @@ By the end of this page your editor has keys of your own: Duplicate on Mod+Shift
 - **Find clashes.** `findConflicts(list, { platform })` lists chords bound more than once, with the binding in force last.
 - **Where a key works.** A binding takes `when: 'always'` to work in text fields too, `when: 'row'` to work only while a row of a table or class box is selected, where it wins over the other bindings of its keys, and `repeat: true` to repeat while held. `platform` keeps it to one platform, and `diagram` to one kind of diagram, such as `mindmap`.
 - **Keys follow the person's keyboard.** A key is read from the layout people type with, and from the key's place for letters that are not Latin.
+- **Show people every key.** `useShortcuts` gives the keys in force as data: each with its name in the editor's words, its keys written for this computer, its group, the diagram kind it belongs to and whether it does anything where the selection is now. Draw them in a panel of yours. The ready-made editor has such a dialog on ? ([The keyboard shortcuts](/docs/guides/editor-panels#the-keyboard-shortcuts)).
 - **draw.io's keys in the ready-made editor.** It copies `DRAWIO_BINDINGS` into `components/lineweight/editor/drawio-bindings.ts`, off until you add it: `bindings={defaults => [...defaults, ...DRAWIO_BINDINGS]}`. Where it takes a chord the defaults use, its binding wins. Lock stays Shift+Mod+L, since a page cannot keep Ctrl+L from the browser's address bar.
 - **With no framework.** `createEditor` from `@drawsmith/dom/edit` takes `keymap: createKeymap(list, { platform })`. `DEFAULT_BINDINGS` is the same list as in React. `formatKeys` and `ariaKeys` write a key for a menu and for `aria-keyshortcuts` ([An editor without React](/docs/guides/no-react)).
 
@@ -63,6 +66,7 @@ By the end of this page your editor has keys of your own: Duplicate on Mod+Shift
 - [Keys](/docs/reference/keys), every default binding
 - [`EditorRoot`](/docs/reference/react-edit/editor-root#EditorRoot): `bindings` and `platform`
 - [`useKeyAction`](/docs/reference/react-edit/hooks#useKeyAction) and [`useCommand`](/docs/reference/react-edit/hooks#useCommand)
+- [`useShortcuts`](/docs/reference/react-edit/hooks#useShortcuts), the keys in force as data
 
 ## Next
 

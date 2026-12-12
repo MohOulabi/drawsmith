@@ -4,6 +4,7 @@
 // workflow allows, how a run's states look as marks, and one run played
 // as marks at fixed times. Nothing here knows React.
 
+import type { Marks } from '@drawsmith/core';
 import {
   DEFAULT_CORNERS,
   type DiagramDoc,
@@ -12,7 +13,7 @@ import {
   type ShapeDefinition,
 } from '@drawsmith/core';
 import type { CanConnect } from '@drawsmith/core/edit';
-import type { MarkStyle, Marks } from '@drawsmith/core/svg';
+import type { MarkStyle } from '@drawsmith/core/theme';
 import type { Copy, Lang } from './copy';
 
 export const STEP_TYPES = ['trigger', 'condition', 'action', 'end'] as const;

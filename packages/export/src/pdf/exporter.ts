@@ -13,10 +13,7 @@ import type {
   ExportPages,
 } from '../exporter';
 import { type PdfOptions, renderDiagramPdf, renderPdf } from './index';
-import type { PdfPaper } from './page';
-
-/** The papers the exporter's paper input offers. */
-export type PdfExportPaper = 'fit' | 'a4' | 'letter' | 'a3';
+import { PAPER_SIZES, type PdfPaper } from './page';
 
 /** The words of the exporter's paper input. */
 export interface PdfPaperWords {
@@ -86,7 +83,7 @@ export interface PdfExporterOptions
    *  `PDF_PAPER_WORDS_AR` has them in Arabic. */
   paperWords?: PdfPaperWords;
   /** The paper the input starts at. Absent: `fit`. */
-  initialPaper?: PdfExportPaper;
+  initialPaper?: Extract<PdfPaper, string>;
   /** The space kept clear at each edge of a paper page, in points.
    *  Absent: 36, half an inch. */
   margin?: number;
@@ -94,7 +91,12 @@ export interface PdfExporterOptions
   emptyMessage?: string;
 }
 
-const PAPERS: readonly PdfExportPaper[] = ['fit', 'a4', 'letter', 'a3'];
+/** The papers the exporter's paper input offers: the page's own size, then
+ *  each sheet. */
+const PAPERS: readonly Extract<PdfPaper, string>[] = [
+  'fit',
+  ...(Object.keys(PAPER_SIZES) as (keyof typeof PAPER_SIZES)[]),
+];
 
 /**
  * A PDF exporter for an editor's export dialog, which a host passes in,

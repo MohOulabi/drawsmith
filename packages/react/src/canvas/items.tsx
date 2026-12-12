@@ -95,13 +95,14 @@ export function inArea(geometry: Geometry, area: Rect): Set<Id> {
 
 const Elements = memo(function Elements(props: {
   elements: SceneElement[];
+  scope: string;
 }): ReactElement {
   return (
     <>
       {props.elements.map((el, i) => (
         // An editor never follows a link, a run's either.
         // biome-ignore lint/suspicious/noArrayIndexKey: records never reorder
-        <SceneNode key={i} el={el} links={false} />
+        <SceneNode key={i} el={el} links={false} scope={props.scope} />
       ))}
     </>
   );
@@ -122,13 +123,16 @@ interface ItemProps {
   elements: SceneElement[];
   x: number;
   y: number;
+  /** The drawing's prefix for gradient ids. */
+  scope: string;
 }
 
 /** One item, as the viewer draws it, with an optional move. It is given
  *  an item's fields one by one, so one whose fields are the same is not
  *  drawn again, and never its link: an editor does not follow one. */
 const Item = memo(function Item(props: ItemProps): ReactElement {
-  const { part, kind, id, opacity, shadow, turn, elements, x, y } = props;
+  const { part, kind, id, opacity, shadow, turn, elements, x, y, scope } =
+    props;
   const mark = useMarkOf(useContext(MarkContext), id);
   return (
     <g
@@ -147,10 +151,10 @@ const Item = memo(function Item(props: ItemProps): ReactElement {
       }
     >
       {turn === undefined ? (
-        <Elements elements={elements} />
+        <Elements elements={elements} scope={scope} />
       ) : (
         <g transform={turn}>
-          <Elements elements={elements} />
+          <Elements elements={elements} scope={scope} />
         </g>
       )}
     </g>
@@ -171,6 +175,9 @@ export interface CanvasItemsProps {
    *  module, so a second copy of the session's code on a page cannot draw
    *  a moved item where it was. */
   shift: (item: SceneItem) => ItemShift | undefined;
+  /** The drawing's prefix for gradient ids, as `SceneItems` takes it.
+   *  @internal */
+  paintScope?: string;
 }
 
 /** The items of a large scene, in paint order. */
@@ -198,6 +205,7 @@ export function CanvasItems(props: CanvasItemsProps): ReactElement {
         elements={shown.elements}
         x={s?.x ?? 0}
         y={s?.y ?? 0}
+        scope={props.paintScope ?? ''}
       />
     );
   });

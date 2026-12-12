@@ -2,8 +2,8 @@
    with no colour of its own, for a theme's `marks`. A host adds colour and
    its own words in `createTheme({ marks })`. */
 
-import type { Color, Id } from '@drawsmith/core';
-import type { MarkStyle, Marks } from '@drawsmith/core/svg';
+import type { Color, Id, Marks } from '@drawsmith/core';
+import type { MarkStyle } from '@drawsmith/core/theme';
 import type { RunEvent } from './runner';
 
 /** The marks a run sets: a step running, held, done or failed; a line a

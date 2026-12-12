@@ -41,7 +41,7 @@ const HOLDS: Record<string, string> = {
     'layoutDoc, which loads ELK and the other layouts on demand',
   '@drawsmith/core/layout/elk-worker': 'The worker ELK runs in, in a browser',
   '@drawsmith/core/json':
-    'fromDocText: a document written as JSON text, read whole or as it arrives',
+    'fromJson: a document written as JSON text, read whole or as it arrives',
   '@drawsmith/core/file':
     'coerceFile and the page helpers: a file of several pages, each a whole document',
   '@drawsmith/core/mermaid': 'fromMermaid, every Mermaid type read at once',
@@ -59,9 +59,12 @@ const HOLDS: Record<string, string> = {
   '@drawsmith/core/routing/edit': 'The router an editing session keeps',
   '@drawsmith/core/render':
     'renderDiagram: Mermaid or a document to an SVG string in one call',
-  '@drawsmith/core/svg':
-    'measure, buildScene and renderSvg, the theme and the drawing options',
+  '@drawsmith/core/svg': 'measure, buildScene and renderSvg',
   '@drawsmith/core/svg/selection': 'selectionScene: part of a diagram',
+  '@drawsmith/core/theme':
+    'createTheme, the default theme, and the theme written as CSS',
+  '@drawsmith/core/document':
+    'Questions about a document: its rows, stacks, regions and how it is edited',
   '@drawsmith/core/text':
     'Text measured from metric tables, the same everywhere',
   '@drawsmith/core/text/build': 'Builds a metric table from a font file',
@@ -78,12 +81,14 @@ const HOLDS: Record<string, string> = {
     'The mark store and the viewport’s types, with no framework',
   '@drawsmith/dom/edit':
     'createEditor, the editing session on one svg, with its keys, clipboard, labels, element tree and snapping',
-  '@drawsmith/dom/looks':
+  '@drawsmith/dom/overlay':
     'defaultLooks and layOutOverlay: the editor’s overlay as drawing records, for any binding',
   '@drawsmith/dom/make-room':
     'makeRoom: shapes below a node that grew move down to keep their gap',
-  '@drawsmith/dom/overlay':
+  '@drawsmith/dom/overlay/draw':
     'drawOverlays: the editor’s overlay drawn in a page with no framework',
+  '@drawsmith/dom/stream':
+    'createStream: text that arrives, written into an editing session while a person edits',
   '@drawsmith/react/server': 'ServerDiagram, prepareDiagram and StaticDiagram',
   '@drawsmith/markdown': 'remarkDrawsmith and rehypeDrawsmith',
   '@drawsmith/export': 'flattenSvg: an SVG any renderer draws',

@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import { pure } from '../commands/test-commands';
-import { addChild, addSibling } from '../commands/tree';
-import { editingOf } from '../model/editing';
 import type { DiagramDoc } from '../model/types';
 import type { MermaidImported } from './from-mermaid';
 import { fromMermaid } from './from-mermaid';
@@ -17,90 +14,70 @@ function read(body: string, streaming = false): MermaidImported {
 
 const codes = (r: MermaidImported): string[] => r.warnings.map(w => w.code);
 
-/** Each edge as `from > to`. */
-const links = (r: MermaidImported): string[] =>
-  r.doc.edges.map(e => `${e.from} > ${e.to}`);
+/** Each node and group as `id < the group it is in`. */
+const tree = (r: MermaidImported): string[] => [
+  ...(r.doc.groups ?? []).map(g => `${g.id} < ${g.group ?? ''}`),
+  ...r.doc.nodes.map(n => `${n.id} < ${n.group ?? ''}`),
+];
 
+/** The label of each node and group. */
 const labels = (r: MermaidImported): Record<string, string> =>
-  Object.fromEntries(r.doc.nodes.map(n => [n.id, n.label ?? '']));
+  Object.fromEntries(
+    [...(r.doc.groups ?? []), ...r.doc.nodes].flatMap(e =>
+      e.label === undefined ? [] : [[e.id, e.label]]
+    )
+  );
+
+const styleOf = (r: MermaidImported, id: string) =>
+  [...(r.doc.groups ?? []), ...r.doc.nodes].find(e => e.id === id)?.style;
 
 describe('timelines', () => {
-  it('chains each period with its events and gives each period its colour', () => {
+  it('stacks each period with its events under a header in its colour', () => {
     const r = read(
       ['  2002 : LinkedIn', '  2004 : Facebook : Google', '  2010'].join('\n')
     );
     expect(r.type).toBe('timeline');
+    const period = (n: number, label: string, color: string) => ({
+      id: `period:${n}`,
+      group: 'board',
+      label,
+      style: { header: true, rail: 'dashed', color },
+      layout: { name: 'stack' },
+    });
+    const event = (n: number, label: string, group: string, color: string) => ({
+      id: `event:${n}`,
+      label,
+      shape: 'round',
+      w: 160,
+      group,
+      style: { color },
+    });
     expect(r.doc).toEqual({
       version: 1,
       notation: { name: 'mermaid', type: 'timeline' },
       kind: 'free',
-      layout: 'tree',
       nodes: [
-        {
-          id: 'period:0',
-          label: '2002',
-          shape: 'rect',
-          style: { color: 'teal' },
-        },
-        {
-          id: 'event:0',
-          label: 'LinkedIn',
-          shape: 'round',
-          style: { color: 'teal' },
-        },
-        {
-          id: 'period:1',
-          label: '2004',
-          shape: 'rect',
-          style: { color: 'indigo' },
-        },
-        {
-          id: 'event:1',
-          label: 'Facebook',
-          shape: 'round',
-          style: { color: 'indigo' },
-        },
-        {
-          id: 'event:2',
-          label: 'Google',
-          shape: 'round',
-          style: { color: 'indigo' },
-        },
-        {
-          id: 'period:2',
-          label: '2010',
-          shape: 'rect',
-          style: { color: 'amber' },
-        },
+        event(0, 'LinkedIn', 'period:0', 'teal'),
+        event(1, 'Facebook', 'period:1', 'indigo'),
+        event(2, 'Google', 'period:1', 'indigo'),
       ],
-      edges: [
+      edges: [],
+      groups: [
         {
-          id: 'link:event:0',
-          from: 'period:0',
-          to: 'event:0',
-          toHead: 'none',
-          dash: true,
+          id: 'board',
+          frame: false,
+          style: { rail: 'solid' },
+          layout: { name: 'stack', axis: 'across', gap: 32 },
         },
-        {
-          id: 'link:event:1',
-          from: 'period:1',
-          to: 'event:1',
-          toHead: 'none',
-          dash: true,
-        },
-        {
-          id: 'link:event:2',
-          from: 'event:1',
-          to: 'event:2',
-          toHead: 'none',
-          dash: true,
-        },
+        period(0, '2002', 'teal'),
+        period(1, '2004', 'indigo'),
+        period(2, '2010', 'amber'),
       ],
     });
     expect(r.warnings).toEqual([]);
   });
 
-  it('puts sections over their periods and colours by section', () => {
+  it('stacks sections of periods across and colours by section, under the title', () => {
     const r = read(
       [
         '  title Plan',
@@ -111,18 +88,27 @@ describe('timelines', () => {
         '    c : three',
       ].join('\n')
     );
-    expect(links(r)).toEqual([
-      'section:0 > period:0',
-      'period:0 > event:0',
-      'section:0 > period:1',
-      'period:1 > event:1',
-      'section:1 > period:2',
-      'period:2 > event:2',
+    expect(tree(r)).toEqual([
+      'timeline < ',
+      'board < timeline',
+      'section:0 < board',
+      'section:1 < board',
+      'period:0 < section:0',
+      'period:1 < section:0',
+      'period:2 < section:1',
+      'title < timeline',
+      'event:0 < period:0',
+      'event:1 < period:1',
+      'event:2 < period:2',
     ]);
-    const colour = (id: string) => r.doc.nodes.find(n => n.id === id)?.style;
-    expect(colour('section:0')).toEqual({ color: 'teal' });
-    expect(colour('event:1')).toEqual({ color: 'teal' });
-    expect(colour('period:2')).toEqual({ color: 'indigo' });
+    expect(styleOf(r, 'section:0')).toEqual({ header: true, color: 'teal' });
+    expect(styleOf(r, 'period:1')).toEqual({
+      header: true,
+      rail: 'dashed',
+      color: 'teal',
+    });
+    expect(styleOf(r, 'event:1')).toEqual({ color: 'teal' });
+    expect(styleOf(r, 'period:2')).toMatchObject({ color: 'indigo' });
     expect(r.doc.nodes[0]).toMatchObject({
       id: 'title',
       label: 'Plan',
@@ -130,37 +116,38 @@ describe('timelines', () => {
     });
   });
 
-  it('leaves periods before the first section as roots of their own, ahead of the sections', () => {
+  it('puts periods before the first section on the board, ahead of the sections', () => {
     const r = read('  1900 : x\n  section S\n    1950 : y');
-    expect(links(r)).toEqual([
-      'period:0 > event:0',
-      'section:0 > period:1',
-      'period:1 > event:1',
+    expect(tree(r)).toEqual([
+      'board < ',
+      'period:0 < board',
+      'section:0 < board',
+      'period:1 < section:0',
+      'event:0 < period:0',
+      'event:1 < period:1',
     ]);
-    expect(r.doc.nodes.map(n => n.id)).toEqual([
-      'period:0',
-      'event:0',
-      'section:0',
-      'period:1',
-      'event:1',
-    ]);
-    expect(r.doc.nodes.find(n => n.id === 'period:0')?.style).toBeUndefined();
+    expect(styleOf(r, 'period:0')).toEqual({ header: true, rail: 'dashed' });
+    expect(styleOf(r, 'event:0')).toBeUndefined();
   });
 
   it('adds events on a line of their own to the last period', () => {
     const r = read('  2004 : a\n       : b : c\n  2005 : d');
-    expect(links(r)).toEqual([
-      'period:0 > event:0',
-      'event:0 > event:1',
-      'event:1 > event:2',
-      'period:1 > event:3',
+    expect(tree(r)).toEqual([
+      'board < ',
+      'period:0 < board',
+      'period:1 < board',
+      'event:0 < period:0',
+      'event:1 < period:0',
+      'event:2 < period:0',
+      'event:3 < period:1',
     ]);
     expect(labels(r)['event:3']).toBe('d');
   });
 
   it('skips events that come before any period, with a warning', () => {
     const r = read('  : early\n  2004 : a');
-    expect(r.doc.nodes.map(n => n.id)).toEqual(['period:0', 'event:0']);
+    expect(r.doc.nodes.map(n => n.id)).toEqual(['event:0']);
+    expect(r.doc.groups?.map(g => g.id)).toEqual(['board', 'period:0']);
     expect(r.warnings).toMatchObject([
       { code: 'invalid-line', severity: 'warning', line: 2, column: 3 },
     ]);
@@ -199,11 +186,18 @@ describe('timelines', () => {
     expect(labels(r)['event:0']).toBe('one\ntwo\nthree');
   });
 
-  it('turns TD into a left to right tree and LR into the default', () => {
-    const td = fromMermaid('timeline TD\n  a : b') as MermaidImported;
-    expect(td.doc.direction).toBe('LR');
+  it('turns every stack with TD: the board and sections down, the periods across', () => {
+    const td = fromMermaid(
+      'timeline TD\n  a : b\n  section S\n    c : d'
+    ) as MermaidImported;
+    const layout = (id: string) =>
+      td.doc.groups?.find(g => g.id === id)?.layout;
+    expect(layout('board')).toEqual({ name: 'stack', gap: 32 });
+    expect(layout('section:0')).toEqual({ name: 'stack' });
+    expect(layout('period:0')).toEqual({ name: 'stack', axis: 'across' });
+    expect(td.doc.direction).toBeUndefined();
     const lr = fromMermaid('timeline LR\n  a : b') as MermaidImported;
-    expect(lr.doc.direction).toBeUndefined();
+    expect(lr.doc.groups?.[0]?.layout).toMatchObject({ axis: 'across' });
     expect(lr.warnings).toEqual([]);
     const odd = fromMermaid('timeline BT\n  a : b') as MermaidImported;
     expect(odd.warnings.map(w => w.code)).toEqual(['invalid-line']);
@@ -214,6 +208,7 @@ describe('timelines', () => {
       '---\nconfig:\n  timeline:\n    disableMulticolor: true\n---\ntimeline\n  section A\n    a : b'
     ) as MermaidImported;
     expect(r.doc.nodes.every(n => n.style === undefined)).toBe(true);
+    expect(r.doc.groups?.every(g => g.style?.color === undefined)).toBe(true);
     expect(codes(r)).toEqual([]);
   });
 
@@ -227,27 +222,25 @@ describe('timelines', () => {
     });
   });
 
-  it('keeps a node whose period or section the text keeps changing', () => {
+  it('keeps an element whose period or section the text keeps changing', () => {
     // Ids already given never change meaning as text arrives.
     const a = read('  a : x\n  b : y', true);
     const b = read('  a : x\n  b : y\n  section S\n    c : z', true);
+    for (const n of [...a.doc.nodes, ...(a.doc.groups ?? [])])
+      expect(labels(b)[n.id]).toBe(n.label);
     for (const n of a.doc.nodes)
-      expect(b.doc.nodes.find(m => m.id === n.id)?.label).toBe(n.label);
-    for (const e of a.doc.edges)
-      expect(b.doc.edges.find(f => f.id === e.id)).toMatchObject({
-        from: e.from,
-        to: e.to,
-      });
+      expect(b.doc.nodes.find(m => m.id === n.id)?.group).toBe(n.group);
   });
 
   it('holds back an unfinished last line while streaming', () => {
     const r = read('  a : one\n  b : tw', true);
-    expect(r.doc.nodes.map(n => n.label)).toEqual(['a', 'one']);
+    expect(Object.values(labels(r))).toEqual(['a', 'one']);
   });
 
   it('draws nothing for a header alone', () => {
     const r = read('');
     expect(r.doc.nodes).toEqual([]);
+    expect(r.doc.groups).toBeUndefined();
   });
 });
 
@@ -273,13 +266,26 @@ describe('timelines written back', () => {
     // form.
     const { notation: _, ...plain } = first;
     expect(toMermaid(plain).type).toBe('timeline');
-    // Another form of tree needs the type named.
-    const other: DiagramDoc = {
+    const titled = expectValidDoc(
+      fromMermaid('timeline\n  title T\n  a : b\n  section S\n    c : d')
+    );
+    const { notation: __, ...bare } = titled;
+    expect(toMermaid(bare).type).toBe('timeline');
+    // A line, or a board with no rail, needs the type named.
+    const lined: DiagramDoc = {
       ...plain,
-      edges: first.edges.map(e => ({ ...e, dash: false })),
+      nodes: [...plain.nodes, { id: 'x', group: 'period:0', shape: 'round' }],
+      edges: [{ id: 'l', from: 'event:0', to: 'x' }],
     };
-    expect(toMermaid(other).type).toBe('flowchart');
-    expect(toMermaid(other, { type: 'timeline' }).type).toBe('timeline');
+    expect(toMermaid(lined).type).toBe('flowchart');
+    const railless: DiagramDoc = {
+      ...plain,
+      groups: plain.groups?.map(g =>
+        g.id === 'board' ? { ...g, style: {} } : g
+      ),
+    };
+    expect(toMermaid(railless).type).toBe('flowchart');
+    expect(toMermaid(lined, { type: 'timeline' }).type).toBe('timeline');
   });
 
   it('writes sections, periods and events in order', () => {
@@ -301,95 +307,69 @@ describe('timelines written back', () => {
     );
   });
 
+  it('writes events in the order their period stacks them', () => {
+    const first = expectValidDoc(fromMermaid('timeline\n  1 : a : b : c'));
+    const moved: DiagramDoc = {
+      ...first,
+      nodes: [
+        first.nodes[2],
+        first.nodes[0],
+        first.nodes[1],
+      ] as DiagramDoc['nodes'],
+    };
+    const w = toMermaid(moved, { type: 'timeline' });
+    expect(w.text).toBe('timeline\n  1 : c : a : b\n');
+    expect(w.warnings.map(x => x.code)).toEqual(['not-reimported']);
+  });
+
   it('writes a document with no colours as disableMulticolor', () => {
     const doc: DiagramDoc = {
       version: 1,
-      layout: 'tree',
-      nodes: [
-        { id: 'period:0', label: '2020', shape: 'rect' },
-        { id: 'event:0', label: 'x' },
+      nodes: [{ id: 'event:0', label: 'x', group: 'period:0' }],
+      edges: [],
+      groups: [
+        {
+          id: 'board',
+          frame: false,
+          layout: { name: 'stack', axis: 'across' },
+        },
+        { id: 'period:0', label: '2020', group: 'board' },
       ],
-      edges: [{ id: 'l', from: 'period:0', to: 'event:0', toHead: 'none' }],
     };
     const w = toMermaid(doc, { type: 'timeline' });
     expect(w.text.startsWith('---\nconfig:')).toBe(true);
-    expect(again(doc).nodes.every(n => n.style === undefined)).toBe(true);
+    const back = again(doc);
+    expect(back.nodes.every(n => n.style === undefined)).toBe(true);
+    expect(back.groups?.every(g => g.style?.color === undefined)).toBe(true);
   });
 
   it('keeps a colon, a keyword and a line break in text', () => {
+    const first = expectValidDoc(fromMermaid('timeline\n  a : b'));
     const doc: DiagramDoc = {
-      version: 1,
-      layout: 'tree',
-      nodes: [
-        {
-          id: 'period:0',
-          label: 'title page',
-          shape: 'rect',
-          style: { color: 'teal' },
-        },
-        {
-          id: 'event:0',
-          label: 'note: this\nand 10:30',
-          shape: 'round',
-          style: { color: 'teal' },
-        },
-      ],
-      edges: [{ id: 'l', from: 'period:0', to: 'event:0', toHead: 'none' }],
+      ...first,
+      nodes: first.nodes.map(n => ({ ...n, label: 'note: this\nand 10:30' })),
+      groups: first.groups?.map(g =>
+        g.id === 'period:0' ? { ...g, label: 'title page' } : g
+      ),
     };
     const back = again(doc);
-    expect(back.nodes.map(n => n.label)).toEqual([
-      'title page',
-      'note: this\nand 10:30',
-    ]);
+    expect(back.groups?.[1]?.label).toBe('title page');
+    expect(back.nodes.map(n => n.label)).toEqual(['note: this\nand 10:30']);
   });
 
-  it('writes a period with branching events as one line, and says what is lost', () => {
+  it('writes what a period holds at any depth as its events, and says what is lost', () => {
+    const first = expectValidDoc(fromMermaid('timeline\n  P : A'));
     const doc: DiagramDoc = {
-      version: 1,
-      layout: 'tree',
+      ...first,
       nodes: [
-        { id: 'p', label: 'P', shape: 'rect', style: { color: 'teal' } },
-        { id: 'a', label: 'A', style: { color: 'teal' } },
-        { id: 'b', label: 'B', style: { color: 'teal' } },
+        ...first.nodes,
+        { id: 'b', label: 'B', group: 'inner', shape: 'round' },
       ],
-      edges: [
-        { id: '1', from: 'p', to: 'a', toHead: 'none' },
-        { id: '2', from: 'p', to: 'b', toHead: 'none' },
-        { id: '3', from: 'a', to: 'b', toHead: 'solid' },
-      ],
+      edges: [{ id: '1', from: 'event:0', to: 'b' }],
+      groups: [...(first.groups ?? []), { id: 'inner', group: 'period:0' }],
     };
     const w = toMermaid(doc, { type: 'timeline' });
     expect(w.text).toBe('timeline\n  P : A : B\n');
-    expect(w.warnings.map(x => x.code)).toContain('skipped');
     expect(w.warnings.map(x => x.code)).toContain('not-reimported');
-  });
-});
-
-describe('timelines edited as trees', () => {
-  const doc = expectValidDoc(
-    fromMermaid('timeline\n  section S\n    2020 : first\n    2021 : second')
-  );
-
-  it('is edited as a tree whose layout places everything', () => {
-    expect(editingOf(doc, null)).toMatchObject({ byPosition: true });
-  });
-
-  it('adds an event under a period and a period beside one, in the same colour', () => {
-    const event = pure(doc, addChild, { id: 'period:1' }).doc;
-    const added = event.nodes.at(-1);
-    expect(added).toMatchObject({
-      label: '',
-      shape: 'round',
-      style: { color: 'teal' },
-    });
-    const period = pure(doc, addSibling, { id: 'period:0' }).doc;
-    expect(
-      period.edges.find(e => e.to === (period.nodes[2] as { id: string }).id)
-    ).toMatchObject({ from: 'section:0', dash: true, toHead: 'none' });
-    const w = toMermaid(
-      pure(doc, addChild, { id: 'period:1', node: { label: 'third' } }).doc,
-      { type: 'timeline' }
-    );
-    expect(w.text).toContain('2021 : second : third');
   });
 });

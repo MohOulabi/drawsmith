@@ -398,15 +398,6 @@ export const ROADMAP: RoadmapItem[] = [
       'Swimlanes that keep their steps in their lanes when the diagram is laid out afresh. Today lanes are frames placed edge to edge, which the editor adds, copies, moves and deletes as lanes with their steps, and auto layout does not keep them.',
   },
   {
-    id: 'rich-text',
-    title: 'Rich text in labels',
-    status: 'planned',
-    kind: 'feature',
-    area: 'engine',
-    description:
-      'Bold, italic, code and links inside one label. Until then a whole label takes one weight and one style.',
-  },
-  {
     id: 'layers',
     title: 'Layers',
     status: 'planned',
@@ -414,24 +405,6 @@ export const ROADMAP: RoadmapItem[] = [
     area: 'editor',
     description:
       'Layers in the document, to show and hide parts of a diagram together. Until then elements can be hidden one by one from the element list.',
-  },
-  {
-    id: 'pages',
-    title: 'Pages',
-    status: 'planned',
-    kind: 'feature',
-    area: 'engine',
-    description:
-      'Several diagrams in one document, as pages. Until then keep one document for each diagram.',
-  },
-  {
-    id: 'rotation',
-    title: 'Flipping shapes',
-    status: 'planned',
-    kind: 'feature',
-    area: 'engine',
-    description:
-      'Shapes flipped across or up and down, in the document and in every drawing of it. Turning by any angle is here today, by a handle and an angle field.',
   },
   {
     id: 'mermaid-format',

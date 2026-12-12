@@ -271,7 +271,7 @@ describe('command registry', () => {
     patch:
       'needs one id and fields: an inspector; setLocked locks the selection',
     relabel: 'needs the text: the inline text editor will start it',
-    renameGroup: 'needs the name: the element list or the text editor',
+    relabelGroup: 'needs the name: the element list or the text editor',
     resize: 'needs a box: a pointer gesture',
     rotate: 'needs an angle: the rotate handle',
     flip: 'needs a way to mirror: the inspector, the menu and the palette',

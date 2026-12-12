@@ -6,19 +6,20 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { compareText, glob, isGlob } from './glob';
 import type { FileReport } from './report';
 
-/** What a file can hold: Mermaid, a document, a file of pages, or a
- *  draw.io file or PlantUML, which only `convert` reads. A `.json` file
- *  or standard input holding a file of pages is read as one too. */
-export const INPUT_KINDS = [
+/** What a file can hold: Mermaid, a document, a file of pages
+ *  (`drawsmith`, the format of a `.drawsmith` file), or a draw.io file or
+ *  PlantUML, which only `convert` reads. A `.json` file or standard input
+ *  holding a file of pages is read as one too. */
+export const INPUT_FORMATS = [
   'mermaid',
   'json',
   'drawio',
   'plantuml',
-  'file',
+  'drawsmith',
 ] as const;
 
 /** What a file holds, by its name or by `--from`. */
-export type InputKind = (typeof INPUT_KINDS)[number];
+export type InputFormat = (typeof INPUT_FORMATS)[number];
 
 /** One input: a file, or standard input. */
 export interface Input {
@@ -29,7 +30,7 @@ export interface Input {
   path?: string;
   /** Absent when the name says nothing (standard input, or an unknown
    *  extension). */
-  kind?: InputKind;
+  kind?: InputFormat;
   /** The name without its extension: `flow` for `flow.drawsmith.json`. */
   stem: string;
 }
@@ -47,9 +48,9 @@ export interface CliIo {
   stderr(text: string): void;
 }
 
-const EXTENSIONS: readonly [string, InputKind][] = [
+const EXTENSIONS: readonly [string, InputFormat][] = [
   ['.drawsmith.json', 'json'],
-  ['.drawsmith', 'file'],
+  ['.drawsmith', 'drawsmith'],
   ['.json', 'json'],
   ['.mermaid', 'mermaid'],
   ['.mmd', 'mermaid'],
@@ -62,7 +63,7 @@ const EXTENSIONS: readonly [string, InputKind][] = [
 ];
 
 /** The kind of a file by its name, if the name says. */
-export function kindOf(name: string): InputKind | undefined {
+export function kindOf(name: string): InputFormat | undefined {
   const lower = name.toLowerCase();
   return EXTENSIONS.find(([ext]) => lower.endsWith(ext))?.[1];
 }

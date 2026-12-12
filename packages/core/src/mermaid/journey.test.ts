@@ -1,12 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { pure } from '../commands/test-commands';
-import { addChild, addSibling } from '../commands/tree';
-import { editingOf } from '../model/editing';
 import type { DiagramDoc } from '../model/types';
 import type { MermaidImported } from './from-mermaid';
 import { fromMermaid } from './from-mermaid';
-import { SCORE_COLOURS, SECTION_SHAPE } from './headings';
+import { BOARD_GAP, BOARD_ID, SCORE_COLOURS } from './headings';
 import { expectValidDoc, mermaidFiles } from './test-helpers';
 import * as written from './write/outline';
 import { toMermaid } from './write/to-mermaid';
@@ -20,14 +17,17 @@ function read(body: string, streaming = false): MermaidImported {
 const labels = (r: MermaidImported): Record<string, string> =>
   Object.fromEntries(r.doc.nodes.map(n => [n.id, n.label ?? '']));
 
-const links = (r: MermaidImported): string[] =>
-  r.doc.edges.map(e => `${e.from} > ${e.to}`);
+/** Each node and group as `id < the group it is in`. */
+const tree = (r: MermaidImported): string[] => [
+  ...(r.doc.groups ?? []).map(g => `${g.id} < ${g.group ?? ''}`),
+  ...r.doc.nodes.map(n => `${n.id} < ${n.group ?? ''}`),
+];
 
 const colour = (r: MermaidImported, id: string): string | undefined =>
   r.doc.nodes.find(n => n.id === id)?.style?.color;
 
 describe('user journeys', () => {
-  it('reads sections over cards with the score and the actors', () => {
+  it('reads stages of cards with the score and the actors, under the title', () => {
     const r = read(
       [
         '  title My working day',
@@ -41,40 +41,44 @@ describe('user journeys', () => {
       version: 1,
       notation: { name: 'mermaid', type: 'journey' },
       kind: 'free',
-      layout: 'tree',
       nodes: [
         {
           id: 'title',
           label: 'My working day',
           shape: 'text',
           style: { fontWeight: 600, fontSize: 20 },
+          group: 'journey',
         },
-        { id: 'section:0', label: 'Go to work', shape: 'stadium' },
         {
           id: 'task:0',
           label: 'Make tea\n5/5\nMe',
           shape: 'rect',
+          group: 'section:0',
           style: { color: 'emerald' },
         },
         {
           id: 'task:1',
           label: 'Do work\n1/5\nMe, Cat',
           shape: 'rect',
+          group: 'section:0',
           style: { color: 'rose' },
         },
       ],
-      edges: [
+      edges: [],
+      groups: [
+        { id: 'journey', frame: false, layout: { name: 'stack' } },
         {
-          id: 'link:task:0',
-          from: 'section:0',
-          to: 'task:0',
-          toHead: 'none',
+          id: 'board',
+          group: 'journey',
+          frame: false,
+          layout: { name: 'stack', axis: 'across', gap: 32 },
         },
         {
-          id: 'link:task:1',
-          from: 'section:0',
-          to: 'task:1',
-          toHead: 'none',
+          id: 'section:0',
+          group: 'board',
+          label: 'Go to work',
+          style: { header: true },
+          layout: { name: 'stack', axis: 'across' },
         },
       ],
     });
@@ -90,14 +94,17 @@ describe('user journeys', () => {
     ).toEqual(['rose', 'amber', 'sky', 'teal', 'emerald']);
   });
 
-  it('leaves tasks before the first section as roots of their own', () => {
+  it('puts tasks before the first section in a stage with no title', () => {
     const r = read('  a: 3\n  section S\n    b: 4');
-    expect(links(r)).toEqual(['section:0 > task:1']);
-    expect(r.doc.nodes.map(n => n.id)).toEqual([
-      'task:0',
-      'section:0',
-      'task:1',
+    expect(tree(r)).toEqual([
+      'board < ',
+      'section:0 < board',
+      'section:1 < board',
+      'task:0 < section:0',
+      'task:1 < section:1',
     ]);
+    expect(r.doc.groups?.[1]?.label).toBeUndefined();
+    expect(r.doc.groups?.[2]?.label).toBe('S');
   });
 
   it('leaves the actors and the score line out when there are none', () => {
@@ -203,8 +210,9 @@ describe('user journeys', () => {
 });
 
 describe('the reader and the writer', () => {
-  it('agree on the section shape and the colours of the scores', () => {
-    expect(written.SECTION_SHAPE).toBe(SECTION_SHAPE);
+  it('agree on the board and the colours of the scores', () => {
+    expect(written.BOARD_ID).toBe(BOARD_ID);
+    expect(written.BOARD_GAP).toBe(BOARD_GAP);
     expect(written.SCORE_COLOURS).toEqual(SCORE_COLOURS);
   });
 });
@@ -255,49 +263,41 @@ describe('user journeys written back', () => {
   });
 
   it('keeps a colon, a semicolon, a hash and a keyword in text', () => {
+    const first = expectValidDoc(fromMermaid('journey\n  section S\n    a: 4'));
     const doc: DiagramDoc = {
-      version: 1,
-      layout: 'tree',
-      nodes: [
-        { id: 's', label: 'section: one', shape: 'stadium' },
-        {
-          id: 't',
-          label: 'title page: 10:30; #1\n4/5\nMe: here',
-          shape: 'rect',
-          style: { color: 'teal' },
-        },
-      ],
-      edges: [{ id: 'l', from: 's', to: 't', toHead: 'none' }],
+      ...first,
+      nodes: first.nodes.map(n => ({
+        ...n,
+        label: 'title page: 10:30; #1\n4/5\nMe: here',
+      })),
+      groups: first.groups?.map(g =>
+        g.id === 'section:0' ? { ...g, label: 'section: one' } : g
+      ),
     };
     const back = expectValidDoc(
       fromMermaid(toMermaid(doc, { type: 'journey' }).text)
     );
+    expect(back.groups?.[1]?.label).toBe('section: one');
     expect(back.nodes.map(n => n.label)).toEqual([
-      'section: one',
       'title page: 10:30; #1\n4/5\nMe: here',
     ]);
   });
 
-  it('writes a task under a task as a task of its section, and says what is lost', () => {
+  it('writes what a stage holds at any depth as its tasks, and says what is lost', () => {
+    const first = expectValidDoc(
+      fromMermaid('journey\n  section S\n    A: 3\n    B: 4')
+    );
     const doc: DiagramDoc = {
-      version: 1,
-      layout: 'tree',
+      ...first,
       nodes: [
-        { id: 's', label: 'S', shape: 'stadium' },
-        { id: 'a', label: 'A\n3/5', shape: 'rect' },
-        { id: 'b', label: 'B\n4/5', shape: 'rect' },
-        { id: 'c', label: 'C\n4/5', shape: 'rect' },
+        ...first.nodes,
+        { id: 'c', label: 'C\n4/5', shape: 'rect', group: 'inner' },
       ],
-      edges: [
-        { id: '1', from: 's', to: 'a', toHead: 'none' },
-        { id: '2', from: 'a', to: 'b', toHead: 'solid' },
-        { id: '3', from: 's', to: 'b', toHead: 'none' },
-        { id: '4', from: 'c', to: 'a', toHead: 'none' },
-      ],
+      edges: [{ id: '1', from: 'task:0', to: 'task:1' }],
+      groups: [...(first.groups ?? []), { id: 'inner', group: 'section:0' }],
     };
     const w = toMermaid(doc, { type: 'journey' });
-    expect(w.text).toBe('journey\n  section S\n    A: 3\n    B: 4\n  C: 4\n');
-    expect(w.warnings.map(x => x.code)).toContain('skipped');
+    expect(w.text).toBe('journey\n  section S\n    A: 3\n    B: 4\n    C: 4\n');
     expect(w.warnings.map(x => x.code)).toContain('dropped');
   });
 
@@ -321,31 +321,6 @@ describe('user journeys written back', () => {
       { type: 'journey' }
     );
     expect(w.warnings.map(x => x.code)).toEqual(['approximate']);
-  });
-});
-
-describe('user journeys edited as trees', () => {
-  const doc = expectValidDoc(
-    fromMermaid('journey\n  section S\n    a: 5: Me\n    b: 2: Me')
-  );
-
-  it('is edited as a tree whose layout places everything', () => {
-    expect(editingOf(doc, null)).toMatchObject({ byPosition: true });
-  });
-
-  it('adds a task under a section and beside a task, and writes them back', () => {
-    const under = pure(doc, addChild, {
-      id: 'section:0',
-      node: { label: 'c\n4/5' },
-    }).doc;
-    const beside = pure(under, addSibling, {
-      id: 'task:0',
-      node: { label: 'd\n1/5' },
-    }).doc;
-    const text = toMermaid(beside, { type: 'journey' }).text;
-    expect(text).toContain('c: 4');
-    expect(text).toContain('d: 1');
-    expect(text.indexOf('section S')).toBeLessThan(text.indexOf('c: 4'));
   });
 });
 

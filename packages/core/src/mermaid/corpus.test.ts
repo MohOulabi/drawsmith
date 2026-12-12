@@ -340,7 +340,7 @@ describe('the corpus user journeys', () => {
       const r = expectCounts(path, text);
       expect(r.type).toBe('journey');
       expect(r.doc.kind).toBe('free');
-      expect(r.doc.layout).toBe('tree');
+      expect(r.doc.edges).toEqual([]);
       for (const [id, label] of Object.entries(
         entry(path).detail?.labels ?? {}
       ))

@@ -1,6 +1,7 @@
 ---
 title: C4 diagrams
 description: Draw the people, systems, containers and links of a software system from a few lines of text, with boundaries as frames, and edit it as an ordinary diagram.
+hosts: [react]
 ---
 
 By the end of this page your app shows a shop's containers as a C4 diagram. A web app, an API and a database sit inside the shop's boundary, with the customer and the card processor outside it.
@@ -14,7 +15,9 @@ The C4 model draws a software system at four levels: the people and systems roun
 
 ## What you need
 
-The app from [Show a diagram](/docs/learn/show-a-diagram): `@drawsmith/react` and `@drawsmith/core` installed, and the two stylesheets in your root layout.
+The app from [Show a diagram](/docs/learn/show-a-diagram): a React app made with Vite, with `@drawsmith/react` and `@drawsmith/core` installed and the two stylesheets loaded in `src/main.tsx`.
+
+Using Next.js? The files are the same. [The same app in Next.js](/docs/learn/nextjs) says where they go.
 
 ## Install
 
@@ -24,17 +27,17 @@ Nothing new.
 
 <Example name='type-c4' />
 
-Replace your `app/page.tsx` with the one above, or put the same lines in any page of yours.
+Replace your `src/App.tsx` with the one above.
 
 ## Steps
 
-**1. Write the system as text.** The diagram is the text in <Lines example='type-c4' file='app/page.tsx' mark='text' />. The first line, `C4Container`, says this is a container diagram. `C4Context`, `C4Component`, `C4Dynamic` and `C4Deployment` are the other four levels, and all five are read.
+**1. Write the system as text.** The diagram is the text in <Lines example='type-c4' file='src/App.tsx' mark='text' />. The first line, `C4Container`, says this is a container diagram. `C4Context`, `C4Component`, `C4Dynamic` and `C4Deployment` are the other four levels, and all five are read.
 
 Each line is a call. `Person(customer, "Customer", "Orders online")` is a person with the id `customer`, a name and a description. `Container(web, "Web app", "React", "The storefront")` adds the technology between the name and the description. `ContainerDb` draws a database as a cylinder, and `System_Ext` is a system outside yours, drawn in grey.
 
 `System_Boundary(shop, "Shop") {` opens a frame round what follows, and `}` on a line of its own closes it. `Rel(customer, web, "Orders", "HTTPS")` is a line from one element to another, with its words and its technology. `Rel_D` leaves by the bottom and arrives on the top.
 
-**2. Hand the text to `Diagram`.** In <Lines example='type-c4' file='app/page.tsx' mark='diagram' />, `Diagram` lays the elements out in layers for you, with each boundary drawn as a frame round what it holds. You never give an element a place.
+**2. Hand the text to `Diagram`.** In <Lines example='type-c4' file='src/App.tsx' mark='diagram' />, `Diagram` lays the elements out in layers for you, with each boundary drawn as a frame round what it holds. You never give an element a place.
 
 ## Make it editable
 
@@ -42,29 +45,33 @@ Below, the same diagram opens in an editor with a toolbar of its own: add an ele
 
 <Example name='type-c4-edit' />
 
-Two new files: an edit page at `app/edit/page.tsx`, and the editor it shows.
+Two files: `src/App.tsx`, which reads the text, and the editor it shows, `src/shop-editor.tsx`.
 
-**1. Read the text on your server.** An editor changes a document, the JSON a diagram is made of, never Mermaid text. So the edit page reads the same text with `fromMermaid` from `@drawsmith/core/mermaid`, in <Lines example='type-c4-edit' file='app/edit/page.tsx' mark='read' />, and passes the document on when its `status` is `'ok'`. The document is plain JSON, so it travels from your server to the editor as a prop.
+**1. Read the text into a document.** An editor changes a document, the JSON a diagram is made of, never Mermaid text. So `App` reads the same text with `fromMermaid` from `@drawsmith/core/mermaid`, in <Lines example='type-c4-edit' file='src/App.tsx' mark='read' />, and hands the document to the editor when its `status` is `'ok'`.
 
-**2. Give the document to an editor.** `EditorRoot` holds the document and the undo history, and `Canvas` draws it and takes every gesture, in <Lines example='type-c4-edit' file='app/edit/shop-editor.tsx' mark='editor' />. `defaultDoc` is what it opens with. Give the canvas a height, or it is 480 pixels tall. `pressToPan` leaves the mouse wheel to your page until someone presses the canvas, and an editor that fills the page leaves it out. The toolbar sits inside `EditorRoot`, since the hooks it calls read the editor from above them.
+**2. Give the document to an editor.** `EditorRoot` holds the document and the undo history, and `Canvas` draws it and takes every gesture, in <Lines example='type-c4-edit' file='src/shop-editor.tsx' mark='editor' />. `defaultDoc` is what it opens with. Give the canvas a height, or it is 480 pixels tall. `pressToPan` leaves the mouse wheel to your page until someone presses the canvas, and an editor that fills the page leaves it out. The toolbar sits inside `EditorRoot`, since the hooks it calls read the editor from above them.
 
-**3. Add the same kind beside an element.** `addConnectedNode` is the one piece of editing that knows a C4 element's kind, in <Lines example='type-c4-edit' file='app/edit/shop-editor.tsx' mark='commands' />. With no node given, it copies the kind of the selected element, places the copy to its right and joins the two with a line. A container gets a container and a database a database, with no words in it yet. The button is turned off while nothing is selected, in <Lines example='type-c4-edit' file='app/edit/shop-editor.tsx' mark='buttons' />.
+**3. Add the same kind beside an element.** `addConnectedNode` is the one piece of editing that knows a C4 element's kind, in <Lines example='type-c4-edit' file='src/shop-editor.tsx' mark='commands' />. With no node given, it copies the kind of the selected element, places the copy to its right and joins the two with a line. A container gets a container and a database a database, with no words in it yet. The button is turned off while nothing is selected, in <Lines example='type-c4-edit' file='src/shop-editor.tsx' mark='buttons' />.
 
 This is [Build your own editor](/docs/guides/own-editor) cut down to one diagram. [Add the ready-made editor to your app](/docs/guides/ready-made-editor) gives a whole editor in one go. In the ready-made editor people can also paste the text into **Import**, or start from its C4 containers template.
 
 A C4 diagram is an ordinary diagram to the editor, placed by hand as a flowchart is, and every tool works on it. One thing is its own. A click on a connection point of an element adds the same type of element beside it, connected to it. A container gets a container, a database a database, and a person a person with its icon. The new element takes the look of the first and holds no words. It stays that type when the diagram is written back as text.
 
+## The names used
+
+<Signature of='AddConnectedNodeArgs.side' entry='@drawsmith/core/edit' />
+
 ## Check it works
 
-1. Start your app with `npm run dev` and open the page.
+1. Start your app with `npm run dev` and open the address it prints.
 2. You see a frame titled Shop, with [SYSTEM] under its name, round Web app, Orders API and the Orders cylinder.
 3. Card processor stands outside the frame, in grey.
 4. Each line has its words and its technology, such as Orders and [HTTPS].
-5. Open `/edit`. Click **Orders API**, then **Add the same kind beside it**. An empty container appears to its right, joined by a line, and the count goes up by one. **Undo** takes it away, and **Redo** puts it back.
+5. In the editor, click **Orders API**, then **Add the same kind beside it**. An empty container appears to its right, joined by a line, and the count goes up by one. **Undo** takes it away, and **Redo** puts it back.
 
 ## If it does not work
 
-Each cause below comes with a warning that names its line. To read them, call `fromMermaid(text)` on your server and look at its `warnings`, or pass `onStateChange` to `Diagram` from a client file.
+Each cause below comes with a warning that names its line. To read them, call `fromMermaid(text)` and look at its `warnings`, or pass `onStateChange` to `Diagram`.
 
 A correct diagram gives no warning.
 

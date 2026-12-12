@@ -32,15 +32,10 @@ import type {
   Rect,
   Side,
 } from '@drawsmith/core';
-import {
-  editingOf,
-  isSide,
-  lookup,
-  reconnect,
-  setWaypoints,
-} from '@drawsmith/core/edit';
+import { editingOf, lockedBy } from '@drawsmith/core/document';
+import { isSide, lookup, reconnect, setWaypoints } from '@drawsmith/core/edit';
 import { endRuns, fixedEndNear, routingOf } from '@drawsmith/core/routing/edit';
-import { lockedBy, mirrorSide } from '@drawsmith/core/svg';
+import { mirrorSide } from '@drawsmith/core/svg';
 import {
   createSnap,
   type SnapBox,

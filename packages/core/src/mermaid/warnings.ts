@@ -10,7 +10,7 @@ import type {
 } from '../mermaid-parser';
 
 /** The codes the adapter adds to the parser's. Stable; messages are not. */
-export const IMPORT_WARNING_CODES = [
+export const ADAPTER_WARNING_CODES = [
   /** A shape the document draws as the nearest one it has. */
   'approximate-shape',
   /** A `@{ shape: ... }` name Mermaid does not have; drawn as a rectangle. */
@@ -70,10 +70,10 @@ export const IMPORT_WARNING_CODES = [
 ] as const;
 
 /** A code only the adapter reports. */
-export type ImportWarningCode = (typeof IMPORT_WARNING_CODES)[number];
+export type AdapterWarningCode = (typeof ADAPTER_WARNING_CODES)[number];
 
 /** Any warning code an import can report. */
-export type MermaidWarningCode = ParseWarningCode | ImportWarningCode;
+export type MermaidWarningCode = ParseWarningCode | AdapterWarningCode;
 
 /** Something skipped, approximated or repaired, with where it is in the
  *  source. */
@@ -101,7 +101,7 @@ export interface Warnings {
 
 export function addWarning(
   w: Warnings,
-  code: ImportWarningCode | ParseWarningCode,
+  code: AdapterWarningCode | ParseWarningCode,
   severity: Severity,
   message: string,
   at: Span

@@ -33,6 +33,7 @@ export function shadowNotes(
   for (const { why, ids } of missing.values())
     notes.push({
       code: 'shadow-not-drawn',
+      severity: 'warning',
       message: `The theme ${why} (${idList(ids)}), so none is drawn.`,
       id: ids[0] as Id,
     });

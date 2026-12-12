@@ -4,10 +4,14 @@
  * change only when drawing or flattening does, never with layout; after a
  * deliberate change run the tests with `-u` and read the diff.
  */
+import { DEFAULT_THEME } from '@drawsmith/core/theme';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   DASH_STYLE_PATTERNS,
+  GRADIENT_LOSSES,
   HOST_SHAPE_WORDS,
+  LABEL_FILL_GROUNDS,
+  LINE_JUMP_PATHS,
   OUTLINE_DASHES,
   RICH_TEXT_LOSSES,
   RICH_TEXT_WORDS,
@@ -16,6 +20,9 @@ import {
 } from '../../../core/src/svg/scene-words.losses';
 import {
   dashes,
+  gradients,
+  labelFills,
+  lineJumps,
   richText,
   rotated,
   sceneWords,
@@ -92,6 +99,9 @@ const GOLDEN = [
   'rotated',
   'sequence-free',
   'dashes',
+  'label-fills',
+  'gradients',
+  'line-jumps',
 ];
 
 describe('golden flat SVGs', () => {
@@ -162,6 +172,72 @@ describe('the scene words document, flattened', () => {
       expect(patterns(flattenSvg(source, { colors }))).toEqual(
         DASH_STYLE_PATTERNS
       );
+  });
+
+  it("keeps each line's own label ground, in the mode drawn", async () => {
+    const scene = await sceneOf(labelFills().doc);
+    if (!scene) throw new Error('not laid out');
+    const source = svgOf(scene);
+    for (const colors of MODES) {
+      const flat = flattenSvg(source, { colors });
+      expect(checkFlatSvg(flat)).toEqual([]);
+      for (const ground of LABEL_FILL_GROUNDS) {
+        const hex = ground.startsWith('#')
+          ? ground
+          : DEFAULT_THEME[colors].palette[
+              ground as keyof typeof DEFAULT_THEME.light.palette
+            ];
+        expect(flat).toContain(`fill="${hex}"`);
+      }
+    }
+  });
+
+  it('keeps each gradient, its stops worked out in the mode drawn', async () => {
+    expect(GRADIENT_LOSSES.keeps).toContain('flat');
+    const scene = await sceneOf(gradients().doc);
+    if (!scene) throw new Error('not laid out');
+    const resolve = (c: string, mode: 'light' | 'dark'): string => {
+      const key = /^var\(--drawsmith-([a-z]+)\)$/.exec(c)?.[1];
+      return key
+        ? DEFAULT_THEME[mode].palette[
+            key as keyof typeof DEFAULT_THEME.light.palette
+          ]
+        : c;
+    };
+    for (const colors of COLORS)
+      for (const mode of MODES) {
+        const flat = flattenSvg(svgOf(scene, { colors }), { colors: mode });
+        expect(checkFlatSvg(flat), `${colors}, ${mode}`).toEqual([]);
+        const ids = [...flat.matchAll(/<linearGradient id="([^"]+)"/g)].map(
+          m => m[1]
+        );
+        expect(ids).toHaveLength(Object.keys(GRADIENT_LOSSES.stops).length);
+        for (const id of ids) expect(flat).toContain(`fill="url(#${id}) `);
+        for (const [a, b] of Object.values(GRADIENT_LOSSES.stops))
+          if (!a.includes('-soft'))
+            expect(flat).toContain(
+              `<stop offset="0" stop-color="${resolve(a, colors === 'page' || colors === 'system' ? mode : colors)}"/><stop offset="1" stop-color="${resolve(b, colors === 'page' || colors === 'system' ? mode : colors)}"/>`
+            );
+      }
+  });
+
+  it('names a gradient the drawing does not hold', () => {
+    expect(
+      checkFlatSvg(
+        '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0" fill="url(#none) #ffffff"/></svg>'
+      )
+    ).toEqual(['<path>: fill names a gradient the drawing does not hold']);
+  });
+
+  it('keeps each line jump as it is drawn', async () => {
+    const scene = await sceneOf(lineJumps().doc);
+    if (!scene) throw new Error('not laid out');
+    for (const colors of MODES) {
+      const flat = flattenSvg(svgOf(scene), { colors });
+      expect(checkFlatSvg(flat)).toEqual([]);
+      for (const d of Object.values(LINE_JUMP_PATHS))
+        expect(flat).toContain(`d="${d}"`);
+    }
   });
 
   it('keeps each shadow: its copies, their own opacities and a plain colour', async () => {

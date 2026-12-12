@@ -1,5 +1,0 @@
----
-'@drawsmith/core': patch
----
-
-A document whose shapes are placed very far apart, near the ten million units the format allows, is now laid out and drawn in moments. Before, `prepareRender`, `renderDiagram`, `layoutDoc` and the editor's router could run for minutes or never finish on such a document. Three searches stepped over the space between the shapes rather than over the shapes themselves: the grid the edge router uses to find what is near a line, the grid and the tries that place a line's label along it, and the grid the layout keeper uses to find a free spot for a new node. Each now files a box that reaches very far once, beside its grid, and answers a very wide question from the list of what it holds, and a label tries at most a fixed number of spots along each stretch of its line. The work now grows with how many nodes, lines and groups there are, not with how far apart they are. Documents of ordinary size are drawn as before. The one change they may see is on a stretch of line longer than about three thousand units, where a label's tries are now spread further apart than six units.

@@ -3,7 +3,7 @@ title: What an exported picture keeps
 description: A look survives an export when it is in the scene. The theme, a shape of your own and transformScene put it there. A page's stylesheet and React content do not.
 ---
 
-This page explains one rule: which parts of the look on your page reach an SVG file, a PNG, a PDF and the command line's pictures, and which stay behind.
+By the end of this page you know which parts of the look on your page reach an SVG file, a PNG, a PDF and the command line's pictures, and which stay behind. It has no app to build. Its one example is a picture made when the page was built.
 
 ## One list draws everything
 
@@ -41,7 +41,7 @@ It must be pure, and it cannot change a size layout has already used. Sizes belo
 
 ## A look that stays behind
 
-**A stylesheet of your page.** CSS your page puts on `.drawsmith-node` or any other class styles the live view and nothing else. A saved SVG opened in another program, a PNG and the command line never load your page's stylesheet. Move the look into the theme: a colour into the palette, a line width into the node's or the edge's, a corner into the corner scale. One picture still follows the page: an SVG drawn with `colors: 'page'` and placed inline takes its colours from the theme stylesheet the page loads. That carries colours only.
+**A stylesheet of your page.** CSS your page puts on `[data-drawsmith-part=node]` or any other selector styles the live view and nothing else. A saved SVG opened in another program, a PNG and the command line never load your page's stylesheet. Move the look into the theme: a colour into the palette, a line width into the node's or the edge's, a corner into the corner scale. One picture still follows the page: an SVG drawn with `colors: 'page'` and placed inline takes its colours from the theme stylesheet the page loads. That carries colours only.
 
 **React content.** A card drawn by `renderNode` is React, and React content runs only in a browser. `ServerDiagram`, `StaticDiagram`, an SVG string, a PNG and a PDF draw such a node as its plain shape and label. Where a picture must show what the card shows, draw it with a shape of your own, and keep `renderNode` for what only a live page can do, such as a button or an input. Both can be given at once: the shape is drawn beneath, and the content lies over it on the page. The steps of the workflow builder are made this way, in [Define the steps people can add](/docs/guides/workflow-steps).
 
@@ -50,6 +50,12 @@ It must be pure, and it cannot change a size layout has already used. Sizes belo
 A node whose shape is `custom:<name>` is drawn as a plain rectangle wherever the definition for that name was not given. The document keeps the name, so nothing is lost, and the drawing says what happened: one `shape-not-drawn` warning for each such name, with the nodes that use it. `renderDiagram` and `useDiagramScene` give it in their `warnings`, `Diagram` hands the same list to `onStateChange`, and the command line prints it among a file's problems ([Warnings](/docs/reference/warnings)).
 
 The cure is always the same. Give the definition to the thing that draws. The command line takes your shapes with `--pack`, as [Draw your own shapes](/docs/guides/cli#draw-your-own-shapes) shows.
+
+## Reference used
+
+- [`ShapeDefinition`](/docs/reference/core/shapes#ShapeDefinition), a shape of your own with its `parts`
+- [`renderDiagram`](/docs/reference/core/drawing#renderDiagram), whose `transformScene` and `warnings` are named above
+- [Warnings](/docs/reference/warnings), among them `shape-not-drawn`
 
 ## Next
 

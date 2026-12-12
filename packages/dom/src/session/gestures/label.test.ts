@@ -5,7 +5,7 @@ import {
   type DiagramStore,
   moveBy,
 } from '@drawsmith/core/edit';
-import { labelCentre, labelPlaceAt } from '@drawsmith/core/routing/edit';
+import { labelCenter, labelPlaceAt } from '@drawsmith/core/routing/edit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_FEEL } from '../feel';
 import {
@@ -148,7 +148,7 @@ function ruled(editor: EditorSession, store: DiagramStore, id: string): Point {
   const path = g?.edges.find(x => x.id === id);
   if (!e || e.labelAt === undefined || !path?.label || !g)
     throw new Error('no set label');
-  return labelCentre(
+  return labelCenter(
     path.points,
     'orthogonal',
     { at: e.labelAt, offset: e.labelOffset ?? 0 },

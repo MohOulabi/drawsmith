@@ -9,7 +9,7 @@ const KINDS = [reviewMap];
 
 export function ReviewEditor() {
   return (
-    <div style={{ height: 520 }}>
+    <div style={{ height: 700 }}>
       <Editor
         defaultDoc={questions}
         kinds={KINDS}
@@ -17,6 +17,7 @@ export function ReviewEditor() {
         templates={null}
         lists={false}
         minimap={false}
+        compact
         pressToPan
       />
     </div>

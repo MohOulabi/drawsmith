@@ -77,6 +77,34 @@ describe('a kind typed by KindTypes', () => {
   });
 });
 
+describe('a kind made with no type argument', () => {
+  it('types its look, canConnect and commands as KindTypes does', () => {
+    const plain = defineKind({
+      name: 'custom:plain',
+      look(node, ctx) {
+        expectTypeOf(ctx).toEqualTypeOf<KindLookContext>();
+        return node.label ? { style: { color: 'teal' } } : undefined;
+      },
+      canConnect(question) {
+        expectTypeOf(question).toEqualTypeOf<CanConnectQuestion>();
+        return question.from.id !== question.to.id;
+      },
+      commands: {
+        open: {
+          run(ctx, args: { readonly id: string }) {
+            expectTypeOf(ctx).toEqualTypeOf<KindCommandContext>();
+            return { ops: [], select: [args.id, ...ctx.unit.selection] };
+          },
+        },
+      },
+    });
+    expectTypeOf(plain).toEqualTypeOf<Kind<KindTypes>>();
+    const list: readonly Kind[] = [plain, mindMap];
+    expect(list).toHaveLength(2);
+    expect(kindProblems(plain)).toEqual([]);
+  });
+});
+
 describe('a kind that starts from another', () => {
   it('keeps every field it does not give', () => {
     const mine = defineKind({ extends: TIMELINE, name: 'custom:roadmap' });

@@ -13,18 +13,20 @@ import type {
   CoerceNote,
   DiagramDescription,
   DiagramDoc,
+  DrawingOptions,
   Geometry,
 } from '@drawsmith/core';
 import type { FontSet } from '@drawsmith/core/font-set';
 import type { LayoutNote, LayoutWorkerFactory } from '@drawsmith/core/layout';
 import type { MermaidWarning } from '@drawsmith/core/mermaid/load';
-import type { DrawingOptions, Scene, Theme } from '@drawsmith/core/svg';
+import type { Scene } from '@drawsmith/core/svg';
+import type { Theme } from '@drawsmith/core/theme';
 
 /** What to draw: Mermaid text, or a document. */
 export interface DiagramInput {
   /** Mermaid text, bare or inside a chat reply (a fence, prose around it).
    *  Text that starts with `{` is a document written as JSON, read by
-   *  `fromDocText` from `@drawsmith/core/json`, so it may arrive as
+   *  `fromJson` from `@drawsmith/core/json`, so it may arrive as
    *  Mermaid does. */
   source?: string;
   /** A Drawsmith document, or any JSON value (or JSON text) that should be
@@ -210,6 +212,9 @@ function onDemand<T>(load: () => Promise<T>): () => Promise<T> {
   };
 }
 
+/** The theme's entry, which the drawing entry's code shares. */
+const loadTheme = onDemand(() => import('@drawsmith/core/theme'));
+
 const loadEngine = onDemand(
   (): Promise<Engine> =>
     Promise.all([
@@ -218,7 +223,8 @@ const loadEngine = onDemand(
       import('@drawsmith/core/layout'),
       import('@drawsmith/core/text'),
       import('@drawsmith/core/text/faces/default'),
-    ]).then(([core, svg, layout, text, faces]) => ({
+      loadTheme(),
+    ]).then(([core, svg, layout, text, faces, theme]) => ({
       coerceDoc: core.coerceDoc,
       describeDoc: core.describeDoc,
       registriesOf: core.registriesOf,
@@ -227,7 +233,7 @@ const loadEngine = onDemand(
       buildScene: svg.buildScene,
       layoutDoc: layout.layoutDoc,
       measurer: text.createTableMeasurer(faces.DEFAULT_FACES),
-      defaultTheme: svg.DEFAULT_THEME,
+      defaultTheme: theme.DEFAULT_THEME,
     }))
 );
 
@@ -255,7 +261,7 @@ export async function drawingFonts(
   theme: Theme | undefined;
 }> {
   if (!fontSet) return { measurer: base, theme };
-  const m = await loadFontSets();
+  const [m, t] = await Promise.all([loadFontSets(), loadTheme()]);
   let byId = setMeasurers.get(base);
   if (!byId) {
     byId = new Map();
@@ -269,7 +275,7 @@ export async function drawingFonts(
   return {
     measurer,
     theme: Object.keys(fontSet.keys).length
-      ? m.fontSetTheme(fontSet, theme ?? defaultTheme)
+      ? t.fontSetTheme(fontSet, theme ?? defaultTheme)
       : theme,
   };
 }
@@ -371,7 +377,7 @@ async function draw(
     const source = input.source;
     const streaming = options.streaming === true;
     const [read] = await Promise.all([
-      loadJsonReader().then(m => m.fromDocText(source, { streaming })),
+      loadJsonReader().then(m => m.fromJson(source, { streaming })),
       loadEngine(),
     ]);
     if (signal?.aborted) return null;
@@ -500,8 +506,8 @@ async function draw(
     ...(options.defaultLayout ? { defaultLayout: options.defaultLayout } : {}),
     ...(options.kinds ? { kinds: options.kinds } : {}),
     ...(previous ? { previous } : {}),
-    ...(options.stackLeaves !== undefined
-      ? { stackLeaves: options.stackLeaves }
+    ...(options.stackLeavesOver !== undefined
+      ? { stackLeavesOver: options.stackLeavesOver }
       : {}),
     ...(signal ? { signal } : {}),
     ...(options.worker !== undefined ? { worker: options.worker } : {}),

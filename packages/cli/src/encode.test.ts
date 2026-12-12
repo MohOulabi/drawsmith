@@ -123,7 +123,7 @@ describe('the PDF encoder', () => {
         '<svg/>',
         {
           colors: 'light',
-          paper: { size: 'letter' },
+          paper: 'letter',
           fallbackFonts: ['/f/cjk.ttf'],
         },
       ],

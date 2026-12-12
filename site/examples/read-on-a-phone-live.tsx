@@ -2,8 +2,8 @@
 
 import { Diagram } from '@drawsmith/react';
 import type { ReactNode } from 'react';
-import { ReleaseFlow } from './read-on-a-phone/app/release-flow';
-import releaseFlow from './read-on-a-phone/app/release-flow.json';
+import { ReleaseFlow } from './read-on-a-phone/src/release-flow';
+import releaseFlow from './read-on-a-phone/src/release-flow.json';
 
 /** A frame as wide as a phone's screen, with the words above it. */
 function Phone({ name, children }: { name: string; children: ReactNode }) {

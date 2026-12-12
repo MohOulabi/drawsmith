@@ -1,9 +1,11 @@
 ---
 title: Build your own editor
 description: Grow a canvas with buttons of your own into a small editor that adds, undoes, deletes, connects and changes the selected stage.
+layer: react
+hosts: [react]
 ---
 
-By the end of this page your editor at `/edit` adds stages, undoes and redoes, deletes and connects what is selected, and has a small panel that renames and colours the selected stage.
+By the end of this page your editor adds stages, undoes and redoes, deletes and connects what is selected, and has a small panel that renames and colours the selected stage.
 
 ## Is this the one you want?
 
@@ -12,30 +14,42 @@ By the end of this page your editor at `/edit` adds stages, undoes and redoes, d
 
 ## What you need
 
-- The editor from [Let people edit it](/docs/learn/edit): `app/edit/order-editor.tsx` with an `EditorRoot`, a `Canvas` and the buttons Add, Undo and Redo. This page starts where that one ends.
-- Nothing new to install. Everything here is in `@drawsmith/react/edit`.
+- The app from [Let people edit it](/docs/learn/edit): a React app made with Vite, whose `src/order-editor.tsx` has an `EditorRoot`, a `Canvas` and the buttons Add, Undo and Redo. This page starts where that one ends.
+- Nothing new to install. Everything here is in `@drawsmith/react/edit`, part of `@drawsmith/react`.
+
+Using Next.js? The files are the same. [The same app in Next.js](/docs/learn/nextjs) says where they go.
 
 ## The example
 
 <Example name='build-an-editor' />
 
-`app/edit/toolbar.tsx` and `app/edit/node-panel.tsx` are new. `app/edit/order-editor.tsx` changes: its toolbar moves to its own file and the panel goes under the canvas. The page and the JSON are the ones you have.
+Make the new files `src/toolbar.tsx` and `src/node-panel.tsx`. Then replace your `src/order-editor.tsx` with the one above: its toolbar moves to its own file and the panel goes under the canvas. `src/App.tsx` and `src/order-flow.json` are the ones you have, unchanged.
 
 ## Steps
 
-**1. Keep every control inside `EditorRoot`.** `EditorRoot` holds the diagram, what is selected and the undo history. A hook reads the `EditorRoot` above it, so each control is a component inside it, in <Lines example='build-an-editor' file='app/edit/order-editor.tsx' mark='editor' />. Controls can sit above the canvas, below it, or anywhere else inside the root.
+**1. Keep every control inside `EditorRoot`.** `EditorRoot` holds the diagram, what is selected and the undo history. A hook reads the `EditorRoot` above it, so each control is a component inside it, in <Lines example='build-an-editor' file='src/order-editor.tsx' mark='editor' />. Controls can sit above the canvas, below it, or anywhere else inside the root.
 
-**2. Add a stage.** `usePlace` adds stages. `place.add` puts one at the free spot nearest the middle of what is in view, clear of the stages drawn, and selects it, in <Lines example='build-an-editor' file='app/edit/toolbar.tsx' mark='add' />. With `{ field: true }` its text field opens at once, so people type its name straight away.
+**2. Add a stage.** `usePlace` adds stages. `place.add` puts one at the free spot nearest the middle of what is in view, clear of the stages drawn, and selects it, in <Lines example='build-an-editor' file='src/toolbar.tsx' mark='add' />. With `{ field: true }` its text field opens at once, so people type its name straight away.
 
-**3. Undo and redo.** `useHistory` gives `undo` and `redo`, and `canUndo` and `canRedo` to turn the buttons off when there is nothing to do, in <Lines example='build-an-editor' file='app/edit/toolbar.tsx' mark='history' />. A change from your buttons and a change on the canvas are steps in the same history.
+**3. Undo and redo.** `useHistory` gives `undo` and `redo`, and `canUndo` and `canRedo` to turn the buttons off when there is nothing to do, in <Lines example='build-an-editor' file='src/toolbar.tsx' mark='history' />. A change from your buttons and a change on the canvas are steps in the same history.
 
-**4. Delete and connect the selection.** A command is a named change the editor knows, such as `deleteElements` or `connectSelected`. `useCommand(name)` gives one, in <Lines example='build-an-editor' file='app/edit/toolbar.tsx' mark='commands' />. Its `enabled` says whether running it now would change anything, so Delete is off with nothing selected and Connect is off unless exactly two stages are. `run()` runs it on the selection as one undo step, in <Lines example='build-an-editor' file='app/edit/toolbar.tsx' mark='buttons' />. `shortcut` is the key that runs the same command, for a tooltip.
+**4. Delete and connect the selection.** A command is a named change the editor knows, such as `deleteElements` or `connectSelected`. `useCommand(name)` gives one, in <Lines example='build-an-editor' file='src/toolbar.tsx' mark='commands' />. Its `enabled` says whether running it now would change anything, so Delete is off with nothing selected and Connect is off unless exactly two stages are. `run()` runs it on the selection as one undo step, in <Lines example='build-an-editor' file='src/toolbar.tsx' mark='buttons' />. `shortcut` is the key that runs the same command, for a tooltip.
 
-**5. Change the selected stage.** `useSelection` gives the ids that are selected, and `useNode(id)` the stage itself, in <Lines example='build-an-editor' file='app/edit/node-panel.tsx' mark='selected' />. The label field is a small form. Its `key` changes with the stage and its label. So React gives it a fresh field when someone selects another stage, or renames it on the canvas, with no effect to copy the value in. Submitting runs `relabel`, in <Lines example='build-an-editor' file='app/edit/node-panel.tsx' mark='label' />. `useStyle` reads the selection's colour and `setStyle` sets it, in <Lines example='build-an-editor' file='app/edit/node-panel.tsx' mark='colour' />. `palette` lists the theme's colours and `paletteNames` their names.
+**5. Change the selected stage.** `useSelection` gives the ids that are selected, and `useNode(id)` the stage itself, in <Lines example='build-an-editor' file='src/node-panel.tsx' mark='selected' />. The label field is a small form. Its `key` changes with the stage and its label. So React gives it a fresh field when someone selects another stage, or renames it on the canvas, with no effect to copy the value in. Submitting runs `relabel`, in <Lines example='build-an-editor' file='src/node-panel.tsx' mark='label' />. `useStyle` reads the selection's colour and `setStyle` sets it, in <Lines example='build-an-editor' file='src/node-panel.tsx' mark='colour' />. `palette` lists the theme's colours and `paletteNames` their names.
+
+## The names used
+
+<Signature of='PlaceOptions.field' entry='@drawsmith/react/edit' />
+
+<Signature of='HistoryValue.canUndo' entry='@drawsmith/react/edit' />
+
+<Signature of='CommandValue.enabled' entry='@drawsmith/react/edit' />
+
+<Signature of='StyleValue.values' entry='@drawsmith/react/edit' />
 
 ## Check it works
 
-1. Start your app with `npm run dev` and open `/edit` at the address it prints.
+1. Start your app with `npm run dev` and open the address it prints.
 2. Press Add and type `Gift wrap`. A new stage with that name appears.
 3. Press Undo. The stage goes. Press Redo and it comes back.
 4. Click Cart, hold Shift and click the new stage. Press Connect. A line joins them.
@@ -44,7 +58,7 @@ By the end of this page your editor at `/edit` adds stages, undoes and redoes, d
 
 ## If it does not work
 
-- **The page could not load, or the build stopped, with "usePlace was called outside an EditorRoot".** Under `npm run dev` the page says "This page couldn't load", and Next.js shows the message over it and in your terminal. `npm run build` stops with the same message. A hook is called in the component that renders `EditorRoot`. Move it into a child, as `Toolbar` is here.
+- **The page is blank, and the browser's console says "usePlace was called outside an EditorRoot".** A hook is called in the component that renders `EditorRoot`. Move it into a child, as `Toolbar` is here.
 - **The editor is not the height you wanted.** A canvas given no height is 480 pixels tall. Give it one, as `style={{ height: 420 }}` does.
 - **Connect stays off.** It needs exactly two stages selected and nothing else. A line selected with them turns it off.
 
@@ -55,16 +69,22 @@ Every hook reads the `EditorRoot` it is inside, and re-renders only when its own
 | Job | Hooks |
 | --- | --- |
 | Selection | [`useSelection`](/docs/reference/react-edit/hooks#useSelection), [`useNode`](/docs/reference/react-edit/hooks#useNode), [`useEdge`](/docs/reference/react-edit/hooks#useEdge), [`useGroup`](/docs/reference/react-edit/hooks#useGroup), [`useFindElements`](/docs/reference/react-edit/hooks#useFindElements) |
+| Parts of the selection | [`useEdgeEnds`](/docs/reference/react-edit/hooks#useEdgeEnds), the ends and bends of a selected line, and [`useRows`](/docs/reference/react-edit/hooks#useRows), the rows of a selected table or class box, each with setters |
 | Tools and adding | [`useTool`](/docs/reference/react-edit/hooks#useTool), [`usePlace`](/docs/reference/react-edit/hooks#usePlace), [`useShapes`](/docs/reference/react-edit/hooks#useShapes) |
 | Style | [`useStyle`](/docs/reference/react-edit/hooks#useStyle), [`useStyleDefaults`](/docs/reference/react-edit/hooks#useStyleDefaults), [`useIcons`](/docs/reference/react-edit/hooks#useIcons), [`useFontFamilies`](/docs/reference/react-edit/hooks#useFontFamilies) |
 | History | [`useHistory`](/docs/reference/react-edit/hooks#useHistory), with every step by name and `goTo`, and [`useUndoStep`](/docs/reference/react-edit/hooks#useUndoStep), a drag of a control as one step |
 | Commands | [`useCommand`](/docs/reference/react-edit/hooks#useCommand), [`useCommands`](/docs/reference/react-edit/hooks#useCommands), [`useRunCommand`](/docs/reference/react-edit/hooks#useRunCommand), [`useAction`](/docs/reference/react-edit/hooks#useAction) |
-| Clipboard and import | [`useClipboard`](/docs/reference/react-edit/hooks#useClipboard), [`useImportDoc`](/docs/reference/react-edit/hooks#useImportDoc) |
+| Clipboard, import and export | [`useClipboard`](/docs/reference/react-edit/hooks#useClipboard), [`useImportDoc`](/docs/reference/react-edit/hooks#useImportDoc), [`useExport`](/docs/reference/react-edit/hooks#useExport), the formats in force for a panel of yours, each file made as the ready-made export dialog makes it ([Add export formats to the editor](/docs/guides/editor-export)) |
 | The element list | [`useElementList`](/docs/reference/react-edit/hooks#useElementList) |
 | The view | [`useViewport`](/docs/reference/react-edit/hooks#useViewport), with zoom, fit and `subscribe` for a minimap, [`useBox`](/docs/reference/react-edit/hooks#useBox), [`useBoxes`](/docs/reference/react-edit/hooks#useBoxes) |
 | What may be done | [`useAbilities`](/docs/reference/react-edit/hooks#useAbilities), [`useConnectionRefusal`](/docs/reference/react-edit/hooks#useConnectionRefusal) |
 | Requests from the canvas | [`useContextMenu`](/docs/reference/react-edit/hooks#useContextMenu), [`useNewNodeRequest`](/docs/reference/react-edit/hooks#useNewNodeRequest), [`useDoubleClick`](/docs/reference/react-edit/hooks#useDoubleClick), [`useKeyAction`](/docs/reference/react-edit/hooks#useKeyAction) |
-| State | [`useDoc`](/docs/reference/react-edit/hooks#useDoc), [`useMarks`](/docs/reference/react-edit/hooks#useMarks), [`useMark`](/docs/reference/react-edit/hooks#useMark), [`useBusy`](/docs/reference/react-edit/hooks#useBusy), [`usePointerType`](/docs/reference/react-edit/hooks#usePointerType), [`useDiagramWarnings`](/docs/reference/react-edit/hooks#useDiagramWarnings), [`useEditorSession`](/docs/reference/react-edit/hooks#useEditorSession) |
+| Keys and words | [`useShortcuts`](/docs/reference/react-edit/hooks#useShortcuts), the keys in force as data for a list of shortcuts, [`useKeymap`](/docs/reference/react-edit/hooks#useKeymap), [`useLabels`](/docs/reference/react-edit/hooks#useLabels), the words the editor says |
+| Parts of your own on the canvas | [`useAnchor`](/docs/reference/react-edit/hooks#useAnchor), a part kept beside something drawn, and [`useCanvasControls`](/docs/reference/react-edit/hooks#useCanvasControls), the canvas's own drags started from a control of yours ([Toolbars and cards that follow the selection](/docs/guides/floating)) |
+| The canvas's own marks | Not hooks: the [components](/docs/reference/react-edit/canvas#OverlayComponents) put inside `Canvas`, such as its resize handles and connection points, restyle, redraw or remove each mark it draws over the diagram ([Restyle the canvas's handles and outlines](/docs/guides/canvas-overlays)) |
+| Diagram kinds | [`useKindNodes`](/docs/reference/react-edit/hooks#useKindNodes), [`useKindMenu`](/docs/reference/react-edit/hooks#useKindMenu) and [`useKindPanel`](/docs/reference/react-edit/hooks#useKindPanel): the nodes, menu rows and inspector rows a [kind](/docs/guides/kinds) brings |
+| Text that arrives | [`useStreaming`](/docs/reference/react-edit/hooks#useStreaming), the state of a model's answer written into the editor ([Write a model's answer into the editor](/docs/guides/editor-model-answer)) |
+| State | [`useDoc`](/docs/reference/react-edit/hooks#useDoc), [`useMarks`](/docs/reference/react-edit/hooks#useMarks), [`useMark`](/docs/reference/react-edit/hooks#useMark), [`useBusy`](/docs/reference/react-edit/hooks#useBusy), [`usePointerType`](/docs/reference/react-edit/hooks#usePointerType), [`useDiagramWarnings`](/docs/reference/react-edit/hooks#useDiagramWarnings), [`useEditorSession`](/docs/reference/react-edit/hooks#useEditorSession), [`useDiagramStore`](/docs/reference/react-edit/hooks#useDiagramStore), [`useThemeScope`](/docs/reference/react-edit/hooks#useThemeScope) |
 
 ## Options
 
@@ -84,6 +104,12 @@ Every hook reads the `EditorRoot` it is inside, and re-renders only when its own
 - [`EditorRoot`](/docs/reference/react-edit/editor-root#EditorRoot) and [`Canvas`](/docs/reference/react-edit/canvas#Canvas), every prop
 - [Every editing hook](/docs/reference/react-edit/hooks)
 - [Built-in commands](/docs/reference/command-list), the names `useCommand` takes
+
+## You now have
+
+- `src/order-editor.tsx`, an editor with a toolbar above the canvas and a panel below it.
+- `src/toolbar.tsx`, the buttons Add, Undo, Redo, Delete and Connect.
+- `src/node-panel.tsx`, a panel that renames and colours the selected stage.
 
 ## Next
 

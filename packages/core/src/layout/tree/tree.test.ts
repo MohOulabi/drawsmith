@@ -36,16 +36,16 @@ function measured(d: DiagramDoc): Sizes {
 async function checked(
   d: DiagramDoc,
   sizes: Sizes = testSizes(d),
-  stackLeaves?: number
+  stackLeavesOver?: number
 ): Promise<LayoutDocResult & { ok: true }> {
   const out = await layoutDoc(d, sizes, {
     elk: NO_ELK,
-    ...(stackLeaves !== undefined ? { stackLeaves } : {}),
+    ...(stackLeavesOver !== undefined ? { stackLeavesOver } : {}),
   });
   if (!out.ok) throw new Error(`not laid out: ${out.reason}`);
   expect(out.method).toBe('tree');
   expect(geometryProblems(d, out.geometry, shapeRegistry(), sizes)).toEqual([]);
-  expect(treeProblems(d, out.geometry, sizes, stackLeaves)).toEqual([]);
+  expect(treeProblems(d, out.geometry, sizes, stackLeavesOver)).toEqual([]);
   return out;
 }
 

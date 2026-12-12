@@ -58,6 +58,11 @@
 .gallery-group-head p {
   color: var(--lw-ink-soft);
 }
+.gallery-group-count {
+  margin-inline-start: auto;
+  color: var(--lw-ink-soft);
+  font: 12px / 1.6 var(--lw-font-code);
+}
 .gallery-cards {
   list-style: none;
   margin: var(--lw-space-5) 0 0;
@@ -86,7 +91,7 @@
 }
 .gallery-picture {
   display: block;
-  background: var(--drawsmith-bg);
+  background: var(--drawsmith-background);
   border-bottom: var(--lw-stroke-hair) solid var(--lw-rule);
 }
 .gallery-picture img {
@@ -156,7 +161,7 @@
   padding: var(--lw-space-5);
   border: var(--lw-stroke-hair) solid var(--lw-rule-strong);
   border-radius: var(--lw-radius-soft);
-  background: var(--drawsmith-bg);
+  background: var(--drawsmith-background);
 }
 /* A canvas fills the stage, whatever height its docs column gave it. */
 .gallery-stage .drawsmith-canvas {
@@ -275,38 +280,52 @@
   }
 }
 
-/* ---------------------------------------------------- the lead piece */
-.gallery-lead {
-  margin-top: var(--lw-space-7);
+/* ------------------------------------------------ the whole apps */
+/* The whole apps come first and larger: three across on a wide page,
+   each picture cut from the app's top so its own look reads. */
+.gallery-group-large .gallery-cards {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
 }
-.gallery-lead-head {
-  display: grid;
-  gap: var(--lw-space-2);
-  margin-bottom: var(--lw-space-4);
+.gallery-group-large .gallery-picture img {
+  object-fit: cover;
+  object-position: top center;
 }
-.gallery-lead-head h2 {
+.gallery-group-large .gallery-card-title {
   font-size: var(--lw-type-h2);
 }
-.gallery-lead-title {
+/* An app that fills a window: its picture, whole, as a link to it. */
+.app-page {
+  position: relative;
+  display: block;
+  border: var(--lw-stroke-hair) solid var(--lw-rule-strong);
+  border-radius: var(--lw-radius-soft);
+  overflow: hidden;
   text-decoration: none;
+  transition: border-color var(--lw-duration-state) var(--lw-ease);
 }
-.gallery-lead-title:hover {
-  text-decoration: underline;
+.app-page:hover {
+  border-color: var(--lw-hand);
 }
-.gallery-lead-head p {
-  max-width: 62ch;
-  color: var(--lw-ink-soft);
+.app-page:focus-visible {
+  outline: 2px solid var(--lw-hand);
+  outline-offset: 2px;
 }
-.gallery-lead-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--lw-space-2) var(--lw-space-5);
+.app-page .gallery-picture {
+  border: 0;
+}
+.app-page-open {
+  position: absolute;
+  inset-inline-end: var(--lw-space-4);
+  bottom: var(--lw-space-4);
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 var(--lw-space-4);
+  border-radius: var(--lw-radius-soft);
+  background: var(--lw-ink);
+  color: var(--lw-ground);
+  font-weight: 600;
   font-size: var(--lw-type-ui);
-}
-.gallery-lead-links a {
-  color: var(--lw-ink);
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
 /* A whole app in a frame, over the card's pictures of it until it has
@@ -319,7 +338,7 @@
   border: var(--lw-stroke-hair) solid var(--lw-rule-strong);
   border-radius: var(--lw-radius-soft);
   overflow: hidden;
-  background: var(--drawsmith-bg);
+  background: var(--drawsmith-background);
 }
 .app-frame-tall {
   height: clamp(560px, 88vh, 1040px);
@@ -329,11 +348,38 @@
   inset: 0;
   border: 0;
 }
+/* The pair of pictures that looks like what loads: the frame's own phone
+   pictures while it is as narrow as the app's compact view (720 pixels
+   or less inside its border, the wall's own breakpoint), else the
+   card's. */
+.app-frame {
+  container-type: inline-size;
+}
+.app-frame-picture > span {
+  display: block;
+  height: 100%;
+}
+.app-frame-picture > .app-frame-phone {
+  display: none;
+}
+@container (max-width: 720px) {
+  .app-frame-picture > .app-frame-wide {
+    display: none;
+  }
+  .app-frame-picture > .app-frame-phone {
+    display: block;
+  }
+}
 .app-frame .app-frame-picture img {
   height: 100%;
   aspect-ratio: auto;
   object-fit: cover;
   object-position: top center;
+}
+/* The card's picture is wider than the frame is: it stands whole at the
+   frame's top, at its own size, and is never stretched to fill it. */
+.app-frame .app-frame-wide img {
+  object-fit: contain;
 }
 .app-frame iframe {
   position: absolute;
@@ -345,6 +391,14 @@
 }
 .app-frame iframe.app-frame-live {
   opacity: 1;
+  /* The app's own ground may be clear: the frame's is under it, so
+     nothing of the page shows through. */
+  background: var(--drawsmith-background);
+}
+/* Once the app shows, its pictures give way, so nothing stands still
+   behind a page that scrolls. */
+.app-frame[data-app-state='live'] .app-frame-picture {
+  visibility: hidden;
 }
 /* While the frame leaves swipes and the wheel to the page a cover lies
    over it, with a line at its foot that says how to use it. */

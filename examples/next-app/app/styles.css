@@ -14,7 +14,7 @@ html.dark {
 
 body {
   margin: 0;
-  background: var(--drawsmith-bg);
+  background: var(--drawsmith-background);
   color: var(--drawsmith-ink);
   font:
     16px / 1.6 var(--drawsmith-font),
@@ -54,7 +54,7 @@ a {
 
 .switch[aria-pressed='true'] {
   background: var(--drawsmith-ink);
-  color: var(--drawsmith-bg);
+  color: var(--drawsmith-background);
 }
 
 main {
@@ -81,6 +81,11 @@ h1 {
 
 .tall {
   height: 520px;
+}
+
+/* A smaller floor than the canvas's own height with none given. */
+.floor {
+  min-height: 300px;
 }
 
 .editor {

@@ -4,9 +4,9 @@
 // of the icons drawn from their glyphs, and a place to bring an icon of
 // one's own, as SVG code, an SVG file or a name from a set.
 
+import type { IconGlyph } from '@drawsmith/core';
 import { type DocIcon, LIMITS } from '@drawsmith/core';
 import type { DocIconContent } from '@drawsmith/core/edit';
-import type { IconGlyph } from '@drawsmith/core/svg';
 import {
   type IconChoices,
   type IconsValue,

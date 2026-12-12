@@ -1,6 +1,8 @@
 ---
 title: Change a diagram from code
 description: Hold the editor's store in your page and change the diagram from your own buttons, as a person would with commands, or straight away with ops of your own.
+layer: react
+hosts: [react]
 ---
 
 By the end of this page your page has buttons outside the editor that add a stage, lock every stage and rename one, each a step that undo takes back. The editor shows each change as it happens.
@@ -19,23 +21,23 @@ By the end of this page your page has buttons outside the editor that add a stag
 
 <Example name='change-in-code' />
 
-`app/edit/code-buttons.tsx` is new. `app/edit/order-editor.tsx` makes the store and gives it to the editor.
+`src/code-buttons.tsx` is new. `src/order-editor.tsx` makes the store and gives it to the editor.
 
 ## Steps
 
-**1. Make the store yourself.** A store holds the diagram, what is selected and the undo history. `createDiagramStore` makes one from a valid diagram, which `coerceDoc` makes from any JSON, in <Lines example='change-in-code' file='app/edit/order-editor.tsx' mark='store' />. `useState` with a function makes it once.
+**1. Make the store yourself.** A store holds the diagram, what is selected and the undo history. `createDiagramStore` makes one from a valid diagram, which `coerceDoc` makes from any JSON, in <Lines example='change-in-code' file='src/order-editor.tsx' mark='store' />. `useState` with a function makes it once.
 
-**2. Give it to the editor.** `store` on `EditorRoot` makes the editor edit your store instead of one of its own, in <Lines example='change-in-code' file='app/edit/order-editor.tsx' mark='editor' />. Your buttons sit outside the editor and take the same store.
+**2. Give it to the editor.** `store` on `EditorRoot` makes the editor edit your store instead of one of its own, in <Lines example='change-in-code' file='src/order-editor.tsx' mark='editor' />. Your buttons sit outside the editor and take the same store.
 
-**3. Change it as a person would.** `store.run(command, args)` runs a command as one undo step, in <Lines example='change-in-code' file='app/edit/code-buttons.tsx' mark='run' />. A command obeys the editor's rules: once every stage is locked, a drag moves nothing. `addNode` with no place leaves it to the editor, which places the new stage next to the others.
+**3. Change it as a person would.** `store.run(command, args)` runs a command as one undo step, in <Lines example='change-in-code' file='src/code-buttons.tsx' mark='run' />. A command obeys the editor's rules: once every stage is locked, a drag moves nothing. `addNode` with no place leaves it to the editor, which places the new stage next to the others.
 
-**4. Change it straight away.** An op is the smallest change: `add`, `update`, `remove` and a few more. `store.apply(ops)` applies yours as one step, in <Lines example='change-in-code' file='app/edit/code-buttons.tsx' mark='apply' />. Ops go round the editor's rules, so Rename Cart works on a locked stage. They are for your program's own changes, not a person's.
+**4. Change it straight away.** An op is the smallest change: `add`, `update`, `remove` and a few more. `store.apply(ops)` applies yours as one step, in <Lines example='change-in-code' file='src/code-buttons.tsx' mark='apply' />. Ops go round the editor's rules, so Rename Cart works on a locked stage. They are for your program's own changes, not a person's.
 
-**5. Undo, and read the history.** `store.undo()` takes back the last step, whoever made it, in <Lines example='change-in-code' file='app/edit/code-buttons.tsx' mark='undo' />. `store.subscribe` tells you of every change, so `useSyncExternalStore` keeps the bar up to date, in <Lines example='change-in-code' file='app/edit/code-buttons.tsx' mark='history' />. `stepLabel` names a step in words.
+**5. Undo, and read the history.** `store.undo()` takes back the last step, whoever made it, in <Lines example='change-in-code' file='src/code-buttons.tsx' mark='undo' />. `store.subscribe` tells you of every change, so `useSyncExternalStore` keeps the bar up to date, in <Lines example='change-in-code' file='src/code-buttons.tsx' mark='history' />. `stepLabel` names a step in words.
 
 ## Check it works
 
-1. Open `/edit`. Press Add a stage. Gift wrap appears, and the bar says "Last: Added Gift wrap".
+1. Start your app with `npm run dev` and open the address it prints. Press Add a stage. Gift wrap appears, and the bar says "Last: Added Gift wrap".
 2. Press Lock every stage, and try to drag one. It stays.
 3. Press Rename Cart. Cart becomes Basket, though it is locked.
 4. Press Undo three times. The diagram is back as it started.

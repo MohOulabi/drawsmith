@@ -8,7 +8,7 @@ function item(kind: string, id: string, part: string, calls: unknown[][]) {
   const attrs: Record<string, string> = {
     'data-drawsmith-kind': kind,
     'data-drawsmith-id': id,
-    class: `drawsmith-${part}`,
+    'data-drawsmith-part': part,
   };
   return {
     getAttribute: (name: string) => attrs[name] ?? null,

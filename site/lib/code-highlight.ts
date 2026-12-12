@@ -3,7 +3,7 @@ import {
   rehypeCodeDefaultOptions,
 } from 'fumadocs-core/mdx-plugins/rehype-code';
 import type { BundledLanguage, ShikiTransformer } from 'shiki';
-import { CODE_THEMES } from './code-theme';
+import { CODE_THEMES, CODE_TIME_LIMIT } from './code-theme';
 import { MERMAID_GRAMMAR } from './mermaid-grammar';
 
 /** The languages the docs show, loaded once for every page, beside the
@@ -45,6 +45,15 @@ export const CODE_TRANSFORMERS: ShikiTransformer[] = [
   MARK_LANGUAGE,
 ];
 
+/** What every coloured block is given, from a fence or from a file: the
+ *  brand's two themes, each mode's colours chosen by the page's stylesheet,
+ *  and no time limit. */
+export const HIGHLIGHT_OPTIONS = {
+  themes: CODE_THEMES,
+  defaultColor: false,
+  tokenizeTimeLimit: CODE_TIME_LIMIT,
+} as const;
+
 /*
  * How every code block on the site is coloured: by Shiki, at build time,
  * in the brand's two code themes, the mode's colours chosen by the page's
@@ -53,8 +62,7 @@ export const CODE_TRANSFORMERS: ShikiTransformer[] = [
  * coloured when it ends in `{:lang}`, as `npm install x{:sh}`.
  */
 export const CODE_HIGHLIGHT: RehypeCodeOptions = {
-  themes: CODE_THEMES,
-  defaultColor: false,
+  ...HIGHLIGHT_OPTIONS,
   langs: [...CODE_LANGUAGES, MERMAID_GRAMMAR],
   langAlias: LANGUAGE_ALIASES,
   inline: 'tailing-curly-colon',

@@ -53,7 +53,7 @@ export function RoadmapEditor() {
       >
         Write a new plan as it arrives
       </button>
-      <div style={{ height: 520, marginTop: 8 }}>
+      <div style={{ height: 740, marginTop: 8 }}>
         <Editor
           // [!note A new key starts a new editor, here on an empty roadmap.]
           key={run}
@@ -63,6 +63,7 @@ export function RoadmapEditor() {
           templates={null}
           lists={false}
           minimap={false}
+          compact
           pressToPan
           dir={arabic ? 'rtl' : 'ltr'}
           {...(arabic

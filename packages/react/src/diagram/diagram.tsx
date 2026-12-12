@@ -1,5 +1,9 @@
-import type { DiagramEdge, DiagramNode, Id } from '@drawsmith/core';
-import type { ShowingOptions } from '@drawsmith/core/svg';
+import type {
+  DiagramEdge,
+  DiagramNode,
+  Id,
+  ShowingOptions,
+} from '@drawsmith/core';
 import {
   createMarks,
   createViewport,
@@ -40,7 +44,12 @@ import type { DiagramEmpty, DiagramError, DiagramUnsupported } from './draw';
 import { FAR_STYLE, type FarLevel, farLevel, farNear, farSizes } from './far';
 import { FarItems, type FarWant, useFarDrawing } from './far-layer';
 import { MarkContext, MarkedGroup } from './marks-view';
-import { SCENE_STYLE, type SceneFocus, SceneItems } from './scene';
+import {
+  SCENE_STYLE,
+  type SceneFocus,
+  SceneItems,
+  usePaintScope,
+} from './scene';
 import { useSlow } from './slow';
 import { HIDDEN, progressWords, StateView } from './states';
 import { useColorModeAttribute, useViewerTheme } from './theme';
@@ -104,7 +113,7 @@ export interface DiagramProps
   /** `embedded` (default): the page keeps scrolling over a diagram that has
    *  nowhere to move. `full-page`: the diagram takes every wheel gesture,
    *  for a canvas that fills the window. */
-  mode?: ViewportMode;
+  viewportMode?: ViewportMode;
   /** False for a still picture: no pan, no zoom, no keyboard. Default
    *  true. */
   interactive?: boolean;
@@ -250,7 +259,7 @@ const MOVES = new Set([
  */
 export function Diagram(props: DiagramProps): ReactElement {
   const {
-    mode = 'embedded',
+    viewportMode = 'embedded',
     interactive = true,
     colors,
     className,
@@ -275,6 +284,7 @@ export function Diagram(props: DiagramProps): ReactElement {
   const contentRef = useRef<HTMLDivElement>(null);
   const viewport = useRef<ViewportController | null>(null);
   const descriptionId = useId();
+  const paintScope = usePaintScope();
   // The first render, on a server and in the browser alike, draws a still
   // picture that needs no script; once mounted, the viewport takes over
   // before the browser paints, with the same picture.
@@ -503,7 +513,7 @@ export function Diagram(props: DiagramProps): ReactElement {
     if (!live || !svg || !scene) return;
     // The scene's viewBox already has the canvas padding around the drawing.
     const vp = createViewport(svg, {
-      mode,
+      mode: viewportMode,
       padding: 0,
       bounds: scene.viewBox,
       readableZoom: least,
@@ -522,7 +532,7 @@ export function Diagram(props: DiagramProps): ReactElement {
       cull.hold(false);
       setFar({ level: 0, want: 'off' });
     };
-  }, [live, mode]);
+  }, [live, viewportMode]);
 
   // A new `readableFit` or label size reaches the live view in place.
   useLayoutEffect(() => {
@@ -871,9 +881,19 @@ export function Diagram(props: DiagramProps): ReactElement {
           {...(cull.cut ? { cut: cull.cut } : {})}
           swap={swap}
           group={MarkedGroup}
+          paintScope={paintScope}
         />
       ) : null,
-    [swap, scene, clickNodes, clickEdges, focus, farVisible, cull.cut]
+    [
+      swap,
+      scene,
+      clickNodes,
+      clickEdges,
+      focus,
+      farVisible,
+      cull.cut,
+      paintScope,
+    ]
   );
 
   const prepared = props.prepared;
@@ -888,7 +908,7 @@ export function Diagram(props: DiagramProps): ReactElement {
   const rootStyle: CSSProperties = {
     position: 'relative',
     overflow: 'hidden',
-    background: 'var(--drawsmith-bg)',
+    background: 'var(--drawsmith-background)',
     color: 'var(--drawsmith-ink)',
     ...style,
   };
@@ -961,7 +981,9 @@ export function Diagram(props: DiagramProps): ReactElement {
         >
           {live ? <style>{FAR_STYLE}</style> : null}
           <g ref={groupRef}>
-            {farDrawing ? <FarItems drawing={farDrawing} /> : null}
+            {farDrawing ? (
+              <FarItems drawing={farDrawing} paintScope={paintScope} />
+            ) : null}
             {leaving?.before ? (
               // What the last drawing had and this one does not, fading
               // out beneath it. Drawn without links or focus targets, so
@@ -973,6 +995,7 @@ export function Diagram(props: DiagramProps): ReactElement {
                   visible={leaving.leaving}
                   background={false}
                   withLinks={false}
+                  paintScope={paintScope}
                 />
               </g>
             ) : null}

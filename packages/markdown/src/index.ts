@@ -2,7 +2,7 @@
    inline SVG at build time, at the Markdown stage (`remarkDrawsmith`, which
    MDX accepts) or the HTML stage (`rehypeDrawsmith`). */
 
-export type { Colors } from '@drawsmith/core/svg';
+export type { Colors } from '@drawsmith/core/theme';
 export { clearDrawsmithCache } from './cache';
 export type {
   DiagramEvent,

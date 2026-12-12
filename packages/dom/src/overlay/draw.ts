@@ -1,6 +1,10 @@
-// The overlay drawn into a page with no framework: a group of SVG elements
-// kept in step with the session, each record's element changed in place
-// from one drawing to the next by its key, never drawn again whole.
+/* @drawsmith/dom/overlay/draw: the overlay drawn into a page with no
+   framework. `drawOverlays(editor, layer, looks)` keeps a group of SVG
+   elements in step with an editing session, in the library's look or a
+   host's, each record's element changed in place from one drawing to the
+   next by its key, never drawn again whole. It is an entry of its own so an
+   editor drawn by a framework never loads it, and it reaches the looks it
+   draws with, `@drawsmith/dom/overlay`, by name. */
 
 import {
   defaultLooks,
@@ -12,7 +16,7 @@ import {
   type OverlayRecord,
   type OverlayTspan,
   sameRecord,
-} from '@drawsmith/dom/looks';
+} from '@drawsmith/dom/overlay';
 import type { Overlay } from '../session/overlay';
 
 /** A look a host gives `drawOverlays`: what one item is drawn with, in

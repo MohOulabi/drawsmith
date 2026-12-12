@@ -1,6 +1,6 @@
 import type { DefaultLayout } from '@drawsmith/core';
 import type { FontSet } from '@drawsmith/core/font-set';
-import type { Theme } from '@drawsmith/core/svg';
+import type { Theme } from '@drawsmith/core/theme';
 
 // What identifies an input, so that the same input is never drawn twice:
 // on one page as the host re-renders, and across the server and the browser
@@ -37,13 +37,13 @@ export function inputFingerprint(
   source: string | undefined,
   doc: unknown,
   theme?: Theme,
-  stackLeaves?: number,
+  stackLeavesOver?: number,
   fontSet?: FontSet,
   defaultLayout?: DefaultLayout
 ): string {
   const key = inputKey(source, doc);
   const print = `${fnv(key, 0x811c9dc5)}${fnv(key, 0x050c5d1f)}${key.length.toString(16)}`;
-  const stack = stackLeaves !== undefined ? `-s${stackLeaves}` : '';
+  const stack = stackLeavesOver !== undefined ? `-s${stackLeavesOver}` : '';
   return (
     (theme ? `${print}-${themeKey(theme)}` : print) +
     stack +

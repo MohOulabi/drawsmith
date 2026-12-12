@@ -28,6 +28,7 @@ import type { EdgeContent, NodeContent, Op } from '../ops/types';
 import type { ConnectedNodePlan } from './add-connected';
 import type { DrawnBoxes, DrawnBoxesArgs } from './boxes';
 import { isLocked, lookup, placesByPosition } from './model';
+import { stackAdd, stackMove } from './stack-members';
 import type { Command, CommandContext, CommandResult } from './types';
 
 const NOTHING: CommandResult = { ops: [] };
@@ -130,12 +131,17 @@ export interface AddChildArgs extends DrawnBoxesArgs {
 /**
  * Adds a node under `id` (or the one selected node) as its last child,
  * joined to it by a line like the lines beside it, and selects it. In a
- * tree document with no nodes it adds the first, a root. One undo step.
+ * tree document with no nodes it adds the first, a root. Given a stack (a
+ * timeline's period, a journey's stage) it adds a last member like the
+ * last it holds, and given a member of one, the next member like it
+ * (`stackAdd`). One undo step.
  */
 export const addChild: Command<AddChildArgs> = (ctx, args) => {
   const doc = ctx.doc;
   const parent = subject(ctx, args.id);
   if (parent === undefined) {
+    const stacked = stackAdd(ctx, args.id, 'child', args.node);
+    if (stacked) return stacked;
     // An empty map takes its first topic with nothing selected.
     if (
       !isTreeDoc(doc, null, ctx) ||
@@ -192,17 +198,19 @@ export const addChild: Command<AddChildArgs> = (ctx, args) => {
  * children, joined to the parent by a line like the lines beside it, and
  * selects it. The root of a tree that stands alone has no siblings: a
  * sibling of it is a child of it, as mind-mapping tools add one. Where
- * roots stand side by side (a user journey's stages, a timeline's
- * periods), a sibling of a root is a new root after it, built like it:
- * the same shape and style, and a first child like its first (a stage's
- * touchpoint card keeps the feeling and the people of the one beside it,
- * with its name empty). In a document placed by position the roots after
- * it move along by one place to make room. One undo step.
+ * roots stand side by side, a sibling of a root is a new root after it,
+ * built like it: the same shape and style, and a first child like its
+ * first, with its name empty. In a document placed by position the roots
+ * after it move along by one place to make room. Given a member of a
+ * stack it adds the next member like it, and given a stack held by a
+ * stack (a timeline's period, a journey's stage) a new empty one like it
+ * after it (`stackAdd`). One undo step.
  */
 export const addSibling: Command<AddChildArgs> = (ctx, args) => {
   const doc = ctx.doc;
   const id = subject(ctx, args.id);
-  if (id === undefined) return NOTHING;
+  if (id === undefined)
+    return stackAdd(ctx, args.id, 'sibling', args.node) ?? NOTHING;
   const tree = treeOf(doc, id);
   const parent = tree.parent.get(id);
   if (parent === undefined && isForest(ctx, tree, id)) {
@@ -298,14 +306,15 @@ export interface MoveSiblingArgs extends TreeNodeArgs, DrawnBoxesArgs {
 
 /**
  * Moves a node one place among its siblings, with what is under it; for
- * roots, one place among the roots. In a tree placed by position (a user
- * journey's stages, a timeline's periods, an org chart), the two siblings
- * also swap places on the canvas, each with what hangs below it, so the
- * order drawn is the order read. One undo step.
+ * roots, one place among the roots. In a tree placed by position (an org
+ * chart), the two siblings also swap places on the canvas, each with what
+ * hangs below it, so the order drawn is the order read. A member of a
+ * stack (a timeline's event or period, a journey's task or stage) takes
+ * the turn before or after its own instead. One undo step.
  */
 export const moveSibling: Command<MoveSiblingArgs> = (ctx, args) => {
   const m = movable(ctx, args.id);
-  if (!m) return NOTHING;
+  if (!m) return stackMove(ctx, args.id, args.dir) ?? NOTHING;
   const parent = m.tree.parent.get(m.id);
   const sibs =
     parent === undefined ? m.tree.roots : (m.tree.children.get(parent) ?? []);
@@ -628,14 +637,6 @@ function newRoot(
   return { root: made, add, before, after: rest };
 }
 
-/** Whether every node below the roots has one child at most: the chains
- *  a timeline hangs its events in, one under another. */
-function chained(tree: DocTree): boolean {
-  for (const [id, kids] of tree.children)
-    if (tree.parent.has(id) && kids.length > 1) return false;
-  return true;
-}
-
 /**
  * What a connection point adds in a tree placed by position, given the
  * plan for any document (`plain`, whose place, frame and ids it keeps
@@ -643,9 +644,7 @@ function chained(tree: DocTree): boolean {
  * another along, where roots stand side by side, adds a new root beside
  * the node's own root, built like it (as `addSibling` builds one); every
  * other point adds a child like the node's children, on a line like the
- * tree's. Where every node below the roots has one child at most (a
- * timeline's events), a child of a node that has one already goes between
- * them, and what hung below moves along by one place. A first child goes
+ * tree's. A first child goes
  * as far beyond the node, the way the side points, as the node stands
  * from its own parent that way. @internal
  */
@@ -702,23 +701,6 @@ export function treePlan(
   };
   const out: ConnectedNodePlan = { from: id, node, edge };
   const here = placeOf(doc, boxes, id);
-  const only = kids.length === 1 ? (kids[0] as Id) : undefined;
-  const onlyAt = placeOf(doc, boxes, only);
-  if (only !== undefined && onlyAt && here && chained(tree)) {
-    const below = [only, ...descendantsOf(tree, only)].filter(
-      d => nodeOf(doc, d)?.x !== undefined
-    );
-    const line = tree.line.get(only) as DiagramEdge;
-    if (!below.some(d => isLocked(ctx, d)) && !isLocked(ctx, line.id)) {
-      node.x = Math.round(onlyAt.x);
-      node.y = Math.round(onlyAt.y);
-      out.before = [{ op: 'move', ids: below, by: minus(onlyAt, here) }];
-      out.edgeAt = doc.edges.indexOf(line);
-      out.after = [{ op: 'update', id: line.id, set: { from: node.id } }];
-      out.nodeAt = nodeIndexAfter(doc, id);
-      return out;
-    }
-  }
   const parentAt = placeOf(doc, boxes, tree.parent.get(id));
   if (here && parentAt && kids.length === 0) {
     // As far again along the side's way as the node stands from its

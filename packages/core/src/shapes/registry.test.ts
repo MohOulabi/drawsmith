@@ -315,7 +315,22 @@ describe('a list that cannot be used', () => {
     [
       'a stand-in that is not a built-in shape',
       { ...ok, standIn: 'blob' },
-      'standIn "blob" is not a built-in shape',
+      'standIn "blob" is not a built-in shape; use one of rect, round, stadium,',
+    ],
+    [
+      'a stand-in written in other letters',
+      { ...ok, standIn: 'Rect' },
+      'standIn "Rect" is not a built-in shape; the nearest is "rect"',
+    ],
+    [
+      'a stand-in that names a built-in with more words',
+      { ...ok, standIn: 'rectangle' },
+      'standIn "rectangle" is not a built-in shape; the nearest is "rect"',
+    ],
+    [
+      'a stand-in a letter away from a built-in',
+      { ...ok, standIn: 'diamon' },
+      'standIn "diamon" is not a built-in shape; the nearest is "diamond"',
     ],
     [
       'a stand-in that is a host shape',
@@ -398,7 +413,9 @@ describe('a list that cannot be used', () => {
     expect((error as { problems: string[] }).problems).toEqual([
       'shapes[0]: rect is a built-in shape; host shapes are named custom:<name>',
       expect.stringMatching(/^shapes\[2\]: size/),
-      'shapes[3]: standIn "blob" is not a built-in shape',
+      expect.stringMatching(
+        /^shapes\[3\]: standIn "blob" is not a built-in shape; use one of rect, round, .*, text$/
+      ),
     ]);
     expect(shapeListProblems('not a list')).toEqual([
       'shapes must be an array',

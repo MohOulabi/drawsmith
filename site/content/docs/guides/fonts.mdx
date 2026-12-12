@@ -1,9 +1,12 @@
 ---
 title: Use your own fonts
 description: Measure labels in your brand's font so they fit their boxes, and give that one font set to the viewer, the editor and every picture.
+hosts: [react, next]
 ---
 
 By the end of this page the diagrams in your app, your editor and every PNG it makes are in your own font, with every label measured in it, so each box fits its words.
+
+The font loads in the page and the PNG button draws with it in the browser, with no server. The PNG your server draws reads the same font from disk, under [On a server](#on-a-server). Using Next.js? The font loads from your root layout there, under [In Next.js](#in-nextjs).
 
 ## Is this the one you want?
 
@@ -15,7 +18,7 @@ Labels are measured with tables of each font's sizes, never by a browser, so a l
 
 ## What you need
 
-- The app from [Export a picture](/docs/learn/export), with the editor at `/edit`, its SVG and PNG buttons, and the PNG route.
+- The app from [Export a picture](/docs/learn/export): a React app made with Vite, with the editor in `src/order-editor.tsx`, its SVG and PNG buttons in `src/download-buttons.tsx`, and `server/diagram-png.ts` on your server if you draw PNGs there.
 - Your font's files, one per weight, as WOFF2 for the browser. Source Serif 4 is used here, from the `@fontsource/source-serif-4` package, under the SIL Open Font License. Check that your font's licence lets you embed it.
 
 ## Install
@@ -30,43 +33,50 @@ npm install --save-dev @drawsmith/cli harfbuzzjs
 
 <Example name='fonts' />
 
-Put the font files in `public/fonts`, then make the tables:
+Put the font files in `public/fonts`, where Vite serves them as they are, then make the tables:
 
 ```sh
-npx drawsmith font add public/fonts/source-serif-4-500.woff2 --out lib/fonts/source-serif-4-500.ts --instance
-npx drawsmith font add public/fonts/source-serif-4-600.woff2 --out lib/fonts/source-serif-4-600.ts --instance
+npx drawsmith font add public/fonts/source-serif-4-500.woff2 --out src/fonts/source-serif-4-500.ts --instance
+npx drawsmith font add public/fonts/source-serif-4-600.woff2 --out src/fonts/source-serif-4-600.ts --instance
 ```
 
-Each command writes a module, such as `lib/fonts/source-serif-4-500.ts`, and with `--instance` a TrueType copy beside it, `lib/fonts/source-serif-4-500.ttf`, for your server. Never edit these files. Make `lib/brand-fonts.ts`, add the marked lines to `app/layout.tsx`, and change the four files that draw. `app/order-flow.json` and `lib/diagram-store.ts` are the files you already have, unchanged.
+Each command writes a module, such as `src/fonts/source-serif-4-500.ts`, and with `--instance` a TrueType copy beside it, `src/fonts/source-serif-4-500.ttf`, for your server. Never edit these files. Make `src/brand-fonts.ts`, and add the marked lines to `src/main.tsx`, `src/order-editor.tsx` and `src/download-buttons.tsx`. `src/App.tsx` and `src/order-flow.json` are the files from [Export a picture](/docs/learn/export), unchanged.
 
 ## Steps
 
 **1. Measure each weight you draw.** `drawsmith font add` reads a font file and writes the table of its sizes that labels are measured with. It prints what it measured: Latin, 119 characters, for this file. The default theme draws labels at weight 500 and titles at 600, so this page adds those two. A weight with no face is measured and drawn with the nearest one, and the warning `font-face-missing` says so.
 
-**2. Make one font set.** `createFontSet` puts the faces together, in <Lines example='fonts' file='lib/brand-fonts.ts' mark='set' />. Each face has its table, the `url` a browser loads, and the `file` your server reads for a PNG. `keys: { sans: … }` makes it the diagram's own font. Everything else is worked out from this one value, so the browser, the editor and the server cannot disagree.
+**2. Make one font set.** `createFontSet` puts the faces together, in <Lines example='fonts' file='src/brand-fonts.ts' mark='set' />. Each face has its table, the `url` a browser loads, and the `file` your server reads for a PNG. `keys: { sans: … }` makes it the diagram's own font. Everything else is worked out from this one value, so the browser, the editor and the server cannot disagree.
 
-**3. Load the font in your pages.** `fontFaceCss` writes one `@font-face` rule per face, in <Lines example='fonts' file='app/layout.tsx' mark='faces' />. The rules use `font-display: block`, so a label is never drawn first in another font, at the wrong width, and then jumps.
+**3. Load the font in the page.** `fontFaceCss` writes one `@font-face` rule per face, and `src/main.tsx` puts them in the page before the app draws, in <Lines example='fonts' file='src/main.tsx' mark='faces' />. The rules use `font-display: block`, so a label is never drawn first in another font, at the wrong width, and then jumps.
 
-**4. Give the set to the viewer and the editor.** The home page's diagram takes it as `fontSet`, in <Lines example='fonts' file='app/order-flow.tsx' mark='diagram' />. So does the editor's `EditorRoot`, in <Lines example='fonts' file='app/edit/order-editor.tsx' mark='editor' />, so a new stage and every word people type are measured in your font too.
+**4. Give the set to the editor.** The editor's `EditorRoot` takes it as `fontSet`, in <Lines example='fonts' file='src/order-editor.tsx' mark='editor' />, so the diagram, a new stage and every word people type are measured in your font. A `Diagram` that only shows a diagram takes the same `fontSet`.
 
-**5. Give it to the pictures.** The SVG takes the editor's theme, which names your font first, in <Lines example='fonts' file='app/edit/download-buttons.tsx' mark='svg' />. `renderPng` takes the set and puts the faces inside the PNG, in <Lines example='fonts' file='app/edit/download-buttons.tsx' mark='png' />. The route on your server takes it too and reads the TrueType files, in <Lines example='fonts' file='app/api/diagram/png/route.ts' mark='route' />.
+**5. Give it to the pictures.** The SVG takes the editor's theme, which names your font first, in <Lines example='fonts' file='src/download-buttons.tsx' mark='svg' />. `renderPng` takes the set, loads each face from its `url` and puts it inside the PNG, in <Lines example='fonts' file='src/download-buttons.tsx' mark='png' />. All of this happens in the browser.
 
 ## Check it works
 
-1. Run `npm run build`, then `npm start`, and open `/edit`.
+1. Start your server, then your app with `npm run dev`, and open the address it prints.
 2. The labels are in Source Serif 4, and each sits inside its box.
 3. Press Add. A new stage appears in the same font, and the word after the buttons says "Saved".
 4. Press PNG. `order-flow.png` downloads, in Source Serif 4.
-5. Open `/api/diagram/png`. It is the same picture, drawn on your server.
-6. Open `/`. The diagram is in Source Serif 4, new stage included.
+5. Once your server has the function under On a server, open `/api/diagram/png`. It is the same picture, drawn on your server.
 
 ## If it does not work
 
 - **`drawsmith font add` stops with "font add needs harfbuzzjs".** Install it, as in Install. The command exits with code 2.
-- **The labels are in Fustat, in boxes measured for your font.** The page has no `@font-face` rules for the set, so the browser falls back to the bundled font. Add the `<style>` in `app/layout.tsx`, as in step 3.
-- **The PNG from the route is in Fustat, while the button's PNG is in your font.** The server could not draw from a face's `file`: the path is wrong, or it is a WOFF2 file. The route still answers with a picture, and the result's `warnings` hold `font-unreadable` naming the file. Give the path of the `.ttf` file `--instance` wrote, from the folder your app runs in.
+- **The labels are in Fustat, in boxes measured for your font.** The page has no `@font-face` rules for the set, so the browser falls back to the bundled font. Add the lines in `src/main.tsx`, as in step 3.
+- **The PNG from your server is in Fustat, while the button's PNG is in your font.** The server could not draw from a face's `file`: the path is wrong, or it is a WOFF2 file. The function still answers with a picture, and the result's `warnings` hold `font-unreadable` naming the file. Give the path of the `.ttf` file `--instance` wrote, from the folder your server runs in.
 
 [Troubleshooting](/docs/learn/troubleshooting) gathers what can go wrong on every step.
+
+## On a server
+
+A PNG at an address, drawn by your server with no browser, is for an email, a chat message or anything else that links to a picture. The function from [Export a picture](/docs/learn/export) takes the same set, in <Lines example='fonts-server' file='server/diagram-png.ts' mark='route' />. A server has no `url` to load, so it measures with the tables and draws with each face's `file`, the TrueType copy `--instance` wrote.
+
+<Example name='fonts-server' />
+
+`server/diagram-store.ts` is the file from [Save it to your server](/docs/learn/save-to-your-server), unchanged.
 
 ## Options
 
@@ -84,7 +94,7 @@ Code, ids and numbers often read best in a monospace font. `@drawsmith/core` com
 
 <Example name='mono-font-set' />
 
-One line turns it on: `fontSet={MONO_FONT_SET}`, in <Lines example='mono-font-set' file='app/services.tsx' mark='set' />, with `MONO_FONT_SET` imported from `@drawsmith/core/font-set/mono`. A label takes the set with `"style": { "font": "mono" }`, as the four services in `app/services.json` do, the Arabic notice among them. Every other label, such as Checkout page and the line's POST /pay, stays in Fustat. The page loads the faces with `fontFaceCss(MONO_FONT_SET)`, in <Lines example='mono-font-set' file='app/layout.tsx' mark='faces' />, as step 3 does for your own set.
+One line turns it on: `fontSet={MONO_FONT_SET}`, in <Lines example='mono-font-set' file='src/App.tsx' mark='set' />, with `MONO_FONT_SET` imported from `@drawsmith/core/font-set/mono`. A label takes the set with `"style": { "font": "mono" }`, as the four services in `src/services.json` do, the Arabic notice among them. Every other label, such as Checkout page and the line's POST /pay, stays in Fustat. `src/main.tsx` loads the faces with `fontFaceCss(MONO_FONT_SET)`, in <Lines example='mono-font-set' file='src/main.tsx' mark='faces' />, as step 3 does for your own set. In Next.js the same rule goes in your root layout, as under [In Next.js](#in-nextjs).
 
 Give `MONO_FONT_SET` as `fontSet` wherever this page gives yours: `Diagram`, `EditorRoot`, `Editor`, `renderDiagram`, `renderPng`, `renderDiagramPng` and `renderDiagramPdf`. On the command line, write a module with one line, `export { MONO_FONT_SET as default } from '@drawsmith/core/font-set/mono';`, and pass it to `--font-set`.
 
@@ -105,6 +115,20 @@ Give `MONO_FONT_SET` as `fontSet` wherever this page gives yours: `Diagram`, `Ed
 - On a server, a face takes one file, so a font shipped as one file per script draws only one of its scripts in a server PNG.
 - A family a document names that has no table is drawn in that family but measured as Fustat, with the warning `font-not-measured`.
 - A font whose licence bits forbid embedding is refused by `font add` unless you pass `--allow-restricted`. The bundled fonts are under the SIL Open Font License, with their texts beside them in the packages.
+
+## In Next.js
+
+The editor and its buttons are the same in Next.js. A Next.js app has no `src/main.tsx`, so the `@font-face` rules go in your root layout, in <Lines example='fonts-next' file='src/app/layout.tsx' mark='faces' />, where your server writes them into every page before any script runs. The route file answers `/api/diagram/png` with the function under On a server. Keep the `serverExternalPackages` line in `next.config.ts` from [Export a picture](/docs/learn/export#in-nextjs), which lets Next.js load the PNG renderer's native code.
+
+<Example name='fonts-next' />
+
+[The ready-made monospace set](#a-ready-made-monospace-set) goes in the layout the same way, as `fontFaceCss(MONO_FONT_SET)`.
+
+## You now have
+
+- `src/brand-fonts.ts`, one font set for the editor, its pictures and your server.
+- `src/fonts/`, the tables every label is measured with, and the TrueType files your server draws with.
+- The `@font-face` rules in `src/main.tsx`, so the page draws the font the labels were measured in.
 
 ## Reference used
 

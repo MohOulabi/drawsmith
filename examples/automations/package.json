@@ -1,0 +1,30 @@
+{
+  "name": "@drawsmith/example-automations",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A workflow automation app with a UI of its own on @drawsmith/react and @drawsmith/workflow: step cards of its own step types, typed lines, a side panel for each step's settings, three ready workflows, and runs read in a run log with inputs, outputs, retries, failures and approvals (port 3173).",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "type-check": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@drawsmith/core": "workspace:*",
+    "@drawsmith/react": "workspace:*",
+    "@drawsmith/workflow": "workspace:*",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.8",
+    "vitest": "^4.1.10"
+  }
+}

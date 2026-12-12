@@ -3,7 +3,7 @@ import {
   type Theme,
   type ThemeColors,
   type ThemeOverrides,
-} from '@drawsmith/core/svg';
+} from '@drawsmith/core/theme';
 import type { Words } from './cards';
 
 /*

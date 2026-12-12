@@ -4,8 +4,8 @@
 // direction, background and grid.
 
 import type { Id } from '@drawsmith/core';
+import { directionsOf } from '@drawsmith/core/document';
 import {
-  directionsOf,
   editorGrid,
   GRID_SIZE_MAX,
   GRID_SIZE_MIN,

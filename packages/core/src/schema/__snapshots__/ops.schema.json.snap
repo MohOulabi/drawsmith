@@ -1013,8 +1013,21 @@
           "maximum": 1
         },
         "textColor": {
-          "description": "Colour of the edge's labels. Absent: the theme's ink colour.",
+          "description": "Colour of the edge's labels. Absent: the theme's ink colour, or on a `labelFill` the ink that reads on it.",
           "$ref": "#/$defs/Color"
+        },
+        "labelFill": {
+          "description": "The ground every label of the edge sits on, used as given as a node's `fill` is, and drawn even where the theme draws no label backing. Its size stays the theme's. Absent: the theme's label backing, or the surface behind the label.",
+          "$ref": "#/$defs/Color"
+        },
+        "jumps": {
+          "description": "How the line is drawn where it crosses a line painted before it, away from corners, ends and labels, where both run straight across each other at a right angle: `arc` over the other line, `gap` to break its own line, `none` straight through. Only lines that are not curved jump, and never a sequence diagram's messages. The size is the theme's. It is a drawing matter only: the route is the same either way. Absent: the theme's `edge.jumps`, which is `none` by default.",
+          "type": "string",
+          "enum": [
+            "arc",
+            "gap",
+            "none"
+          ]
         },
         "font": {
           "description": "Font of the edge's labels. Absent: `sans`.",
@@ -1291,6 +1304,20 @@
           "description": "Frame background, used as given. Absent: a soft tint of `color`.",
           "$ref": "#/$defs/Color"
         },
+        "gradient": {
+          "description": "A second background colour the frame's background fades into, as a node's `gradient` does. Absent: one colour.",
+          "$ref": "#/$defs/Color"
+        },
+        "gradientDirection": {
+          "description": "The side of the frame the `gradient` colour reaches, as a node's `gradientDirection`. Absent: `bottom`.",
+          "type": "string",
+          "enum": [
+            "bottom",
+            "right",
+            "top",
+            "left"
+          ]
+        },
         "textColor": {
           "description": "Title text colour, used as given. Absent: `color`; or, when `fill` is a hex colour (which does not follow the theme), a dark or a light ink, whichever contrasts more with that fill.",
           "$ref": "#/$defs/Color"
@@ -1343,6 +1370,19 @@
           "type": "string",
           "maxLength": 32,
           "pattern": "^[A-Za-z0-9-]+$"
+        },
+        "header": {
+          "description": "The frame drawn as a header alone: a band across its top that holds its title, filled and outlined as the frame would be, and no outline or background round what it holds, so its members stand on the canvas under a coloured heading (a timeline's period, a user journey's stage). The room inside is a frame's room. It changes nothing for a group that is not drawn as a frame. Absent: false.",
+          "type": "boolean"
+        },
+        "rail": {
+          "description": "A stack only: a line drawn along the way it stacks, beneath its members, in the frame's colour, as one line, dashes or dots. It runs through the middle of the members from the top of the room inside (below the title) to the middle of the last member, as the line a timeline's period hangs its events on. Where stacks it holds (at any depth, through stacks with no rail) have rails of their own running the other way, it runs instead the whole length of the stack, across them where their rails begin, so the rails join, as a timeline's line through its periods. Ignored for a group that does not stack. Absent: none.",
+          "type": "string",
+          "enum": [
+            "solid",
+            "dashed",
+            "dotted"
+          ]
         },
         "font": {
           "description": "Title font. Absent: `sans`.",
@@ -1646,8 +1686,22 @@
           "description": "Background fill, used as given. Absent: a soft tint of `color`.",
           "$ref": "#/$defs/Color"
         },
+        "gradient": {
+          "description": "A second fill colour the fill fades into across the box: a straight blend from the fill as drawn at one side to this colour at the side `gradientDirection` names, a palette colour as a solid fill and a hex colour as given. A shape that fills nothing draws none. Absent: the fill is one colour.",
+          "$ref": "#/$defs/Color"
+        },
+        "gradientDirection": {
+          "description": "The side of the box the `gradient` colour reaches, the fill's own colour being at the side across from it. A mirrored node mirrors it with its shape. It changes nothing without `gradient`. Absent: `bottom`.",
+          "type": "string",
+          "enum": [
+            "bottom",
+            "right",
+            "top",
+            "left"
+          ]
+        },
         "textColor": {
-          "description": "Label text colour, used as given. Absent: the theme's ink colour; or, when `fill` is a hex colour (which does not follow the theme), a dark or a light ink, whichever contrasts more with that fill.",
+          "description": "Label text colour, used as given. Absent: the theme's ink colour; or, when `fill` is a hex colour (which does not follow the theme), a dark or a light ink, whichever contrasts more with that fill; or, on a gradient, the ink that reads on both its colours.",
           "$ref": "#/$defs/Color"
         },
         "strokeWidth": {

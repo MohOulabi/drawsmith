@@ -1,9 +1,11 @@
 ---
 title: Diagrams in Markdown
 description: Writers keep writing Mermaid fences in Markdown. When your site is built, each one is drawn as a picture in the page, with no script of its own.
+layer: react
+hosts: [react, next]
 ---
 
-By the end of this page a Markdown page of your Next.js app shows a drawn diagram where its writer put a Mermaid fence, and the picture is in the HTML when the app is built.
+By the end of this page a Markdown page in your React app shows a drawn diagram where its writer put a Mermaid fence, and the picture is drawn when the app is built, not in the browser.
 
 ## Is this the one you want?
 
@@ -19,49 +21,60 @@ flowchart LR
 
 ## What you need
 
-- A Next.js app with the App Router, and the two stylesheets in your root layout as on [Show a diagram](/docs/learn/show-a-diagram). The drawn diagrams take their colours and font from them.
-- Next.js's own Markdown support, installed below.
+- A React app made with Vite, with React 19, and the two stylesheets loaded in `src/main.tsx`, as [Show a diagram](/docs/learn/show-a-diagram) sets up. The drawn diagrams take their colours and font from them.
+- MDX, the Markdown that a React app can import as a component. It is installed below.
+
+Using Next.js? Its own Markdown support takes the same plugin, and [In Next.js](#in-nextjs) shows the files.
 
 ## Install
 
 ```npm
-npm install @drawsmith/markdown @drawsmith/core @next/mdx @mdx-js/loader @mdx-js/react @types/mdx
+npm install @drawsmith/markdown @mdx-js/rollup @types/mdx
 ```
 
-`@drawsmith/markdown` holds the plugin that draws each fence, and `@drawsmith/core` is the package you have. The last four are how Next.js reads Markdown pages.
+`@drawsmith/markdown` holds the plugin that draws each fence. `@mdx-js/rollup` turns a Markdown file into a React component when Vite builds your app, and `@types/mdx` tells TypeScript what such a file gives you.
 
 ## The example
 
 <Example name='markdown-in-next' />
 
-Three files. In `next.config.ts` you add only the marked lines. The rest of it is shown as `create-next-app` writes it, and yours stays as it is. The other two files are new. The result above is what `app/guide/page.mdx` holds once your app is built.
+Three files. `src/App.tsx` replaces the one you have, and `src/guide.mdx` is new. In `vite.config.ts` you add the marked lines. The result above is what the page holds once your app is built.
 
 ## Steps
 
-**1. Let a page be a Markdown file.** `pageExtensions`, in <Lines example='markdown-in-next' file='next.config.ts' mark='pages' />, lets Next.js treat `page.mdx` as a page.
+**1. Let Vite read Markdown.** The MDX plugin, in <Lines example='markdown-in-next' file='vite.config.ts' mark='plugin' />, turns each `.mdx` file into a React component. It runs before React's own plugin, so React's plugin gets the code it makes. React's plugin is told to take `.mdx` files too, in <Lines example='markdown-in-next' file='vite.config.ts' mark='react' />, so a change to the page reloads in place while you work.
 
-**2. Add the plugin to Next.js's Markdown reader.** `remarkDrawsmith` replaces each Mermaid fence with a drawn picture while your app is built, in <Lines example='markdown-in-next' file='next.config.ts' mark='plugin' />. Next.js builds with Turbopack, which takes a plugin by its package's name, as a string, and loads the package's default export, which is `remarkDrawsmith`. `colors: 'system'` makes each picture light or dark with the computer, as a new Next.js page is. `failure: 'throw'` stops the build when a fence cannot be drawn, so a broken diagram never ships.
+**2. Add the plugin that draws fences.** `remarkDrawsmith` goes in the MDX plugin's `remarkPlugins`, in the same lines. It replaces each Mermaid fence with a drawn picture while your app is built. `colors: 'system'` makes each picture light or dark with the computer, as Vite's starter page is. `failure: 'throw'` stops the build when a fence cannot be drawn, so a broken diagram never ships.
 
-**3. Give Next.js the file it asks for.** Next.js will not build a Markdown page without `mdx-components.tsx` at the root of your app. The one here changes nothing.
+**3. Tell TypeScript about Markdown files.** Vite's starter lists the types it uses in `tsconfig.app.json`, as `"types": ["vite/client"]`. Add `"mdx"` to that list, so `import Guide from './guide.mdx'` type-checks.
 
-**4. Write fences.** A writer puts Mermaid in a fence named `mermaid`, as `app/guide/page.mdx` does. `title="Shipping an order"` is the name a screen reader says. A fence named `drawsmith` holds a JSON document and is drawn the same way.
+**4. Write fences.** A writer puts Mermaid in a fence named `mermaid`, as `src/guide.mdx` does. `title="Shipping an order"` is the name a screen reader says. A fence named `drawsmith` holds a JSON document and is drawn the same way.
+
+**5. Show the page.** `App` imports the page and renders it as a component, in <Lines example='markdown-in-next' file='src/App.tsx' mark='import' />. By then the fence is already a picture, so nothing is drawn in the browser and the page loads no drawing code.
+
+## The names used
+
+- `remarkDrawsmith` is the plugin, the default export of `@drawsmith/markdown`. It takes `colors`, `failure` and the rest of [its options](/docs/reference/markdown/plugins).
+- `remarkPlugins` is the MDX plugin's list of plugins that change the Markdown before it becomes a component.
 
 ## Check it works
 
-1. Run `npm run build`. The routes list `/guide` with a ○, built ahead of time.
-2. Run `npm start` and open `/guide`. You see the heading, the shipping flow drawn as a picture, and the sentence after it.
-3. View the page's source. The diagram is an `<svg>` inside `<figure class="drawsmith">`.
+1. Run `npm run build`. It ends with no error, and lists the files it wrote under `dist`.
+2. Run `npm run preview` and open the address it prints. You see the heading, the shipping flow drawn as a picture, and the sentence after it.
+3. Open your browser's developer tools on the picture. It is an `<svg>` inside `<figure class="drawsmith">`.
 4. Switch your computer to dark. The picture turns dark with the page.
 
 ## If it does not work
 
 - **The build stops with "Cannot find module '@drawsmith/markdown'".** The package is not installed in your app. Install it as above.
-- **The build stops with "does not have serializable options".** An option you gave is a function or holds one, such as `onDiagram` or `shapes`. Turbopack hands the plugin plain values only. Build with webpack, as under Options.
-- **Your page is dark and the diagram is a white box on it.** The plugin has no `colors: 'system'`. Without it the pictures take light or dark only from a `dark` class or a `data-theme` attribute on your page, and a new Next.js page has neither.
+- **The page shows the Mermaid text as code.** The MDX plugin has no `remarkPlugins` with `remarkDrawsmith`, or `nodraw` is on the fence. Add the plugin as in step 2.
+- **The build stops at `guide.mdx`, unable to read it.** The MDX plugin is missing, or it runs after React's plugin. Keep `enforce: 'pre'` on it, as in step 1.
+- **TypeScript says it cannot find the module `./guide.mdx`.** `"mdx"` is not in `types` in `tsconfig.app.json`. Add it as in step 3.
+- **Your page is dark and the diagram is a white box on it.** The plugin has no `colors: 'system'`. Without it the pictures take light or dark only from a `dark` class or a `data-theme` attribute on your page, and Vite's starter page has neither.
 
 ## Options
 
-- **Options that are functions, with webpack.** Turbopack hands the plugin plain values only, so `onDiagram`, `transformScene`, `nodeSize`, `shapes`, `layouts`, `icons` and `kinds` need `next build --webpack`. There, import `remarkDrawsmith` in `next.config.ts` and write `remarkPlugins: [[remarkDrawsmith, { colors: 'system', onDiagram }]]`.
+- **Options that are functions.** `vite.config.ts` imports the plugin itself, so it may take any option, `onDiagram`, `transformScene`, `nodeSize`, `shapes`, `layouts`, `icons` and `kinds` among them. In Next.js they need webpack, as [In Next.js](#in-nextjs) says.
 - **A fence that cannot be drawn.** `failure: 'note'`, the default, keeps the code with a short note above it. `'code'` keeps it quietly. `'throw'` stops the build.
 - **Fence options.** `title="…"` names the diagram, `direction=LR` replaces its direction, `page=` picks a page of a file of pages, and `nodraw` leaves the fence as code.
 - **Colours from your site's own switch.** Leave `colors` out, and it is `page`: every colour is a variable from `theme.css`, so a site whose dark mode is a `dark` class or a `data-theme` attribute follows its own switch. `light` or `dark` writes one mode into each picture.
@@ -69,7 +82,7 @@ Three files. In `next.config.ts` you add only the marked lines. The rest of it i
 - **Keep drawings between builds.** `cacheDir` keeps each drawing as a file. If you also give `shapes`, `layouts`, `icons`, `nodeSize` or `transformScene`, set `cacheKey` and change it when what they draw changes, since the cache cannot see inside your code.
 - **Other tools.** With unified on its own, use the plugin between `remark-parse` and `remark-rehype`, and run the pipeline with `process`, not `processSync`, since drawing is asynchronous. Fumadocs takes it in `mdxOptions.remarkPlugins` of `source.config.ts`. Astro takes it in `markdown.remarkPlugins` of `astro.config.mjs`, with `@astrojs/markdown-remark` installed. Docusaurus takes it in `beforeDefaultRemarkPlugins`, with the two stylesheets in `customCss` and its own Mermaid left off.
 
-The Next.js example on this page was run with Turbopack and with webpack, and unified on its own was run with Node 22. Fumadocs runs the plugin on every build of this site. The lines for Astro and Docusaurus were not run.
+The Vite example on this page was built with Vite 8, its Next.js files with Turbopack, and unified on its own was run with Node 22. Fumadocs runs the plugin on every build of this site. The lines for Astro and Docusaurus were not run.
 
 ## A file of pages
 
@@ -111,6 +124,26 @@ A page the file does not have is a fence that cannot be drawn, handled as `failu
 
 - It draws when your site is built, not in the browser. A picture never changes while the page is open, and it does not zoom or move.
 - It does not draw a Mermaid type the library does not read yet. That fence is kept as code, with a note or not, as `failure` says.
+
+## In Next.js
+
+Next.js reads Markdown with its own support, which takes the same plugin. `src/App.tsx` and `src/guide.mdx` stay as they are, and `vite.config.ts` is not used. Install Next.js's Markdown packages in place of `@mdx-js/rollup`:
+
+```npm
+npm install @drawsmith/markdown @next/mdx @mdx-js/loader @mdx-js/react @types/mdx
+```
+
+In `next.config.ts` you add the marked lines, in <Lines example='markdown-in-next-next' file='next.config.ts' mark='plugin' />. Next.js builds with Turbopack, which takes a plugin by its package's name, as a string, and loads the package's default export, which is `remarkDrawsmith`. Next.js will not build a Markdown file without `mdx-components.tsx` at the root of your app, beside `next.config.ts`. The one here changes nothing. The page at `src/app/guide/page.tsx` renders `App`, and the picture is in the HTML Next.js writes when it builds the page.
+
+Turbopack hands the plugin plain values only. An option that is a function, or holds one, such as `onDiagram` or `shapes`, stops the build with "does not have serializable options". Such options need `next build --webpack`. There, import `remarkDrawsmith` in `next.config.ts` and write `remarkPlugins: [[remarkDrawsmith, { colors: 'system', onDiagram }]]`.
+
+<Example name='markdown-in-next-next' />
+
+## You now have
+
+- `vite.config.ts` reading Markdown with MDX, and drawing every Mermaid fence when the app is built.
+- `src/guide.mdx`, a page a writer keeps in Markdown, with a fence drawn as a picture.
+- `src/App.tsx` showing that page, with no drawing code sent to the browser.
 
 ## Reference used
 

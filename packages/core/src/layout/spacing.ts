@@ -3,7 +3,7 @@
    node beside another keeps the same room, so a flow built by hand is
    spaced as a laid-out one. */
 
-import type { DiagramKind, KindName } from '../model/types';
+import type { BuiltinKind, KindName } from '../model/types';
 
 /** The room between two nodes, in canvas units. */
 export interface LayerSpacing {
@@ -17,7 +17,7 @@ export interface LayerSpacing {
 export const BASE_SPACING: LayerSpacing = { node: 40, rank: 56 };
 
 /** The kinds spaced otherwise, by what they set. */
-export const KIND_SPACING: Partial<Record<DiagramKind, Partial<LayerSpacing>>> =
+export const KIND_SPACING: Partial<Record<BuiltinKind, Partial<LayerSpacing>>> =
   {
     class: { node: 48, rank: 64 },
     er: { node: 44, rank: 72 },
@@ -31,6 +31,6 @@ export const KIND_SPACING: Partial<Record<DiagramKind, Partial<LayerSpacing>>> =
 export function layerSpacing(kind: KindName | undefined): LayerSpacing {
   return {
     ...BASE_SPACING,
-    ...(kind ? KIND_SPACING[kind as DiagramKind] : undefined),
+    ...(kind ? KIND_SPACING[kind as BuiltinKind] : undefined),
   };
 }

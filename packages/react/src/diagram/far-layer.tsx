@@ -45,18 +45,22 @@ const Chunk = memo(function Chunk(props: { chunk: FarChunk }): ReactElement {
  *  changes only that transform from frame to frame. */
 const Elements = memo(function Elements(props: {
   elements: readonly SceneElement[];
+  scope: string;
 }): ReactElement {
+  const { scope } = props;
   return (
     <>
       {props.elements.map((el, i) => {
         if (el.type !== 'g')
-          // biome-ignore lint/suspicious/noArrayIndexKey: records never reorder
-          return <SceneNode key={i} el={el} links={false} />;
+          return (
+            // biome-ignore lint/suspicious/noArrayIndexKey: records never reorder
+            <SceneNode key={i} el={el} links={false} scope={scope} />
+          );
         const { type: _, children, ...rest } = el;
         return (
           // biome-ignore lint/suspicious/noArrayIndexKey: records never reorder
           <g key={i} {...rest}>
-            <Elements elements={children} />
+            <Elements elements={children} scope={scope} />
           </g>
         );
       })}
@@ -65,11 +69,14 @@ const Elements = memo(function Elements(props: {
 });
 
 /** What the group of an item drawn alone carries: what every writer of
- *  items writes, less the tags. Nothing in the merged drawing is an
- *  element a reader or a stylesheet finds by kind or id. */
+ *  items writes, less the tags but its part, as a chunk says its part.
+ *  Nothing in the merged drawing is an element a reader or a stylesheet
+ *  finds by kind or id. */
 function aloneProps(item: ItemTags): Record<string, string> {
   return groupProps(
-    itemAttributes(item).filter(([name]) => !name.startsWith('data-'))
+    itemAttributes(item).filter(
+      ([name]) => name === 'data-drawsmith-part' || !name.startsWith('data-')
+    )
   );
 }
 
@@ -78,16 +85,24 @@ function aloneProps(item: ItemTags): Record<string, string> {
 function Turned(props: {
   turn: string | undefined;
   elements: readonly SceneElement[];
+  scope: string;
 }): ReactElement {
-  const inner = <Elements elements={props.elements} />;
+  const inner = <Elements elements={props.elements} scope={props.scope} />;
   return props.turn ? <g transform={props.turn}>{inner}</g> : inner;
 }
 
-const Single = memo(function Single(props: { item: SceneItem }): ReactElement {
-  const { item } = props;
+const Single = memo(function Single(props: {
+  item: SceneItem;
+  scope: string;
+}): ReactElement {
+  const { item, scope } = props;
   return (
     <g {...aloneProps(item)}>
-      <Turned turn={itemRotation(item)} elements={item.elements} />
+      <Turned
+        turn={itemRotation(item)}
+        elements={item.elements}
+        scope={scope}
+      />
     </g>
   );
 });
@@ -99,11 +114,12 @@ const Moved = memo(function Moved(props: {
   /** The item's turn, as `itemRotation` writes it. */
   turn: string | undefined;
   elements: SceneElement[];
+  scope: string;
 }): ReactElement {
-  const { kind, part, opacity, turn, elements } = props;
+  const { kind, part, opacity, turn, elements, scope } = props;
   return (
     <g {...aloneProps({ kind, part, opacity })}>
-      <Turned turn={turn} elements={elements} />
+      <Turned turn={turn} elements={elements} scope={scope} />
     </g>
   );
 });
@@ -111,6 +127,8 @@ const Moved = memo(function Moved(props: {
 /** Props of `FarItems`. */
 export interface FarItemsProps {
   drawing: FarDrawing;
+  /** The drawing's prefix for gradient ids, as `SceneItems` takes it. */
+  paintScope?: string;
 }
 
 /**
@@ -122,6 +140,9 @@ export interface FarItemsProps {
  * @internal
  */
 export function FarItems(props: FarItemsProps): ReactElement {
+  // Ids of its own: the items beside it may hold the same gradient, and
+  // whichever layer is hidden must not be the one a path finds first.
+  const scope = `${props.paintScope ?? ''}far-`;
   return (
     // biome-ignore lint/a11y/noAriaHiddenOnFocusable: nothing in it takes focus
     <g className='drawsmith-far' aria-hidden='true' pointerEvents='none'>
@@ -129,7 +150,7 @@ export function FarItems(props: FarItemsProps): ReactElement {
         e.type === 'chunk' ? (
           <Chunk key={e.chunk.key} chunk={e.chunk} />
         ) : e.type === 'item' ? (
-          <Single key={e.key} item={e.item} />
+          <Single key={e.key} item={e.item} scope={scope} />
         ) : (
           <g key={e.key} transform={e.transform}>
             {e.items.map(m => (
@@ -140,6 +161,7 @@ export function FarItems(props: FarItemsProps): ReactElement {
                 opacity={m.opacity}
                 turn={itemRotation(m)}
                 elements={m.elements}
+                scope={scope}
               />
             ))}
           </g>

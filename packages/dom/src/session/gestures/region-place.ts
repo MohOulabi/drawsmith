@@ -6,12 +6,8 @@
 // The place gesture and the text tool share it.
 
 import type { Id, Landing, Point } from '@drawsmith/core';
-import {
-  addNode,
-  editingOf,
-  lookup,
-  type NodeContent,
-} from '@drawsmith/core/edit';
+import { editingOf } from '@drawsmith/core/document';
+import { addNode, lookup, type NodeContent } from '@drawsmith/core/edit';
 import {
   type KindPlace,
   kindContext,

@@ -89,19 +89,19 @@ function borderCrossings(points: Point[], r: Rect): number {
 }
 
 /** Which children of each parent stand in a stack: as the layout decides,
- *  the leaves of a parent that has more than `stackLeaves` of them. */
+ *  the leaves of a parent that has more than `stackLeavesOver` of them. */
 function stackedLeaves(
   children: Map<Id, Id[]>,
   frameTops: Set<Id>,
-  stackLeaves: number | undefined
+  stackLeavesOver: number | undefined
 ): Set<Id> {
   const out = new Set<Id>();
-  if (stackLeaves === undefined || stackLeaves < 0) return out;
+  if (stackLeavesOver === undefined || stackLeavesOver < 0) return out;
   for (const kids of children.values()) {
     const leaves = kids.filter(
       c => (children.get(c) ?? []).length === 0 && !frameTops.has(c)
     );
-    if (leaves.length > stackLeaves) for (const l of leaves) out.add(l);
+    if (leaves.length > stackLeavesOver) for (const l of leaves) out.add(l);
   }
   return out;
 }
@@ -129,7 +129,7 @@ export function treeProblems(
   doc: DiagramDoc,
   g: Geometry,
   sizes: Sizes,
-  stackLeaves?: number,
+  stackLeavesOver?: number,
   grown = false
 ): string[] {
   const out: string[] = [];
@@ -182,7 +182,7 @@ export function treeProblems(
     framed.push([gid, set]);
     frameTops.add(top);
   }
-  const stacked = stackedLeaves(forest.children, frameTops, stackLeaves);
+  const stacked = stackedLeaves(forest.children, frameTops, stackLeavesOver);
 
   // Rows.
   const depth = new Map<Id, number>();

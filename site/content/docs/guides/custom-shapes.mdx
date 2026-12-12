@@ -1,6 +1,7 @@
 ---
 title: Shapes of your own
 description: Draw the order flow's decision as a gate of your own, with its outline, a rule inside it, three named points for lines and a stand-in, and add it from the ready-made editor's rail.
+hosts: [react]
 ---
 
 By the end of this page the order flow's Pay now? is a gate drawn your way, with its lines leaving from points you named, and people can add more gates from the ready-made editor's rail.
@@ -14,40 +15,41 @@ By the end of this page the order flow's Pay now? is a gate drawn your way, with
 
 ## What you need
 
-- The app from [Use a document](/docs/learn/use-a-document), with `app/order-flow.tsx` and `app/order-flow.json`.
-- For the editor part, the editor from [Add the ready-made editor to your app](/docs/guides/ready-made-editor), with `app/editor/diagram-editor.tsx`. Leave that file out if you do not use it.
+- The app from [Use a document](/docs/learn/use-a-document): a React app made with Vite, with `src/order-flow.tsx` and `src/order-flow.json`.
+- For the editor part, the editor from [Add the ready-made editor to your app](/docs/guides/ready-made-editor), whose `src/App.tsx` holds `Editor`. Leave that file out if you do not use it.
+- No server. A shape is plain data and a few functions, so the same list draws on a server too.
 - Nothing new to install. Shapes are part of `@drawsmith/core`, which you have.
 
 ## The example
 
 <Example name='custom-shapes' />
 
-Make `app/shapes.ts`. Change `app/order-flow.json` so Pay now? is a gate and its lines name its points. In `app/order-flow.tsx` and `app/editor/diagram-editor.tsx`, add the marked lines.
+Make `src/shapes.ts`. Change `src/order-flow.json` so Pay now? is a gate and its lines name its points. In `src/order-flow.tsx`, the diagram, and in `src/App.tsx`, the ready-made editor, add the marked lines.
 
 ## Steps
 
 **1. Name the shape.** A shape is a definition: plain data and a few small functions. Its name is `custom:` and a word of yours, here `custom:gate`. `size` is the size a new gate gets, 150 by 72.
 
-**2. Draw its outline.** `outline` is given the node's width and height and gives back SVG path data, in <Lines example='custom-shapes' file='app/shapes.ts' mark='outline' />. The gate is a box with a point on its left. The outline is what is filled and stroked in the node's colours, what a click hits, and where a line ends, so a line that arrives at the point ends on the point. Close every part of the path with `Z`.
+**2. Draw its outline.** `outline` is given the node's width and height and gives back SVG path data, in <Lines example='custom-shapes' file='src/shapes.ts' mark='outline' />. The gate is a box with a point on its left. The outline is what is filled and stroked in the node's colours, what a click hits, and where a line ends, so a line that arrives at the point ends on the point. Close every part of the path with `Z`.
 
-**3. Add parts inside it.** `parts` draws marks above the outline, in <Lines example='custom-shapes' file='app/shapes.ts' mark='parts' />. Here a rule stands close inside the point, at half strength with `opacity: 0.5`. A part is a `line`, a `path` or `text`, and takes its colour from the node, so the gate follows the theme in light and dark. `label` keeps the words to the right of the rule, in <Lines example='custom-shapes' file='app/shapes.ts' mark='label' />.
+**3. Add parts inside it.** `parts` draws marks above the outline, in <Lines example='custom-shapes' file='src/shapes.ts' mark='parts' />. Here a rule stands close inside the point, at half strength with `opacity: 0.5`. A part is a `line`, a `path` or `text`, and takes its colour from the node, so the gate follows the theme in light and dark. `label` keeps the words to the right of the rule, in <Lines example='custom-shapes' file='src/shapes.ts' mark='label' />.
 
-**4. Name points for lines.** `ports` are points on the outline, from 0 to 1 across and down, each with the way a line leaves, in <Lines example='custom-shapes' file='app/shapes.ts' mark='ports' />. A line names one in the document: `toPort: "in"` ends the line from Cart on the point, and `fromPort: "now"` and `fromPort: "later"` send the two answers out of the right side, one above the other.
+**4. Name points for lines.** `ports` are points on the outline, from 0 to 1 across and down, each with the way a line leaves, in <Lines example='custom-shapes' file='src/shapes.ts' mark='ports' />. A line names one in the document: `toPort: "in"` ends the line from Cart on the point, and `fromPort: "now"` and `fromPort: "later"` send the two answers out of the right side, one above the other.
 
-**5. Say what stands in for it.** Mermaid and draw.io have a fixed list of shapes. `standIn`, in <Lines example='custom-shapes' file='app/shapes.ts' mark='stand-in' />, is the built-in shape the gate is written as there, a diamond. Left out, it is a rectangle.
+**5. Say what stands in for it.** Mermaid and draw.io have a fixed list of shapes. `standIn`, in <Lines example='custom-shapes' file='src/shapes.ts' mark='stand-in' />, is the built-in shape the gate is written as there, a diamond. Left out, it is a rectangle.
 
-**6. Give the shapes to the diagram.** `shapes` on `Diagram`, in <Lines example='custom-shapes' file='app/order-flow.tsx' mark='diagram' />. The built-in shapes are always there, and yours are added for this diagram alone. Nothing is registered for the whole page. The list is made once, at the top of `app/shapes.ts`, so every render gets the same list.
+**6. Give the shapes to the diagram.** `shapes` on `Diagram`, in <Lines example='custom-shapes' file='src/order-flow.tsx' mark='diagram' />. The built-in shapes are always there, and yours are added for this diagram alone. Nothing is registered for the whole page. The list is made once, at the top of `src/shapes.ts`, so every render gets the same list.
 
-**7. Give the same shapes to the ready-made editor.** `shapes` on `Editor`, in <Lines example='custom-shapes' file='app/editor/diagram-editor.tsx' mark='editor' />. The rail's three dots, More shapes, list the gate under **Your shapes** with a picture the engine draws from your outline. People add it as any shape: press it and press the canvas, or drag it in. The inspector offers a gate only what it draws.
+**7. Give the same shapes to the ready-made editor.** `shapes` on `Editor`, in <Lines example='custom-shapes' file='src/App.tsx' mark='editor' />. The rail's three dots, More shapes, list the gate under **Your shapes** with a picture the engine draws from your outline. People add it as any shape: press it and press the canvas, or drag it in. The inspector offers a gate only what it draws.
 
 ## Check it works
 
-1. Start your app with `npm run dev` and open `/`.
+1. Start your app with `npm run dev` and open the address it prints. Show `OrderFlow` from `src/order-flow.tsx` for the diagram, as [Use a document](/docs/learn/use-a-document) does.
 2. Pay now? is a box with a point on its left and a faint rule inside. The line from Cart ends on the point. The now line leaves the upper right, the later line the lower right.
-3. Open `/editor`. Press the three dots under the shapes on the rail. **Your shapes** lists Gate.
+3. Show the editor from `src/App.tsx`. Press the three dots under the shapes on the rail. **Your shapes** lists Gate.
 4. Press Gate, then press an empty part of the canvas. A new gate appears, the inspector says Node · Gate, and the bar says Saved.
 
-The steps at `/editor` are for the editor at full size in your app. In a box narrower than 720 pixels, as the preview on this page is, the bar shows "Saved" under the file's name, and the lists and the inspector open over the canvas from the last button of the rail and of the bar.
+These steps are for the editor at full size in your app. In a box narrower than 720 pixels, as the preview on this page is, the bar shows "Saved" under the file's name, and the lists and the inspector open over the canvas from the last button of the rail and of the bar.
 
 ## If it does not work
 
@@ -74,6 +76,11 @@ The steps at `/editor` are for the editor at full size in your app. In a box nar
 - The document keeps only the shape's name. Anyone who draws it without your definitions sees a rectangle, with the warning `shape-not-drawn`.
 - Written as Mermaid, a gate is a diamond with one warning, and its points are lost. In types with classes it carries the class `drawsmith-custom-gate`, so reading the text back gives the gate again.
 - HTML inside a node is not a shape. That is `renderNode` in React, in [Put your own React content in nodes](/docs/guides/custom-nodes).
+
+## You now have
+
+- `src/shapes.ts`, a gate shape with its outline, its rule, its points for lines and its stand-in.
+- The order flow drawing Pay now? as a gate, and the ready-made editor offering Gate on its rail.
 
 ## Reference used
 

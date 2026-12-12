@@ -3,7 +3,7 @@
    label placement readers expect, and switch to cheaper strategies where
    the default ones cost ten times more. */
 
-import type { DiagramKind, Direction, KindName } from '../model/types';
+import type { BuiltinKind, Direction, KindName } from '../model/types';
 import { headRun } from '../routing/ends';
 import { DEFAULT_STROKE } from '../shapes/heads';
 import type { ElkOptions } from './elk-types';
@@ -92,7 +92,7 @@ const BRANDES_KOEPF: ElkOptions = {
 };
 
 /** The spacing of `kind` as ELK options, where it differs. */
-function kindSpacing(kind: DiagramKind): ElkOptions {
+function kindSpacing(kind: BuiltinKind): ElkOptions {
   const k = KIND_SPACING[kind] ?? {};
   return {
     ...(k.node === undefined ? {} : { 'elk.spacing.nodeNode': String(k.node) }),
@@ -102,7 +102,7 @@ function kindSpacing(kind: DiagramKind): ElkOptions {
   };
 }
 
-const BY_KIND: Partial<Record<DiagramKind, ElkOptions>> = {
+const BY_KIND: Partial<Record<BuiltinKind, ElkOptions>> = {
   // Big boxes and few edges: balanced placement keeps them compact.
   class: { ...BRANDES_KOEPF, ...kindSpacing('class') },
   er: { ...BRANDES_KOEPF, ...kindSpacing('er') },
@@ -128,7 +128,7 @@ export function rootOptions(
   const room = edgeRoom(maxStroke);
   return {
     ...BASE,
-    ...(kind ? BY_KIND[kind as DiagramKind] : undefined),
+    ...(kind ? BY_KIND[kind as BuiltinKind] : undefined),
     ...(nodes > LARGE_GRAPH_NODES ? LARGE : undefined),
     ...(nodes > HUGE_GRAPH_NODES ? HUGE : undefined),
     ...(edges > CROWDED_GRAPH_EDGES ? CROWDED : undefined),

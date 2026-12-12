@@ -133,6 +133,16 @@ export const LAYOUT_CODES = [
    *  document's own fields); `measure` gives these, from the fields listed
    *  in `NOT_DRAWN`. */
   'not-drawn',
+  /** Auto layout or Tidy up was asked of a diagram with swimlanes (frames
+   *  placed by hand edge to edge, as `lanesOf` finds them), or of a
+   *  selection that reaches one, and left it exactly as it was: laying it
+   *  out would take the lanes' stored bounds off, and tidying would fit
+   *  each lane round its steps, so the lanes would come apart. `laneRefusal`
+   *  in `@drawsmith/core/edit` gives it, and the command line's `layout`
+   *  reports it for a fresh layout. It holds until a layout for lanes
+   *  exists. Not given by `layoutDoc`, which draws lanes from their
+   *  bounds as it draws any frame. */
+  'lanes-kept',
 ] as const;
 
 /** A stable layout note code. */
@@ -142,11 +152,23 @@ export type LayoutCode = (typeof LAYOUT_CODES)[number];
 export interface LayoutNote {
   /** What kind of note it is. Stable across versions. */
   code: LayoutCode;
+  /** `warning` when something is drawn otherwise than the document asks,
+   *  or not at all; `info` when layout only says what it did. Each code
+   *  has one severity. */
+  severity: 'warning' | 'info';
   /** A sentence for people and models. Not stable. */
   message: string;
   /** The element it is about, when it is about one. */
   id?: Id;
 }
+
+/** The codes whose notes are `info`. Every other code is a `warning`. */
+const INFO_CODES: ReadonlySet<LayoutCode> = new Set<LayoutCode>([
+  'nodes-placed',
+  'layout-ignored',
+  'main-thread',
+  'lanes-kept',
+]);
 
 /** A note, with `id` only when there is one. */
 export function layoutNote(
@@ -154,7 +176,10 @@ export function layoutNote(
   message: string,
   id?: Id
 ): LayoutNote {
-  return id === undefined ? { code, message } : { code, message, id };
+  const severity = INFO_CODES.has(code) ? 'info' : 'warning';
+  return id === undefined
+    ? { code, severity, message }
+    : { code, severity, message, id };
 }
 
 /** Ends a layout that was cancelled. */

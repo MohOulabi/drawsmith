@@ -1,18 +1,15 @@
 /* Icon sets and the selected nodes' icon: what a host's own icon picker is
    built on. */
 
+import type { IconGlyph, IconSet } from '@drawsmith/core';
+import { docIconSet } from '@drawsmith/core/document';
 import {
   type ApplyResult,
   type DocIconContent,
   setDocIcon,
   styleSelection,
 } from '@drawsmith/core/edit';
-import {
-  combineIcons,
-  docIconSet,
-  type IconGlyph,
-  type IconSet,
-} from '@drawsmith/core/svg';
+import { combineIcons } from '@drawsmith/core/svg';
 import { useMemo } from 'react';
 import { useRootContext, useStoreSelector } from './context';
 import { type StyleField, selectStyle } from './use-style';

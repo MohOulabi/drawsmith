@@ -49,8 +49,10 @@ describe('SceneSvg', () => {
       '[data-drawsmith-kind="node"][data-drawsmith-id="a"]'
     );
     expect(a?.textContent).toBe('Start');
-    expect(a?.getAttribute('class')).toBe('drawsmith-node');
-    const label = container.querySelector('.drawsmith-edge-label text');
+    expect(a?.getAttribute('data-drawsmith-part')).toBe('node');
+    const label = container.querySelector(
+      '[data-drawsmith-part=edge-label] text'
+    );
     expect(label?.textContent).toBe('go');
     // React spells attributes the way the scene does and writes them as SVG.
     const text = a?.querySelector('text');

@@ -170,7 +170,7 @@ export function Stage({
   // it is shown, so the swap moves nothing.
   const viewNow = React.useCallback(() => {
     const ground = host?.querySelector(
-      '.stage-view svg.drawsmith-diagram .drawsmith-background'
+      '.stage-view svg.drawsmith-diagram [data-drawsmith-part=background]'
     );
     const m = (ground as SVGGraphicsElement | null)?.getScreenCTM();
     if (!host || !m) return null;

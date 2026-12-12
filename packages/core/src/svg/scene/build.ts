@@ -3,6 +3,7 @@ import {
   type Rotated,
   rotatedBounds,
   rotatedCorners,
+  toOwn,
   toPage,
 } from '../../geometry/angle';
 import { mirrorRect } from '../../geometry/flip';
@@ -26,15 +27,18 @@ import type {
   DiagramNode,
   GroupStyle,
   Id,
+  NodeStyle,
   Point,
   Routing,
 } from '../../model/types';
 import type { DefaultLayout } from '../../parts/layouts';
+import { registryOf } from '../../shapes/given';
 import { headScale, headsOf } from '../../shapes/heads';
 import { mirroredShape } from '../../shapes/mirror';
 import { insideOutline, type OutlinePolygon } from '../../shapes/outline';
 import { placedOutline, placedPath } from '../../shapes/placed';
 import type { ShapeRegistry } from '../../shapes/registry';
+import type { ShapeDefinition } from '../../shapes/types';
 import { withCorners } from '../../shapes/with-corners';
 import { alphaOf, isHexColor } from '../../theme/color';
 import {
@@ -81,6 +85,9 @@ import {
   insetEnds,
   midpoint,
 } from './edge-path';
+import { type Blend, blendAt, blendOf, type StopSpec } from './gradient';
+import { jumpsWanted, type LineJumps, lineJumps } from './jumps';
+import { headerDepth, type Rail, railsOf } from './rails';
 import { rectPath } from './rect';
 import { castShadows, sceneShadow, shadowReach } from './shadow';
 import { taperedPath } from './taper';
@@ -97,9 +104,9 @@ import type {
 
 /** What the scene reads besides the document, its sizes and its geometry. */
 export interface BuildSceneOptions {
-  /** The shapes the document is drawn with: the same registry it was
-   *  measured with. */
-  shapes: ShapeRegistry;
+  /** The shapes the document is drawn with: the same registry or list it
+   *  was measured with (see `MeasureOptions.shapes`). */
+  shapes: ShapeRegistry | readonly ShapeDefinition[];
   /** Absent: the default theme. Use the theme it was measured with. */
   theme?: Theme;
   /** The host's own drawing, applied to everything built: see
@@ -568,6 +575,11 @@ interface Surface {
    *  and the ink text on the fill takes (as a node's own label on it
    *  does), if any. */
   blend?: { color: string; percent: number; ink?: string };
+  /** A fill that fades across the surface: the colour at a point is the
+   *  gradient's there (`fill` holding its first stop), read in the
+   *  coordinates of `turn` when the surface is turned. */
+  gradient?: Blend;
+  turn?: Rotated;
 }
 
 /** An element's own opacity as a scene writes it, on an item or on a part
@@ -623,9 +635,11 @@ function fadedSurface(
   const ink =
     percent < 75
       ? undefined
-      : blend
-        ? blend.ink
-        : inkBehind(ctx, color, '') || undefined;
+      : surface.gradient
+        ? surface.gradient.ink
+        : blend
+          ? blend.ink
+          : inkBehind(ctx, color, '') || undefined;
   return {
     ...rest,
     blend: { color, percent, ...(ink !== undefined && { ink }) },
@@ -653,11 +667,17 @@ function beneath(ctx: Ctx, end: number, p: Point, q: Point): string {
         : !holds(s.rect, p)
     )
       continue;
+    /* On a gradient, the colour it paints at the point, with the ink
+       that reads on all of it. */
+    const g = s.gradient;
+    const at = g && blendAt(g, s.turn ? toOwn(s.turn, q) : s.outline ? q : p);
+    if (g && at && at !== g.from && at !== g.to) ctx.mixedInk.set(at, g.ink);
     if (s.blend) {
-      const mixed = `color-mix(in srgb, ${s.blend.color} ${s.blend.percent}%, ${beneath(ctx, i, p, q)})`;
+      const mixed = `color-mix(in srgb, ${at ?? s.blend.color} ${s.blend.percent}%, ${beneath(ctx, i, p, q)})`;
       if (s.blend.ink !== undefined) ctx.mixedInk.set(mixed, s.blend.ink);
       return mixed;
     }
+    if (at !== undefined) return at;
     if (s.fill !== undefined) return s.fill;
   }
   return ctx.background;
@@ -673,6 +693,34 @@ function opaque(hex: string): string {
       .map(c => c + c)
       .join('')}`;
   return `#${h.slice(0, 6)}`;
+}
+
+/** A node's gradient over `box`, from `first`, the fill it draws without
+ *  one: its own `fill` as a solid colour, else its colour's soft tint. Its
+ *  line is in the coordinates of the shape's group, moved to the box,
+ *  unless `local` is false. */
+function nodeBlend(
+  ctx: Ctx,
+  style: NodeStyle,
+  first: string,
+  fill: Color | undefined,
+  color: Color,
+  box: NodeBoxDrawn | Rotated,
+  start: StopSpec = fill
+    ? { color: fill, tint: 'solid' }
+    : { color, tint: 'soft' },
+  local = true
+): Blend | undefined {
+  return blendOf(
+    ctx.theme,
+    ctx.node,
+    ctx.theme.node.color,
+    style,
+    first,
+    start,
+    box,
+    local
+  );
 }
 
 /**
@@ -706,7 +754,14 @@ function backdropSurfaces(
         percent: Math.round(a * 1000) / 10,
         ...(ink !== undefined && { ink }),
       };
-  } else body.fill = fill ? ctx.node.solid(fill) : ctx.node.soft(color);
+  } else {
+    body.fill = fill ? ctx.node.solid(fill) : ctx.node.soft(color);
+    const gradient = nodeBlend(ctx, style, body.fill, fill, color, box);
+    if (gradient) {
+      body.gradient = gradient;
+      if (box.angle) body.turn = box;
+    }
+  }
   const paint = def.outlinePaint ?? 'body';
   let outline: OutlinePolygon[] = [];
   const parts: string[] = [];
@@ -749,8 +804,20 @@ function stepTowards(a: Point, b: Point | undefined): Point {
 function labelBacking(ctx: Ctx, ground: string): string {
   const t = ctx.theme;
   return t.light.labelBackground || t.dark.labelBackground
-    ? 'var(--drawsmith-label-bg)'
+    ? 'var(--drawsmith-label-background)'
     : ground;
+}
+
+/** The backing an edge's own `labelFill` gives its labels over `ground`:
+ *  a palette colour as a node's solid fill is, a hex colour as given, and
+ *  a translucent one mixed over the ground, with the ink that reads on it
+ *  kept for the words as a translucent fill keeps it. */
+function ownBacking(ctx: Ctx, fill: Color, ground: string): string {
+  if (!isHexColor(fill) || alphaOf(fill) >= 1) return ctx.edge.solid(fill);
+  const mixed = `color-mix(in srgb, ${opaque(fill)} ${Math.round(alphaOf(fill) * 1000) / 10}%, ${ground})`;
+  const ink = inkOnFill(ctx.theme, fill)?.ink;
+  if (ink !== undefined) ctx.mixedInk.set(mixed, ink);
+  return mixed;
 }
 
 /** Text colours for a fill the document names, when no text colour is
@@ -787,6 +854,34 @@ function inkBehind(ctx: Ctx, backing: string, fallback: string): string {
   return key !== undefined && key in ctx.theme.light.palette
     ? (ctx.node.on(key as Color) ?? fallback)
     : fallback;
+}
+
+/** Whether `el` or anything inside it is filled with `paint`. */
+function paints(el: SceneElement, paint: string): boolean {
+  return el.type === 'g'
+    ? el.children.some(c => paints(c, paint))
+    : el.type === 'path' && el.fill === paint;
+}
+
+/** A frame's gradient over `box`, from `first`, the fill it draws without
+ *  one: its own `fill`, else its colour's `tint`. */
+function groupBlend(
+  ctx: Ctx,
+  style: GroupStyle,
+  first: string,
+  color: Color,
+  tint: 'soft' | 'faint',
+  box: Rect
+): Blend | undefined {
+  return blendOf(
+    ctx.theme,
+    ctx.frame,
+    ctx.theme.frame.color,
+    style,
+    first,
+    style.fill ? { color: style.fill, tint: 'solid' } : { color, tint },
+    box
+  );
 }
 
 /** A group title's colour: the author's, else the ink for a fill the
@@ -848,17 +943,41 @@ function frameItem(
   const fill = style.fill
     ? ctx.frame.solid(style.fill)
     : ctx.frame.faint(color);
+  // A header is the band at the top alone: what the frame holds stands
+  // on whatever is beneath it.
+  const drawn: Rect = style.header
+    ? {
+        x: box.x,
+        y: box.y,
+        w: box.w,
+        h: Math.min(box.h, headerDepth(text?.title, th.titleInset)),
+      }
+    : box;
+  const blend = groupBlend(ctx, style, fill, color, 'faint', drawn);
   const sw = style.strokeWidth ?? th.strokeWidth;
   const dash = outlineDash(ctx, style, th.dash, th.dot);
   const faded = atOpacity(style.opacity);
-  ctx.surfaces.push(fadedSurface(ctx, { rect: box, fill }, style.opacity));
+  ctx.surfaces.push(
+    fadedSurface(
+      ctx,
+      { rect: drawn, fill, ...(blend && { gradient: blend }) },
+      style.opacity
+    )
+  );
   grow(ctx.extent, box);
-  const shadow = cast(ctx, style.shadow, box);
+  const shadow = cast(ctx, style.shadow, drawn);
   const elements: SceneElement[] = [
+    ...(blend ? [blend.element] : []),
     {
       type: 'path',
-      d: rectPath(box.x, box.y, box.w, box.h, style.radius ?? th.radius),
-      fill,
+      d: rectPath(
+        drawn.x,
+        drawn.y,
+        drawn.w,
+        drawn.h,
+        style.radius ?? th.radius
+      ),
+      fill: blend ? blend.paint : fill,
       stroke: sw > 0 ? stroke : 'none',
       ...(sw > 0 && { strokeWidth: sw }),
       ...(sw > 0 && dash && { strokeDasharray: dash }),
@@ -898,9 +1017,10 @@ function frameItem(
        and let the edge through. */
     const pad = th.titlePad;
     const left = title.rtl ? x - title.w : x;
-    const backing = faded
-      ? behind(ctx, { x: left + title.w / 2, y: top + title.h / 2 })
-      : fill;
+    const backing =
+      faded || blend
+        ? behind(ctx, { x: left + title.w / 2, y: top + title.h / 2 })
+        : fill;
     const titleItem: SceneItem = {
       kind: 'group',
       id: group.id,
@@ -926,8 +1046,8 @@ function frameItem(
           /* On a faded fill the author named, the ink for that fill
              only while it still reads there, and the theme's ink below
              that: the frame's own colour was not chosen to read on it. */
-          faded && !style.textColor && style.fill
-            ? inkBehind(ctx, backing, INK)
+          (faded || blend) && !style.textColor && (style.fill || blend)
+            ? inkBehind(ctx, backing, blend ? blend.ink : INK)
             : titleColor(ctx, style, color),
           faded,
           textLook(ctx.frame, style)
@@ -958,6 +1078,41 @@ function frameItem(
   ];
 }
 
+/** A stack's rail (`GroupStyle.rail`): a line in the frame's colour, as
+ *  thick as a line, beneath the stack's members. */
+function railItem(ctx: Ctx, group: DiagramGroup, rail: Rail): SceneItem {
+  const style = group.style ?? {};
+  const color: Color = style.color ?? ctx.theme.frame.color;
+  const dash =
+    style.rail === 'dashed'
+      ? ctx.theme.edge.dash
+      : style.rail === 'dotted'
+        ? dotOf(ctx)
+        : undefined;
+  grow(ctx.extent, {
+    x: Math.min(rail.from.x, rail.to.x),
+    y: Math.min(rail.from.y, rail.to.y),
+    w: Math.abs(rail.to.x - rail.from.x),
+    h: Math.abs(rail.to.y - rail.from.y),
+  });
+  return {
+    kind: 'group',
+    id: group.id,
+    part: 'rail',
+    ...atOpacity(style.opacity),
+    elements: [
+      {
+        type: 'path',
+        d: `M${fmtPoint(rail.from.x, rail.from.y)}L${fmtPoint(rail.to.x, rail.to.y)}`,
+        fill: 'none',
+        stroke: ctx.frame.solid(color),
+        strokeWidth: ctx.theme.edge.strokeWidth,
+        ...(dash && { strokeDasharray: dash }),
+      },
+    ],
+  };
+}
+
 function collapsedItem(
   ctx: Ctx,
   group: DiagramGroup,
@@ -969,20 +1124,25 @@ function collapsedItem(
   const color: Color = style.color ?? th.color;
   const stroke = ctx.frame.solid(color);
   const fill = style.fill ? ctx.frame.solid(style.fill) : ctx.frame.soft(color);
+  const blend = groupBlend(ctx, style, fill, color, 'soft', box);
   const sw = style.strokeWidth ?? th.strokeWidth;
   const r = style.radius ?? th.radius;
   const dash = outlineDash(ctx, style);
   const outline = (dx: number) => ({
     type: 'path' as const,
     d: rectPath(box.x + dx, box.y + dx, box.w, box.h, r),
-    fill,
+    fill: blend ? blend.paint : fill,
     stroke: sw > 0 ? stroke : 'none',
     ...(sw > 0 && { strokeWidth: sw }),
     ...(sw > 0 && dash && { strokeDasharray: dash }),
   });
   /* A second card peeking out behind the box says it holds more. */
   const off = th.stackOffset;
-  const elements: SceneElement[] = [outline(off), outline(0)];
+  const elements: SceneElement[] = [
+    ...(blend ? [blend.element] : []),
+    outline(off),
+    outline(0),
+  ];
   const stack = { ...box, w: box.w + off, h: box.h + off };
   grow(ctx.extent, stack);
   const shadow = cast(ctx, style.shadow, stack);
@@ -994,7 +1154,7 @@ function collapsedItem(
         box.x + box.w / 2,
         box.y + (box.h - title.h) / 2,
         'middle',
-        titleColor(ctx, style, color),
+        blend && !style.textColor ? blend.ink : titleColor(ctx, style, color),
         undefined,
         textLook(ctx.frame, style)
       )
@@ -1068,7 +1228,8 @@ function edgeItems(
   edge: DiagramEdge,
   path: EdgePath,
   text: EdgeText | undefined,
-  nodeColor: (id: Id) => Color | undefined
+  nodeColor: (id: Id) => Color | undefined,
+  jumps: LineJumps | undefined
 ): SceneItem[] {
   const points = cleanPoints(path.points);
   if (points.length < 2) return [];
@@ -1138,7 +1299,12 @@ function edgeItems(
   const elements: SceneElement[] = [
     {
       type: 'path',
-      d: edgePathData(line, routing, corner),
+      d: edgePathData(
+        line,
+        routing,
+        corner,
+        jumps && (seg => jumps[seg] ?? '')
+      ),
       fill: 'none',
       stroke: color,
       strokeWidth: sw,
@@ -1234,8 +1400,14 @@ function labelItems(
     grow(ctx.extent, rect);
     const center = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
     const ground = behind(ctx, center);
-    const backing = th.labelBacking ? labelBacking(ctx, ground) : ground;
-    if (th.labelBacking)
+    const own = style.labelFill;
+    const backing =
+      own !== undefined
+        ? ownBacking(ctx, own, ground)
+        : th.labelBacking
+          ? labelBacking(ctx, ground)
+          : ground;
+    if (th.labelBacking || own !== undefined)
       labels.push({
         type: 'path',
         d: rectPath(
@@ -1423,22 +1595,34 @@ function nodeDrawing(
           style: { ...style, radius: ctx.theme.sequence.barRadius },
         }
       : node;
+  /* An actor is its person figure and its name, with no box. */
+  const fill =
+    actor || underline
+      ? 'none'
+      : style.fill
+        ? ctx.node.solid(style.fill)
+        : pill
+          ? stroke
+          : ctx.node.soft(color);
+  let blend = nodeBlend(
+    ctx,
+    style,
+    fill,
+    style.fill,
+    color,
+    box,
+    pill ? { color, tint: 'solid' } : undefined
+  );
   // A flipped node is drawn by its shape mirrored inside its box.
   const shape = shapeElements(mirroredShape(def, box), drawn, box, {
-    /* An actor is its person figure and its name, with no box. */
-    fill:
-      actor || underline
-        ? 'none'
-        : style.fill
-          ? ctx.node.solid(style.fill)
-          : pill
-            ? stroke
-            : ctx.node.soft(color),
+    fill: blend ? blend.paint : fill,
     stroke: sw > 0 && !actor && !underline ? stroke : 'none',
     strokeWidth: sw,
     textSize: th.shapeTextSize,
     ...(dash && { dash }),
   });
+  // A shape that fills nothing has no gradient, nor its words the ink.
+  if (blend && !paints(shape, blend.paint)) blend = undefined;
   const elements: SceneElement[] = [];
   grow(ctx.extent, box);
   let under: SceneItem | undefined;
@@ -1453,6 +1637,7 @@ function nodeDrawing(
         elements: stem,
       };
   }
+  if (blend) elements.push(blend.element);
   elements.push(shape);
   if (underline) {
     const y = round2(box.y + box.h);
@@ -1484,8 +1669,12 @@ function nodeDrawing(
     );
   else if (actor) elements.push(...actorMark(ctx, box, stroke, color));
   /* Text on an author's hex fill cannot follow the theme, because the fill
-     does not: it takes whichever fixed ink reads better on that fill. */
-  const fixed = fixedInk(ctx.node, ctx.theme, style.textColor, style.fill);
+     does not: it takes whichever fixed ink reads better on that fill. On
+     a gradient it takes the ink that reads on both its colours. */
+  const fixed =
+    blend && !style.textColor
+      ? blend
+      : fixedInk(ctx.node, ctx.theme, style.textColor, style.fill);
   const ink = style.textColor
     ? ctx.node.solid(style.textColor)
     : (fixed?.ink ?? (pill ? (ctx.node.on(color) ?? INK) : INK));
@@ -2017,14 +2206,30 @@ function fragmentDrawing(
     const fill = style.fill
       ? ctx.node.solid(style.fill)
       : ctx.node.faint(color);
-    ctx.surfaces.push(fadedSurface(ctx, { rect: box, fill }, style.opacity));
+    const blend = nodeBlend(
+      ctx,
+      style,
+      fill,
+      style.fill,
+      color,
+      box,
+      style.fill ? undefined : { color, tint: 'faint' },
+      false
+    );
+    ctx.surfaces.push(
+      fadedSurface(
+        ctx,
+        { rect: box, fill, ...(blend && { gradient: blend }) },
+        style.opacity
+      )
+    );
     const item: SceneItem = {
       kind: 'node',
       id: node.id,
       part: 'band',
       ...atOpacity(style.opacity),
       ...cast(ctx, style.shadow, box),
-      elements: [outline(fill)],
+      elements: blend ? [blend.element, outline(blend.paint)] : [outline(fill)],
     };
     return { item };
   }
@@ -2168,6 +2373,47 @@ export function buildSceneItems(
   );
 }
 
+/** The jumps of the lines of `doc` (as laid out) drawn among `shown`, the
+ *  same whichever of them a scene is built for; undefined when no line
+ *  jumps. */
+function jumpsIn(
+  doc: DiagramDoc,
+  shown: ReadonlySet<Id>,
+  paths: ReadonlyMap<Id, EdgePath>,
+  theme: Theme
+): Map<Id, LineJumps> | undefined {
+  if (!jumpsWanted(doc, theme)) return undefined;
+  return lineJumps(
+    doc,
+    doc.edges.filter(e => shown.has(e.id)),
+    paths,
+    theme
+  );
+}
+
+/**
+ * The line jumps `buildScene` draws for `doc` over `geometry`, by line:
+ * what an editor that redraws only what changed compares to find the
+ * lines whose jumps another line's move changed. Undefined when no line
+ * jumps.
+ * @internal
+ */
+export function sceneJumps(
+  doc: DiagramDoc,
+  geometry: Geometry,
+  options: BuildSceneOptions
+): Map<Id, LineJumps> | undefined {
+  const laid = laidOutAs(doc, options);
+  const theme = options.theme ?? DEFAULT_THEME;
+  if (!jumpsWanted(laid, theme)) return undefined;
+  return jumpsIn(
+    laid,
+    visibility(laid).edges,
+    new Map(geometry.edges.map(p => [p.id, p])),
+    theme
+  );
+}
+
 /** Whether drawing the elements `want` of `doc` needs what the canvas's
  *  regions and a mind map's look say: on a canvas laid out as a mind map,
  *  or when one of them is a group, lies in one, or is a line with an end
@@ -2226,7 +2472,7 @@ function draw(
     theme,
     // The theme's corners reach the outlines here; a host hands layout and
     // routing the same `withCorners` registry, so all of them agree.
-    shapes: withCorners(options.shapes, theme.node.radii),
+    shapes: withCorners(registryOf(options.shapes), theme.node.radii),
     node: colors(theme, theme.node.color),
     edge: colors(theme, theme.node.color),
     frame: colors(theme, theme.frame.color),
@@ -2280,6 +2526,17 @@ function draw(
   }
   const bottomOf = (id: Id): number => regionBottom.get(id) ?? bottom;
 
+  const rails = railsOf({
+    doc,
+    boxes: new Map<Id, Rect>([...nodeBoxes, ...groupBoxes]),
+    frames: vis.frames,
+    titles: new Map(
+      measured.groups.flatMap(t =>
+        t.title && vis.frames.has(t.id) ? [[t.id, t.title] as const] : []
+      )
+    ),
+    titleInset: theme.frame.titleInset,
+  });
   const items: SceneItem[] = [];
   const titles: SceneItem[] = [];
   const done = new Set<Id>();
@@ -2300,15 +2557,23 @@ function draw(
       continue;
     }
     const g = b.group;
+    if (done.has(g.id)) continue;
     const box = groupBoxes.get(g.id);
-    if (!box || done.has(g.id)) continue;
-    done.add(g.id);
-    if (vis.frames.has(g.id)) {
-      const [frame, title] = frameItem(ctx, g, box, groupTexts.get(g.id));
-      items.push(frame);
-      if (title) titles.push(title);
-    } else if (vis.collapsed.has(g.id))
-      items.push(collapsedItem(ctx, g, box, groupTexts.get(g.id)));
+    if (box) {
+      done.add(g.id);
+      if (vis.frames.has(g.id)) {
+        const [frame, title] = frameItem(ctx, g, box, groupTexts.get(g.id));
+        items.push(frame);
+        if (title) titles.push(title);
+      } else if (vis.collapsed.has(g.id))
+        items.push(collapsedItem(ctx, g, box, groupTexts.get(g.id)));
+    }
+    // A group not drawn has no box and may still have a rail.
+    const rail = rails.get(g.id);
+    if (rail && !vis.collapsed.has(g.id)) {
+      done.add(g.id);
+      items.push(railItem(ctx, g, rail));
+    }
   }
 
   /* Nodes are drawn before edges are built, so a message label's backing
@@ -2347,6 +2612,7 @@ function draw(
 
   const edgeLines: SceneItem[] = [];
   const edgeLabels: SceneItem[] = [];
+  const jumps = jumpsIn(doc, vis.edges, edgePaths, theme);
   for (const e of doc.edges) {
     const path = edgePaths.get(e.id);
     if (!path || !vis.edges.has(e.id) || done.has(e.id)) continue;
@@ -2359,7 +2625,8 @@ function draw(
       edgeTexts.get(e.id),
       id =>
         nodesById.get(id)?.style?.color ??
-        (nodesById.has(id) ? theme.node.color : undefined)
+        (nodesById.has(id) ? theme.node.color : undefined),
+      jumps?.get(e.id)
     );
     if (line) edgeLines.push(line);
     if (label) edgeLabels.push(label);

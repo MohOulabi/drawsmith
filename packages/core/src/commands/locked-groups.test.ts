@@ -20,7 +20,7 @@ import {
   paste,
   patch,
   relabel,
-  renameGroup,
+  relabelGroup,
   reorderByOne,
   reorderElement,
   resize,
@@ -471,7 +471,7 @@ describe('the words of a locked element', () => {
       ],
     });
     const ops = (id: string) =>
-      renameGroup(contextFor(d, {}), { id, label: 'New' }).ops;
+      relabelGroup(contextFor(d, {}), { id, label: 'New' }).ops;
     expect(ops('g')).toEqual([]);
     expect(ops('h')).toEqual([]);
     expect(ops('k').length).toBeGreaterThan(0);

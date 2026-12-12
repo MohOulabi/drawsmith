@@ -19,7 +19,7 @@ save('diagram.drawio', result.text);
 
 `toDrawio(doc, options)` answers with a promise, because the document is laid out first, as a picture of it is. It never throws and never rejects. The same document always gives the same text, byte for byte, so a file kept in a repository changes only when the diagram does.
 
-It takes the options every drawing takes (`theme`, `fontSet`, `icons`, `shapes`, `layouts`, `defaultLayout`, `nodeSize`, `stackLeaves`) and `measurer`, with the meanings they have for `renderDiagram` ([Draw on the server](/docs/guides/server)). Give the same ones you draw with, and the file holds the places your picture has.
+It takes the options every drawing takes (`theme`, `fontSet`, `icons`, `shapes`, `layouts`, `defaultLayout`, `nodeSize`, `stackLeavesOver`) and `measurer`, with the meanings they have for `renderDiagram` ([Draw on the server](/docs/guides/server)). Give the same ones you draw with, and the file holds the places your picture has.
 
 | Option | Meaning |
 | --- | --- |
@@ -119,7 +119,7 @@ A rectangle with a corner radius is written as a rounded rectangle with that rad
 
 **Icons.** A node of the `icon` shape whose icon is the actor, or has none, is draw.io's actor figure with its name under it. A node of the `icon` shape whose glyph the document carries, or the `icons` you give hold, is written as a picture of that glyph. An icon draw.io cannot draw, and an icon inside another shape, are left out with a `dropped` warning.
 
-**Style.** Fill, outline colour and width, no outline, a transparent fill, text colour, font size, bold, font family, alignment, inset, corner radius, opacity and shadow. Colours are written as hex, and a colour's own opacity as draw.io's opacity for that part. With `themeColors`, on unless you turn it off, every colour the document leaves to the theme is written as the picture draws it, so a node with no colour of its own is written with the theme's tint, outline and ink. A palette colour is written as the theme's light colour, with one `approximate` warning, because a draw.io file has no theme. The font keys `serif` and `mono` are written as Times New Roman and Courier New, and `sans` and `rounded` as draw.io's own font, with one `approximate` warning. A weight of 600 or more is bold, and one below it regular. A named shadow is draw.io's one shadow. A node's inset is draw.io's `spacing`, and an inset given side by side is written over a `spacing` of 0, each side the document leaves out at the theme's inset. A dashed outline on a node or a frame is `dashed=1` with the theme's dash as its `dashPattern`, and so is a frame the theme draws dashed. A dotted outline or line is `dashed=1` with a `dashPattern` of `1 2`, which reads back as dotted. A frame's padding is in the places written, so it gives no warning.
+**Style.** Fill, outline colour and width, no outline, a transparent fill, text colour, font size, bold, font family, alignment, inset, corner radius, opacity and shadow. Colours are written as hex, and a colour's own opacity as draw.io's opacity for that part. With `themeColors`, on unless you turn it off, every colour the document leaves to the theme is written as the picture draws it, so a node with no colour of its own is written with the theme's tint, outline and ink. A palette colour is written as the theme's light colour, with one `approximate` warning, because a draw.io file has no theme. The font keys `serif` and `mono` are written as Times New Roman and Courier New, and `sans` and `rounded` as draw.io's own font, with one `approximate` warning. A weight of 600 or more is bold, and one below it regular. A named shadow is draw.io's one shadow. A node's inset is draw.io's `spacing`, and an inset given side by side is written over a `spacing` of 0, each side the document leaves out at the theme's inset. A dashed outline on a node or a frame is `dashed=1` with the theme's dash as its `dashPattern`, and so is a frame the theme draws dashed. A dotted outline or line is `dashed=1` with a `dashPattern` of `1 2`, which reads back as dotted. A fill that fades into a second colour is `gradientColor`, with `gradientDirection` `north`, `east` or `west` for a gradient that reaches the top, the right or the left, and none for the bottom, draw.io's own default. draw.io has one opacity for the fill and its second colour, so a second colour whose opacity differs from the fill's is written at the fill's, with one `approximate` warning. A line's `labelFill` is `labelBackgroundColor` on the line and on each of its end labels. draw.io has no opacity for it, so a translucent one is written solid, with one `approximate` warning. A frame's padding is in the places written, so it gives no warning.
 
 **Labels.** Every label is written as draw.io's HTML label, so it wraps in its box as in draw.io's own diagrams. Every character comes back, line breaks and the characters HTML uses included. draw.io shows a run of spaces as one and trims each line, and the reader reads it so, which one `not-reimported` warning says when a label has such spaces.
 
@@ -145,11 +145,19 @@ A rectangle with a corner radius is written as a rounded rectangle with that rad
 
 The routing is `orthogonalEdgeStyle` for `orthogonal`, `edgeStyle=none` for `straight` and `curved=1` for `curved`, each what the reader reads back.
 
+A line that jumps the lines drawn before it, by its own `style.jumps` or by the theme's `edge.jumps`, is written with draw.io's `jumpStyle` and with the theme's `edge.jumpSize` as its `jumpSize`. A curved line and a sequence diagram's message draw no jumps, so none is written for them.
+
+| Jumps | Written as | Fit |
+| --- | --- | --- |
+| `arc` | `jumpStyle=arc` | exact |
+| `gap` | `jumpStyle=gap` | exact |
+| `none` | no `jumpStyle` | exact |
+
 **Frames and groups.** A frame is a draw.io container holding its members, with its title at its top left. A group that is not drawn is draw.io's `group`, which holds its members and draws nothing. A collapsed frame is a collapsed container. A stack or a region is written as it is laid out, its members where its rule placed them, with its rule left out.
 
 **Hidden and locked.** A hidden node or line is a hidden cell (`visible="0"`). A locked element is `locked=1`.
 
-**Links.** A node's link is the `link` of a `UserObject` round its cell, as draw.io writes one.
+**Links.** A node's link is the `link` of a `UserObject` round its cell, as draw.io writes one. A link on some words of a label is an `<a href>` round them in the label's HTML, a link to another page of the file written as draw.io's link to that page. A node with no link of its own whose words hold one link reads back with that link as the node's.
 
 **The page.** A document is one page, named Page-1, with the document's background. A file gives one page for each of its pages, each with its own document's background. The file never says where a document was read from.
 
@@ -167,6 +175,7 @@ A field whose whole effect is already in the places written gives no warning: th
 | An arrowhead draw.io does not have (`lollipop`) | Written as the nearest it has | `approximate` |
 | A palette colour following the theme | Written as the theme's light colour | `approximate` |
 | A font key, a weight between regular and bold, a named shadow | Written as the nearest draw.io has | `approximate` |
+| A translucent `labelFill` on a line | Written solid | `approximate` |
 | A stereotype | Written as the first line of the title | `approximate` |
 | A line's end at a shape's named point | Written at its place, without the name | `approximate` |
 | Your own shapes | Written as their stand-in | `stand-in` |
@@ -177,7 +186,7 @@ A field whose whole effect is already in the places written gives no warning: th
 
 ## Reading it back
 
-`fromDrawio(toDrawio(doc).text)` gives the document back, and `fromDrawioFile(toDrawio(file).text)` gives each page back with its id, its name and its links, every node placed, but for what a warning names. A file written with `themeColors` on reads back with the picture's colours stated on every element, as hex, where the document left them to the theme. Write with `themeColors: false` to read back only the colours the document said. The reader adds what draw.io says and the document did not: each node's place and size, each frame's bounds, each line's bends as `waypoints` and its fixed ends as `fromPort`, `fromAt`, `toPort` and `toAt`. Some of what the writer writes the reader reads as the nearest thing, and says so: a lifeline reads back as a rectangle, and the ends of a message on it are left to the router, each with the reader's own warning. A node's inset, an element's opacity, a dashed outline and a shadow read back as they were written, a shadow as the reader's one shadow, `low`. A frame's corner radius is written for draw.io and not read back.
+`fromDrawio(toDrawio(doc).text)` gives the document back, and `fromDrawioFile(toDrawio(file).text)` gives each page back with its id, its name and its links, every node placed, but for what a warning names. A file written with `themeColors` on reads back with the picture's colours stated on every element, as hex, where the document left them to the theme. Write with `themeColors: false` to read back only the colours the document said. The reader adds what draw.io says and the document did not: each node's place and size, each frame's bounds, each line's bends as `waypoints` and its fixed ends as `fromPort`, `fromAt`, `toPort` and `toAt`. Some of what the writer writes the reader reads as the nearest thing, and says so: a lifeline reads back as a rectangle, and the ends of a message on it are left to the router, each with the reader's own warning. A node's inset, an element's opacity, a dashed outline, a line's label background and a shadow read back as they were written, a shadow as the reader's one shadow, `low`. A frame's corner radius is written for draw.io and not read back.
 
 ## Warning codes
 
@@ -192,5 +201,5 @@ A field whose whole effect is already in the places written gives no warning: th
 ## What it does not do
 
 - It does not write compressed files, which draw.io opens as well as plain ones.
-- It does not write draw.io's rich text, gradients, sketched look or layers.
+- It does not write draw.io's rich text, sketched look or layers.
 - It does not keep your shapes' own outlines or named points: each is its stand-in.

@@ -1,5 +1,5 @@
 // What the editor draws over the diagram, drawn with React: the overlay
-// laid out by `layOutOverlay` (`@drawsmith/dom/looks`), whose records are
+// laid out by `layOutOverlay` (`@drawsmith/dom/overlay`), whose records are
 // the library's look of every item, each record an element of its tag
 // with its keys as props. A page with no framework draws the same records
 // with `drawOverlays`, so both write the same markup.
@@ -19,7 +19,7 @@ import {
   type OverlayRecord,
   type OverlayTspan,
   sameRecord,
-} from '@drawsmith/dom/looks';
+} from '@drawsmith/dom/overlay';
 import {
   createElement,
   Fragment,

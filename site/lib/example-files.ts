@@ -19,10 +19,25 @@ export interface ExampleFile {
   standIn?: string;
 }
 
+/** The app an example's files are for: a React app made with Vite, the
+ *  default, the same app's files for Next.js or for TanStack Start, the
+ *  server files the app calls, or a page made with Vite and no framework
+ *  (`plain`). */
+export type ExampleHost = 'vite' | 'next' | 'tanstack' | 'server' | 'plain';
+
 /** The part of an example entry that says which files it has. */
 export interface ExampleFiles {
   folder?: boolean;
+  /** The example whose folder holds these files, for a second entry of
+   *  one folder: the Next.js files beside a Vite app's. */
+  in?: string;
   files: readonly (string | ExampleFile)[];
+}
+
+/** The folder under `site/examples` that holds an entry's files: its own,
+ *  or the one its `in` names. */
+export function folderOf(name: string, entry: ExampleFiles): string {
+  return entry.in ?? name;
 }
 
 /** An entry's files as `ExampleFile`s, in the order its tabs show them:
@@ -39,5 +54,5 @@ export function diskPath(
   entry: ExampleFiles,
   file: string
 ): string {
-  return entry.folder ? `${name}/${file}` : file;
+  return entry.folder ? `${folderOf(name, entry)}/${file}` : file;
 }

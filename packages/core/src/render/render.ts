@@ -5,26 +5,19 @@
 
 import { coerceDoc } from '../coerce';
 import { type DiagramDescription, describeDoc } from '../describe';
-import { fontSetMeasurer, fontSetTheme } from '../font-set';
+import { fontSetMeasurer } from '../font-set';
 import type { Geometry } from '../geometry';
 import { type EdgeRoutes, layoutDoc } from '../layout';
 import { fromMermaid } from '../mermaid';
 import type { DiagramDoc, Direction } from '../model';
 import { registriesOf } from '../parts';
 import { withCorners } from '../shapes';
-import {
-  buildScene,
-  DEFAULT_THEME,
-  markScene,
-  measure,
-  renderSvg,
-  type Scene,
-  type ShowingOptions,
-  type Theme,
-} from '../svg';
+import { buildScene, markScene, measure, renderSvg, type Scene } from '../svg';
+import type { ShowingOptions } from '../svg/drawing-options';
 import { createTableMeasurer } from '../text';
 import { DEFAULT_FACES } from '../text/faces/default';
 import type { TextMeasurer } from '../text/interface';
+import { DEFAULT_THEME, fontSetTheme, type Theme } from '../theme';
 
 /** What `renderDiagram` draws. */
 export type RenderInput = string | DiagramDoc | Record<string, unknown>;
@@ -78,8 +71,9 @@ export interface RenderWarning {
   code: string;
   /** A sentence for people and models. Not stable. */
   message: string;
-  /** For Mermaid: `info` when nothing drawn changes. */
-  severity?: 'warning' | 'info';
+  /** `warning` when something is lost or guessed; `info` when nothing
+   *  drawn changes. The step's own severity. */
+  severity: 'warning' | 'info';
   /** For Mermaid: where in the text, counted from 1. */
   line?: number;
   column?: number;
@@ -278,6 +272,7 @@ async function prepare(
     warnings.push({
       from: 'document',
       code: n.code,
+      severity: n.severity,
       message: n.message,
       path: n.path,
     });
@@ -319,14 +314,15 @@ async function prepare(
     ...(options.defaultLayout ? { defaultLayout: options.defaultLayout } : {}),
     ...(options.kinds ? { kinds: options.kinds } : {}),
     ...(options.routes ? { routes: options.routes } : {}),
-    ...(options.stackLeaves !== undefined
-      ? { stackLeaves: options.stackLeaves }
+    ...(options.stackLeavesOver !== undefined
+      ? { stackLeavesOver: options.stackLeavesOver }
       : {}),
   });
   for (const n of [...measured.notes, ...laid.notes])
     warnings.push({
       from: 'layout',
       code: n.code,
+      severity: n.severity,
       message: n.message,
       ...(n.id !== undefined ? { id: n.id } : {}),
     });

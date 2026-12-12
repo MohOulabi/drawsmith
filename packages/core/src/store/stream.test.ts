@@ -335,6 +335,38 @@ describe('layout writes (R3, R4)', () => {
     expect(get('r')).toBeUndefined();
   });
 
+  it('the place of a written box an undo put back goes into the writing, though no batch touched it since', () => {
+    const { store, get, ids, names } = open();
+    const unplaced = (id: Id): Op => ({
+      op: 'add',
+      node: { id, label: id.toUpperCase() },
+    });
+    const w = write(store, [unplaced('b')]);
+    store.apply([{ op: 'remove', id: 'b' }]);
+    expect(w.apply([unplaced('c')]).ok).toBe(true);
+    // The editor places c; then the person takes back deleting b.
+    store.apply([set('c', { x: 300, y: 0 })], {
+      ifVersion: store.getState().version,
+      merge: true,
+      source: 'layout',
+    });
+    expect(store.undo()).toBe(true);
+    expect(get('b')).toMatchObject({ id: 'b' });
+    expect(get('b')?.x).toBeUndefined();
+    const out = store.apply([set('b', { x: 100, y: 0 })], {
+      ifVersion: store.getState().version,
+      merge: true,
+      source: 'layout',
+    });
+    expect(out.ok).toBe(true);
+    expect(names()).toEqual(['writing']);
+    // The writing goes on to move b, which is its own box with its place.
+    expect(w.apply([set('b', { x: 110 })]).ok).toBe(true);
+    w.end();
+    expect(store.undo()).toBe(true);
+    expect(ids()).toEqual([]);
+  });
+
   it('during an open gesture the writing part is not absorbed, and cancel leaves it', () => {
     const { store, get } = open({
       version: 1,

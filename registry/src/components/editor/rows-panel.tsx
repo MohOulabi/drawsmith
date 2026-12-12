@@ -5,7 +5,8 @@
 // buttons to move, delete and add rows and parts. It is built on
 // `useRows` alone, so a host can build the same panel.
 
-import { type Member, readMember, writeMember } from '@drawsmith/core/svg';
+import type { Member } from '@drawsmith/core';
+import { readMember, writeMember } from '@drawsmith/core/document';
 import {
   type RowsCompartment,
   type RowTarget,
