@@ -7,8 +7,10 @@ import './global.css';
 import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import type { ReactNode } from 'react';
+import { Analytics } from '~/components/analytics';
 import { Document } from '~/components/document';
 import { Providers } from '~/components/providers';
+import { StructuredData } from '~/components/structured-data';
 import { SITE } from '~/lib/site';
 
 /* The text face for Latin letters, the same file the stylesheet above
@@ -27,6 +29,21 @@ export const metadata: Metadata = {
   title: { default: SITE.name, template: `%s · ${SITE.name}` },
   description: SITE.description,
   applicationName: SITE.name,
+  keywords: [
+    'diagram library',
+    'SVG diagrams',
+    'React diagrams',
+    'Mermaid',
+    'PlantUML',
+    'draw.io',
+    'flowchart',
+    'sequence diagram',
+    'diagram editor',
+    'diagrams for AI',
+  ],
+  authors: [{ name: 'Mohammed AlOulabi', url: SITE.repository }],
+  creator: 'Mohammed AlOulabi',
+  category: 'technology',
   alternates: { canonical: '/' },
   openGraph: {
     type: 'website',
@@ -38,7 +55,16 @@ export const metadata: Metadata = {
     images: [{ url: '/og/home.png', width: 1200, height: 630 }],
   },
   twitter: { card: 'summary_large_image', images: ['/og/home.png'] },
-  robots: { index: true, follow: true },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-image-preview': 'large',
+      'max-snippet': -1,
+    },
+  },
 };
 
 export const viewport: Viewport = {
@@ -54,7 +80,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <Document className={textFace.variable}>
+      <StructuredData />
       <Providers>{children}</Providers>
+      <Analytics />
     </Document>
   );
 }

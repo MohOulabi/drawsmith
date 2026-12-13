@@ -6,30 +6,6 @@
   "buildCommand": "export PATH=\"$(npm prefix -g)/bin:$PATH\" && bun --version && cd .. && bun run build && cd site && bun run build",
   "outputDirectory": "out",
   "ignoreCommand": "[ \"$VERCEL_GIT_COMMIT_REF\" != \"main\" ]",
-  "rewrites": [
-    {
-      "source": "/docs",
-      "has": [
-        {
-          "type": "header",
-          "key": "accept",
-          "value": "(.*)text/markdown(.*)"
-        }
-      ],
-      "destination": "/docs.md"
-    },
-    {
-      "source": "/docs/:path([^.]*)",
-      "has": [
-        {
-          "type": "header",
-          "key": "accept",
-          "value": "(.*)text/markdown(.*)"
-        }
-      ],
-      "destination": "/docs/:path.md"
-    }
-  ],
   "headers": [
     {
       "source": "/docs",
@@ -61,6 +37,32 @@
           "value": "Accept"
         }
       ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/docs",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": "(.*)text/markdown(.*)"
+        }
+      ],
+      "destination": "/docs.md",
+      "permanent": false
+    },
+    {
+      "source": "/docs/:path([^.]*)",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": "(.*)text/markdown(.*)"
+        }
+      ],
+      "destination": "/docs/:path.md",
+      "permanent": false
     }
   ]
 }
