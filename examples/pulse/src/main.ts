@@ -16,15 +16,13 @@ const page = name ?? 'branches';
 document.body.dataset.page = page;
 const look = params.get('look');
 if (look) document.body.dataset.look = look;
-for (const link of document.querySelectorAll<HTMLAnchorElement>('nav a')) {
-  const address = new URL(link.href);
-  if (address.searchParams.get('demo') === page) {
-    link.setAttribute('aria-current', 'page');
-    document.title = `${link.textContent} · Pulse · Drawsmith`;
-  }
-  if (look) address.searchParams.set('look', look);
-  link.href = address.href;
-}
+const titles = {
+  branches: 'Branches',
+  sequencer: 'Sequencer',
+  metro: 'Metro',
+  milestones: 'Milestones',
+};
+document.title = `${titles[page]} · Pulse · Drawsmith`;
 const zoom = document.querySelector<HTMLButtonElement>('#zoom');
 const drawing = document.querySelector('#drawing');
 if (zoom && drawing)
