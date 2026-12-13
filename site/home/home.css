@@ -406,6 +406,7 @@
   .editor-box,
   .theme-stage,
   .kind-big,
+  .bring-stage,
   .rtl-stage,
   .files-stage,
   .render-picture {
@@ -466,12 +467,14 @@
     border-top: var(--lw-stroke-hair) solid var(--lw-rule);
     color: var(--lw-ink-soft);
   }
-  .headless a {
+  .headless a,
+  .bring-read a {
     color: var(--lw-ink);
     font-weight: 600;
     text-underline-offset: 3px;
   }
-  .headless a:hover {
+  .headless a:hover,
+  .bring-read a:hover {
     color: var(--lw-hand-ink);
   }
   .step-show {
@@ -496,6 +499,7 @@
     margin-inline: auto;
   }
   .render figcaption,
+  .bring-show figcaption,
   .files-show figcaption {
     font-size: var(--lw-type-meta);
     color: var(--lw-ink-soft);
@@ -683,6 +687,46 @@
   .kind-source [role='tabpanel'] {
     max-height: clamp(300px, 30vw, 440px);
     overflow: auto;
+  }
+
+  /* --------------------------------------------------------------- bring */
+  /* A source and its drawing side by side, the source first: on a phone
+     the source sits above the drawing. */
+  .bring-pane {
+    display: grid;
+    gap: 16px 24px;
+  }
+  @media (min-width: 1040px) {
+    .bring-pane {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-items: start;
+    }
+  }
+  /* A file is shown with its lines whole, scrolling inside the pane. */
+  .bring-code {
+    max-height: clamp(300px, 30vw, 440px);
+    overflow: auto;
+    font-size: 0.75rem;
+    white-space: pre;
+    overflow-wrap: normal;
+  }
+  .bring-show {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    margin: 0;
+  }
+  .bring-stage {
+    height: clamp(300px, 30vw, 440px);
+  }
+  .bring-diagram {
+    width: 100%;
+    height: 100%;
+  }
+  .bring-read {
+    margin-top: 24px;
+    color: var(--lw-ink-soft);
   }
 
   /* ----------------------------------------------------------------- rtl */
@@ -1201,6 +1245,7 @@
   }
   .viewer .still-art,
   .kind-big .still-art,
+  .bring-stage .still-art,
   .rtl-stage .still-art,
   .files-stage .still-art,
   .theme-stage .still-art,

@@ -16,7 +16,15 @@ import { COPY, type Copy, type Lang } from './copy';
 import { LINKS, WEIGHT_KB } from './facts';
 import { frameWords } from './frame-words';
 import { type CodeLines, tokenCss } from './highlight';
-import { Files, Kinds, Ladder, RightToLeft, Section, Themes } from './sections';
+import {
+  Bring,
+  Files,
+  Kinds,
+  Ladder,
+  RightToLeft,
+  Section,
+  Themes,
+} from './sections';
 import { Stage } from './stage';
 import { Workflow } from './workflow';
 
@@ -197,11 +205,10 @@ function Facts({ t, install }: { t: Copy; install: React.ReactNode }) {
 
 /**
  * The home page in one language: what Drawsmith is and how to get it, a
- * model's reply drawn as it arrives and then edited, the three ways to use
  * model's reply drawn as it arrives and then edited, what makes it fit a
  * model's writing, the three ways to use it, themes, whole apps built on
- * it, the kinds of diagram, a small workflow, Arabic, export, and the
- * facts. Every word and a still picture of every
+ * it, the kinds of diagram, the formats it reads, a small workflow,
+ * Arabic, export, and the facts. Every word and a still picture of every
  * diagram are in the HTML; the live parts take over in the browser.
  */
 export async function HomePage({ lang }: { lang: Lang }) {
@@ -266,6 +273,7 @@ export async function HomePage({ lang }: { lang: Lang }) {
         />
         <Apps t={t} />
         <Kinds lang={lang} kinds={built.kinds} />
+        <Bring lang={lang} bring={built.bring} />
         <Workflow
           lang={lang}
           still={built.flow.still}

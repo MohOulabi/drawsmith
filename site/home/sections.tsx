@@ -16,7 +16,7 @@ import { PlusIcon } from '@/components/icons/plus';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import type { CodePair, HomeBuilt, ShownBuilt } from './built';
+import type { BringBuilt, CodePair, HomeBuilt, ShownBuilt } from './built';
 import { Code, Words } from './code';
 import { COPY, type Lang } from './copy';
 import { LINKS, WEIGHT_KB } from './facts';
@@ -24,6 +24,8 @@ import type { CodeLines } from './highlight';
 import { paint } from './paint';
 import { useHeroDoc, useModule, useNarrow, useNear } from './shared';
 import {
+  BRING_FORMATS,
+  type BringFormat,
   correctedMermaid,
   DELIVERY_COLOURS,
   KINDS,
@@ -551,6 +553,68 @@ export function Kinds({
           </div>
         </div>
       </div>
+    </Section>
+  );
+}
+
+/* -------------------------------------------------------------- bring */
+
+/**
+ * One small flow in every format the engine reads, as tabs: each the
+ * source as a person has it, and beside it what that format's reader
+ * makes of it, drawn when the site was built. Every pane is in the page
+ * from the start, so with scripts off all four show.
+ */
+export function Bring({
+  lang,
+  bring,
+}: {
+  lang: Lang;
+  bring: Record<BringFormat, BringBuilt>;
+}): React.JSX.Element {
+  const t = COPY[lang];
+  return (
+    <Section id='bring' title={t.bring.title} body={t.bring.body}>
+      <Tabs
+        defaultValue='mermaid'
+        className='formats bring'
+        dir={lang === 'ar' ? 'rtl' : 'ltr'}
+      >
+        <TabsList aria-label={t.bring.choose} className='formats-tabs'>
+          {BRING_FORMATS.map(f => (
+            <TabsTrigger key={f} value={f} data-bring={f}>
+              {t.bring.tabs[f]}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {BRING_FORMATS.map(f => (
+          <TabsContent key={f} value={f} className='bring-pane' forceMount>
+            <Code
+              lines={bring[f].code}
+              label={t.bring.tabs[f]}
+              scrolls
+              className='bring-code'
+            />
+            <figure className='bring-show'>
+              <div className='bring-stage'>
+                <Still svg={bring[f].still} className='bring-diagram' />
+              </div>
+              <figcaption>
+                <Words text={t.bring.captions[f]} />
+              </figcaption>
+            </figure>
+          </TabsContent>
+        ))}
+      </Tabs>
+      <p className='bring-read'>
+        {t.bring.read}{' '}
+        {(['mermaid', 'plantuml', 'drawio'] as const).map((f, i) => (
+          <React.Fragment key={f}>
+            {i > 0 ? ', ' : null}
+            <Link href={LINKS[f]}>{t.bring.pages[f]}</Link>
+          </React.Fragment>
+        ))}
+      </p>
     </Section>
   );
 }

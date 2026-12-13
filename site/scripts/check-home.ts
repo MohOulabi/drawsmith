@@ -452,6 +452,7 @@ export async function checkHomeLive(c: LiveContext): Promise<void> {
       t.ladder.edit.title,
       t.themes.title,
       t.kinds.title,
+      t.bring.title,
       t.flow.title,
       t.rtl.title,
       t.proof.title,

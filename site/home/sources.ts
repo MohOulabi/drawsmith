@@ -474,3 +474,102 @@ export const EDITOR_COLOURS: Readonly<Record<string, PaletteKey>> = {
   release: 'rose',
   email: 'rose',
 };
+
+/** The formats the "bring your diagrams" section shows, in tab order. */
+export const BRING_FORMATS = ['mermaid', 'plantuml', 'drawio', 'json'] as const;
+
+/** One of those formats. */
+export type BringFormat = (typeof BRING_FORMATS)[number];
+
+/** One small order flow written in each format the engine reads, each
+ *  drawn by that format's own reader. The labels are English on both
+ *  pages, since a source is shown as a person would have it on disk. */
+export const ORDER_FLOW: Record<BringFormat, string> = {
+  mermaid: `flowchart TD
+  placed([Order placed]) --> stock{In stock?}
+  stock -->|yes| pack[Pack the parcel]
+  stock -->|no| refund[Refund the card]
+  pack --> ship([Ship it])`,
+  plantuml: `@startuml
+start
+:Order placed;
+if (In stock?) then (yes)
+  :Pack the parcel;
+  :Ship it;
+else (no)
+  :Refund the card;
+endif
+stop
+@enduml`,
+  drawio: `<mxfile>
+  <diagram name="Order">
+    <mxGraphModel>
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="placed" value="Order placed" style="rounded=1;arcSize=50;" vertex="1" parent="1">
+          <mxGeometry x="100" y="0" width="140" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="stock" value="In stock?" style="rhombus;" vertex="1" parent="1">
+          <mxGeometry x="110" y="80" width="120" height="80" as="geometry"/>
+        </mxCell>
+        <mxCell id="pack" value="Pack the parcel" style="rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="0" y="200" width="140" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="refund" value="Refund the card" style="rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="200" y="200" width="140" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="ship" value="Ship it" style="rounded=1;arcSize=50;" vertex="1" parent="1">
+          <mxGeometry x="0" y="290" width="140" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="e1" edge="1" source="placed" target="stock" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e2" value="yes" edge="1" source="stock" target="pack" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e3" value="no" edge="1" source="stock" target="refund" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e4" edge="1" source="pack" target="ship" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>`,
+  json: `{
+  "version": 1,
+  "kind": "flowchart",
+  "direction": "TB",
+  "nodes": [
+    { "id": "placed", "label": "Order placed", "shape": "stadium" },
+    { "id": "stock", "label": "In stock?", "shape": "diamond" },
+    { "id": "pack", "label": "Pack the parcel" },
+    { "id": "refund", "label": "Refund the card" },
+    { "id": "ship", "label": "Ship it", "shape": "stadium" }
+  ],
+  "edges": [
+    { "id": "e1", "from": "placed", "to": "stock" },
+    { "id": "e2", "from": "stock", "to": "pack", "label": "yes" },
+    { "id": "e3", "from": "stock", "to": "refund", "label": "no" },
+    { "id": "e4", "from": "pack", "to": "ship" }
+  ]
+}`,
+};
+
+/** The pigments of the order flow, by the ids each reader gives: the
+ *  PlantUML reader numbers what PlantUML leaves unnamed, in source order,
+ *  after the start dot. */
+export const ORDER_COLOURS: Readonly<Record<string, PaletteKey>> = {
+  placed: 'sky',
+  stock: 'amber',
+  pack: 'teal',
+  refund: 'rose',
+  ship: 'sky',
+  'node:1': 'sky',
+  'node:2': 'amber',
+  'node:3': 'teal',
+  'node:4': 'sky',
+  'node:5': 'rose',
+};

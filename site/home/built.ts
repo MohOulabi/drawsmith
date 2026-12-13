@@ -7,7 +7,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DiagramDoc, ShapeDefinition } from '@drawsmith/core';
+import { fromDrawio } from '@drawsmith/core/drawio';
 import { fromMermaid } from '@drawsmith/core/mermaid';
+import { fromPlantUML } from '@drawsmith/core/plantuml';
 import { renderDiagram } from '@drawsmith/core/render';
 import type { SceneTransform } from '@drawsmith/core/svg';
 import { LINEWEIGHT_THEME } from '@/lib/lineweight-theme';
@@ -22,12 +24,16 @@ import {
 } from './highlight';
 import { paint } from './paint';
 import {
+  BRING_FORMATS,
+  type BringFormat,
   checkoutDoc,
   correctedMermaid,
   DELIVERY,
   DELIVERY_COLOURS,
   KINDS,
   type Kind,
+  ORDER_COLOURS,
+  ORDER_FLOW,
   REPLY,
   REPLY_COLOURS,
   replyFor,
@@ -56,6 +62,21 @@ export interface ShownBuilt extends FormatsBuilt {
   still: string;
 }
 
+/** One source of the order flow, coloured, and what its reader draws. */
+export interface BringBuilt {
+  code: CodeLines;
+  still: string;
+}
+
+/** How each source of the order flow is coloured. Shiki has no PlantUML
+ *  grammar, so that text is shown plain. */
+const BRING_LANG: Record<BringFormat, CodeLang> = {
+  mermaid: 'mermaid',
+  plantuml: 'text',
+  drawio: 'xml',
+  json: 'json',
+};
+
 /** The snippet files the page shows, by name. */
 export const SNIPPET_FILES = {
   render: ['render.ts', 'tsx'],
@@ -83,6 +104,7 @@ export interface HomeBuilt {
   files: { still: string };
   themes: { still: string };
   kinds: Record<Kind['id'], ShownBuilt>;
+  bring: Record<BringFormat, BringBuilt>;
   rtl: Record<Lang, ShownBuilt>;
   flow: { still: string };
   snippets: Record<SnippetName, CodeLines>;
@@ -122,6 +144,31 @@ function documentOf(mermaid: string): string {
   if (read.status !== 'ok')
     throw new Error(`a home page diagram did not read: ${read.status}`);
   return JSON.stringify(read.doc);
+}
+
+/**
+ * The document a source of the order flow reads to, by that format's own
+ * reader. The section says each drawing is what its reader makes of the
+ * text beside it, so a reader that warns about anything stops the build
+ * rather than show a drawing that lost part of its source.
+ */
+async function readOrderFlow(format: BringFormat): Promise<DiagramDoc> {
+  const text = ORDER_FLOW[format];
+  const read =
+    format === 'mermaid'
+      ? fromMermaid(text)
+      : format === 'plantuml'
+        ? fromPlantUML(text)
+        : format === 'drawio'
+          ? await fromDrawio(text)
+          : { status: 'ok' as const, doc: JSON.parse(text), warnings: [] };
+  if (read.status !== 'ok')
+    throw new Error(`the ${format} order flow did not read: ${read.status}`);
+  if (read.warnings.length)
+    throw new Error(
+      `the ${format} order flow read with warnings: ${JSON.stringify(read.warnings)}`
+    );
+  return read.doc;
 }
 
 /** The first lines of an SVG string, one element to a line, cut to fit. */
@@ -194,6 +241,18 @@ export async function buildHome(lang: Lang): Promise<HomeBuilt> {
     };
   }
 
+  const bring = {} as Record<BringFormat, BringBuilt>;
+  for (const format of BRING_FORMATS)
+    bring[format] = {
+      code: code(ORDER_FLOW[format], BRING_LANG[format]),
+      still: await draw(
+        await readOrderFlow(format),
+        `home-bring-${format}-${lang}`,
+        t.bring.drawn[format],
+        { colours: ORDER_COLOURS }
+      ),
+    };
+
   const delivery = {} as Record<Lang, ShownBuilt>;
   for (const shown of ['en', 'ar'] as Lang[]) {
     const doc = documentOf(DELIVERY[shown]);
@@ -240,6 +299,7 @@ export async function buildHome(lang: Lang): Promise<HomeBuilt> {
       ),
     },
     kinds,
+    bring,
     rtl: delivery,
     flow: {
       still: await draw(

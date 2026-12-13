@@ -1,4 +1,5 @@
 import type { RoadmapArea } from '../lib/roadmap';
+import type { BringFormat } from './sources';
 
 // Every word the page says, in English and in Arabic. The Arabic is
 // written for an Arabic reader, not word for word: names of packages,
@@ -186,6 +187,19 @@ export interface Copy {
       'sequence' | 'class' | 'er' | 'state' | 'mindmap' | 'org',
       KindWords
     >;
+  };
+  /** The formats the engine reads, each with the same small flow. */
+  bring: {
+    title: string;
+    body: string;
+    choose: string;
+    tabs: Record<BringFormat, string>;
+    /** Each drawing's title, for a reader who cannot see it. */
+    drawn: Record<BringFormat, string>;
+    /** What made each drawing, under it. */
+    captions: Record<BringFormat, string>;
+    read: string;
+    pages: Record<Exclude<BringFormat, 'json'>, string>;
   };
   rtl: {
     title: string;
@@ -413,7 +427,7 @@ const en: Copy = {
   },
   kinds: {
     title: 'Thirteen kinds of diagram',
-    body: 'Flowcharts, sequence, class, entity, state, requirement and C4 diagrams, user journeys, mind maps, timelines, kanban boards, org charts and network diagrams, and you can write a kind of your own. Each comes from its own document or from the Mermaid you may already have, and its code loads only when a page draws one.',
+    body: 'Flowcharts, sequence, class, entity, state, requirement and C4 diagrams, user journeys, mind maps, timelines, kanban boards, org charts and network diagrams, and you can write a kind of your own. Each comes from its own document, most from the Mermaid you may already have and several from PlantUML, and its code loads only when a page draws one.',
     choose: 'Kinds of diagram',
     source: 'Mermaid',
     document: 'JSON document',
@@ -433,6 +447,37 @@ const en: Copy = {
         name: 'Org chart',
         about: 'Who reports to whom, from a JSON document.',
       },
+    },
+  },
+  bring: {
+    title: 'Bring the diagrams you already have',
+    body: 'Mermaid text, PlantUML text and draw.io files are each read into the same document, and that document is written back out as Mermaid or as a draw.io file. PlantUML is read and never written. Each tab holds one small order flow in one format, drawn by that format’s own reader.',
+    choose: 'Format',
+    tabs: {
+      mermaid: 'Mermaid',
+      plantuml: 'PlantUML',
+      drawio: 'draw.io',
+      json: 'JSON',
+    },
+    drawn: {
+      mermaid: 'The order flow, read from Mermaid',
+      plantuml: 'The order flow, read from PlantUML',
+      drawio: 'The order flow, read from a draw.io file',
+      json: 'The order flow, from its JSON document',
+    },
+    captions: {
+      mermaid: 'What `fromMermaid` reads from the text, laid out and drawn.',
+      plantuml:
+        'What `fromPlantUML` reads from the text, laid out and drawn, with PlantUML’s start and end.',
+      drawio:
+        'What `fromDrawio` reads from the file, each box drawn where the file placed it.',
+      json: 'The document itself, drawn with no reader in between.',
+    },
+    read: 'How each format is read:',
+    pages: {
+      mermaid: 'Mermaid support',
+      plantuml: 'PlantUML support',
+      drawio: 'draw.io reading',
     },
   },
   rtl: {
@@ -768,6 +813,37 @@ const ar: Copy = {
         about: 'أفكار حول فكرة، موزّعة على الجانبين.',
       },
       org: { name: 'هيكل تنظيمي', about: 'من يتبع من، من مستند JSON.' },
+    },
+  },
+  bring: {
+    title: 'Bring the diagrams you already have',
+    body: 'Mermaid text, PlantUML text and draw.io files are each read into the same document, and that document is written back out as Mermaid or as a draw.io file. PlantUML is read and never written. Each tab holds one small order flow in one format, drawn by that format’s own reader.',
+    choose: 'Format',
+    tabs: {
+      mermaid: 'Mermaid',
+      plantuml: 'PlantUML',
+      drawio: 'draw.io',
+      json: 'JSON',
+    },
+    drawn: {
+      mermaid: 'The order flow, read from Mermaid',
+      plantuml: 'The order flow, read from PlantUML',
+      drawio: 'The order flow, read from a draw.io file',
+      json: 'The order flow, from its JSON document',
+    },
+    captions: {
+      mermaid: 'What `fromMermaid` reads from the text, laid out and drawn.',
+      plantuml:
+        'What `fromPlantUML` reads from the text, laid out and drawn, with PlantUML’s start and end.',
+      drawio:
+        'What `fromDrawio` reads from the file, each box drawn where the file placed it.',
+      json: 'The document itself, drawn with no reader in between.',
+    },
+    read: 'How each format is read:',
+    pages: {
+      mermaid: 'Mermaid support',
+      plantuml: 'PlantUML support',
+      drawio: 'draw.io reading',
     },
   },
   rtl: {
