@@ -8,16 +8,14 @@
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { GALLERY } from '../gallery/entries.ts';
+import { galleryApps } from '../gallery/entries.ts';
 
 const ROOT = join(import.meta.dir, '../..');
 
 /** Builds every whole app of the gallery into `out` and gives how many. */
 export function placeApps(out: string): number {
   let count = 0;
-  for (const entry of GALLERY) {
-    const app = entry.app;
-    if (!app) continue;
+  for (const app of galleryApps()) {
     const to = join(out, app.path);
     const made = Bun.spawnSync(
       [

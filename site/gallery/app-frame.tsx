@@ -96,7 +96,7 @@ export function AppFrame({
   title,
   className,
 }: {
-  /** Its address on the site, ending in a slash. */
+  /** Its address on the site, including any view parameters. */
   path: string;
   /** The gallery's name for it, which names its pictures. */
   name: string;
@@ -119,7 +119,9 @@ export function AppFrame({
     const start = () => {
       if (!(near && loaded)) return;
       const dark = document.documentElement.classList.contains('dark');
-      setSrc(`${path}?look=${LOOK_BY_MODE[dark ? 'dark' : 'light']}`);
+      const url = new URL(path, location.href);
+      url.searchParams.set('look', LOOK_BY_MODE[dark ? 'dark' : 'light']);
+      setSrc(url.pathname + url.search);
     };
     const seen = new IntersectionObserver(
       entries => {

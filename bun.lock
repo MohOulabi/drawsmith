@@ -143,6 +143,18 @@
         "vitest": "^4.1.10",
       },
     },
+    "examples/pulse": {
+      "name": "@drawsmith/example-pulse",
+      "version": "0.0.0",
+      "dependencies": {
+        "@drawsmith/core": "workspace:*",
+      },
+      "devDependencies": {
+        "typescript": "^5.9.3",
+        "vite": "^8.3.8",
+        "vitest": "^4.1.10",
+      },
+    },
     "examples/react-vite": {
       "name": "@drawsmith/example-react-vite",
       "version": "0.0.0",
@@ -682,6 +694,8 @@
     "@drawsmith/example-next-app": ["@drawsmith/example-next-app@workspace:examples/next-app"],
 
     "@drawsmith/example-pipeline": ["@drawsmith/example-pipeline@workspace:examples/pipeline"],
+
+    "@drawsmith/example-pulse": ["@drawsmith/example-pulse@workspace:examples/pulse"],
 
     "@drawsmith/example-react-vite": ["@drawsmith/example-react-vite@workspace:examples/react-vite"],
 

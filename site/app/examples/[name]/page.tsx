@@ -79,20 +79,23 @@ function Stage({ entry }: { entry: GalleryEntry }) {
         </a>
       </div>
     );
-  if (entry.app)
+  if (entry.app) {
+    const { path, view } = entry.app;
+    const href = view ? `${path}?demo=${encodeURIComponent(view)}` : path;
     return (
       <div className='gallery-stage app-stage' data-example={entry.name}>
         <AppFrame
-          path={entry.app.path}
+          path={href}
           name={entry.name}
           title={`${entry.title}, live`}
           className='app-frame-tall'
         />
         <p className='app-stage-foot'>
-          <a href={entry.app.path}>Open it on a page of its own</a>
+          <a href={href}>Open it on a page of its own</a>
         </p>
       </div>
     );
+  }
   const example = EXAMPLES[entry.example ?? ''];
   const Server = example?.ownCode ? undefined : example?.component;
   return (
