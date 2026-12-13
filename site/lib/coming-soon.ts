@@ -55,6 +55,12 @@ export const PLANNED_PAGES: PlannedPage[] = [
   {
     area: 'guides',
     group: 'Show diagrams',
+    name: 'Use it in Angular',
+    roadmap: 'angular',
+  },
+  {
+    area: 'guides',
+    group: 'Show diagrams',
     name: 'A web component',
     roadmap: 'web-component',
   },
@@ -81,6 +87,13 @@ export const PLANNED_PAGES: PlannedPage[] = [
   {
     area: 'reference',
     group: 'Svelte components',
+    ownGroup: true,
+    name: 'Angular components',
+    roadmap: 'angular',
+  },
+  {
+    area: 'reference',
+    group: 'Angular components',
     ownGroup: true,
     name: 'A web component',
     roadmap: 'web-component',

@@ -622,6 +622,7 @@ const ar: Copy = {
     items: {
       vue: 'Vue',
       svelte: 'Svelte',
+      angular: 'Angular',
       'web-component': 'مكوّن ويب',
       'family-trees': 'أشجار العائلة',
       'fault-trees': 'أشجار الأعطال',

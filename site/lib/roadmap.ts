@@ -362,6 +362,15 @@ export const ROADMAP: RoadmapItem[] = [
       'The viewer and the editor as Svelte components, over the same engine and editing session as the React ones.',
   },
   {
+    id: 'angular',
+    title: 'Angular',
+    status: 'planned',
+    kind: 'feature',
+    area: 'frameworks',
+    description:
+      'The viewer and the editor as Angular components, over the same engine and editing session as the React ones.',
+  },
+  {
     id: 'web-component',
     title: 'A web component',
     status: 'planned',
