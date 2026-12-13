@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pulse · Drawsmith</title>
+  </head>
+  <body>
+    <header>
+      <strong><span aria-hidden="true">✳</span> Pulse</strong>
+      <nav aria-label="Examples">
+        <a href="?demo=branches">Branches</a>
+        <a href="?demo=sequencer">Sequencer</a>
+        <a href="?demo=metro">Metro</a>
+        <a href="?demo=milestones">Milestones</a>
+      </nav>
+      <button type="button" id="zoom" aria-controls="drawing" aria-pressed="false">Enlarge</button>
+    </header>
+    <main>
+      <section id="drawing" aria-label="Interactive diagram"></section>
+      <div class="details">
+        <div>
+          <h1 id="title">Pulse</h1>
+          <p id="help" aria-live="polite"></p>
+        </div>
+        <div id="controls"></div>
+      </div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

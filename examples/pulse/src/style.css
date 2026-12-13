@@ -1,0 +1,258 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  --fg: #1c1b23;
+  --bg: #fffcf5;
+  --rule: #dedcd4;
+  --muted: #5b5a61;
+  --accent: #bcfa55;
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font:
+    500 16px / 1.45 Fustat,
+    system-ui,
+    sans-serif;
+}
+body[data-look='night'] {
+  --fg: #faf6ef;
+  --bg: #15151b;
+  --rule: #393941;
+  --muted: #babac7;
+}
+header,
+main {
+  max-width: 1440px;
+  margin: auto;
+}
+header,
+nav,
+strong,
+.details,
+#controls,
+form,
+label {
+  display: flex;
+  align-items: center;
+}
+header,
+.details {
+  justify-content: space-between;
+  gap: 16px;
+}
+header {
+  height: 76px;
+  padding: 0 3.5%;
+}
+strong {
+  font-size: 24px;
+  gap: 9px;
+  letter-spacing: -1px;
+}
+strong span {
+  color: #fa5b38;
+  font-size: 31px;
+  line-height: 1;
+}
+nav {
+  gap: clamp(10px, 2vw, 36px);
+}
+a {
+  font-weight: 700;
+  font-size: 15px;
+  text-decoration: none;
+  color: var(--muted);
+  padding: 8px 0;
+  border-bottom: 2px solid transparent;
+}
+a[aria-current],
+a:hover {
+  color: var(--fg);
+  border-color: #fa5b38;
+}
+main {
+  padding: 0 2%;
+}
+#drawing {
+  display: grid;
+  place-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  aspect-ratio: 2.05;
+  overflow: hidden;
+  border-radius: 22px;
+  background: #0b2924;
+}
+#drawing svg {
+  display: block;
+  width: 96%;
+  height: auto;
+  overflow: hidden;
+}
+[data-page='sequencer'] #drawing {
+  background:
+    radial-gradient(ellipse at top left, #42436f, transparent 70%),
+    linear-gradient(152deg, #262539, #15151f);
+}
+[data-page='sequencer'] #drawing svg {
+  width: 90%;
+  filter: drop-shadow(0 13px 10px #07051480);
+}
+[data-page='metro'] #drawing {
+  background: #efe9d7;
+  border: 1px solid #17141925;
+}
+[data-page='metro'] #drawing svg {
+  width: 100%;
+  height: auto;
+}
+[data-page='milestones'] #drawing {
+  background:
+    radial-gradient(#27211926 1px, transparent 1px) 0 0 / 25px 25px,
+    #f6efdb;
+}
+[role='button'] {
+  cursor: pointer;
+  outline-offset: 4px;
+}
+[role='button']:focus-visible {
+  outline: 4px solid #3a73f9;
+}
+[role='button']:hover {
+  filter: brightness(1.09);
+}
+[data-page='sequencer'] [role='button']:is(:hover, .playing) path:first-child {
+  stroke: #ff592f;
+  stroke-width: 6;
+}
+[data-page='sequencer'] .playing path:nth-child(n + 3) {
+  transform: translateY(6px);
+}
+.details {
+  padding: 26px 1.6% 32px;
+  flex-wrap: wrap;
+}
+h1 {
+  font-weight: 800;
+  font-size: clamp(26px, 3vw, 36px);
+  line-height: 1.12;
+  letter-spacing: -0.04em;
+  margin: 0;
+}
+p {
+  color: var(--muted);
+  max-width: 52ch;
+  font-size: 16px;
+  margin: 8px 0 0;
+}
+#controls,
+form,
+label {
+  gap: 9px;
+  flex-wrap: wrap;
+}
+button,
+input,
+select {
+  font:
+    700 15px / 1.2 Fustat,
+    system-ui,
+    sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  padding: 12px 16px;
+  min-height: 44px;
+}
+button,
+select,
+input[type='range'] {
+  cursor: pointer;
+}
+button:hover,
+select:hover {
+  border-color: var(--fg);
+}
+#play,
+form button,
+#next,
+#all {
+  background: var(--accent);
+  color: #18171a;
+  border-color: #1c1b2322;
+}
+#play {
+  min-width: 82px;
+}
+input[type='range'] {
+  width: 114px;
+  accent-color: #f4512b;
+  padding: 0;
+}
+#zoom {
+  display: none;
+}
+@media (max-width: 650px) {
+  #zoom {
+    display: inline-flex;
+  }
+  header {
+    position: relative;
+  }
+  #zoom {
+    position: absolute;
+    top: 10px;
+    right: 4%;
+  }
+  header {
+    flex-direction: column;
+    align-items: start;
+    height: 112px;
+    gap: 4px;
+    padding: 14px 4% 16px;
+  }
+  nav {
+    width: 100%;
+    justify-content: space-between;
+    gap: 3px;
+  }
+  a {
+    font-size: 14px;
+  }
+  main {
+    padding: 0 3%;
+  }
+  #drawing {
+    border-radius: 14px;
+    aspect-ratio: auto;
+    overflow-x: auto;
+    display: flex;
+    min-height: 205px;
+    scrollbar-width: thin;
+  }
+  #drawing svg {
+    flex-shrink: 0;
+    margin: auto;
+  }
+  #drawing.enlarged svg {
+    min-width: 720px;
+    margin: 0;
+  }
+  [data-page='sequencer'] #drawing.enlarged svg {
+    min-width: 720px;
+    margin: 20px;
+  }
+  .details {
+    padding: 23px 1%;
+  }
+  button,
+  input,
+  select {
+    padding: 11px;
+  }
+  #controls {
+    gap: 12px;
+  }
+}

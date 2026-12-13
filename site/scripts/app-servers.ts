@@ -7,7 +7,7 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { GALLERY } from '../gallery/entries.ts';
+import { galleryApps } from '../gallery/entries.ts';
 
 const HERE = join(import.meta.dir, '..');
 const ROOT = join(HERE, '..');
@@ -36,9 +36,7 @@ export async function startAppServers(): Promise<AppServers> {
     await Promise.all(running.map(s => s.exited));
   };
   try {
-    for (const entry of GALLERY) {
-      const app = entry.app;
-      if (!app) continue;
+    for (const app of galleryApps()) {
       const port = ports[app.path];
       if (!port)
         throw new Error(`gallery/dev-ports.json gives ${app.path} no port`);

@@ -11,6 +11,7 @@ Apps that show Drawsmith at work. Each one is small enough to read in one sittin
 | [automations](automations) | A workflow automation app with its own look, where every run lands in a log you can open step by step. | 3173 |
 | [pipeline](pipeline) | A data pipeline and a chatbot's dialogue drawn as steps and run in Node with no page. | none |
 | [kinds](kinds) | Three diagram kinds written outside the library: a timeline, a conversation and a call flow. | 3156 |
+| [pulse](pulse) | A flowering mind map, a playable step sequencer, a metro map and a project timeline in plain TypeScript. | 3175 |
 | [wall](wall) | Fifteen front end patterns drawn from one set of documents, as a poster in four looks and in the editor. | 3157 |
 | [atlas](atlas) | A live map of a platform's services: health on every card, search, details, a blast radius and three views. | 3174 |
 

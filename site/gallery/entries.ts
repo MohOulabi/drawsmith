@@ -77,6 +77,8 @@ export interface GalleryApp {
   path: string;
   /** Its folder in the repository. */
   folder: string;
+  /** A view within an app shared by several examples. */
+  view?: string;
   /** The files shown behind Show code, by their paths in the folder. */
   files: string[];
   /** True for an app that fills a window: its page shows a picture of
@@ -85,6 +87,33 @@ export interface GalleryApp {
   /** What its address ends with when its picture is taken, for an app
    *  that would otherwise change while it is pictured. */
   pictured?: string;
+}
+
+/** Build and serve each app once, even when several cards open it. */
+export function galleryApps(): GalleryApp[] {
+  const apps = new Map<string, GalleryApp>();
+  for (const { app } of GALLERY) {
+    if (app) apps.set(app.path, app);
+  }
+  return [...apps.values()];
+}
+
+function pulse(view: string, source = view): GalleryApp {
+  return {
+    folder: 'examples/pulse',
+    path: '/pulse/',
+    view,
+    files: [
+      `src/${source}.ts`,
+      `src/${source}-page.ts`,
+      ...(view === 'sequencer' ? ['src/audio.ts'] : []),
+      'src/drawing.ts',
+      'src/page.ts',
+      'src/main.ts',
+      'src/style.css',
+      'index.html',
+    ],
+  };
 }
 
 /** Every example, in the order of the page. */
@@ -282,6 +311,53 @@ export const GALLERY: GalleryEntry[] = [
     example: 'drawio-file',
     docs: ['/docs/guides/files', '/docs/reference/format-drawio-read'],
     github: 'site/examples/drawio-file.tsx',
+  },
+  {
+    name: 'branches',
+    group: 'apps',
+    title: 'A mind map in bloom',
+    proves:
+      'A Mermaid mind map grows petals, leaves and curved branches with a scene transform.',
+    tryThis:
+      'Select a label and rename it. Rotate the colours to give each branch a different tint.',
+    app: pulse('branches', 'garden'),
+    docs: ['/docs/guides/mind-maps', '/docs/guides/extensions'],
+    github: 'examples/pulse',
+  },
+  {
+    name: 'sequencer',
+    group: 'apps',
+    title: 'A playable step sequencer',
+    proves:
+      'Eighty pads store a beat in a custom diagram kind. Web Audio plays the notes.',
+    tryThis:
+      'Press Play and switch pads on and off. Change the tempo or clear the pattern and write your own.',
+    app: pulse('sequencer'),
+    docs: ['/docs/guides/kinds', '/docs/guides/kind-look'],
+    github: 'examples/pulse',
+  },
+  {
+    name: 'metro',
+    group: 'apps',
+    title: 'A metro map',
+    proves: 'Five lines share the same station nodes wherever they meet.',
+    tryThis:
+      'Choose a line to see its stops. Press Central twice to switch between the two lines that meet there.',
+    app: pulse('metro'),
+    docs: ['/docs/guides/kinds', '/docs/guides/kind-adding'],
+    github: 'examples/pulse',
+  },
+  {
+    name: 'milestones',
+    group: 'apps',
+    title: 'A project in four weeks',
+    proves:
+      'A custom milestone shape draws a project timeline with an icon for each stage.',
+    tryThis:
+      'Select a milestone to read its task or step through the project one week at a time.',
+    app: pulse('milestones'),
+    docs: ['/docs/guides/kinds', '/docs/guides/kind-look'],
+    github: 'examples/pulse',
   },
   {
     name: 'wall',
