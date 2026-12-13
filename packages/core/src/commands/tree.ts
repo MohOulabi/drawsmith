@@ -59,7 +59,7 @@ export function lineLike(
   model: DiagramEdge | undefined,
   ctx: CommandContext,
   at: Id
-) {
+): Omit<EdgeContent, 'from' | 'to'> {
   const out: Omit<EdgeContent, 'from' | 'to'> = {};
   if (!model) {
     // A mind map's branches have no arrowheads.

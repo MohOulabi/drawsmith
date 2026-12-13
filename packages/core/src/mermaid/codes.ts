@@ -7,7 +7,7 @@ import { ADAPTER_WARNING_CODES } from './warnings';
 
 /** Every code reading Mermaid reports: the parser's, then the adapter's.
  *  Stable; messages are not. */
-export const MERMAID_WARNING_CODES = [
-  ...PARSE_WARNING_CODES,
-  ...ADAPTER_WARNING_CODES,
-] as const;
+export const MERMAID_WARNING_CODES: readonly [
+  ...typeof PARSE_WARNING_CODES,
+  ...typeof ADAPTER_WARNING_CODES,
+] = [...PARSE_WARNING_CODES, ...ADAPTER_WARNING_CODES];
