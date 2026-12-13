@@ -11,6 +11,7 @@ export default defineConfig({
   test: {
     // Laying out the corpus takes a few seconds.
     testTimeout: 60_000,
+    hookTimeout: 60_000,
     // Writes the font files the PNG entries draw with, when missing.
     globalSetup: ['./scripts/lib/fonts-setup.ts'],
   },
