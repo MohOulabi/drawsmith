@@ -134,6 +134,16 @@ export function App() {
     [doc, switchTo]
   );
 
+  // The overview waits a moment before it shows: while the map fits itself
+  // again beside the opening details, a frame or two see part of it only.
+  const partial = !!drawn && !(visible && covers(visible, drawn.scene.viewBox));
+  const [overview, setOverview] = useState(false);
+  useEffect(() => {
+    if (!partial) return setOverview(false);
+    const timer = setTimeout(() => setOverview(true), 400);
+    return () => clearTimeout(timer);
+  }, [partial]);
+
   // A service asked for from another view is shown once its view is in.
   useEffect(() => {
     if (!doc || !after.current) return;
@@ -443,7 +453,7 @@ export function App() {
           </button>
         </div>
 
-        {drawn && !(visible && covers(visible, drawn.scene.viewBox)) && (
+        {drawn && overview && (
           <Overview
             geometry={drawn.geometry}
             bounds={drawn.scene.viewBox}

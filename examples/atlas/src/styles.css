@@ -101,6 +101,9 @@ input {
   grid-template-columns: 272px minmax(0, 1fr) auto;
   grid-template-rows: 48px minmax(0, 1fr);
   height: 100dvh;
+  /* The details slide in from past the edge, which must not scroll the
+     page sideways while they do. */
+  overflow-x: clip;
 }
 
 .topbar {
