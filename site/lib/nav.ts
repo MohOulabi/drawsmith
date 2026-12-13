@@ -16,7 +16,7 @@ import { source } from './source';
  */
 
 /** One link of the sidebar. `soon` marks a page that is planned and not
- *  written. */
+ *  written, whose address is empty while the roadmap is out of sight. */
 export interface NavLink {
   name: string;
   url: string;
@@ -29,6 +29,8 @@ export interface NavSection {
   title?: string;
   url?: string;
   items: NavLink[];
+  /** A group that is planned and holds no page yet. */
+  soon?: NavLink;
 }
 
 /** The four areas, in the order of the tabs. */
@@ -131,17 +133,24 @@ export function docsNav(): NavArea[] {
     });
   }
   areas.push(examplesArea());
+  // A planned page leads to the roadmap, and nowhere while that is hidden.
+  const shown = !isHidden('/docs/roadmap');
   for (const planned of PLANNED_PAGES) {
-    // A planned page leads to the roadmap: none is listed while it is hidden.
-    if (isHidden('/docs/roadmap')) break;
     const area = areas.find(a => a.id === planned.area);
-    const section =
-      area?.sections.find(s => s.title === planned.group) ?? area?.sections[0];
-    section?.items.push({
+    if (!area) continue;
+    const link: NavLink = {
       name: planned.name,
-      url: `/docs/roadmap#${planned.roadmap}`,
+      url: shown ? `/docs/roadmap#${planned.roadmap}` : '',
       soon: true,
-    });
+    };
+    const at = area.sections.findIndex(s => s.title === planned.group);
+    if (planned.ownGroup)
+      area.sections.splice(at < 0 ? area.sections.length : at + 1, 0, {
+        title: planned.name,
+        items: [],
+        soon: link,
+      });
+    else (area.sections[at] ?? area.sections[0])?.items.push(link);
   }
   return areas.sort((a, b) => AREA_IDS.indexOf(a.id) - AREA_IDS.indexOf(b.id));
 }

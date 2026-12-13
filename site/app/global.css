@@ -342,12 +342,24 @@ html:not(.dark) .mode-icon.to-light {
   color: var(--lw-ground);
 }
 /* A page that is planned: quieter, with a small tag after its name. */
-.side-nav a.soon {
+.side-nav .soon {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--lw-space-2);
   color: var(--lw-ink-soft);
+}
+/* The same with nowhere to lead yet. */
+.side-nav span.soon {
+  padding: 4px 10px;
+  margin-inline-start: -10px;
+}
+/* A planned group stands where a package's head would, with no arrow. */
+.side-nav .nav-group-soon > .soon {
+  align-items: center;
+  margin: var(--lw-space-4) 0 var(--lw-space-2);
+  padding: 2px 0 2px 12px;
+  font: 650 var(--lw-type-meta) / 1.3 var(--lw-font-text);
 }
 .side-nav .soon-tag {
   flex: none;

@@ -10,7 +10,7 @@ import { PanelIcon } from '@/components/icons/panel';
 import { SearchIcon } from '@/components/icons/search';
 import { SunIcon } from '@/components/icons/sun';
 import { Kbd } from '@/components/ui/kbd';
-import type { NavArea, NavSection } from '~/lib/nav';
+import type { NavArea, NavLink, NavSection } from '~/lib/nav';
 import { SITE } from '~/lib/site';
 import { FRAME_WORDS, type FrameWords } from './frame-words';
 import { GitHubMark, Mark } from './logo';
@@ -191,6 +191,24 @@ function keepGroup(key: string, open: boolean): void {
   }
 }
 
+/** A planned page: a link to the roadmap where that is shown, else its
+ *  name alone, each with the tag. */
+function Soon({ item }: { item: NavLink }) {
+  const words = (
+    <>
+      <span>{item.name}</span>
+      <span className='soon-tag'>soon</span>
+    </>
+  );
+  return item.url ? (
+    <Link href={item.url} className='soon'>
+      {words}
+    </Link>
+  ) : (
+    <span className='soon'>{words}</span>
+  );
+}
+
 /** The links of one group, the page in view marked. */
 function SideLinks({ section, here }: { section: NavSection; here: string }) {
   return (
@@ -198,10 +216,7 @@ function SideLinks({ section, here }: { section: NavSection; here: string }) {
       {section.items.map(item => (
         <li key={`${item.name} ${item.url}`}>
           {item.soon ? (
-            <Link href={item.url} className='soon'>
-              <span>{item.name}</span>
-              <span className='soon-tag'>soon</span>
-            </Link>
+            <Soon item={item} />
           ) : (
             <Link
               href={item.url}
@@ -235,6 +250,12 @@ function SideSection({
   const holds = section.items.some(i => i.url === here);
   const key = `${area}:${section.title ?? ''}`;
   if (!section.title) return <SideLinks section={section} here={here} />;
+  if (section.soon)
+    return (
+      <div className='nav-group nav-group-soon'>
+        <Soon item={section.soon} />
+      </div>
+    );
   return (
     <details
       className='nav-group'

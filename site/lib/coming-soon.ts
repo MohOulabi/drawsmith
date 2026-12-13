@@ -21,8 +21,12 @@ export interface PlanGroup {
 export interface PlannedPage {
   /** The area of the sidebar it will join. */
   area: 'learn' | 'guides' | 'reference';
-  /** The title of the group it will join there. */
+  /** The title of the group it will join there. With `after`, the page
+   *  is a group of its own, as a package is in the reference, and this
+   *  is the title of the group it follows. */
   group: string;
+  /** Set for a planned group of its own, shown after the group named. */
+  ownGroup?: boolean;
   name: string;
   roadmap: string;
 }
@@ -32,7 +36,7 @@ export interface PlannedPage {
 export const PLANNED_PAGES: PlannedPage[] = [
   {
     area: 'learn',
-    group: 'Concepts',
+    group: '',
     name: 'Skills for coding assistants',
     roadmap: 'assistant-skills',
   },
@@ -59,6 +63,27 @@ export const PLANNED_PAGES: PlannedPage[] = [
     group: 'Build an editor',
     name: 'Layers',
     roadmap: 'layers',
+  },
+  {
+    area: 'reference',
+    group: 'The ready-made editor',
+    ownGroup: true,
+    name: 'Vue components',
+    roadmap: 'vue',
+  },
+  {
+    area: 'reference',
+    group: 'Vue components',
+    ownGroup: true,
+    name: 'Svelte components',
+    roadmap: 'svelte',
+  },
+  {
+    area: 'reference',
+    group: 'Svelte components',
+    ownGroup: true,
+    name: 'A web component',
+    roadmap: 'web-component',
   },
 ];
 
