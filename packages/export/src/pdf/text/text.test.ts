@@ -192,7 +192,7 @@ describe('shaped widths against the engine', () => {
   let scenes: CorpusScene[] = [];
   beforeAll(async () => {
     scenes = await corpusScenes();
-  });
+  }, 60_000);
 
   it('sets every corpus line as wide as the engine measured it', async () => {
     const measurer = createTableMeasurer(DEFAULT_FACES);

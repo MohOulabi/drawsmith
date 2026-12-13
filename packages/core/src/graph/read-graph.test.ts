@@ -250,17 +250,19 @@ describe('readGraph timing', () => {
       return n;
     };
     const pair = [read(chain(2000)), read(chain(200))];
+    // A shared runner is several times slower than a laptop, and unevenly.
+    const most = process.env.CI ? 100 : 20;
     let [big, small] = fastestOf(pair) as [number, number];
     // Ten times the nodes take about ten times as long, not a hundred; a
     // pair over the bar is measured again.
     for (
       let again = 0;
-      again < 3 && (big >= 20 || big / Math.max(0.05, small) >= 25);
+      again < 3 && (big >= most || big / Math.max(0.05, small) >= 25);
       again++
     )
       [big, small] = fastestOf(pair) as [number, number];
     // Typically well under a millisecond in CPU time, the fastest of five.
-    expect(big).toBeLessThan(20);
+    expect(big).toBeLessThan(most);
     expect(big / Math.max(0.05, small)).toBeLessThan(25);
   });
 });

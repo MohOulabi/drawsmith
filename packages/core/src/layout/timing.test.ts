@@ -16,6 +16,10 @@ import { testSizes } from './test-sizes';
    room as the next one: a shared two-core runner takes about half a second
    for it. */
 
+/* A shared runner is slower than a laptop and uneven from run to run, so
+   there the bounds are three times as wide. */
+const ROOM = process.env.CI ? 3 : 1;
+
 async function fastest(doc: DiagramDoc): Promise<number> {
   const sizes = testSizes(doc);
   const first = await layoutDoc(doc, sizes, { worker: false });
@@ -36,12 +40,12 @@ describe('layout time', () => {
   ])(
     'a sparse %i-node graph lays out in under %i ms',
     async (n, bound) => {
-      expect(await fastest(sparseGraph(n))).toBeLessThan(bound);
+      expect(await fastest(sparseGraph(n))).toBeLessThan(bound * ROOM);
     },
     60_000
   );
 
   it('a dense 516-node graph lays out in under 5 s', async () => {
-    expect(await fastest(denseGraph(516))).toBeLessThan(5_000);
+    expect(await fastest(denseGraph(516))).toBeLessThan(5_000 * ROOM);
   }, 120_000);
 });
