@@ -4,6 +4,10 @@ import '@ui-sdk/core/layer.css';
 import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 import './style.css';
+import './panel.css';
+import './responsive.css';
+import './interactions.css';
+import './feedback.css';
 import {
   createRootRoute,
   createRoute,
@@ -13,28 +17,34 @@ import {
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app';
-import type { Operation } from './history';
+import { OPERATIONS, type Operation } from './history';
+import { SCENARIO_IDS, SCENARIOS, type ScenarioId } from './scenarios';
 
 // Deep-link the lesson. A pasted repository never enters the URL.
 const ROOT = createRootRoute();
 const LESSON = createRoute({
   getParentRoute: () => ROOT,
   path: '/',
-  validateSearch: (search: Record<string, unknown>): { op?: Operation } => {
-    const op = search.op;
-    return op === 'merge' || op === 'cherry-pick' || op === 'rebase'
-      ? { op }
-      : {};
-  },
+  validateSearch: (
+    search: Record<string, unknown>
+  ): { op?: Operation; scenario?: ScenarioId } => ({
+    op: OPERATIONS.find(op => op === search.op),
+    scenario: SCENARIO_IDS.find(id => id === search.scenario),
+  }),
   component: Lesson,
 });
 function Lesson() {
-  const { op = 'rebase' } = LESSON.useSearch();
+  const search: { scenario?: ScenarioId; op?: Operation } = LESSON.useSearch();
+  const scenario = search.scenario ?? 'storefront';
+  const op = search.op ?? SCENARIOS[scenario].operation;
   const navigate = LESSON.useNavigate();
   return (
     <App
+      key={scenario}
+      scenario={scenario}
       operation={op}
-      onOperation={next => void navigate({ search: { op: next } })}
+      onScenario={next => void navigate({ search: { scenario: next } })}
+      onOperation={next => void navigate({ search: { scenario, op: next } })}
     />
   );
 }

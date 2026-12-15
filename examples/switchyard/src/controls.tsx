@@ -7,26 +7,24 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@ui-sdk/react/dialog';
-import { Radio, RadioGroup } from '@ui-sdk/react/radio';
 import {
   ArrowDownToLine,
-  ArrowLeftRight,
-  ArrowRight,
+  ArrowDownUp,
+  ArrowLeft,
   Check,
-  Cherry,
-  ChevronDown,
-  GitBranch,
-  GitCompareArrows,
-  GitMerge,
-  GitPullRequestArrow,
+  CircleAlert,
+  GitCommitHorizontal,
+  Layers,
+  LoaderCircle,
+  Play,
   ShieldCheck,
   Terminal,
   Upload,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import type { ReactNode, RefObject } from 'react';
+import { useRef, useState } from 'react';
 import { CopyButton } from './commit-list';
-
 import {
   type History,
   LOG_COMMAND,
@@ -35,11 +33,19 @@ import {
   parseLog,
   type Request,
 } from './history';
+import { BranchSelect, CommitPicker, OperationSelect } from './pickers';
 
 function Code({ value }: { value: string }) {
   return (
     <div className='code'>
-      <code>{value.replace(' && git ', ' &&\ngit ')}</code>
+      <code>
+        {value.split(' && ').map((cmd, i) => (
+          <span key={cmd}>
+            {i > 0 && ' &&\n'}
+            <b>git</b> {cmd.slice(4)}
+          </span>
+        ))}
+      </code>
       <CopyButton value={value} label='Copy command' />
     </div>
   );
@@ -48,16 +54,37 @@ function Code({ value }: { value: string }) {
 export function ImportLog({ load }: { load: (history: History) => void }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
+  const pending = useRef<History | null>(null);
+  const [parsed, setParsed] = useState<History>();
+  function check(value: string) {
+    try {
+      setParsed(value.trim() ? parseLog(value) : undefined);
+      setError('');
+    } catch (e) {
+      setParsed(undefined);
+      setError(e instanceof Error ? e.message : 'Check the log format.');
+    }
+  }
   return (
     <Dialog
       open={open}
+      onOpenChangeComplete={shown => {
+        if (!shown && pending.current) {
+          load(pending.current);
+          pending.current = null;
+        }
+      }}
       onOpenChange={next => {
         setOpen(next);
-        setError('');
+        if (next) {
+          setError('');
+          setParsed(undefined);
+        }
       }}
     >
-      <DialogTrigger className='button import'>
-        <Upload /> Import log
+      <DialogTrigger className='button import' aria-label='Import log'>
+        <Upload />
+        <span>Import log</span>
       </DialogTrigger>
       <DialogContent className='dialog'>
         <DialogTitle>Import Git history</DialogTitle>
@@ -72,35 +99,43 @@ export function ImportLog({ load }: { load: (history: History) => void }) {
         <form
           onSubmit={event => {
             event.preventDefault();
-            try {
-              const history = parseLog(
-                String(new FormData(event.currentTarget).get('log'))
-              );
-              load(history);
-              setOpen(false);
-            } catch (e) {
-              setError(
-                e instanceof Error ? e.message : 'Check the log format.'
-              );
+            if (!parsed) {
+              if (!error)
+                setError('Paste the output of the Git command first.');
+              event.currentTarget.querySelector('textarea')?.focus();
+              return;
             }
+            pending.current = parsed;
+            setOpen(false);
           }}
         >
-          <label>
-            Paste the output
-            <textarea
-              name='log'
-              rows={6}
-              placeholder='Commit IDs, parents, branches and subjects…'
-              spellCheck={false}
-              aria-invalid={!!error}
-              aria-describedby='problem'
-            />
-          </label>
+          <label htmlFor='log'>Paste the output</label>
+          <textarea
+            id='log'
+            name='log'
+            onChange={event => check(event.currentTarget.value)}
+            rows={6}
+            placeholder='Commit IDs, parents, branches and subjects…'
+            spellCheck={false}
+            aria-invalid={!!error}
+            aria-describedby='problem'
+          />
+          {parsed && (
+            <p className='log-summary' role='status'>
+              <Check aria-hidden='true' />
+              {parsed.commits.length}{' '}
+              {parsed.commits.length === 1 ? 'commit' : 'commits'} ·{' '}
+              {parsed.branches.size}{' '}
+              {parsed.branches.size === 1 ? 'branch' : 'branches'}
+            </p>
+          )}
           <p id='problem' role='alert'>
             {error}
           </p>
           <p>
-            History stays in this tab. Importing replaces the current sandbox.
+            {parsed?.branches.size === 1
+              ? 'You can inspect commits and preview a revert. Merging and rebasing need another local branch.'
+              : 'History stays in this tab. Loading replaces the current sandbox.'}
           </p>
           <Button type='submit' className='primary'>
             <ArrowDownToLine /> Load graph
@@ -111,59 +146,34 @@ export function ImportLog({ load }: { load: (history: History) => void }) {
   );
 }
 
-const OPS = [
-  { key: 'rebase', name: 'Rebase', icon: GitPullRequestArrow },
-  { key: 'merge', name: 'Merge', icon: GitMerge },
-  { key: 'cherry-pick', name: 'Cherry-pick', icon: Cherry },
-] as const;
-
-function Branch({
-  label,
-  value,
-  names,
-  change,
-}: {
-  label: string;
-  value: string;
-  names: string[];
-  change: (name: string) => void;
-}) {
-  return (
-    <label className='branch'>
-      {label}
-      <span>
-        <GitBranch data-lane={names.indexOf(value) % 6} />
-        <select value={value} onChange={e => change(e.target.value)}>
-          {names.map(name => (
-            <option key={name}>{name}</option>
-          ))}
-        </select>
-        <ChevronDown />
-      </span>
-    </label>
-  );
-}
-
 interface ControlsProps {
+  panel: RefObject<HTMLElement | null>;
+  back: () => void;
+  tools: ReactNode;
   history: History;
   request: Request;
   plan: Plan;
   after: boolean;
   change: (request: Request) => void;
   switchTo: (op: Operation) => void;
-  preview: () => void;
-  apply: () => void;
+  busy: string;
+  preview: () => Promise<void>;
+  apply: () => Promise<void>;
   inspect: (key: string) => void;
   selected: string;
 }
 
 export function Controls({
+  panel,
+  back,
+  tools,
   history,
   request,
   plan,
   after,
   change,
   switchTo,
+  busy,
   preview,
   apply,
   inspect,
@@ -171,115 +181,140 @@ export function Controls({
 }: ControlsProps) {
   const { operation, branch, target, pick } = request;
   const names = [...history.branches.keys()];
+  const tip =
+    plan.upToDate &&
+    history.commits.find(c => c.id === history.branches.get(branch));
   const cherry = operation === 'cherry-pick';
+  const single = cherry || operation === 'revert';
+  const rebase = operation === 'rebase';
+  const sourceFirst = !rebase && !single;
+  const first = sourceFirst ? target : branch;
+  const second = sourceFirst ? branch : target;
   function swap() {
     change({ ...request, branch: target, target: branch });
   }
   return (
-    <aside aria-label='Git operations'>
-      <h2>
-        <GitCompareArrows />
-        Simulate a change
-      </h2>
-      <RadioGroup<Operation>
-        className='ops'
-        aria-label='Operation'
-        value={operation}
-        onValueChange={key => {
-          if (key) switchTo(key);
-        }}
-      >
-        {OPS.map(({ key, name, icon: Icon }) => (
-          <Radio key={key} value={key}>
-            <Icon />
-            {name}
-          </Radio>
-        ))}
-      </RadioGroup>
-      <div className='fields'>
-        <Branch
-          label={operation === 'rebase' ? 'Rebase branch' : 'On branch'}
-          names={names}
-          value={branch}
-          change={name =>
-            name === target ? swap() : change({ ...request, branch: name })
-          }
-        />
-        {cherry ? (
-          <label className='branch'>
-            Commit to pick
-            <span>
-              <Cherry />
-              <select
-                value={pick}
-                onChange={e => change({ ...request, pick: e.target.value })}
-              >
-                {[...history.commits].reverse().map(c => (
-                  <option value={c.id} key={c.id}>
-                    {c.id} · {c.subject}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown />
-            </span>
-          </label>
-        ) : (
-          <>
-            <Button
-              className='icon swap'
-              onClick={swap}
-              title='Swap branches'
-              aria-label='Swap branches'
-            >
-              <ArrowLeftRight />
-            </Button>
-            <Branch
-              label={operation === 'merge' ? 'Merge in' : 'Onto'}
-              names={names}
-              value={target}
-              change={name =>
-                name === branch ? swap() : change({ ...request, target: name })
-              }
-            />
-          </>
-        )}
+    <aside ref={panel} aria-label='Git operations' data-after={after}>
+      <div className='panel-head'>
+        <h2>
+          <Layers />
+          {after ? 'Preview' : 'Simulation'}
+        </h2>
+        {tools}
       </div>
-      <div
-        className='impact'
-        data-lane={names.indexOf(operation === 'merge' ? target : branch) % 6}
-      >
-        <h3>
-          {plan.issue
-            ? 'Check selection'
-            : operation === 'rebase'
-              ? 'Commits to replay'
-              : cherry
-                ? 'Selected commit'
-                : 'Incoming commits'}
-        </h3>
-        <p aria-live='polite'>{plan.issue ?? plan.summary}</p>
-        {plan.affected.length > 0 && (
-          <ul>
-            {plan.affected.map((c, i) => {
-              const next =
-                after && operation === 'rebase' ? plan.created[i] : c;
-              return (
-                <li key={c.key}>
-                  <Button
-                    className={selected === next.key ? 'chosen' : ''}
-                    onClick={() => inspect(next.key)}
-                  >
-                    <span title={c.subject}>{c.subject}</span>
-                    <code>
-                      {next.id !== c.id && <small>{c.id.slice(0, 9)} → </small>}
-                      {next.id.slice(0, 9)}
-                    </code>
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+      <div className='panel-body'>
+        <div className='op-field'>
+          <span className='sr'>Operation</span>
+          <OperationSelect
+            history={history}
+            value={operation}
+            choose={switchTo}
+          />
+        </div>
+        <div className='fields'>
+          <BranchSelect
+            label={
+              single ? 'On branch' : rebase ? 'Rebase branch' : 'From branch'
+            }
+            value={first}
+            history={history}
+            change={name =>
+              name === second
+                ? swap()
+                : change({
+                    ...request,
+                    [sourceFirst ? 'target' : 'branch']: name,
+                  })
+            }
+          />
+          {single ? (
+            <CommitPicker
+              label={cherry ? 'Commit to pick' : 'Commit to revert'}
+              value={pick}
+              history={history}
+              change={id => change({ ...request, pick: id })}
+            />
+          ) : (
+            <>
+              <button
+                type='button'
+                className='swap'
+                onClick={swap}
+                title='Swap branches'
+                aria-label='Swap branches'
+              >
+                <ArrowDownUp />
+                Swap
+              </button>
+              <BranchSelect
+                label={rebase ? 'Onto' : 'Into branch'}
+                value={second}
+                history={history}
+                change={name =>
+                  name === first
+                    ? swap()
+                    : change({
+                        ...request,
+                        [sourceFirst ? 'branch' : 'target']: name,
+                      })
+                }
+              />
+            </>
+          )}
+        </div>
+        <div
+          className='impact'
+          data-lane={names.indexOf(single || rebase ? branch : target) % 6}
+        >
+          <h3>
+            {tip ? (
+              <>
+                <Check className='complete' />
+                Up to date
+              </>
+            ) : plan.issue ? (
+              <>
+                <CircleAlert />
+                Check selection
+              </>
+            ) : operation === 'rebase' ? (
+              'Commits to replay'
+            ) : single ? (
+              'Selected commit'
+            ) : (
+              'Incoming commits'
+            )}
+            {!!plan.affected.length && (
+              <span className='count'>{plan.affected.length}</span>
+            )}
+          </h3>
+          <p aria-live='polite'>{plan.issue ?? plan.summary}</p>
+          {plan.affected.length > 0 && (
+            <ul>
+              {plan.affected.map((c, i) => {
+                const next =
+                  after && operation === 'rebase' ? plan.created[i] : c;
+                return (
+                  <li key={c.key}>
+                    <Button
+                      className={selected === next.key ? 'chosen' : ''}
+                      onClick={() => inspect(next.key)}
+                    >
+                      <GitCommitHorizontal />
+                      <span title={c.subject}>{c.subject}</span>
+                      <code>
+                        {next.id !== c.id && (
+                          <small>{c.id.slice(0, 9)} → </small>
+                        )}
+                        {next.id.slice(0, 9)}
+                      </code>
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
       </div>
       <footer>
         {plan.command && (
@@ -293,26 +328,55 @@ export function Controls({
         {!plan.issue && !plan.command && (
           <p>This commit only exists in the sandbox.</p>
         )}
-        <Button
-          className='primary'
-          disabled={!!plan.issue}
-          onClick={after ? apply : preview}
-        >
-          {after ? (
-            <>
-              <Check />
-              Keep in sandbox
-            </>
-          ) : (
-            <>
-              Preview {operation}
-              <ArrowRight />
-            </>
+        <div className='confirm'>
+          {after && (
+            <Button
+              className='button back'
+              onClick={back}
+              aria-label='Back to before'
+            >
+              <ArrowLeft />
+              Back
+            </Button>
           )}
-        </Button>
+          {tip ? (
+            <Button
+              className='button inspect-tip'
+              onClick={() => inspect(tip.key)}
+            >
+              <GitCommitHorizontal />{' '}
+              {selected === tip.key ? 'Close branch tip' : 'Inspect branch tip'}
+            </Button>
+          ) : (
+            <Button
+              className='primary'
+              disabled={!!plan.issue}
+              aria-busy={!!busy}
+              pendingAnnouncement=''
+              onClick={after ? apply : preview}
+            >
+              {busy ? (
+                <>
+                  <LoaderCircle className='working' />
+                  {busy}…
+                </>
+              ) : after ? (
+                <>
+                  <Check />
+                  Keep in sandbox
+                </>
+              ) : (
+                <>
+                  <Play fill='currentColor' />
+                  Preview {operation === 'squash' ? 'squash merge' : operation}
+                </>
+              )}
+            </Button>
+          )}
+        </div>
         <p className='disclaimer'>
           <ShieldCheck />
-          No changes are made to your repository.
+          Simulated locally. Your repo stays untouched.
         </p>
       </footer>
     </aside>

@@ -1,0 +1,442 @@
+import { example, type History, type Operation, SAMPLE } from './history';
+
+export interface Scenario {
+  name: string;
+  task: string;
+  operation: Operation;
+  history: History;
+}
+
+export const SCENARIOS = {
+  storefront: {
+    name: 'Storefront search',
+    task: 'Replay search on the latest cart changes',
+    operation: 'rebase',
+    history: SAMPLE,
+  },
+  release: {
+    name: 'Payments v2',
+    task: 'Land a release that already includes a merge',
+    operation: 'merge',
+    history: example([
+      [
+        '9bee75a',
+        '53bcb25',
+        'release/v2',
+        'Alex Diaz',
+        'Stage v2.0',
+        'Dec 14',
+        [
+          ['package.json', 1, 1],
+          ['release.yml', 14, 2],
+        ],
+      ],
+      [
+        '5b547e9',
+        '9ff3acc',
+        'main',
+        'Nora Park',
+        'Mask card data',
+        'Dec 14',
+        [
+          ['logger.ts', 32, 7],
+          ['mask.test.ts', 43, 4],
+        ],
+      ],
+      [
+        '53bcb25',
+        '4f12586',
+        '',
+        'Eli Brooks',
+        'Test refunds',
+        'Dec 13',
+        [
+          ['refund.test.ts', 62, 4],
+          ['fixtures.ts', 25, 14],
+        ],
+        'Maya Chen',
+      ],
+      [
+        '9ff3acc',
+        '42dde0a',
+        '',
+        'Alex Diaz',
+        'Retry webhooks',
+        'Dec 12',
+        [
+          ['hooks.ts', 44, 15],
+          ['jobs.ts', 38, 6],
+        ],
+      ],
+      [
+        '4f12586',
+        '42dde0a a45be13',
+        '',
+        'Maya Chen',
+        'Merge wallet',
+        'Dec 12',
+        [],
+      ],
+      [
+        'a45be13',
+        '275e14d',
+        'feat/wallet',
+        'Nora Park',
+        'Add wallets',
+        'Dec 11',
+        [
+          ['Wallet.tsx', 90, 6],
+          ['payments.ts', 52, 4],
+        ],
+        'Eli Brooks',
+      ],
+      [
+        '42dde0a',
+        '275e14d',
+        '',
+        'Eli Brooks',
+        'Verify cards',
+        'Dec 10',
+        [
+          ['validate.ts', 33, 6],
+          ['Card.tsx', 34, 20],
+        ],
+      ],
+      [
+        '275e14d',
+        '',
+        '',
+        'Maya Chen',
+        'Payment API',
+        'Dec 9',
+        [
+          ['charges.ts', 69, 0],
+          ['refunds.ts', 77, 0],
+          ['webhooks.ts', 84, 0],
+        ],
+      ],
+    ]),
+  },
+  hotfix: {
+    name: 'Mobile checkout',
+    task: 'Backport one fix and leave the redesign out',
+    operation: 'cherry-pick',
+    history: example([
+      [
+        'a4142fd',
+        'd20fd12',
+        'mobile/pay',
+        'Nora Park',
+        'Fix double tap',
+        'Dec 14',
+        [
+          ['PayButton.tsx', 13, 4],
+          ['tap.test.ts', 29, 1],
+        ],
+        'Maya Chen',
+      ],
+      [
+        '31caa8e',
+        '158e551',
+        'main',
+        'Alex Diaz',
+        'Ship iOS 6.1',
+        'Dec 13',
+        [
+          ['Info.plist', 2, 2],
+          ['release.md', 19, 0],
+        ],
+      ],
+      [
+        'd20fd12',
+        'a1881ed',
+        '',
+        'Maya Chen',
+        'Redesign pay',
+        'Dec 12',
+        [
+          ['Pay.tsx', 107, 83],
+          ['pay.css', 32, 59],
+        ],
+      ],
+      [
+        '158e551',
+        'a1881ed',
+        '',
+        'Eli Brooks',
+        'Lock totals',
+        'Dec 11',
+        [
+          ['prices.ts', 38, 12],
+          ['receipt.ts', 20, 8],
+        ],
+      ],
+      [
+        'a1881ed',
+        '2de5ffa',
+        '',
+        'Maya Chen',
+        'Add checkout',
+        'Dec 10',
+        [
+          ['Pay.tsx', 87, 3],
+          ['Cart.tsx', 39, 6],
+        ],
+      ],
+      [
+        '2de5ffa',
+        '',
+        '',
+        'Alex Diaz',
+        'Init mobile',
+        'Dec 9',
+        [
+          ['App.tsx', 92, 0],
+          ['Info.plist', 41, 0],
+        ],
+      ],
+    ]),
+  },
+  cleanup: {
+    name: 'Avatar editor',
+    task: 'Squash four review fixes into a single change',
+    operation: 'squash',
+    history: example([
+      [
+        'a82e7ca',
+        'de534ab',
+        'feat/avatar',
+        'Maya Chen',
+        'Fix tests',
+        'Dec 14',
+        [
+          ['crop.test.ts', 38, 12],
+          ['fixtures.ts', 9, 2],
+        ],
+      ],
+      [
+        'de534ab',
+        '82ec0ba',
+        '',
+        'Maya Chen',
+        'Crop photo',
+        'Dec 13',
+        [
+          ['Crop.tsx', 68, 11],
+          ['crop.ts', 37, 2],
+        ],
+        'Nora Park',
+      ],
+      [
+        '022dc7d',
+        '3bcde52',
+        'main',
+        'Eli Brooks',
+        'Edit profile',
+        'Dec 13',
+        [
+          ['Profile.tsx', 38, 6],
+          ['profile.ts', 21, 2],
+        ],
+      ],
+      [
+        '82ec0ba',
+        '11add59',
+        '',
+        'Nora Park',
+        'Fix keyboard',
+        'Dec 12',
+        [
+          ['Picker.tsx', 23, 4],
+          ['keys.test.ts', 14, 1],
+        ],
+      ],
+      [
+        '11add59',
+        '3bcde52',
+        '',
+        'Maya Chen',
+        'Add picker',
+        'Dec 11',
+        [
+          ['Picker.tsx', 76, 0],
+          ['Profile.tsx', 14, 3],
+        ],
+      ],
+      [
+        '3bcde52',
+        'ffe01e3',
+        '',
+        'Alex Diaz',
+        'Add profile',
+        'Dec 10',
+        [
+          ['Profile.tsx', 82, 0],
+          ['profile.css', 50, 0],
+        ],
+      ],
+      [
+        'ffe01e3',
+        '',
+        '',
+        'Maya Chen',
+        'Init account',
+        'Dec 9',
+        [
+          ['Auth.tsx', 95, 0],
+          ['account.ts', 44, 0],
+        ],
+      ],
+    ]),
+  },
+  incident: {
+    name: 'Cache outage',
+    task: 'Undo a cache rollout without rewriting main',
+    operation: 'revert',
+    history: example([
+      [
+        '7f1d3aa',
+        'bf6e9e7',
+        'main',
+        'Eli Brooks',
+        'Enable cache',
+        'Dec 14',
+        [
+          ['flags.ts', 3, 1],
+          ['cache.ts', 34, 7],
+        ],
+        'Alex Diaz',
+      ],
+      [
+        'ab02901',
+        'a98483b',
+        'tracing',
+        'Alex Diaz',
+        'Track latency',
+        'Dec 13',
+        [
+          ['metrics.ts', 39, 4],
+          ['tracing.ts', 32, 0],
+        ],
+      ],
+      [
+        'bf6e9e7',
+        'a98483b',
+        '',
+        'Nora Park',
+        'Ship worker',
+        'Dec 13',
+        [
+          ['worker.ts', 94, 15],
+          ['queue.ts', 34, 8],
+        ],
+      ],
+      [
+        'a98483b',
+        '4ff65ac',
+        '',
+        'Eli Brooks',
+        'Add edge API',
+        'Dec 11',
+        [
+          ['routes.ts', 55, 11],
+          ['edge.ts', 45, 0],
+        ],
+      ],
+      [
+        '4ff65ac',
+        '',
+        '',
+        'Maya Chen',
+        'Init server',
+        'Dec 9',
+        [
+          ['api.ts', 83, 0],
+          ['server.ts', 60, 0],
+        ],
+      ],
+    ]),
+  },
+  dependency: {
+    name: 'Stacked pull requests',
+    task: 'Rebase a shared base while keeping its child',
+    operation: 'rebase',
+    history: example([
+      [
+        'c38d8ad',
+        '2be4ac4',
+        'feat/tokens',
+        'Maya Chen',
+        'Add dark mode',
+        'Dec 14',
+        [
+          ['tokens.css', 36, 3],
+          ['theme.ts', 25, 9],
+        ],
+        'Nora Park',
+      ],
+      [
+        'eddad82',
+        '2be4ac4',
+        'feat/button',
+        'Eli Brooks',
+        'Button states',
+        'Dec 13',
+        [
+          ['Button.tsx', 37, 12],
+          ['button.css', 45, 0],
+        ],
+      ],
+      [
+        'a583bcd',
+        '36ffc01',
+        'main',
+        'Alex Diaz',
+        'Update build',
+        'Dec 13',
+        [
+          ['vite.config.ts', 16, 3],
+          ['build.ts', 26, 7],
+        ],
+      ],
+      [
+        '2be4ac4',
+        '36ffc01',
+        '',
+        'Nora Park',
+        'Color tokens',
+        'Dec 11',
+        [
+          ['tokens.css', 62, 4],
+          ['colors.ts', 29, 11],
+        ],
+      ],
+      [
+        '36ffc01',
+        '9f4a65e',
+        '',
+        'Alex Diaz',
+        'Add icons',
+        'Dec 10',
+        [
+          ['Icons.tsx', 84, 2],
+          ['index.ts', 9, 1],
+        ],
+      ],
+      [
+        '9f4a65e',
+        '',
+        '',
+        'Maya Chen',
+        'UI library',
+        'Dec 9',
+        [
+          ['index.ts', 18, 0],
+          ['package.json', 52, 0],
+        ],
+      ],
+    ]),
+  },
+} as const satisfies Record<string, Scenario>;
+export type ScenarioId = keyof typeof SCENARIOS;
+export const SCENARIO_IDS = Object.keys(SCENARIOS) as ScenarioId[];
