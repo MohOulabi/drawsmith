@@ -390,6 +390,35 @@ export const GALLERY: GalleryEntry[] = [
     github: 'examples/wall',
   },
   {
+    name: 'switchyard',
+    group: 'apps',
+    title: 'Switchyard, a Git playground',
+    proves:
+      'A Git history drawn as a diagram, with a track for each branch and a preview of how the commits move.',
+    tryThis:
+      'Select a commit to trace its parents. Preview a rebase, then switch between Before and After. Try a merge or a cherry-pick on the same branches, or paste a log from your own repository.',
+    app: {
+      path: '/switchyard/',
+      folder: 'examples/switchyard',
+      page: true,
+      files: [
+        'src/app.tsx',
+        'src/history.ts',
+        'src/graph.ts',
+        'src/controls.tsx',
+        'src/commit-list.tsx',
+        'src/main.tsx',
+        'src/style.css',
+      ],
+    },
+    docs: [
+      '/docs/guides/custom-nodes',
+      '/docs/guides/editor-uisdk',
+      '/docs/guides/diagram',
+    ],
+    github: 'examples/switchyard',
+  },
+  {
     name: 'atlas',
     group: 'apps',
     title: 'Atlas, a live system map',

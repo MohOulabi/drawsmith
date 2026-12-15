@@ -14,6 +14,7 @@ Apps that show Drawsmith at work. Each one is small enough to read in one sittin
 | [pulse](pulse) | A flowering mind map, a playable step sequencer, a metro map and a project timeline in plain TypeScript. | 3175 |
 | [wall](wall) | Fifteen front end patterns drawn from one set of documents, as a poster in four looks and in the editor. | 3157 |
 | [atlas](atlas) | A live map of a platform's services: health on every card, search, details, a blast radius and three views. | 3174 |
+| [switchyard](switchyard) | A Git playground built with TanStack Router and UI SDK. Trace ancestry, preview a rebase, merge or cherry-pick, and export the graph. | 3176 |
 
 ## Run one
 
